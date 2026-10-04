@@ -1,5 +1,5 @@
 defmodule Jidoka.Actions.Greet do
-  @moduledoc "A basic Action shared by the data-defined example Agents."
+  @moduledoc "A basic Action shared by the fixed topology members."
 
   use Jido.Action,
     name: "greet",

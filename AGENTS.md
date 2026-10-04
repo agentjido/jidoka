@@ -2,34 +2,39 @@ This is a web application written using the Phoenix web framework.
 
 ## Architecture
 
-- Use hexagonal architecture. Keep the application core independent from
-  Phoenix, Jido, Ecto, and other infrastructure libraries.
+- During the process-architecture spike, make OTP ownership, startup, failure,
+  and readiness explicit before adding ports and adapters.
+- Keep the public Jidoka API transport-neutral. Add a port only for a real
+  external boundary or when more than one implementation exists.
+- Jido is the required runtime engine for Jidoka. Do not hide it behind a
+  speculative runtime port.
 - Start exactly one application Jido instance: `Jidoka.Jido`.
-- Agent definitions are data managed by the Agent library. An Agent is not a
-  hexagonal port.
-- `Jidoka.Agents` is the transport-neutral inbound boundary. HTTP, socket, and
-  other inbound adapters read its Agent contracts and select one Agent by its
-  stable identity. The selected Agent owns Signal routing.
+- Define exactly one application topology: `Jidoka.Topology`. Its Controller
+  owns member startup, readiness, repair, and shutdown.
+- Define the topology director separately as `Jidoka.Topology.Director` and
+  start it as an application-owned Agent. It
+  receives lifecycle Signals and owns topology policy; it is not the OTP
+  supervisor for topology members.
+- Use topology keys such as `:alice`, `:bob`, and `:charlie` as the stable
+  application identities for fixed members.
+- Use the plain `Jidoka` module as the public application API. It is not a
+  process. HTTP, socket, DASP, jobs, and other entry points call this API.
+- The fixed topology is the only source of member identity and live Agent
+  definition during this spike. Do not add a parallel Agent catalog until the
+  Topology Controller can activate the stored definition directly.
 - Use trusted atoms for internal Agent identities. Serialize an identity as a
-  string at an external boundary, and resolve it against the loaded library.
+  string at an external boundary, and resolve it against the fixed topology.
   Never create an atom from external input.
-- `Jidoka.Ports.AgentLibrary` owns the outbound definition-storage contract.
-  `Jidoka.Ports.AgentRuntime` owns the outbound live-process contract.
-- Keep Jido calls in the Jido runtime adapter. Keep stored Agent documents and
-  their initial instance data behind an Agent library adapter.
 - Agent Actions are normal Jido Actions. They are application behavior behind
-  the Agent contract, not hexagonal ports or adapters by default.
-- Put Phoenix, database, network, and provider translation in adapters.
-  Dependencies point from adapters toward ports and the core, never from the
-  core toward adapters.
-- Define outbound ports as behaviours owned by the application core. Implement
-  those behaviours in adapter modules and inject the selected adapters.
-- Web controllers, LiveViews, jobs, and other entry points call `Jidoka.Agents`.
-  They must not manipulate an Agent Server directly.
+  the public API, not ports or adapters by default.
+- Keep Phoenix, database, network, and provider translation at the application
+  edge. Do not put process ownership or topology policy in those modules.
+- Web controllers, LiveViews, jobs, and other entry points must not manipulate
+  an AgentServer directly.
 - Start fixed Agents under OTP supervision after `Jidoka.Jido`. Use
   `:rest_for_one` when a fixed Agent depends on that Jido instance.
-- Tests must prove the boundary through the public port API and must confirm
-  that the expected Agent is running under the single Jido instance.
+- Tests must prove the public Jidoka API and the process ownership, identity,
+  isolation, readiness, and failure behavior of the topology.
 
 ## Project guidelines
 

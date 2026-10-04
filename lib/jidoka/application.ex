@@ -13,7 +13,19 @@ defmodule Jidoka.Application do
       {DNSCluster, query: Application.get_env(:jidoka, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Jidoka.PubSub},
       Jidoka.Jido,
-      {Jidoka.Agents, []},
+      Supervisor.child_spec(
+        {Jido.AgentServer,
+         jido: Jidoka.Jido,
+         agent: Jidoka.Topology.Director,
+         id: Jidoka.Topology.Director.ref().id,
+         restart: :transient},
+        id: Jidoka.Topology.Director
+      ),
+      {Jido.Topology.Controller,
+       jido: Jidoka.Jido,
+       topology: Jidoka.Topology.instance(),
+       lifecycle: Jidoka.Topology.Director.ref(),
+       repair: :manual},
       # Start to serve requests, typically the last entry
       JidokaWeb.Endpoint
     ]
