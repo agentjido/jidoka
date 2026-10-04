@@ -1,10 +1,5 @@
-defmodule Jidoka.AgentSpec do
-  @moduledoc """
-  Builds greeter requests for the sample Agent LiveView.
-
-  This module owns sample presets and form validation. `Jidoka.AgentDefinition`
-  owns the general data-defined Agent contract.
-  """
+defmodule JidokaWeb.AgentLive.Form do
+  @moduledoc false
 
   use Ecto.Schema
 
@@ -24,12 +19,10 @@ defmodule Jidoka.AgentSpec do
     field :name, :string
   end
 
-  @doc "Returns the sample Agent presets."
-  @spec presets() :: [map()]
+  @doc false
   def presets, do: @presets
 
-  @doc "Returns a changeset for the sample Agent form."
-  @spec changeset(map()) :: Ecto.Changeset.t()
+  @doc false
   def changeset(attrs \\ %{}) do
     %__MODULE__{}
     |> cast(attrs, [:id, :name])
@@ -43,8 +36,7 @@ defmodule Jidoka.AgentSpec do
     )
   end
 
-  @doc "Validates sample form input and returns a greeter creation request."
-  @spec request(map()) :: {:ok, map()} | {:error, Ecto.Changeset.t()}
+  @doc false
   def request(attrs) do
     attrs
     |> changeset()
@@ -52,8 +44,7 @@ defmodule Jidoka.AgentSpec do
     |> request_from_result()
   end
 
-  @doc "Returns the creation request for one named sample preset."
-  @spec preset_request(String.t()) :: {:ok, map()} | {:error, :unknown_agent_preset}
+  @doc false
   def preset_request(id) when is_binary(id) do
     case Enum.find(@presets, &(&1.id == id)) do
       nil -> {:error, :unknown_agent_preset}
@@ -63,8 +54,8 @@ defmodule Jidoka.AgentSpec do
 
   def preset_request(_id), do: {:error, :unknown_agent_preset}
 
-  defp request_from_result({:ok, spec}),
-    do: {:ok, Capabilities.greeter_request(spec.id, spec.name)}
+  defp request_from_result({:ok, form}),
+    do: {:ok, Capabilities.greeter_request(form.id, form.name)}
 
   defp request_from_result({:error, changeset}), do: {:error, changeset}
 end

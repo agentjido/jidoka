@@ -3,17 +3,20 @@ defmodule Jidoka.TopologyTest do
 
   alias Jido.Topology.Runtime
 
-  test "the lazy topology starts with no member Agents" do
+  test "the lazy topology owns one static AI Agent" do
     assert :ok = Runtime.await_ready(Jidoka.Jido, Jidoka.Topology.instance_id())
+
+    status = Runtime.status(Jidoka.Jido, Jidoka.Topology.instance_id())
 
     assert %{
              status: :ready,
              activation: :lazy,
-             active_members: 0,
-             dormant_members: 0,
-             agents: 0,
+             agents: 1,
              resources: 0
-           } = Runtime.status(Jidoka.Jido, Jidoka.Topology.instance_id())
+           } = status
+
+    assert status.active_members + status.dormant_members == 1
+    assert %{assistant: %Jido.AI.Profile{}} = Jidoka.Agents.Assistant.ai_profiles()
 
     assert Runtime.director(Jidoka.Jido, Jidoka.Topology.instance_id()) == nil
 

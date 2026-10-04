@@ -1,9 +1,15 @@
 defmodule Jidoka.AgentLibrary do
-  @moduledoc false
+  @moduledoc """
+  Runs Jidoka Agent use cases against the root topology.
+
+  The library owns no process and stores no parallel Agent data. It compiles
+  creation requests, changes the topology target, calls members, and returns
+  `Jidoka.AgentView` values to the public `Jidoka` facade.
+  """
 
   alias Jido.Agent.Authoring
   alias Jido.Topology.{Instance, Runtime}
-  alias Jidoka.{AgentDefinition, Capabilities}
+  alias Jidoka.{AgentDefinition, AgentView, Capabilities}
 
   @doc false
   def create(attrs, opts \\ []) do
@@ -28,9 +34,12 @@ defmodule Jidoka.AgentLibrary do
          {:ok, agents} <-
            Authoring.traverse(
              target.definition.agents,
-             &summary(&1, jido, topology_id, status)
+             &view(&1, jido, topology_id, status)
            ) do
-      agents = Enum.sort_by(agents, & &1["id"])
+      agents =
+        agents
+        |> Enum.filter(&(&1.source == :data_defined))
+        |> Enum.sort_by(& &1.id)
 
       {:ok, agents}
     else
@@ -43,12 +52,17 @@ defmodule Jidoka.AgentLibrary do
   def get(id, opts \\ [])
 
   def get(id, opts) when is_binary(id) do
-    with {:ok, agents} <- list(opts),
-         %{} = agent <- Enum.find(agents, &(&1["id"] == id)) do
+    {jido, topology_id} = context(opts)
+
+    with {:ok, entry} <- entry(jido, topology_id, id),
+         status when is_map(status) <- Runtime.status(jido, topology_id),
+         {:ok, %AgentView{source: :data_defined} = agent} <-
+           view(entry, jido, topology_id, status) do
       {:ok, agent}
     else
-      nil -> {:error, :agent_not_found}
+      {:ok, %AgentView{}} -> {:error, :agent_not_found}
       {:error, _reason} = error -> error
+      _other -> topology_error(:topology_unavailable)
     end
   end
 
@@ -64,7 +78,7 @@ defmodule Jidoka.AgentLibrary do
     with {:ok, entry} <- entry(jido, topology_id, id),
          {:ok, route} <- route(entry, signal_type),
          {:ok, input} <-
-           AgentDefinition.normalize_action_input(
+           Capabilities.normalize_action_input(
              route["action_id"],
              input,
              route["defaults"] || %{}
@@ -107,39 +121,11 @@ defmodule Jidoka.AgentLibrary do
     end
   end
 
-  defp summary(entry, jido, topology_id, status) do
-    definition = entry.definition
-    capability_data = definition.metadata["jidoka.capabilities"] || %{}
-    schema_id = capability_data["schema_id"]
-
-    with {:ok, schema} <- Capabilities.fetch(:schema, schema_id) do
-      {:ok,
-       %{
-         "id" => entry.key,
-         "name" => definition.metadata["display_name"] || definition.name,
-         "description" => definition.description,
-         "agent_type_id" => capability_data["agent_type_id"],
-         "schema_id" => schema_id,
-         "initial_state" => public_state(entry.initial_state, schema.state_keys),
-         "metadata" => Map.delete(definition.metadata, "jidoka.capabilities"),
-         "routes" => capability_data["routes"] || [],
-         "status" =>
-           if(is_pid(Runtime.whereis_member(jido, topology_id, entry.key)),
-             do: "running",
-             else: "dormant"
-           ),
-         "error" => member_error(status, entry.key)
-       }}
-    end
-  end
-
-  defp public_state(state, mapping) do
-    reverse = Map.new(mapping, fn {public, trusted} -> {trusted, public} end)
-
-    Map.new(state, fn {key, value} ->
-      public_key = if is_atom(key), do: Map.get(reverse, key, Atom.to_string(key)), else: key
-      {public_key, value}
-    end)
+  defp view(entry, jido, topology_id, status) do
+    AgentView.project(entry,
+      running?: is_pid(Runtime.whereis_member(jido, topology_id, entry.key)),
+      topology_status: status
+    )
   end
 
   defp context(opts) do
@@ -165,27 +151,18 @@ defmodule Jidoka.AgentLibrary do
   end
 
   defp member_error(%{restore_error: reason}) when not is_nil(reason),
-    do: public_error(reason)
+    do: %{"code" => error_code(reason)}
 
   defp member_error(%{errors: errors}) when map_size(errors) > 0,
     do: %{"code" => "member_unavailable"}
 
   defp member_error(_status), do: nil
 
-  defp member_error(%{restore_error: reason}, _key) when not is_nil(reason),
-    do: public_error(reason)
-
-  defp member_error(%{errors: errors}, key) do
-    if Map.has_key?(errors, key), do: %{"code" => "member_unavailable"}
-  end
-
   defp topology_error({:topology_unavailable, reason}),
     do: {:error, %{"code" => "topology_unavailable", "reason" => error_code(reason)}}
 
   defp topology_error(reason),
     do: {:error, %{"code" => "topology_unavailable", "reason" => error_code(reason)}}
-
-  defp public_error(reason), do: %{"code" => error_code(reason)}
 
   defp error_code(reason) when is_atom(reason), do: Atom.to_string(reason)
   defp error_code({code, _details}) when is_atom(code), do: Atom.to_string(code)

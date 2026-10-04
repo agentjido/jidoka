@@ -22,6 +22,7 @@ defmodule Jidoka.AIPersistenceCompatibilityTest do
     store = {Jido.Persistence.ETS, table: :"jidoka_ai_compatibility_#{suffix}"}
     definition = ai_definition()
     desired = desired_topology(topology_id, definition)
+    initial = Jido.Topology.new!(%{desired.definition | agents: []})
     registry = registry(desired, definition)
 
     start_supervised!(
@@ -32,7 +33,8 @@ defmodule Jidoka.AIPersistenceCompatibilityTest do
        codec_registry: registry}
     )
 
-    child = {Jidoka.Topology, jido: jido, id: topology_id, activation: :lazy}
+    child = {Runtime, jido: jido, id: topology_id, topology: initial, activation: :lazy}
+
     start_supervised!(child)
 
     assert :ok =

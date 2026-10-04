@@ -54,6 +54,14 @@ defmodule Jidoka.Capabilities do
   def fetch(kind, id), do: {:error, {:unknown_capability, kind, id}}
 
   @doc false
+  def normalize_action_input(action_id, input, defaults \\ %{}) do
+    with {:ok, action} <- fetch(:action, action_id),
+         {:ok, input} <- normalize_known_values(input, action.input_keys, :input),
+         {:ok, defaults} <- normalize_known_values(defaults, action.input_keys, :defaults),
+         do: action.value.validate_params(Map.merge(defaults, input))
+  end
+
+  @doc false
   def action_id(module) when is_atom(module) do
     case Enum.find(manifest(), &(&1.kind == :action and &1.value == module)) do
       nil -> {:error, :unknown_action}
@@ -101,7 +109,9 @@ defmodule Jidoka.Capabilities do
       ]
       |> Map.new(fn atom -> {"atoms/#{Atom.to_string(atom)}/v1", {:atom, atom}} end)
 
-    Map.merge(capabilities, atoms)
+    capabilities
+    |> Map.merge(atoms)
+    |> Map.put("agents/jidoka-assistant/v1", {:agent, Jidoka.Agents.Assistant})
   end
 
   defp manifest do
@@ -204,6 +214,30 @@ defmodule Jidoka.Capabilities do
 
   defp public_entries(kind),
     do: Enum.filter(manifest(), &(&1.kind == kind and &1.id != @topology_schema_id))
+
+  defp normalize_known_values(value, mapping, field)
+       when is_map(value) and not is_struct(value) do
+    Enum.reduce_while(value, {:ok, %{}}, fn {key, item}, {:ok, acc} ->
+      public_key = if is_atom(key), do: Atom.to_string(key), else: key
+
+      case Map.fetch(mapping, public_key) do
+        {:ok, trusted_key} -> {:cont, {:ok, Map.put(acc, trusted_key, item)}}
+        :error -> {:halt, invalid("Unknown #{field} field", %{field: public_key})}
+      end
+    end)
+  end
+
+  defp normalize_known_values(_value, _mapping, field),
+    do: invalid("#{field} must be an object")
+
+  defp invalid(message, details \\ %{}) do
+    {:error,
+     Jido.Error.validation_error(message,
+       kind: :input,
+       subject: __MODULE__,
+       details: details
+     )}
+  end
 
   defp stringify_maps(value) when is_list(value), do: Enum.map(value, &stringify_maps/1)
 

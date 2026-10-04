@@ -1,5 +1,11 @@
 defmodule Jidoka.AgentDefinition do
-  @moduledoc false
+  @moduledoc """
+  Compiles one external Jidoka authoring request into trusted Jido data.
+
+  This module is an input boundary. It validates stable capability IDs and
+  string-keyed values before it creates a neutral Jido Agent definition. It is
+  not an Agent process, a stored domain record, or a public view.
+  """
 
   alias Jido.Agent
   alias Jido.Agent.Authoring
@@ -9,18 +15,14 @@ defmodule Jidoka.AgentDefinition do
   @top_fields ~w(id agent_type_id name description schema_id initial_state metadata routes)
   @route_fields ~w(signal_type action_id defaults priority)
 
-  @enforce_keys [
-    :id,
-    :agent_type_id,
-    :schema_id,
-    :initial_state,
-    :metadata,
-    :routes,
-    :definition
-  ]
+  @enforce_keys [:id, :initial_state, :definition]
   defstruct @enforce_keys
 
-  @type t :: %__MODULE__{}
+  @type t :: %__MODULE__{
+          id: String.t(),
+          initial_state: map(),
+          definition: Agent.definition()
+        }
 
   @doc false
   @spec new(map()) :: {:ok, t()} | {:error, term()}
@@ -53,25 +55,13 @@ defmodule Jidoka.AgentDefinition do
       {:ok,
        %__MODULE__{
          id: id,
-         agent_type_id: agent_type_id,
-         schema_id: schema_id,
          initial_state: instance.state,
-         metadata: metadata,
-         routes: route_documents,
          definition: definition
        }}
     end
   end
 
   def new(attrs), do: invalid("Agent definition must be an object", %{value: attrs})
-
-  @doc false
-  def normalize_action_input(action_id, input, defaults \\ %{}) do
-    with {:ok, action} <- Capabilities.fetch(:action, action_id),
-         {:ok, input} <- normalize_known_values(input, action.input_keys, :input),
-         {:ok, defaults} <- normalize_known_values(defaults, action.input_keys, :defaults),
-         do: action.value.validate_params(Map.merge(defaults, input))
-  end
 
   defp definition(
          id,

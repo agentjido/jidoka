@@ -1,18 +1,19 @@
 defmodule JidokaWeb.AgentLive do
   use JidokaWeb, :live_view
 
-  alias Jidoka.AgentSpec
+  alias Jidoka.AgentView
+  alias JidokaWeb.AgentLive.Form
 
   @impl true
   def mount(_params, _session, socket) do
     socket =
       socket
-      |> stream_configure(:agents, dom_id: &"agent-#{&1["id"]}")
+      |> stream_configure(:agents, dom_id: &"agent-#{&1.id}")
       |> assign(:page_title, "Agent library")
-      |> assign(:presets, AgentSpec.presets())
+      |> assign(:presets, Form.presets())
       |> assign(:form, agent_form())
       |> assign(:greet_form, greet_form())
-      |> assign(:responses, %{})
+      |> assign(:agent_views, %{})
       |> load_agents()
 
     {:ok, socket}
@@ -22,7 +23,7 @@ defmodule JidokaWeb.AgentLive do
   def handle_event("validate", %{"agent" => params}, socket) do
     form =
       params
-      |> AgentSpec.changeset()
+      |> Form.changeset()
       |> Map.put(:action, :validate)
       |> to_form(as: :agent)
 
@@ -31,7 +32,7 @@ defmodule JidokaWeb.AgentLive do
 
   def handle_event("create", %{"agent" => params}, socket) do
     result =
-      with {:ok, request} <- AgentSpec.request(params) do
+      with {:ok, request} <- Form.request(params) do
         Jidoka.create_agent(request)
       end
 
@@ -39,7 +40,7 @@ defmodule JidokaWeb.AgentLive do
       {:ok, agent} ->
         socket =
           socket
-          |> put_flash(:info, "#{agent["name"]} is stored in the topology.")
+          |> put_flash(:info, "#{agent.name} is stored in the topology.")
           |> assign(:form, agent_form())
           |> load_agents()
 
@@ -54,11 +55,11 @@ defmodule JidokaWeb.AgentLive do
   end
 
   def handle_event("create-preset", %{"id" => id}, socket) do
-    with {:ok, request} <- AgentSpec.preset_request(id),
+    with {:ok, request} <- Form.preset_request(id),
          {:ok, agent} <- Jidoka.create_agent(request) do
       socket =
         socket
-        |> put_flash(:info, "#{agent["name"]} is stored in the topology.")
+        |> put_flash(:info, "#{agent.name} is stored in the topology.")
         |> load_agents()
 
       {:noreply, socket}
@@ -77,13 +78,17 @@ defmodule JidokaWeb.AgentLive do
         socket
       ) do
     case Jidoka.call(agent_id, "agent.greet", %{"message" => String.trim(message)}) do
-      {:ok, %{state: state}} ->
-        socket =
-          socket
-          |> assign(:responses, Map.put(socket.assigns.responses, agent_id, state.last_response))
-          |> load_agents()
-
-        {:noreply, socket}
+      {:ok, agent} ->
+        with %AgentView{} = view <- socket.assigns.agent_views[agent_id],
+             {:ok, view} <- AgentView.apply_agent(view, agent) do
+          {:noreply,
+           socket
+           |> assign(:agent_views, Map.put(socket.assigns.agent_views, agent_id, view))
+           |> stream_insert(:agents, view)}
+        else
+          nil -> {:noreply, put_flash(socket, :error, "Agent view is unavailable.")}
+          {:error, reason} -> {:noreply, put_flash(socket, :error, error_message(reason))}
+        end
 
       {:error, reason} ->
         {:noreply, put_flash(socket, :error, error_message(reason))}
@@ -95,7 +100,8 @@ defmodule JidokaWeb.AgentLive do
       {:ok, agents} ->
         socket
         |> assign(:agent_count, length(agents))
-        |> assign(:agent_ids, MapSet.new(agents, & &1["id"]))
+        |> assign(:agent_ids, MapSet.new(agents, & &1.id))
+        |> assign(:agent_views, Map.new(agents, &{&1.id, &1}))
         |> assign(:agents_empty?, agents == [])
         |> stream(:agents, agents, reset: true)
 
@@ -103,13 +109,14 @@ defmodule JidokaWeb.AgentLive do
         socket
         |> assign(:agent_count, 0)
         |> assign(:agent_ids, MapSet.new())
+        |> assign(:agent_views, %{})
         |> assign(:agents_empty?, true)
         |> stream(:agents, [], reset: true)
         |> put_flash(:error, error_message(reason))
     end
   end
 
-  defp agent_form, do: to_form(AgentSpec.changeset(), as: :agent)
+  defp agent_form, do: to_form(Form.changeset(), as: :agent)
 
   defp greet_form do
     %{"agent_id" => "", "message" => "Hello, Jidoka."}

@@ -2,7 +2,7 @@ defmodule Jidoka.AgentLibraryTest do
   use Jidoka.DataCase, async: false
 
   alias Jido.Topology.Runtime
-  alias Jidoka.{AgentLibrary, Capabilities}
+  alias Jidoka.{AgentLibrary, AgentView, Capabilities}
 
   test "a data-defined greeter survives a topology runtime restart" do
     topology_id = "test/" <> Ecto.UUID.generate()
@@ -11,10 +11,16 @@ defmodule Jidoka.AgentLibraryTest do
 
     start_supervised!(child)
 
-    assert {:ok, %{"id" => "alice", "name" => "Alice", "status" => "dormant"}} =
+    assert {:ok,
+            %AgentView{
+              id: "alice",
+              name: "Alice",
+              source: :data_defined,
+              status: :dormant
+            }} =
              AgentLibrary.create(Capabilities.greeter_request("alice", "Alice"), opts)
 
-    assert %{active_members: 0, dormant_members: 1, target_revision: 1} =
+    assert %{active_members: 0, dormant_members: 2, target_revision: 1} =
              Runtime.status(Jidoka.Jido, topology_id)
 
     assert {:ok,
@@ -30,7 +36,7 @@ defmodule Jidoka.AgentLibraryTest do
     stop_supervised!({Runtime, topology_id})
     start_supervised!(child)
 
-    assert {:ok, [%{"id" => "alice", "name" => "Alice", "status" => "dormant"}]} =
+    assert {:ok, [%AgentView{id: "alice", name: "Alice", status: :dormant}]} =
              AgentLibrary.list(opts)
 
     assert {:ok,
@@ -43,7 +49,7 @@ defmodule Jidoka.AgentLibraryTest do
               }
             }} = AgentLibrary.call("alice", "agent.greet", %{"message" => "Welcome back"}, opts)
 
-    assert {:ok, [%{"id" => "alice", "status" => "running"}]} = AgentLibrary.list(opts)
+    assert {:ok, [%AgentView{id: "alice", status: :running}]} = AgentLibrary.list(opts)
   end
 
   test "external Agent IDs stay validated strings" do

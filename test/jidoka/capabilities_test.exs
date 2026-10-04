@@ -2,7 +2,7 @@ defmodule Jidoka.CapabilitiesTest do
   use Jidoka.DataCase, async: false
 
   alias Jido.Topology.Runtime
-  alias Jidoka.{AgentLibrary, Capabilities}
+  alias Jidoka.{AgentLibrary, AgentView, Capabilities}
 
   test "the public catalog is a safe view of stable private capabilities" do
     registry = Capabilities.registry()
@@ -27,6 +27,11 @@ defmodule Jidoka.CapabilitiesTest do
 
     assert {:ok, counter_schema} =
              Jido.Codec.Registry.resolve(registry, "schemas/counter/v1", :schema)
+
+    assert {:ok, Jidoka.Agents.Assistant} =
+             Jido.Codec.Registry.resolve(registry, "agents/jidoka-assistant/v1", :agent)
+
+    assert {:ok, _document} = Jido.Topology.Codec.encode(Jidoka.Topology.topology(), registry)
 
     assert {:ok,
             %{
@@ -62,9 +67,9 @@ defmodule Jidoka.CapabilitiesTest do
     assert %{
              "status" => "ready",
              "ready" => true,
-             "agents" => 0,
+             "agents" => 1,
              "active_members" => 0,
-             "dormant_members" => 0
+             "dormant_members" => 1
            } = AgentLibrary.status(opts)
 
     counter = %{
@@ -89,17 +94,18 @@ defmodule Jidoka.CapabilitiesTest do
     }
 
     assert {:ok,
-            %{
-              "id" => "counter-one",
-              "schema_id" => "schemas/counter/v1",
-              "status" => "dormant",
-              "routes" => [_, _]
+            %AgentView{
+              id: "counter-one",
+              source: :data_defined,
+              schema_id: "schemas/counter/v1",
+              status: :dormant,
+              operations: [_, _]
             }} = AgentLibrary.create(counter, opts)
 
-    assert {:ok, %{"id" => "greeter-one", "schema_id" => "schemas/greeter/v1"}} =
+    assert {:ok, %AgentView{id: "greeter-one", schema_id: "schemas/greeter/v1"}} =
              AgentLibrary.create(Capabilities.greeter_request("greeter-one", "Greeter One"), opts)
 
-    assert %{target_revision: 2, active_members: 0, dormant_members: 2} =
+    assert %{target_revision: 2, active_members: 0, dormant_members: 3} =
              Runtime.status(Jidoka.Jido, topology_id)
 
     assert {:ok, %{state: %{count: 7, last_change: 2}}} =
@@ -109,8 +115,8 @@ defmodule Jidoka.CapabilitiesTest do
              AgentLibrary.call("counter-one", "counter.reset", %{}, opts)
 
     assert {:ok, agents} = AgentLibrary.list(opts)
-    assert Enum.all?(agents, &public_document?/1)
-    assert Enum.find(agents, &(&1["id"] == "greeter-one"))["status"] == "dormant"
+    assert Enum.all?(agents, &(AgentView.to_map(&1) |> public_document?()))
+    assert Enum.find(agents, &(&1.id == "greeter-one")).status == :dormant
   end
 
   test "invalid capabilities do not change the accepted target" do
@@ -153,7 +159,7 @@ defmodule Jidoka.CapabilitiesTest do
 
     for request <- invalid do
       assert {:error, _reason} = AgentLibrary.create(request, opts)
-      assert %{target_revision: 0, agents: 0} = Runtime.status(Jidoka.Jido, topology_id)
+      assert %{target_revision: 0, agents: 1} = Runtime.status(Jidoka.Jido, topology_id)
     end
 
     assert_raise ArgumentError, fn -> String.to_existing_atom(unknown) end
