@@ -14,34 +14,30 @@ This is a web application written using the Phoenix web framework.
 - Start exactly one application Jido instance: `Jidoka.Jido`.
 - Start exactly one application topology child after it:
   `{Jidoka.Topology, jido: Jidoka.Jido, id: "jidoka", activation: :lazy}`.
-- The generated Topology runtime owns the director AgentServer, idle
-  Controller, on-demand member activation, readiness, repair, and shutdown.
-- Define the topology director with the root `agent` and `routes` blocks in
-  `Jidoka.Topology`. The Topology runtime starts it before the Controller. It
-  receives lifecycle Signals and owns topology policy; it is not the OTP
-  supervisor for topology members.
-- Use topology keys such as `:alice`, `:bob`, and `:charlie` as the stable
-  application identities for fixed members.
-- Define local Signal buses as topology-owned resources. Declare member
-  subscriptions in the topology so the runtime can activate their dependency
-  closure on demand.
+- The generated Topology runtime owns the idle Controller, on-demand member
+  activation, readiness, repair, and shutdown.
+- Start the root topology without a director or member Agents. Do not define
+  product Agents in compiled Jidoka code.
+- All future Agents must run as members of the root topology or one of its
+  child topologies. Do not start an independent AgentServer.
 - Use the plain `Jidoka` module as the public application API. It is not a
   process. HTTP, socket, DASP, jobs, and other entry points call this API.
-- The fixed topology is the only source of member identity and live Agent
-  definition during this spike. Its members stay dormant until the Topology
-  runtime activates them. Do not add a parallel Agent catalog until Topology
-  can activate the stored definition directly.
-- Use trusted atoms for internal Agent identities. Serialize an identity as a
-  string at an external boundary, and resolve it against the fixed topology.
-  Never create an atom from external input.
+- Agent membership and definitions must come from data supplied to the
+  Topology runtime. Do not add a parallel process that starts Agents outside
+  the Topology runtime.
+- Use `Jido.Persistence.Ecto` with `Jidoka.Repo` for Agent checkpoints and
+  Topology targets. Do not create a second application persistence format for
+  data already owned by Jido core.
+- Keep external Agent identities as strings and validate them against loaded
+  data. Never create an atom from external input.
 - Agent Actions are normal Jido Actions. They are application behavior behind
   the public API, not ports or adapters by default.
 - Keep Phoenix, database, network, and provider translation at the application
   edge. Do not put process ownership or topology policy in those modules.
 - Web controllers, LiveViews, jobs, and other entry points must not manipulate
   an AgentServer directly.
-- Do not start the director, Controller, Bus, or member AgentServers as
-  separate application children. The Topology runtime owns those processes.
+- Do not start a Controller, Bus, or member AgentServer as a separate
+  application child. The Topology runtime owns those processes.
 - Tests must prove the public Jidoka API and the process ownership, identity,
   isolation, readiness, and failure behavior of the topology.
 

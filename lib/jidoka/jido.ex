@@ -3,5 +3,6 @@ defmodule Jidoka.Jido do
 
   use Jido,
     otp_app: :jidoka,
-    namespace: "jidoka/primary"
+    namespace: "jidoka/primary",
+    persistence: {Jido.Persistence.Ecto, repo: Jidoka.Repo}
 end
