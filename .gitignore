@@ -35,3 +35,7 @@ jidoka-*.tar
 npm-debug.log
 /assets/node_modules/
 
+# Local provider credentials. Keep the documented template in Git.
+.env
+.env.*
+!.env.example

@@ -11,6 +11,19 @@ config :jidoka,
   ecto_repos: [Jidoka.Repo],
   generators: [timestamp_type: :utc_datetime]
 
+# Jido AI model roles use ReqLLM model identifiers. ReqLLM loads provider
+# credentials from the local .env file when the application starts.
+config :jido_ai,
+  model_aliases: %{
+    fast: "anthropic:claude-haiku-4-5",
+    capable: "anthropic:claude-sonnet-4-5",
+    thinking: "anthropic:claude-sonnet-4-5",
+    reasoning: "anthropic:claude-sonnet-4-5",
+    planning: "anthropic:claude-sonnet-4-5",
+    image: "openai:gpt-image-1",
+    embedding: "openai:text-embedding-3-small"
+  }
+
 # Configure the endpoint
 config :jidoka, JidokaWeb.Endpoint,
   url: [host: "localhost"],

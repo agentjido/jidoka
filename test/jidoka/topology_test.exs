@@ -17,7 +17,7 @@ defmodule Jidoka.TopologyTest do
 
     assert Runtime.director(Jidoka.Jido, Jidoka.Topology.instance_id()) == nil
 
-    assert {:error, :unknown_member} =
-             Jidoka.call(:missing, "agent.greet", %{message: "hello"})
+    assert {:error, :agent_not_found} =
+             Jidoka.call("missing", "agent.greet", %{"message" => "hello"})
   end
 end
