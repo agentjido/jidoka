@@ -32,9 +32,9 @@ defmodule Jidoka.TopologyTest do
     assert :ok = Jidoka.await_ready()
     assert %{agents: 3, status: :ready} = Jidoka.topology_status()
 
-    assert {:ok, director} = Jidoka.Topology.Director.process()
+    assert {:ok, director} = Jidoka.Topology.director()
     assert is_pid(director)
-    assert Jido.AgentServer.agent(director).module == Jidoka.Topology.Director
+    assert Jido.AgentServer.agent(director).module == Jidoka.Topology
 
     for {identity, member} <- live_agents() do
       topology = Jido.AgentServer.agent(member).metadata["jido.topology"]
@@ -43,7 +43,7 @@ defmodule Jidoka.TopologyTest do
     end
 
     before = Jido.AgentServer.agent(director).state.reconcile_requests
-    assert {:ok, signal} = Jidoka.Topology.Director.reconcile_signal(%{})
+    assert {:ok, signal} = Jidoka.Topology.reconcile_signal(%{})
     assert {:ok, committed} = Jido.AgentServer.call(director, signal)
     assert committed.state.reconcile_requests == before + 1
     assert :ok = Jidoka.await_ready()

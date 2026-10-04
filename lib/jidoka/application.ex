@@ -16,15 +16,15 @@ defmodule Jidoka.Application do
       Supervisor.child_spec(
         {Jido.AgentServer,
          jido: Jidoka.Jido,
-         agent: Jidoka.Topology.Director,
-         id: Jidoka.Topology.Director.ref().id,
+         agent: Jidoka.Topology,
+         id: Jidoka.Topology.director_ref().id,
          restart: :transient},
-        id: Jidoka.Topology.Director
+        id: {Jidoka.Topology, :director}
       ),
       {Jido.Topology.Controller,
        jido: Jidoka.Jido,
        topology: Jidoka.Topology.instance(),
-       lifecycle: Jidoka.Topology.Director.ref(),
+       lifecycle: Jidoka.Topology.director_ref(),
        repair: :manual},
       # Start to serve requests, typically the last entry
       JidokaWeb.Endpoint

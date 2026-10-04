@@ -1,14 +1,40 @@
 defmodule Jidoka.Topology do
   @moduledoc """
-  The one fixed Jidoka topology definition.
+  The combined director Agent and fixed Jidoka topology definition.
 
-  Its Controller owns member lifecycle. `Jidoka.Topology.Director` owns
-  topology policy in a separate AgentServer.
+  The director owns policy in an application-owned AgentServer. The Topology
+  Controller owns member lifecycle in a separate supervision tree.
   """
 
   use Jido.Topology, name: "jidoka_topology"
 
   @instance_id "jidoka"
+  @director_id "jidoka/director"
+
+  agent do
+    schema(
+      Zoi.object(%{
+        lifecycle_events: Zoi.list(Zoi.string()) |> Zoi.default([]),
+        reconcile_requests: Zoi.integer() |> Zoi.min(0) |> Zoi.default(0)
+      })
+    )
+  end
+
+  routes do
+    signal_source("/jidoka/topology/director")
+
+    route("jidoka.topology.reconcile", Jidoka.Topology.Actions.Reconcile, as: :reconcile)
+
+    route "jido.topology.lifecycle.**" do
+      action _input, context: context do
+        {:ok,
+         %{
+           context.agent_state
+           | lifecycle_events: context.agent_state.lifecycle_events ++ [context.signal.type]
+         }}
+      end
+    end
+  end
 
   topology do
     agents do
@@ -47,4 +73,17 @@ defmodule Jidoka.Topology do
   def controller do
     Jido.Topology.Controller.whereis(Jidoka.Jido, @instance_id)
   end
+
+  @doc "Returns the stable Ref for the application-owned director Agent."
+  @spec director_ref() :: Jido.Agent.Ref.t()
+  def director_ref do
+    Jido.Agent.Ref.new!(
+      namespace: Jidoka.Jido.__jido_namespace__(),
+      id: @director_id
+    )
+  end
+
+  @doc "Returns the running director Agent or a not-found error."
+  @spec director() :: {:ok, pid()} | {:error, term()}
+  def director, do: Jidoka.Jido.resolve_agent(director_ref())
 end

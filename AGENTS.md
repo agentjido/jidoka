@@ -11,10 +11,10 @@ This is a web application written using the Phoenix web framework.
 - Start exactly one application Jido instance: `Jidoka.Jido`.
 - Define exactly one application topology: `Jidoka.Topology`. Its Controller
   owns member startup, readiness, repair, and shutdown.
-- Define the topology director separately as `Jidoka.Topology.Director` and
-  start it as an application-owned Agent. It
-  receives lifecycle Signals and owns topology policy; it is not the OTP
-  supervisor for topology members.
+- Define the topology director with the root `agent` and `routes` blocks in
+  `Jidoka.Topology`. Start it as an application-owned AgentServer. It receives
+  lifecycle Signals and owns topology policy; it is not the OTP supervisor for
+  topology members.
 - Use topology keys such as `:alice`, `:bob`, and `:charlie` as the stable
   application identities for fixed members.
 - Use the plain `Jidoka` module as the public application API. It is not a
