@@ -12,15 +12,15 @@ defmodule Jidoka.Application do
       Jidoka.Repo,
       {DNSCluster, query: Application.get_env(:jidoka, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Jidoka.PubSub},
-      # Start a worker by calling: Jidoka.Worker.start_link(arg)
-      # {Jidoka.Worker, arg},
+      Jidoka.Jido,
+      {Jidoka.Agents, []},
       # Start to serve requests, typically the last entry
       JidokaWeb.Endpoint
     ]
 
     # See https://elixir.hexdocs.pm/Supervisor.html
     # for other strategies and supported options
-    opts = [strategy: :one_for_one, name: Jidoka.Supervisor]
+    opts = [strategy: :rest_for_one, name: Jidoka.Supervisor]
     Supervisor.start_link(children, opts)
   end
 

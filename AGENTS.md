@@ -1,5 +1,36 @@
 This is a web application written using the Phoenix web framework.
 
+## Architecture
+
+- Use hexagonal architecture. Keep the application core independent from
+  Phoenix, Jido, Ecto, and other infrastructure libraries.
+- Start exactly one application Jido instance: `Jidoka.Jido`.
+- Agent definitions are data managed by the Agent library. An Agent is not a
+  hexagonal port.
+- `Jidoka.Agents` is the transport-neutral inbound boundary. HTTP, socket, and
+  other inbound adapters read its Agent contracts and select one Agent by its
+  stable identity. The selected Agent owns Signal routing.
+- Use trusted atoms for internal Agent identities. Serialize an identity as a
+  string at an external boundary, and resolve it against the loaded library.
+  Never create an atom from external input.
+- `Jidoka.Ports.AgentLibrary` owns the outbound definition-storage contract.
+  `Jidoka.Ports.AgentRuntime` owns the outbound live-process contract.
+- Keep Jido calls in the Jido runtime adapter. Keep stored Agent documents and
+  their initial instance data behind an Agent library adapter.
+- Agent Actions are normal Jido Actions. They are application behavior behind
+  the Agent contract, not hexagonal ports or adapters by default.
+- Put Phoenix, database, network, and provider translation in adapters.
+  Dependencies point from adapters toward ports and the core, never from the
+  core toward adapters.
+- Define outbound ports as behaviours owned by the application core. Implement
+  those behaviours in adapter modules and inject the selected adapters.
+- Web controllers, LiveViews, jobs, and other entry points call `Jidoka.Agents`.
+  They must not manipulate an Agent Server directly.
+- Start fixed Agents under OTP supervision after `Jidoka.Jido`. Use
+  `:rest_for_one` when a fixed Agent depends on that Jido instance.
+- Tests must prove the boundary through the public port API and must confirm
+  that the expected Agent is running under the single Jido instance.
+
 ## Project guidelines
 
 - Use `mix precommit` alias when you are done with all changes and fix any pending issues
