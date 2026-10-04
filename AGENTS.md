@@ -2,6 +2,9 @@ This is a web application written using the Phoenix web framework.
 
 ## Architecture
 
+- This spike integrates the supervised Topology runtime from
+  [agentjido/jido#396](https://github.com/agentjido/jido/pull/396) through the
+  local `../jido` path dependency.
 - During the process-architecture spike, make OTP ownership, startup, failure,
   and readiness explicit before adding ports and adapters.
 - Keep the public Jidoka API transport-neutral. Add a port only for a real
@@ -9,19 +12,25 @@ This is a web application written using the Phoenix web framework.
 - Jido is the required runtime engine for Jidoka. Do not hide it behind a
   speculative runtime port.
 - Start exactly one application Jido instance: `Jidoka.Jido`.
-- Define exactly one application topology: `Jidoka.Topology`. Its Controller
-  owns member startup, readiness, repair, and shutdown.
+- Start exactly one application topology child after it:
+  `{Jidoka.Topology, jido: Jidoka.Jido, id: "jidoka", activation: :lazy}`.
+- The generated Topology runtime owns the director AgentServer, idle
+  Controller, on-demand member activation, readiness, repair, and shutdown.
 - Define the topology director with the root `agent` and `routes` blocks in
-  `Jidoka.Topology`. Start it as an application-owned AgentServer. It receives
-  lifecycle Signals and owns topology policy; it is not the OTP supervisor for
-  topology members.
+  `Jidoka.Topology`. The Topology runtime starts it before the Controller. It
+  receives lifecycle Signals and owns topology policy; it is not the OTP
+  supervisor for topology members.
 - Use topology keys such as `:alice`, `:bob`, and `:charlie` as the stable
   application identities for fixed members.
+- Define local Signal buses as topology-owned resources. Declare member
+  subscriptions in the topology so the runtime can activate their dependency
+  closure on demand.
 - Use the plain `Jidoka` module as the public application API. It is not a
   process. HTTP, socket, DASP, jobs, and other entry points call this API.
 - The fixed topology is the only source of member identity and live Agent
-  definition during this spike. Do not add a parallel Agent catalog until the
-  Topology Controller can activate the stored definition directly.
+  definition during this spike. Its members stay dormant until the Topology
+  runtime activates them. Do not add a parallel Agent catalog until Topology
+  can activate the stored definition directly.
 - Use trusted atoms for internal Agent identities. Serialize an identity as a
   string at an external boundary, and resolve it against the fixed topology.
   Never create an atom from external input.
@@ -31,8 +40,8 @@ This is a web application written using the Phoenix web framework.
   edge. Do not put process ownership or topology policy in those modules.
 - Web controllers, LiveViews, jobs, and other entry points must not manipulate
   an AgentServer directly.
-- Start fixed Agents under OTP supervision after `Jidoka.Jido`. Use
-  `:rest_for_one` when a fixed Agent depends on that Jido instance.
+- Do not start the director, Controller, Bus, or member AgentServers as
+  separate application children. The Topology runtime owns those processes.
 - Tests must prove the public Jidoka API and the process ownership, identity,
   isolation, readiness, and failure behavior of the topology.
 

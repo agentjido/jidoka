@@ -1,118 +1,118 @@
 defmodule Jidoka.TopologyTest do
   use ExUnit.Case, async: false
 
-  test "the fixed topology is the only member identity source" do
-    assert Jidoka.identities() == [:alice, :bob, :charlie]
+  alias Jido.Topology.Runtime
 
-    assert {:ok, :alice} = Jidoka.resolve_identity("alice")
-    assert {:ok, :bob} = Jidoka.resolve_identity("bob")
-    assert {:ok, :charlie} = Jidoka.resolve_identity("charlie")
-    assert {:error, :agent_not_found} = Jidoka.resolve_identity("unknown")
+  test "the fixed topology declares its member identities" do
+    assert Jidoka.Topology.member_identities() == [:alice, :bob, :charlie]
   end
 
-  test "Alice, Bob, and Charlie live at the same time" do
-    assert :ok = Jidoka.await_ready()
+  test "the lazy topology starts its director and activates members on demand" do
+    assert :ok = Runtime.await_ready(Jidoka.Jido, Jidoka.Topology.instance_id())
 
-    live_agents = live_agents()
-    assert Enum.map(live_agents, &elem(&1, 0)) == [:alice, :bob, :charlie]
+    assert %{
+             status: :ready,
+             activation: :lazy,
+             active_members: 0,
+             dormant_members: 3
+           } = Runtime.status(Jidoka.Jido, Jidoka.Topology.instance_id())
 
-    assert live_agents
-           |> Enum.map(&elem(&1, 1))
-           |> Enum.uniq()
-           |> length() == 3
-
-    assert Enum.all?(live_agents, fn {_identity, server} ->
-             Jido.AgentServer.agent(server).module == Jidoka.Topology.Member
-           end)
-  end
-
-  test "one Controller owns the fixed topology and its director is separate" do
-    controller = Jidoka.Topology.controller()
-    assert is_pid(controller)
-    assert :ok = Jidoka.await_ready()
-    assert %{agents: 3, status: :ready} = Jidoka.topology_status()
-
-    assert {:ok, director} = Jidoka.Topology.director()
+    director = Runtime.director(Jidoka.Jido, Jidoka.Topology.instance_id())
     assert is_pid(director)
     assert Jido.AgentServer.agent(director).module == Jidoka.Topology
 
-    for {identity, member} <- live_agents() do
-      topology = Jido.AgentServer.agent(member).metadata["jido.topology"]
-      assert topology.id == Jidoka.Topology.instance_id()
-      assert topology.key == "agent/#{identity}"
+    for identity <- Jidoka.Topology.member_identities() do
+      assert Runtime.whereis_member(Jidoka.Jido, Jidoka.Topology.instance_id(), identity) == nil
     end
 
-    before = Jido.AgentServer.agent(director).state.reconcile_requests
-    assert {:ok, signal} = Jidoka.Topology.reconcile_signal(%{})
-    assert {:ok, committed} = Jido.AgentServer.call(director, signal)
-    assert committed.state.reconcile_requests == before + 1
-    assert :ok = Jidoka.await_ready()
-  end
+    assert {:ok, alice} = Jidoka.call(:alice, "agent.greet", %{message: "hello"})
+    assert alice.state.last_response == "Alice heard: hello"
 
-  test "each live Agent keeps independent state" do
-    before =
-      Map.new(live_agents(), fn {identity, server} ->
-        snapshot = Jido.AgentServer.snapshot(server)
-        {identity, {snapshot.agent.state.handled_count, snapshot.state_version}}
-      end)
+    alice_server = member_process!(:alice)
+    assert Runtime.whereis_member(Jidoka.Jido, Jidoka.Topology.instance_id(), :bob) == nil
+    assert Runtime.whereis_member(Jidoka.Jido, Jidoka.Topology.instance_id(), :charlie) == nil
 
-    results =
-      [:alice, :bob, :charlie]
-      |> Task.async_stream(
-        fn identity ->
-          {identity, Jidoka.call(identity, "agent.greet", %{message: "hello"})}
-        end,
-        timeout: :infinity
-      )
-      |> Map.new(fn
-        {:ok, {identity, {:ok, agent}}} -> {identity, agent}
-      end)
+    assert %{
+             active_members: 1,
+             dormant_members: 2
+           } = Runtime.status(Jidoka.Jido, Jidoka.Topology.instance_id())
 
-    assert results.alice.state.last_response == "Alice heard: hello"
-    assert results.bob.state.last_response == "Bob heard: hello"
-    assert results.charlie.state.last_response == "Charlie heard: hello"
+    assert {:ok, alice} = Jidoka.call(:alice, "agent.greet", %{message: "again"})
+    assert alice.state.last_response == "Alice heard: again"
+    assert member_process!(:alice) == alice_server
 
-    for identity <- [:alice, :bob, :charlie] do
-      {handled_count, state_version} = before[identity]
-      assert results[identity].state.handled_count == handled_count + 1
+    assert {:ok, signal} =
+             Jido.Signal.new("agent.greet", %{message: "hello from the bus"},
+               source: "/jidoka/bus"
+             )
 
-      server = member_process!(identity)
-      assert Jido.AgentServer.snapshot(server).state_version > state_version
-    end
-  end
+    assert {:ok, [_record]} =
+             Runtime.publish(
+               Jidoka.Jido,
+               Jidoka.Topology.instance_id(),
+               Jidoka.Topology.signal_bus_key(),
+               [signal]
+             )
 
-  test "the topology supervisor restarts a failed member" do
-    assert :ok = Jidoka.await_ready()
-    before = member_process!(:bob)
-    monitor = Process.monitor(before)
+    assert_eventually(fn ->
+      state = Jido.AgentServer.agent(alice_server).state
+      state.last_response == "Alice heard: hello from the bus"
+    end)
 
-    Process.exit(before, :kill)
-    assert_receive {:DOWN, ^monitor, :process, ^before, :killed}
-    assert :ok = Jidoka.await_ready()
+    assert Runtime.whereis_member(Jidoka.Jido, Jidoka.Topology.instance_id(), :bob) == nil
+    assert Runtime.whereis_member(Jidoka.Jido, Jidoka.Topology.instance_id(), :charlie) == nil
 
-    after_restart = member_process!(:bob)
-    assert after_restart != before
-    assert Jido.AgentServer.agent(after_restart).module == Jidoka.Topology.Member
-  end
+    assert %{
+             active_members: 1,
+             dormant_members: 2
+           } = Runtime.status(Jidoka.Jido, Jidoka.Topology.instance_id())
 
-  test "identity selects the Agent and the Agent owns Signal routing" do
+    assert {:ok, bob} = Jidoka.call(:bob, "agent.greet", %{message: "hello"})
+    assert bob.state.last_response == "Bob heard: hello"
+
+    bob_before = member_process!(:bob)
+    monitor = Process.monitor(bob_before)
+    Process.exit(bob_before, :kill)
+    assert_receive {:DOWN, ^monitor, :process, ^bob_before, :killed}
+
+    assert_eventually(fn ->
+      case Runtime.whereis_member(Jidoka.Jido, Jidoka.Topology.instance_id(), :bob) do
+        bob_after when is_pid(bob_after) -> bob_after != bob_before
+        nil -> false
+      end
+    end)
+
     assert {:error, %Jido.Error.RoutingError{}} =
              Jidoka.call(:alice, "agent.internal", %{})
 
-    assert {:error, :agent_not_found} =
+    assert {:error, :unknown_member} =
              Jidoka.call(:unknown, "agent.greet", %{message: "hello"})
   end
 
-  defp live_agents do
-    Enum.map(Jidoka.identities(), fn identity -> {identity, member_process!(identity)} end)
-  end
-
   defp member_process!(identity) do
-    controller = Jidoka.Topology.controller()
-    assert is_pid(controller)
+    server =
+      Runtime.whereis_member(
+        Jidoka.Jido,
+        Jidoka.Topology.instance_id(),
+        identity
+      )
 
-    server = Jido.Topology.Controller.whereis_agent(controller, identity)
     assert is_pid(server)
     server
   end
+
+  defp assert_eventually(assertion, attempts \\ 100)
+
+  defp assert_eventually(assertion, attempts) when attempts > 0 do
+    if assertion.() do
+      :ok
+    else
+      token = make_ref()
+      Process.send_after(self(), {:retry_assertion, token}, 10)
+      assert_receive {:retry_assertion, ^token}, 100
+      assert_eventually(assertion, attempts - 1)
+    end
+  end
+
+  defp assert_eventually(_assertion, 0), do: flunk("condition did not become true")
 end

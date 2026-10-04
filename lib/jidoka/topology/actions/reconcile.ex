@@ -7,7 +7,7 @@ defmodule Jidoka.Topology.Actions.Reconcile do
 
   @impl Jido.Action
   def run(_input, %{agent_state: state}) do
-    case Jidoka.Topology.controller() do
+    case Jido.Topology.Runtime.controller(Jidoka.Jido, Jidoka.Topology.instance_id()) do
       controller when is_pid(controller) ->
         with :ok <- Jido.Topology.Controller.reconcile(controller) do
           {:ok, %{state | reconcile_requests: state.reconcile_requests + 1}}

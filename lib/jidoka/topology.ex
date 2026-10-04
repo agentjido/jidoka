@@ -1,15 +1,14 @@
 defmodule Jidoka.Topology do
   @moduledoc """
-  The combined director Agent and fixed Jidoka topology definition.
+  The combined director Agent and lazy Jidoka topology definition.
 
-  The director owns policy in an application-owned AgentServer. The Topology
-  Controller owns member lifecycle in a separate supervision tree.
+  The generated Topology runtime starts the director and an idle Controller.
+  It activates members and their dependencies on demand.
   """
 
   use Jido.Topology, name: "jidoka_topology"
 
   @instance_id "jidoka"
-  @director_id "jidoka/director"
 
   agent do
     schema(
@@ -50,15 +49,21 @@ defmodule Jidoka.Topology do
         initial_state(%{display_name: "Charlie"})
       end
     end
+
+    resources do
+      bus(:signals)
+    end
+
+    connections do
+      subscribe(:alice, to: :signals, path: "agent.greet")
+      subscribe(:bob, to: :signals, path: "agent.greet")
+      subscribe(:charlie, to: :signals, path: "agent.greet")
+    end
   end
 
   @doc "Returns the stable identity of the one Jidoka topology instance."
   @spec instance_id() :: String.t()
   def instance_id, do: @instance_id
-
-  @doc "Returns the fixed topology instance."
-  @spec instance() :: Jido.Topology.Instance.t()
-  def instance, do: new!(id: @instance_id)
 
   @doc "Returns the trusted member identities declared by this topology."
   @spec member_identities() :: [atom()]
@@ -68,22 +73,7 @@ defmodule Jidoka.Topology do
     |> Enum.sort()
   end
 
-  @doc "Returns the running Topology Controller or nil."
-  @spec controller() :: pid() | nil
-  def controller do
-    Jido.Topology.Controller.whereis(Jidoka.Jido, @instance_id)
-  end
-
-  @doc "Returns the stable Ref for the application-owned director Agent."
-  @spec director_ref() :: Jido.Agent.Ref.t()
-  def director_ref do
-    Jido.Agent.Ref.new!(
-      namespace: Jidoka.Jido.__jido_namespace__(),
-      id: @director_id
-    )
-  end
-
-  @doc "Returns the running director Agent or a not-found error."
-  @spec director() :: {:ok, pid()} | {:error, term()}
-  def director, do: Jidoka.Jido.resolve_agent(director_ref())
+  @doc "Returns the trusted key of the topology-owned local Signal Bus."
+  @spec signal_bus_key() :: atom()
+  def signal_bus_key, do: :signals
 end
