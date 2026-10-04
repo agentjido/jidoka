@@ -9,7 +9,14 @@ defmodule Jidoka.AgentView do
   alias Jido.Agent
   alias Jido.Agent.Authoring
   alias Jido.Codec.Registry
-  alias Jidoka.Capabilities
+  alias Jidoka.{Capabilities, CodecRegistry}
+
+  @core_agent_id "agents/core/v1"
+  @greeter_schema_id "schemas/greeter/v1"
+  @assistant_schema_id "schemas/assistant/v1"
+  @greet_action_id "actions/greet/v1"
+  @assistant_profile_id "ai-profiles/assistant/v1"
+  @fast_model_id "models/fast/v1"
 
   @enforce_keys [
     :id,
@@ -119,17 +126,85 @@ defmodule Jidoka.AgentView do
     }
   end
 
+  @doc "Returns public descriptions of the available Agent capabilities."
+  @spec capabilities() :: map()
+  def capabilities do
+    %{
+      "agent_types" => public_capabilities(:agent, [:id, :name, :description]),
+      "schemas" => public_capabilities(:schema, [:id, :name, :description, :fields]),
+      "actions" => public_capabilities(:action, [:id, :name, :description, :input, :schemas]),
+      "ai_profiles" => public_capabilities(:ai_profile, [:id, :name, :description]),
+      "models" => public_capabilities(:model, [:id, :name, :description])
+    }
+  end
+
+  @doc false
+  def greeter_request(id, display_name) do
+    %{
+      "id" => id,
+      "agent_type_id" => @core_agent_id,
+      "name" => display_name,
+      "description" => "A data-defined Jidoka greeting Agent",
+      "schema_id" => @greeter_schema_id,
+      "initial_state" => %{"label" => display_name},
+      "metadata" => %{"kind" => "greeter", "display_name" => display_name},
+      "routes" => [
+        %{"signal_type" => "agent.greet", "action_id" => @greet_action_id, "defaults" => %{}}
+      ]
+    }
+  end
+
+  @doc false
+  def assistant_request(id, display_name) do
+    %{
+      "id" => id,
+      "agent_type_id" => @core_agent_id,
+      "name" => display_name,
+      "description" => "A data-defined Jidoka AI Agent",
+      "schema_id" => @assistant_schema_id,
+      "initial_state" => %{},
+      "metadata" => %{"kind" => "assistant", "display_name" => display_name},
+      "ai_profiles" => [
+        %{
+          "profile_id" => @assistant_profile_id,
+          "model_id" => @fast_model_id,
+          "instructions" => "Answer clearly in one short sentence.",
+          "controls" => %{
+            "timeout" => 120_000,
+            "max_iterations" => 2,
+            "max_model_calls" => 2
+          },
+          "result_field" => "answer"
+        }
+      ],
+      "routes" => [
+        %{
+          "signal_type" => "agent.ask",
+          "ai_profile_id" => @assistant_profile_id
+        }
+      ]
+    }
+  end
+
   defp agent_type_id(_definition, %{"agent_type_id" => id}) when is_binary(id), do: id
 
   defp agent_type_id(definition, _capability_data) do
     identifier(:agent, definition.module)
   end
 
+  defp public_capabilities(kind, fields) do
+    kind
+    |> Capabilities.entries()
+    |> Enum.reject(&(Map.get(&1, :exposure, :public) == :private))
+    |> Enum.map(&Map.take(&1, fields))
+    |> stringify_maps()
+  end
+
   defp schema_id(_definition, %{"schema_id" => id}) when is_binary(id), do: id
   defp schema_id(definition, _capability_data), do: identifier(:schema, definition.schema)
 
   defp identifier(kind, value) do
-    case Registry.identifier(Capabilities.registry(), kind, value) do
+    case Registry.identifier(CodecRegistry.registry(), kind, value) do
       {:ok, id} -> id
       {:error, _reason} -> nil
     end
@@ -284,6 +359,15 @@ defmodule Jidoka.AgentView do
   defp member_error(_status, _key), do: nil
 
   defp public_error(reason), do: %{"code" => error_code(reason)}
+
+  defp stringify_maps(value) when is_list(value), do: Enum.map(value, &stringify_maps/1)
+
+  defp stringify_maps(value) when is_map(value) do
+    Map.new(value, fn {key, item} -> {to_string(key), stringify_maps(item)} end)
+  end
+
+  defp stringify_maps(value) when is_atom(value), do: Atom.to_string(value)
+  defp stringify_maps(value), do: value
 
   defp error_code(reason) when is_atom(reason), do: Atom.to_string(reason)
   defp error_code({code, _details}) when is_atom(code), do: Atom.to_string(code)

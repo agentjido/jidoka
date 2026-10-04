@@ -1,12 +1,12 @@
 defmodule Jidoka.AgentViewTest do
   use Jidoka.DataCase, async: true
 
-  alias Jidoka.{AgentDefinition, AgentView, Capabilities}
+  alias Jidoka.{AgentDefinition, AgentView}
 
   test "projects a data-defined Agent without a compiled view module" do
     assert {:ok, request} =
              "alice"
-             |> Capabilities.greeter_request("Alice")
+             |> AgentView.greeter_request("Alice")
              |> AgentDefinition.new()
 
     entry = %{
@@ -44,7 +44,7 @@ defmodule Jidoka.AgentViewTest do
   test "applies committed state without storing an Agent process" do
     assert {:ok, request} =
              "alice"
-             |> Capabilities.greeter_request("Alice")
+             |> AgentView.greeter_request("Alice")
              |> AgentDefinition.new()
 
     entry = %{

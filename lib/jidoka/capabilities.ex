@@ -1,14 +1,11 @@
 defmodule Jidoka.Capabilities do
   @moduledoc """
-  The trusted capability library for data-defined Jidoka Agents.
+  The approved product catalog for data-defined Jidoka Agents.
 
-  Stored definitions select these capabilities by stable string ID. They
-  cannot add modules, schemas, Actions, atoms, or aliases to this library.
+  Stored definitions select Agent types, schemas, Actions, AI profiles, and
+  models by stable string ID. The catalog also supplies the Jidoka-owned
+  entries required by the stable Codec Registry.
   """
-
-  @behaviour Jido.Codec.Registry.Provider
-
-  alias Jido.Codec.Registry
 
   @core_agent_id "agents/core/v1"
   @greeter_schema_id "schemas/greeter/v1"
@@ -21,37 +18,9 @@ defmodule Jidoka.Capabilities do
   @assistant_profile_id "ai-profiles/assistant/v1"
   @fast_model_id "models/fast/v1"
 
-  @doc "Returns the private stable Registry used by the Jido instance."
-  @impl true
-  def registry do
-    Registry.new!(registry_entries())
-  end
-
-  @doc "Returns safe public capability descriptions."
-  @spec public() :: map()
-  def public do
-    %{
-      "agent_types" =>
-        public_entries(:agent)
-        |> Enum.map(&Map.take(&1, [:id, :name, :description]))
-        |> stringify_maps(),
-      "schemas" =>
-        public_entries(:schema)
-        |> Enum.map(&Map.take(&1, [:id, :name, :description, :fields]))
-        |> stringify_maps(),
-      "actions" =>
-        public_entries(:action)
-        |> Enum.map(&Map.take(&1, [:id, :name, :description, :input, :schemas]))
-        |> stringify_maps(),
-      "ai_profiles" =>
-        public_entries(:ai_profile)
-        |> Enum.map(&Map.take(&1, [:id, :name, :description]))
-        |> stringify_maps(),
-      "models" =>
-        public_entries(:model)
-        |> Enum.map(&Map.take(&1, [:id, :name, :description]))
-        |> stringify_maps()
-    }
+  @doc false
+  def entries(kind) when kind in [:agent, :schema, :action, :ai_profile, :model] do
+    Enum.filter(manifest(), &(&1.kind == kind))
   end
 
   @doc false
@@ -85,54 +54,7 @@ defmodule Jidoka.Capabilities do
   def core_agent_id, do: @core_agent_id
 
   @doc false
-  def greeter_request(id, display_name) do
-    %{
-      "id" => id,
-      "agent_type_id" => @core_agent_id,
-      "name" => display_name,
-      "description" => "A data-defined Jidoka greeting Agent",
-      "schema_id" => @greeter_schema_id,
-      "initial_state" => %{"label" => display_name},
-      "metadata" => %{"kind" => "greeter", "display_name" => display_name},
-      "routes" => [
-        %{"signal_type" => "agent.greet", "action_id" => @greet_action_id, "defaults" => %{}}
-      ]
-    }
-  end
-
-  @doc false
-  def assistant_request(id, display_name) do
-    %{
-      "id" => id,
-      "agent_type_id" => @core_agent_id,
-      "name" => display_name,
-      "description" => "A data-defined Jidoka AI Agent",
-      "schema_id" => @assistant_schema_id,
-      "initial_state" => %{},
-      "metadata" => %{"kind" => "assistant", "display_name" => display_name},
-      "ai_profiles" => [
-        %{
-          "profile_id" => @assistant_profile_id,
-          "model_id" => @fast_model_id,
-          "instructions" => "Answer clearly in one short sentence.",
-          "controls" => %{
-            "timeout" => 120_000,
-            "max_iterations" => 2,
-            "max_model_calls" => 2
-          },
-          "result_field" => "answer"
-        }
-      ],
-      "routes" => [
-        %{
-          "signal_type" => "agent.ask",
-          "ai_profile_id" => @assistant_profile_id
-        }
-      ]
-    }
-  end
-
-  defp registry_entries do
+  def codec_entries do
     capabilities =
       manifest()
       |> Enum.filter(&(&1.kind in [:agent, :schema, :action]))
@@ -157,22 +79,7 @@ defmodule Jidoka.Capabilities do
       ]
       |> Map.new(fn atom -> {"atoms/#{Atom.to_string(atom)}/v1", {:atom, atom}} end)
 
-    app_entries = Map.merge(capabilities, atoms)
-
-    Jido.AI.Codec.registry_entries()
-    |> prefer_entries(app_entries)
-    |> Map.merge(app_entries)
-  end
-
-  defp prefer_entries(library_entries, preferred_entries) do
-    Map.new(library_entries, fn {id, entry} ->
-      case Enum.find(preferred_entries, fn {_preferred_id, preferred_entry} ->
-             preferred_entry === entry
-           end) do
-        {preferred_id, _entry} -> {id, {:alias, preferred_id}}
-        nil -> {id, entry}
-      end
-    end)
+    Map.merge(capabilities, atoms)
   end
 
   defp manifest do
@@ -187,6 +94,7 @@ defmodule Jidoka.Capabilities do
       %{
         id: @topology_schema_id,
         kind: :schema,
+        exposure: :private,
         name: "Jidoka topology",
         description: "The input schema for the root Jidoka topology.",
         fields: %{},
@@ -296,9 +204,6 @@ defmodule Jidoka.Capabilities do
     ]
   end
 
-  defp public_entries(kind),
-    do: Enum.filter(manifest(), &(&1.kind == kind and &1.id != @topology_schema_id))
-
   defp normalize_known_values(value, mapping, field)
        when is_map(value) and not is_struct(value) do
     Enum.reduce_while(value, {:ok, %{}}, fn {key, item}, {:ok, acc} ->
@@ -322,13 +227,4 @@ defmodule Jidoka.Capabilities do
        details: details
      )}
   end
-
-  defp stringify_maps(value) when is_list(value), do: Enum.map(value, &stringify_maps/1)
-
-  defp stringify_maps(value) when is_map(value) do
-    Map.new(value, fn {key, item} -> {to_string(key), stringify_maps(item)} end)
-  end
-
-  defp stringify_maps(value) when is_atom(value), do: Atom.to_string(value)
-  defp stringify_maps(value), do: value
 end

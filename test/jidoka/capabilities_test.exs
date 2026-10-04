@@ -2,11 +2,11 @@ defmodule Jidoka.CapabilitiesTest do
   use Jidoka.DataCase, async: false
 
   alias Jido.Topology.Runtime
-  alias Jidoka.{AgentLibrary, AgentView, Capabilities}
+  alias Jidoka.{AgentLibrary, AgentView, CodecRegistry}
 
   test "the public catalog is a safe view of stable private capabilities" do
-    registry = Capabilities.registry()
-    public = Capabilities.public()
+    registry = CodecRegistry.registry()
+    public = AgentView.capabilities()
 
     assert Jido.Codec.Registry.stable?(registry)
 
@@ -116,7 +116,7 @@ defmodule Jidoka.CapabilitiesTest do
             }} = AgentLibrary.create(counter, opts)
 
     assert {:ok, %AgentView{id: "greeter-one", schema_id: "schemas/greeter/v1"}} =
-             AgentLibrary.create(Capabilities.greeter_request("greeter-one", "Greeter One"), opts)
+             AgentLibrary.create(AgentView.greeter_request("greeter-one", "Greeter One"), opts)
 
     assert %{target_revision: 2, active_members: 0, dormant_members: 2} =
              Runtime.status(Jidoka.Jido, topology_id)

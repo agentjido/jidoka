@@ -10,7 +10,7 @@ defmodule Jidoka.AgentDefinition do
   alias Jido.Agent
   alias Jido.Agent.Authoring
   alias Jido.Codec.Data
-  alias Jidoka.Capabilities
+  alias Jidoka.{Capabilities, CodecRegistry}
 
   @top_fields ~w(id agent_type_id name description schema_id initial_state metadata routes ai_profiles)
   @route_fields ~w(signal_type action_id ai_profile_id defaults priority)
@@ -23,11 +23,12 @@ defmodule Jidoka.AgentDefinition do
     "max_tool_calls" => :max_tool_calls
   }
 
-  @enforce_keys [:id, :initial_state, :definition]
+  @enforce_keys [:id, :document, :initial_state, :definition]
   defstruct @enforce_keys
 
   @type t :: %__MODULE__{
           id: String.t(),
+          document: map(),
           initial_state: map(),
           definition: Agent.definition()
         }
@@ -64,9 +65,25 @@ defmodule Jidoka.AgentDefinition do
              profile_documents
            ),
          {:ok, instance} <- Agent.instantiate(definition, id: id, state: initial_state) do
+      document = %{
+        "id" => id,
+        "agent_type_id" => agent_type_id,
+        "name" => name,
+        "description" => description,
+        "schema_id" => schema_id,
+        "initial_state" =>
+          instance.state
+          |> Map.take(Map.values(schema.state_keys))
+          |> public_values(schema.state_keys),
+        "metadata" => metadata,
+        "routes" => Enum.map(route_documents, &Map.delete(&1, "kind")),
+        "ai_profiles" => profile_documents
+      }
+
       {:ok,
        %__MODULE__{
          id: id,
+         document: document,
          initial_state: instance.state,
          definition: definition
        }}
@@ -107,7 +124,7 @@ defmodule Jidoka.AgentDefinition do
              routes: routes
            }),
          {:ok, definition} <- lower_ai(base, profiles),
-         registry = Capabilities.registry(),
+         registry = CodecRegistry.registry(),
          {:ok, document} <- Agent.Codec.encode(definition, registry),
          do: Agent.Codec.decode(document, registry)
   end

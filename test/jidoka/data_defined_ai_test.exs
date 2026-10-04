@@ -2,7 +2,7 @@ defmodule Jidoka.DataDefinedAITest do
   use Jidoka.DataCase, async: false
 
   alias Jido.Topology.Runtime
-  alias Jidoka.{AgentLibrary, AgentView, Capabilities}
+  alias Jidoka.{AgentLibrary, AgentView}
 
   test "a data-defined AI Agent completes and restores a persisted request" do
     topology_id = "data-ai-test/" <> Ecto.UUID.generate()
@@ -34,7 +34,7 @@ defmodule Jidoka.DataDefinedAITest do
                 }
               ]
             }} =
-             AgentLibrary.create(Capabilities.assistant_request("alice-ai", "Alice AI"), opts)
+             AgentLibrary.create(AgentView.assistant_request("alice-ai", "Alice AI"), opts)
 
     assert {:ok, "ready"} =
              AgentLibrary.call(
@@ -72,7 +72,7 @@ defmodule Jidoka.DataDefinedAITest do
     unknown = "unknown_model_#{System.unique_integer([:positive])}"
     assert_raise ArgumentError, fn -> String.to_existing_atom(unknown) end
 
-    request = Capabilities.assistant_request("unsafe-ai", "Unsafe AI")
+    request = AgentView.assistant_request("unsafe-ai", "Unsafe AI")
     [profile] = request["ai_profiles"]
     request = %{request | "ai_profiles" => [%{profile | "model_id" => unknown}]}
 

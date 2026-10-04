@@ -2,7 +2,7 @@ defmodule Jidoka.AgentLibraryTest do
   use Jidoka.DataCase, async: false
 
   alias Jido.Topology.Runtime
-  alias Jidoka.{AgentLibrary, AgentView, Capabilities}
+  alias Jidoka.{AgentLibrary, AgentView}
 
   test "a data-defined greeter survives a topology runtime restart" do
     topology_id = "test/" <> Ecto.UUID.generate()
@@ -18,7 +18,7 @@ defmodule Jidoka.AgentLibraryTest do
               source: :data_defined,
               status: :dormant
             }} =
-             AgentLibrary.create(Capabilities.greeter_request("alice", "Alice"), opts)
+             AgentLibrary.create(AgentView.greeter_request("alice", "Alice"), opts)
 
     assert %{active_members: 0, dormant_members: 1, target_revision: 1} =
              Runtime.status(Jidoka.Jido, topology_id)
@@ -54,7 +54,7 @@ defmodule Jidoka.AgentLibraryTest do
 
   test "external Agent IDs stay validated strings" do
     assert {:error, %Jido.Error.ValidationError{}} =
-             AgentLibrary.create(Capabilities.greeter_request("Not Valid", "Unsafe"),
+             AgentLibrary.create(AgentView.greeter_request("Not Valid", "Unsafe"),
                jido: Jidoka.Jido,
                topology_id: "unused"
              )

@@ -5,5 +5,5 @@ defmodule Jidoka.Jido do
     otp_app: :jidoka,
     namespace: "jidoka/primary",
     persistence: {Jido.Persistence.Ecto, repo: Jidoka.Repo},
-    codec_registry: Jidoka.Capabilities
+    codec_registry: Jidoka.CodecRegistry
 end

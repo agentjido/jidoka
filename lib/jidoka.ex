@@ -17,7 +17,7 @@ defmodule Jidoka do
 
   @doc "Returns the approved public Agent capabilities."
   @spec capabilities() :: map()
-  def capabilities, do: Jidoka.Capabilities.public()
+  def capabilities, do: Jidoka.AgentView.capabilities()
 
   @doc "Returns the root topology runtime status."
   @spec status() :: map() | {:error, term()}

@@ -9,16 +9,19 @@ defmodule Jidoka.AgentLibrary do
 
   alias Jido.Agent.Authoring
   alias Jido.Topology.{Instance, Runtime}
-  alias Jidoka.{AgentDefinition, AgentView, Capabilities}
+  alias Jidoka.{AgentDefinition, AgentLoader, AgentSpec, AgentView, Capabilities, Repo}
 
   @doc false
   def create(attrs, opts \\ []) do
     {jido, topology_id} = context(opts)
 
     with {:ok, request} <- AgentDefinition.new(attrs),
+         {:ok, _spec} <- request |> AgentSpec.create_changeset() |> Repo.insert(),
          :ok <-
-           Runtime.add_agent(jido, topology_id, request.id, request.definition,
-             initial_state: request.initial_state
+           AgentLoader.load(
+             jido: jido,
+             topology_id: topology_id,
+             timeout: Keyword.get(opts, :timeout, 60_000)
            ),
          {:ok, agent} <- get(request.id, opts) do
       {:ok, agent}
@@ -172,7 +175,7 @@ defmodule Jidoka.AgentLibrary do
   defp context(opts) do
     {
       Keyword.get(opts, :jido, Jidoka.Jido),
-      Keyword.get(opts, :topology_id, Jidoka.Topology.instance_id())
+      Keyword.get(opts, :topology_id, Jidoka.Topology.topology().name)
     }
   end
 
