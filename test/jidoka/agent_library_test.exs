@@ -20,7 +20,7 @@ defmodule Jidoka.AgentLibraryTest do
             }} =
              AgentLibrary.create(Capabilities.greeter_request("alice", "Alice"), opts)
 
-    assert %{active_members: 0, dormant_members: 2, target_revision: 1} =
+    assert %{active_members: 0, dormant_members: 1, target_revision: 1} =
              Runtime.status(Jidoka.Jido, topology_id)
 
     assert {:ok,

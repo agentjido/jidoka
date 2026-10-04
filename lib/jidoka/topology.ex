@@ -2,8 +2,8 @@ defmodule Jidoka.Topology do
   @moduledoc """
   The root topology for Jidoka.
 
-  The generated Topology runtime starts an idle Controller. Its static AI
-  Assistant remains dormant until the first request activates it.
+  The generated Topology runtime starts an idle Controller without any
+  compiled Agent definitions. All members are data-defined.
   """
 
   use Jido.Topology, name: "jidoka_topology"
@@ -11,9 +11,6 @@ defmodule Jidoka.Topology do
   @instance_id "jidoka"
 
   topology do
-    agents do
-      agent(:assistant, Jidoka.Agents.Assistant)
-    end
   end
 
   @doc "Returns the stable identity of the one Jidoka topology instance."

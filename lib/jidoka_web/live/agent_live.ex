@@ -14,6 +14,7 @@ defmodule JidokaWeb.AgentLive do
       |> assign(:form, agent_form())
       |> assign(:greet_form, greet_form())
       |> assign(:agent_views, %{})
+      |> assign(:responses, %{})
       |> load_agents()
 
     {:ok, socket}
@@ -73,27 +74,43 @@ defmodule JidokaWeb.AgentLive do
   end
 
   def handle_event(
-        "greet",
+        "invoke",
         %{"greet" => %{"agent_id" => agent_id, "message" => message}},
         socket
       ) do
-    case Jidoka.call(agent_id, "agent.greet", %{"message" => String.trim(message)}) do
-      {:ok, agent} ->
-        with %AgentView{} = view <- socket.assigns.agent_views[agent_id],
-             {:ok, view} <- AgentView.apply_agent(view, agent) do
+    view = socket.assigns.agent_views[agent_id]
+
+    case invoke(view, String.trim(message)) do
+      {:ok, %Jido.Agent{} = agent} ->
+        with %AgentView{} <- view,
+             {:ok, view} <- AgentView.apply_agent(view, agent),
+             response when is_binary(response) <- view.state["last_response"] do
           {:noreply,
            socket
            |> assign(:agent_views, Map.put(socket.assigns.agent_views, agent_id, view))
+           |> assign(:responses, Map.put(socket.assigns.responses, agent_id, response))
            |> stream_insert(:agents, view)}
         else
           nil -> {:noreply, put_flash(socket, :error, "Agent view is unavailable.")}
           {:error, reason} -> {:noreply, put_flash(socket, :error, error_message(reason))}
         end
 
+      {:ok, response} when is_binary(response) ->
+        {:noreply,
+         assign(socket, :responses, Map.put(socket.assigns.responses, agent_id, response))}
+
       {:error, reason} ->
         {:noreply, put_flash(socket, :error, error_message(reason))}
     end
   end
+
+  defp invoke(%AgentView{id: id, operations: [%{"kind" => "ai"} = operation | _]}, message),
+    do: Jidoka.call(id, operation["signal_type"], %{"query" => message})
+
+  defp invoke(%AgentView{id: id, operations: [%{"kind" => "action"} = operation | _]}, message),
+    do: Jidoka.call(id, operation["signal_type"], %{"message" => message})
+
+  defp invoke(_view, _message), do: {:error, :operation_unavailable}
 
   defp load_agents(socket) do
     case Jidoka.list_agents() do
@@ -125,6 +142,14 @@ defmodule JidokaWeb.AgentLive do
 
   defp error_message(error) when is_exception(error), do: Exception.message(error)
   defp error_message(reason), do: "Agent operation failed: #{inspect(reason)}"
+
+  defp operation_label(%AgentView{operations: [%{"kind" => "ai"} | _]}), do: "Ask"
+  defp operation_label(%AgentView{}), do: "Greet"
+
+  defp response_for(%AgentView{} = agent, responses) do
+    responses[agent.id] ||
+      (agent.state && (agent.state["last_response"] || agent.state["answer"]))
+  end
 
   defp preset_accent("alice"),
     do: "from-violet-500/20 to-indigo-500/5 text-violet-700 dark:text-violet-300"

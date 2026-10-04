@@ -76,15 +76,8 @@ defmodule Jidoka.AgentLibrary do
     {jido, topology_id} = context(opts)
 
     with {:ok, entry} <- entry(jido, topology_id, id),
-         {:ok, route} <- route(entry, signal_type),
-         {:ok, input} <-
-           Capabilities.normalize_action_input(
-             route["action_id"],
-             input,
-             route["defaults"] || %{}
-           ),
-         {:ok, signal} <- Jido.Signal.new(signal_type, input, source: "/jidoka") do
-      Runtime.call(jido, topology_id, id, signal, runtime_opts(opts))
+         {:ok, route} <- route(entry, signal_type) do
+      dispatch(route, id, signal_type, input, opts, jido, topology_id)
     end
   end
 
@@ -119,6 +112,54 @@ defmodule Jidoka.AgentLibrary do
       nil -> {:error, :unknown_signal_type}
       route -> {:ok, route}
     end
+  end
+
+  defp dispatch(%{"kind" => "action"} = route, id, signal_type, input, opts, jido, topology_id) do
+    with {:ok, input} <-
+           Capabilities.normalize_action_input(
+             route["action_id"],
+             input,
+             route["defaults"] || %{}
+           ),
+         {:ok, signal} <- Jido.Signal.new(signal_type, input, source: "/jidoka") do
+      Runtime.call(jido, topology_id, id, signal, runtime_opts(opts))
+    end
+  end
+
+  defp dispatch(%{"kind" => "ai"}, id, signal_type, input, opts, jido, topology_id) do
+    timeout = Keyword.get(opts, :timeout, 120_000)
+
+    with {:ok, query} <- ai_query(input),
+         :ok <- Runtime.activate(jido, topology_id, id),
+         :ok <- Runtime.await_ready(jido, topology_id, timeout),
+         server when is_pid(server) <- Runtime.whereis_member(jido, topology_id, id) do
+      request_opts =
+        opts
+        |> Keyword.take([:context])
+        |> Keyword.merge(timeout: timeout, signal_type: signal_type, source: "/jidoka")
+
+      Jido.AI.Request.send_and_await(server, query, request_opts)
+    else
+      nil -> {:error, :agent_unavailable}
+      {:error, _reason} = error -> error
+    end
+  end
+
+  defp dispatch(_route, _id, _signal_type, _input, _opts, _jido, _topology_id),
+    do: Authoring.error("Agent route kind is invalid")
+
+  defp ai_query(%{"query" => query} = input) when map_size(input) == 1 and is_binary(query),
+    do: nonempty_query(query)
+
+  defp ai_query(%{query: query} = input) when map_size(input) == 1 and is_binary(query),
+    do: nonempty_query(query)
+
+  defp ai_query(_input), do: Authoring.error("AI Agent input must contain one string query")
+
+  defp nonempty_query(query) do
+    if String.trim(query) == "",
+      do: Authoring.error("AI Agent query must not be empty"),
+      else: {:ok, query}
   end
 
   defp view(entry, jido, topology_id, status) do

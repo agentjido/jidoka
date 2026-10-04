@@ -17,6 +17,7 @@ defmodule JidokaWeb.AgentLive.Form do
   embedded_schema do
     field :id, :string
     field :name, :string
+    field :kind, :string, default: "greeter"
   end
 
   @doc false
@@ -25,10 +26,11 @@ defmodule JidokaWeb.AgentLive.Form do
   @doc false
   def changeset(attrs \\ %{}) do
     %__MODULE__{}
-    |> cast(attrs, [:id, :name])
+    |> cast(attrs, [:id, :name, :kind])
     |> update_change(:id, &String.trim/1)
     |> update_change(:name, &String.trim/1)
-    |> validate_required([:id, :name])
+    |> validate_required([:id, :name, :kind])
+    |> validate_inclusion(:kind, ["greeter", "assistant"])
     |> validate_length(:id, max: 64)
     |> validate_length(:name, max: 80)
     |> validate_format(:id, ~r/^[a-z][a-z0-9_-]*$/,
@@ -54,8 +56,11 @@ defmodule JidokaWeb.AgentLive.Form do
 
   def preset_request(_id), do: {:error, :unknown_agent_preset}
 
-  defp request_from_result({:ok, form}),
+  defp request_from_result({:ok, %{kind: "greeter"} = form}),
     do: {:ok, Capabilities.greeter_request(form.id, form.name)}
+
+  defp request_from_result({:ok, %{kind: "assistant"} = form}),
+    do: {:ok, Capabilities.assistant_request(form.id, form.name)}
 
   defp request_from_result({:error, changeset}), do: {:error, changeset}
 end

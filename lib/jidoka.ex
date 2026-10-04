@@ -3,11 +3,6 @@ defmodule Jidoka do
   The public API for the Jidoka agent server.
   """
 
-  alias Jido.Topology.Runtime
-  alias Jidoka.Agents.Assistant
-
-  @assistant_timeout 120_000
-
   @doc "Creates one data-defined Agent in the Jidoka topology."
   @spec create_agent(map()) :: {:ok, Jidoka.AgentView.t()} | {:error, term()}
   def create_agent(attrs), do: Jidoka.AgentLibrary.create(attrs)
@@ -34,20 +29,8 @@ defmodule Jidoka do
   def call(identity, signal_type, input, opts \\ []),
     do: Jidoka.AgentLibrary.call(identity, signal_type, input, opts)
 
-  @doc "Asks the static Jidoka AI Assistant and waits for its answer."
-  @spec ask(String.t(), keyword()) :: {:ok, term()} | {:error, term()}
-  def ask(prompt, opts \\ []) when is_binary(prompt) and is_list(opts) do
-    timeout = Keyword.get(opts, :timeout, @assistant_timeout)
-    opts = Keyword.put_new(opts, :timeout, timeout)
-
-    with :ok <- Runtime.activate(Jidoka.Jido, Jidoka.Topology.instance_id(), :assistant),
-         :ok <- Runtime.await_ready(Jidoka.Jido, Jidoka.Topology.instance_id(), timeout),
-         server when is_pid(server) <-
-           Runtime.whereis_member(Jidoka.Jido, Jidoka.Topology.instance_id(), :assistant) do
-      Assistant.ask_sync(server, prompt, opts)
-    else
-      nil -> {:error, :assistant_unavailable}
-      {:error, _reason} = error -> error
-    end
-  end
+  @doc "Asks one data-defined AI Agent and waits for its answer."
+  @spec ask(String.t(), String.t(), keyword()) :: {:ok, term()} | {:error, term()}
+  def ask(identity, prompt, opts \\ []) when is_binary(prompt) and is_list(opts),
+    do: call(identity, "agent.ask", %{"query" => prompt}, opts)
 end

@@ -28,8 +28,17 @@ defmodule Jidoka.CapabilitiesTest do
     assert {:ok, counter_schema} =
              Jido.Codec.Registry.resolve(registry, "schemas/counter/v1", :schema)
 
-    assert {:ok, Jidoka.Agents.Assistant} =
-             Jido.Codec.Registry.resolve(registry, "agents/jidoka-assistant/v1", :agent)
+    assert {:ok, Jido.AI.Configuration.Plugin} =
+             Jido.Codec.Registry.resolve(
+               registry,
+               "jido-ai/plugins/configuration/v1",
+               :plugin
+             )
+
+    assert {:ok, :id} =
+             Jido.Codec.Registry.resolve(registry, "jido-ai/atoms/id/v1", :atom)
+
+    assert {:ok, "atoms/id/v1"} = Jido.Codec.Registry.identifier(registry, :atom, :id)
 
     assert {:ok, _document} = Jido.Topology.Codec.encode(Jidoka.Topology.topology(), registry)
 
@@ -49,6 +58,10 @@ defmodule Jidoka.CapabilitiesTest do
              required_ids(public["schemas"])
            )
 
+    assert "schemas/assistant/v1" in required_ids(public["schemas"])
+    assert "ai-profiles/assistant/v1" in required_ids(public["ai_profiles"])
+    assert "models/fast/v1" in required_ids(public["models"])
+
     assert MapSet.subset?(
              MapSet.new([
                "actions/greet/v1",
@@ -67,9 +80,9 @@ defmodule Jidoka.CapabilitiesTest do
     assert %{
              "status" => "ready",
              "ready" => true,
-             "agents" => 1,
+             "agents" => 0,
              "active_members" => 0,
-             "dormant_members" => 1
+             "dormant_members" => 0
            } = AgentLibrary.status(opts)
 
     counter = %{
@@ -105,7 +118,7 @@ defmodule Jidoka.CapabilitiesTest do
     assert {:ok, %AgentView{id: "greeter-one", schema_id: "schemas/greeter/v1"}} =
              AgentLibrary.create(Capabilities.greeter_request("greeter-one", "Greeter One"), opts)
 
-    assert %{target_revision: 2, active_members: 0, dormant_members: 3} =
+    assert %{target_revision: 2, active_members: 0, dormant_members: 2} =
              Runtime.status(Jidoka.Jido, topology_id)
 
     assert {:ok, %{state: %{count: 7, last_change: 2}}} =
@@ -159,7 +172,7 @@ defmodule Jidoka.CapabilitiesTest do
 
     for request <- invalid do
       assert {:error, _reason} = AgentLibrary.create(request, opts)
-      assert %{target_revision: 0, agents: 1} = Runtime.status(Jidoka.Jido, topology_id)
+      assert %{target_revision: 0, agents: 0} = Runtime.status(Jidoka.Jido, topology_id)
     end
 
     assert_raise ArgumentError, fn -> String.to_existing_atom(unknown) end

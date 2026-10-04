@@ -81,23 +81,6 @@ defmodule Jidoka.AgentViewTest do
     refute Map.has_key?(Map.from_struct(view), :pid)
   end
 
-  test "uses the same view shape for a compiled topology member" do
-    entry = %{
-      key: :assistant,
-      module: Jidoka.Agents.Assistant,
-      initial_state: %{answer: ""}
-    }
-
-    assert {:ok,
-            %AgentView{
-              id: "assistant",
-              source: :compiled,
-              agent_type_id: "agents/jidoka-assistant/v1",
-              status: :dormant,
-              state: nil
-            }} = AgentView.project(entry)
-  end
-
   defp public_document?(value)
        when is_nil(value) or is_boolean(value) or is_number(value) or is_binary(value),
        do: true

@@ -154,8 +154,9 @@ defmodule Jidoka.AgentView do
 
   defp public_metadata(_metadata, :compiled), do: %{}
 
-  defp operations(_definition, %{"routes" => routes}, :data_defined) when is_list(routes) do
-    Authoring.traverse(routes, &operation/1)
+  defp operations(_definition, %{"routes" => routes} = capabilities, :data_defined)
+       when is_list(routes) do
+    Authoring.traverse(routes, &operation(&1, capabilities))
   end
 
   defp operations(definition, _capability_data, :compiled) do
@@ -178,13 +179,41 @@ defmodule Jidoka.AgentView do
     |> then(&{:ok, &1})
   end
 
-  defp operation(%{"action_id" => action_id, "signal_type" => signal_type} = route) do
+  defp operation(
+         %{"kind" => "action", "action_id" => action_id, "signal_type" => signal_type} = route,
+         _capabilities
+       ) do
     with {:ok, action} <- Capabilities.fetch(:action, action_id) do
       {:ok, operation_map(action_id, signal_type, route["defaults"] || %{}, route, action)}
     end
   end
 
-  defp operation(_route), do: Authoring.error("Agent operation is invalid")
+  defp operation(
+         %{"kind" => "ai", "ai_profile_id" => profile_id, "signal_type" => signal_type},
+         capabilities
+       ) do
+    profiles = capabilities["ai_profiles"] || []
+
+    with {:ok, profile} <- Capabilities.fetch(:ai_profile, profile_id),
+         %{} = document <- Enum.find(profiles, &(&1["profile_id"] == profile_id)),
+         {:ok, model} <- Capabilities.fetch(:model, document["model_id"]) do
+      {:ok,
+       %{
+         "kind" => "ai",
+         "signal_type" => signal_type,
+         "ai_profile_id" => profile_id,
+         "model_id" => model.id,
+         "name" => profile.name,
+         "description" => profile.description,
+         "input" => %{"query" => "string"}
+       }}
+    else
+      nil -> Authoring.error("AI Agent operation has no matching profile")
+      {:error, _reason} = error -> error
+    end
+  end
+
+  defp operation(_route, _capabilities), do: Authoring.error("Agent operation is invalid")
 
   defp compiled_operation(action_id, signal_type, defaults, priority) do
     with {:ok, action} <- Capabilities.fetch(:action, action_id) do
@@ -195,6 +224,7 @@ defmodule Jidoka.AgentView do
 
   defp operation_map(action_id, signal_type, defaults, route, action) do
     %{
+      "kind" => "action",
       "signal_type" => signal_type,
       "action_id" => action_id,
       "name" => action.name,

@@ -12,8 +12,16 @@ defmodule Jidoka.AgentDefinition do
   alias Jido.Codec.Data
   alias Jidoka.Capabilities
 
-  @top_fields ~w(id agent_type_id name description schema_id initial_state metadata routes)
-  @route_fields ~w(signal_type action_id defaults priority)
+  @top_fields ~w(id agent_type_id name description schema_id initial_state metadata routes ai_profiles)
+  @route_fields ~w(signal_type action_id ai_profile_id defaults priority)
+  @profile_fields ~w(profile_id model_id instructions controls result_field tool_ids)
+  @control_fields ~w(timeout max_iterations max_model_calls max_tool_calls)
+  @control_keys %{
+    "timeout" => :timeout,
+    "max_iterations" => :max_iterations,
+    "max_model_calls" => :max_model_calls,
+    "max_tool_calls" => :max_tool_calls
+  }
 
   @enforce_keys [:id, :initial_state, :definition]
   defstruct @enforce_keys
@@ -37,7 +45,9 @@ defmodule Jidoka.AgentDefinition do
          {:ok, description} <- optional_string(attrs["description"], :description, ""),
          {:ok, metadata} <- metadata(attrs["metadata"] || %{}, name),
          {:ok, initial_state} <- state(attrs["initial_state"] || %{}, schema),
-         {:ok, routes, route_documents} <- routes(attrs["routes"], schema_id),
+         {:ok, routes, ai_routes, route_documents} <- routes(attrs["routes"], schema_id),
+         {:ok, profiles, profile_documents} <-
+           ai_profiles(attrs["ai_profiles"] || [], schema, ai_routes),
          {:ok, definition} <-
            definition(
              id,
@@ -49,7 +59,9 @@ defmodule Jidoka.AgentDefinition do
              routes,
              agent_type_id,
              schema_id,
-             route_documents
+             route_documents,
+             profiles,
+             profile_documents
            ),
          {:ok, instance} <- Agent.instantiate(definition, id: id, state: initial_state) do
       {:ok,
@@ -73,15 +85,18 @@ defmodule Jidoka.AgentDefinition do
          routes,
          agent_type_id,
          schema_id,
-         route_documents
+         route_documents,
+         profiles,
+         profile_documents
        ) do
     capability_metadata = %{
       "agent_type_id" => agent_type_id,
       "schema_id" => schema_id,
-      "routes" => route_documents
+      "routes" => route_documents,
+      "ai_profiles" => profile_documents
     }
 
-    with {:ok, definition} <-
+    with {:ok, base} <-
            Agent.new(%{
              module: agent_type.value,
              name: "agent_" <> String.replace(id, "-", "_"),
@@ -91,6 +106,7 @@ defmodule Jidoka.AgentDefinition do
              metadata: Map.put(metadata, "jidoka.capabilities", capability_metadata),
              routes: routes
            }),
+         {:ok, definition} <- lower_ai(base, profiles),
          registry = Capabilities.registry(),
          {:ok, document} <- Agent.Codec.encode(definition, registry),
          do: Agent.Codec.decode(document, registry)
@@ -100,7 +116,17 @@ defmodule Jidoka.AgentDefinition do
     with {:ok, parsed} <- Authoring.traverse(routes, &route(&1, schema_id)),
          paths = Enum.map(parsed, &elem(&1, 0)),
          true <- length(paths) == length(Enum.uniq(paths)) do
-      {:ok, Enum.map(parsed, &elem(&1, 1)), Enum.map(parsed, &elem(&1, 2))}
+      action_routes =
+        parsed
+        |> Enum.filter(&(elem(&1, 1) == :action))
+        |> Enum.map(&elem(&1, 3))
+
+      ai_routes =
+        parsed
+        |> Enum.filter(&(elem(&1, 1) == :ai))
+        |> Enum.group_by(&elem(&1, 2), &elem(&1, 0))
+
+      {:ok, action_routes, ai_routes, Enum.map(parsed, &elem(&1, 4))}
     else
       false -> invalid("Agent routes must use unique signal types")
       {:error, _reason} = error -> error
@@ -111,8 +137,28 @@ defmodule Jidoka.AgentDefinition do
 
   defp route(route, schema_id) when is_map(route) and not is_struct(route) do
     with {:ok, route} <- normalize_object(route, @route_fields),
-         {:ok, signal_type} <- required_string(route["signal_type"], :signal_type),
-         {:ok, action_id} <- required_string(route["action_id"], :action_id),
+         {:ok, signal_type} <- required_string(route["signal_type"], :signal_type) do
+      route_target(route, signal_type, schema_id)
+    end
+  end
+
+  defp route(_route, _schema_id), do: invalid("Each Agent route must be an object")
+
+  defp route_target(route, signal_type, schema_id) do
+    case {route["action_id"], route["ai_profile_id"]} do
+      {action_id, nil} when not is_nil(action_id) ->
+        action_route(route, signal_type, schema_id, action_id)
+
+      {nil, profile_id} when not is_nil(profile_id) ->
+        ai_route(route, signal_type, profile_id)
+
+      _other ->
+        invalid("Each Agent route must select exactly one action_id or ai_profile_id")
+    end
+  end
+
+  defp action_route(route, signal_type, schema_id, action_id) do
+    with {:ok, action_id} <- required_string(action_id, :action_id),
          {:ok, action} <- Capabilities.fetch(:action, action_id),
          :ok <- compatible(action, schema_id),
          {:ok, defaults} <-
@@ -125,17 +171,156 @@ defmodule Jidoka.AgentDefinition do
              priority: priority
            ) do
       document = %{
+        "kind" => "action",
         "signal_type" => signal_type,
         "action_id" => action_id,
         "defaults" => public_values(defaults, action.input_keys),
         "priority" => priority
       }
 
-      {:ok, {signal_type, route_spec, document}}
+      {:ok, {signal_type, :action, action_id, route_spec, document}}
     end
   end
 
-  defp route(_route, _schema_id), do: invalid("Each Agent route must be an object")
+  defp ai_route(route, signal_type, profile_id) do
+    with {:ok, profile_id} <- required_string(profile_id, :ai_profile_id),
+         {:ok, profile} <- Capabilities.fetch(:ai_profile, profile_id),
+         :ok <- no_action_options(route) do
+      document = %{
+        "kind" => "ai",
+        "signal_type" => signal_type,
+        "ai_profile_id" => profile_id
+      }
+
+      {:ok, {signal_type, :ai, profile_id, profile.value, document}}
+    end
+  end
+
+  defp no_action_options(route) do
+    if is_nil(route["defaults"]) and is_nil(route["priority"]),
+      do: :ok,
+      else: invalid("AI routes do not accept Action defaults or priority")
+  end
+
+  defp ai_profiles([], _schema, ai_routes) when map_size(ai_routes) == 0,
+    do: {:ok, [], []}
+
+  defp ai_profiles([], _schema, _ai_routes),
+    do: invalid("Each AI route must reference a declared AI profile")
+
+  defp ai_profiles(profiles, schema, ai_routes) when is_list(profiles) do
+    with {:ok, parsed} <- Authoring.traverse(profiles, &ai_profile(&1, schema, ai_routes)),
+         ids = Enum.map(parsed, &elem(&1, 0)),
+         true <- length(ids) == length(Enum.uniq(ids)),
+         true <- MapSet.new(ids) == MapSet.new(Map.keys(ai_routes)) do
+      {:ok, Enum.map(parsed, &elem(&1, 1)), Enum.map(parsed, &elem(&1, 2))}
+    else
+      false -> invalid("AI profiles and AI routes must reference the same profile IDs")
+      {:error, _reason} = error -> error
+    end
+  end
+
+  defp ai_profiles(_profiles, _schema, _ai_routes),
+    do: invalid("ai_profiles must be a list")
+
+  defp ai_profile(profile, schema, ai_routes)
+       when is_map(profile) and not is_struct(profile) do
+    with {:ok, profile} <- normalize_object(profile, @profile_fields),
+         {:ok, profile_id} <- required_string(profile["profile_id"], :profile_id),
+         {:ok, profile_capability} <- Capabilities.fetch(:ai_profile, profile_id),
+         {:ok, model_id} <- required_string(profile["model_id"], :model_id),
+         {:ok, model} <- Capabilities.fetch(:model, model_id),
+         {:ok, instructions} <- instructions(profile["instructions"]),
+         {:ok, controls} <- controls(profile["controls"] || %{}),
+         {:ok, result_field} <- required_string(profile["result_field"], :result_field),
+         {:ok, result_key} <- state_key(schema, result_field),
+         :ok <- no_tools(profile["tool_ids"] || []),
+         {:ok, paths} <- fetch_ai_routes(ai_routes, profile_id) do
+      source = %{
+        id: profile_capability.value,
+        model: model.value,
+        instructions: instructions,
+        controls: controls,
+        result: %{into: result_key},
+        routes: paths
+      }
+
+      document = %{
+        "profile_id" => profile_id,
+        "model_id" => model_id,
+        "instructions" => instructions,
+        "controls" => public_controls(controls),
+        "result_field" => result_field,
+        "tool_ids" => []
+      }
+
+      {:ok, {profile_id, source, document}}
+    end
+  end
+
+  defp ai_profile(_profile, _schema, _ai_routes),
+    do: invalid("Each AI profile must be an object")
+
+  defp controls(value) when is_map(value) and not is_struct(value) do
+    with {:ok, value} <- normalize_object(value, @control_fields),
+         {:ok, controls} <- normalize_known_values(value, @control_keys, :controls),
+         :ok <- control_limits(controls) do
+      {:ok, controls}
+    end
+  end
+
+  defp controls(_value), do: invalid("AI profile controls must be an object")
+
+  defp control_limits(controls) do
+    valid? =
+      Enum.all?(controls, fn
+        {:timeout, value} -> is_integer(value) and value in 1..120_000
+        {:max_iterations, value} -> is_integer(value) and value in 1..8
+        {:max_model_calls, value} -> is_integer(value) and value in 1..12
+        {:max_tool_calls, value} -> is_integer(value) and value in 1..16
+      end)
+
+    if valid?,
+      do: :ok,
+      else: invalid("AI profile controls exceed the Jidoka limits")
+  end
+
+  defp instructions(nil), do: {:ok, nil}
+
+  defp instructions(value) when is_binary(value) do
+    if byte_size(value) <= 10_000,
+      do: {:ok, value},
+      else: invalid("AI profile instructions are too long")
+  end
+
+  defp instructions(_value), do: invalid("AI profile instructions must be a string")
+
+  defp state_key(schema, field) do
+    case Map.fetch(schema.state_keys, field) do
+      {:ok, key} -> {:ok, key}
+      :error -> invalid("AI profile result_field is not in the selected schema", %{field: field})
+    end
+  end
+
+  defp fetch_ai_routes(routes, profile_id) do
+    case Map.fetch(routes, profile_id) do
+      {:ok, [_ | _] = paths} -> {:ok, paths}
+      _ -> invalid("AI profile must have at least one route", %{profile_id: profile_id})
+    end
+  end
+
+  defp no_tools([]), do: :ok
+
+  defp no_tools(_tool_ids),
+    do: invalid("Data-defined AI tools are not supported yet")
+
+  defp lower_ai(base, []), do: {:ok, base}
+  defp lower_ai(base, profiles), do: Jido.AI.Authoring.lower(base, profiles)
+
+  defp public_controls(controls) do
+    reverse = Map.new(@control_keys, fn {public, trusted} -> {trusted, public} end)
+    Map.new(controls, fn {key, value} -> {Map.fetch!(reverse, key), value} end)
+  end
 
   defp compatible(%{schemas: schemas}, schema_id) do
     if schema_id in schemas,

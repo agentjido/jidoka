@@ -82,9 +82,9 @@
         <p class="text-xs font-semibold uppercase tracking-[0.18em] text-base-content/45">
           Custom identity
         </p>
-        <h2 class="mt-2 text-2xl font-semibold tracking-tight">Add another greeter</h2>
+        <h2 class="mt-2 text-2xl font-semibold tracking-tight">Add another Agent</h2>
         <p class="mt-3 text-sm leading-6 text-base-content/60">
-          IDs stay as validated strings. Jidoka does not create atoms from this input.
+          Select a trusted Agent type. IDs stay as validated strings, and Jidoka does not create atoms from this input.
         </p>
       </div>
 
@@ -93,7 +93,7 @@
         id="agent-form"
         phx-change="validate"
         phx-submit="create"
-        class="grid gap-4 sm:grid-cols-2"
+        class="grid gap-4 sm:grid-cols-3"
       >
         <.input
           field={@form[:id]}
@@ -113,10 +113,18 @@
           class="w-full rounded-xl border border-base-300 bg-base-100 px-3 py-2.5 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15"
           error_class="w-full rounded-xl border border-error bg-base-100 px-3 py-2.5 text-sm outline-none ring-2 ring-error/10"
         />
+        <.input
+          field={@form[:kind]}
+          type="select"
+          label="Agent type"
+          options={[{"Greeter", "greeter"}, {"AI assistant", "assistant"}]}
+          class="w-full rounded-xl border border-base-300 bg-base-100 px-3 py-2.5 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15"
+          error_class="w-full rounded-xl border border-error bg-base-100 px-3 py-2.5 text-sm outline-none ring-2 ring-error/10"
+        />
         <button
           id="submit-agent"
           type="submit"
-          class="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-content transition hover:brightness-95 active:scale-[0.99] sm:col-span-2"
+          class="inline-flex items-center justify-center gap-2 rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-content transition hover:brightness-95 active:scale-[0.99] sm:col-span-3"
         >
           <.icon name="hero-circle-stack" class="size-4" /> Save definition
         </button>
@@ -141,7 +149,7 @@
           <div>
             <.icon name="hero-sparkles" class="mx-auto size-7 text-base-content/30" />
             <p class="mt-3 text-sm font-medium text-base-content/55">
-              Create Alice, Bob, or Charlie to begin.
+              Create a greeter or AI assistant to begin.
             </p>
           </div>
         </div>
@@ -178,7 +186,7 @@
             <.form
               for={@greet_form}
               id={"greet-form-#{agent.id}"}
-              phx-submit="greet"
+              phx-submit="invoke"
               class="flex w-full gap-2 sm:max-w-md"
             >
               <.input
@@ -199,13 +207,13 @@
                 type="submit"
                 class="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-base-content px-4 py-2.5 text-sm font-semibold text-base-100 transition hover:opacity-85 active:scale-[0.98]"
               >
-                Greet
+                {operation_label(agent)}
               </button>
             </.form>
           </div>
 
           <div
-            :if={response = agent.state && agent.state["last_response"]}
+            :if={response = response_for(agent, @responses)}
             id={"response-#{agent.id}"}
             class="mt-5 rounded-xl border border-primary/15 bg-primary/5 px-4 py-3 text-sm text-base-content/75"
           >

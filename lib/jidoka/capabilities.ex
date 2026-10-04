@@ -13,10 +13,13 @@ defmodule Jidoka.Capabilities do
   @core_agent_id "agents/core/v1"
   @greeter_schema_id "schemas/greeter/v1"
   @counter_schema_id "schemas/counter/v1"
+  @assistant_schema_id "schemas/assistant/v1"
   @topology_schema_id "schemas/jidoka-topology/v1"
   @greet_action_id "actions/greet/v1"
   @increment_action_id "actions/increment/v1"
   @reset_action_id "actions/reset-counter/v1"
+  @assistant_profile_id "ai-profiles/assistant/v1"
+  @fast_model_id "models/fast/v1"
 
   @doc "Returns the private stable Registry used by the Jido instance."
   @impl true
@@ -39,12 +42,21 @@ defmodule Jidoka.Capabilities do
       "actions" =>
         public_entries(:action)
         |> Enum.map(&Map.take(&1, [:id, :name, :description, :input, :schemas]))
+        |> stringify_maps(),
+      "ai_profiles" =>
+        public_entries(:ai_profile)
+        |> Enum.map(&Map.take(&1, [:id, :name, :description]))
+        |> stringify_maps(),
+      "models" =>
+        public_entries(:model)
+        |> Enum.map(&Map.take(&1, [:id, :name, :description]))
         |> stringify_maps()
     }
   end
 
   @doc false
-  def fetch(kind, id) when kind in [:agent, :schema, :action] and is_binary(id) do
+  def fetch(kind, id)
+      when kind in [:agent, :schema, :action, :ai_profile, :model] and is_binary(id) do
     case Enum.find(manifest(), &(&1.kind == kind and &1.id == id)) do
       nil -> {:error, {:unknown_capability, kind, id}}
       capability -> {:ok, capability}
@@ -88,15 +100,51 @@ defmodule Jidoka.Capabilities do
     }
   end
 
+  @doc false
+  def assistant_request(id, display_name) do
+    %{
+      "id" => id,
+      "agent_type_id" => @core_agent_id,
+      "name" => display_name,
+      "description" => "A data-defined Jidoka AI Agent",
+      "schema_id" => @assistant_schema_id,
+      "initial_state" => %{},
+      "metadata" => %{"kind" => "assistant", "display_name" => display_name},
+      "ai_profiles" => [
+        %{
+          "profile_id" => @assistant_profile_id,
+          "model_id" => @fast_model_id,
+          "instructions" => "Answer clearly in one short sentence.",
+          "controls" => %{
+            "timeout" => 120_000,
+            "max_iterations" => 2,
+            "max_model_calls" => 2
+          },
+          "result_field" => "answer"
+        }
+      ],
+      "routes" => [
+        %{
+          "signal_type" => "agent.ask",
+          "ai_profile_id" => @assistant_profile_id
+        }
+      ]
+    }
+  end
+
   defp registry_entries do
     capabilities =
-      Map.new(manifest(), fn capability ->
+      manifest()
+      |> Enum.filter(&(&1.kind in [:agent, :schema, :action]))
+      |> Map.new(fn capability ->
         {capability.id, {capability.kind, capability.value}}
       end)
 
     atoms =
       [
         :amount,
+        :answer,
+        :assistant,
         :count,
         :greetings,
         :id,
@@ -109,9 +157,22 @@ defmodule Jidoka.Capabilities do
       ]
       |> Map.new(fn atom -> {"atoms/#{Atom.to_string(atom)}/v1", {:atom, atom}} end)
 
-    capabilities
-    |> Map.merge(atoms)
-    |> Map.put("agents/jidoka-assistant/v1", {:agent, Jidoka.Agents.Assistant})
+    app_entries = Map.merge(capabilities, atoms)
+
+    Jido.AI.Codec.registry_entries()
+    |> prefer_entries(app_entries)
+    |> Map.merge(app_entries)
+  end
+
+  defp prefer_entries(library_entries, preferred_entries) do
+    Map.new(library_entries, fn {id, entry} ->
+      case Enum.find(preferred_entries, fn {_preferred_id, preferred_entry} ->
+             preferred_entry === entry
+           end) do
+        {preferred_id, _entry} -> {id, {:alias, preferred_id}}
+        nil -> {id, entry}
+      end
+    end)
   end
 
   defp manifest do
@@ -180,6 +241,15 @@ defmodule Jidoka.Capabilities do
           })
       },
       %{
+        id: @assistant_schema_id,
+        kind: :schema,
+        name: "Assistant",
+        description: "The last answer from one data-defined AI Agent.",
+        fields: %{"answer" => "string"},
+        state_keys: %{"answer" => :answer},
+        value: Zoi.object(%{answer: Zoi.string() |> Zoi.default("")})
+      },
+      %{
         id: @greet_action_id,
         kind: :action,
         name: "Greet",
@@ -208,6 +278,20 @@ defmodule Jidoka.Capabilities do
         input_keys: %{},
         schemas: [@counter_schema_id],
         value: Jidoka.Actions.ResetCounter
+      },
+      %{
+        id: @assistant_profile_id,
+        kind: :ai_profile,
+        name: "Assistant",
+        description: "A basic text assistant profile.",
+        value: :assistant
+      },
+      %{
+        id: @fast_model_id,
+        kind: :model,
+        name: "Fast",
+        description: "The approved fast text model.",
+        value: "openai:gpt-4o-mini"
       }
     ]
   end

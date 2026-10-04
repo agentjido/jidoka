@@ -43,5 +43,16 @@ defmodule JidokaWeb.AgentLiveTest do
              "#response-#{id}",
              "Hello from Live Agent! You said: Hello from LiveView"
            )
+
+    ai_id = "ai-live-#{System.unique_integer([:positive])}"
+
+    view
+    |> form("#agent-form",
+      agent: %{id: ai_id, name: "AI Live Agent", kind: "assistant"}
+    )
+    |> render_submit()
+
+    assert has_element?(view, "#agent-#{ai_id}", "AI Live Agent")
+    assert has_element?(view, "#greet-#{ai_id}", "Ask")
   end
 end
