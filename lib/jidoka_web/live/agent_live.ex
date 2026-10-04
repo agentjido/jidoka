@@ -97,7 +97,9 @@ defmodule JidokaWeb.AgentLive do
 
       {:ok, response} when is_binary(response) ->
         {:noreply,
-         assign(socket, :responses, Map.put(socket.assigns.responses, agent_id, response))}
+         socket
+         |> assign(:responses, Map.put(socket.assigns.responses, agent_id, response))
+         |> stream_insert(:agents, view)}
 
       {:error, reason} ->
         {:noreply, put_flash(socket, :error, error_message(reason))}
