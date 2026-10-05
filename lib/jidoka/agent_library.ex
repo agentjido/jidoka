@@ -2,9 +2,10 @@ defmodule Jidoka.AgentLibrary do
   @moduledoc """
   Runs Jidoka Agent use cases against the root topology.
 
-  The library owns no process and stores no parallel Agent data. It compiles
-  creation requests, changes the topology target, calls members, and returns
-  `Jidoka.AgentView` values to the public `Jidoka` facade.
+  The library owns no process. It writes desired `Jidoka.AgentSpec` records
+  before it reconciles the Jido topology, calls members, and returns
+  `Jidoka.AgentView` values to the public `Jidoka` facade. Jido remains the
+  owner of live processes, accepted topology targets, and Agent checkpoints.
   """
 
   alias Jido.Agent.Authoring

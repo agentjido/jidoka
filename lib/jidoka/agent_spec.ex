@@ -3,8 +3,8 @@ defmodule Jidoka.AgentSpec do
   The durable desired specification for one Jidoka topology member.
 
   The portable definition and initial state are stored separately from the
-  Agent's committed runtime state. `enabled` controls topology membership.
-  `activation` selects eager boot or lazy first use.
+  Agent's committed runtime state. `enabled` declares desired topology
+  membership. `activation` selects eager boot or lazy first use.
   """
 
   use Ecto.Schema
@@ -37,7 +37,7 @@ defmodule Jidoka.AgentSpec do
   def create_changeset(%AgentDefinition{} = request, opts) when is_list(opts) do
     document = request.document
 
-    changeset(%__MODULE__{}, %{
+    stored_changeset(%__MODULE__{}, %{
       id: document["id"],
       name: document["name"],
       description: document["description"],
@@ -57,9 +57,7 @@ defmodule Jidoka.AgentSpec do
 
   def create_changeset(_attrs, _opts), do: invalid_definition(:invalid_agent_definition)
 
-  @doc "Validates fields that are safe to store as desired Agent data."
-  @spec changeset(t(), map()) :: Ecto.Changeset.t()
-  def changeset(spec, attrs) do
+  defp stored_changeset(spec, attrs) do
     spec
     |> cast(attrs, [
       :id,

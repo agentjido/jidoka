@@ -80,13 +80,15 @@ defmodule Jidoka.AgentDefinition do
         "ai_profiles" => profile_documents
       }
 
-      {:ok,
-       %__MODULE__{
-         id: id,
-         document: document,
-         initial_state: instance.state,
-         definition: definition
-       }}
+      with :ok <- Data.check_document(document) do
+        {:ok,
+         %__MODULE__{
+           id: id,
+           document: document,
+           initial_state: instance.state,
+           definition: definition
+         }}
+      end
     end
   end
 

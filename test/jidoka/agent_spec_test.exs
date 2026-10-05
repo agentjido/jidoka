@@ -51,4 +51,16 @@ defmodule Jidoka.AgentSpecTest do
     assert %{definition: [_message]} = errors_on(changeset)
     refute Repo.get(AgentSpec, "unsafe")
   end
+
+  test "rejects values that JSON storage would change" do
+    request =
+      "unsafe-default"
+      |> AgentView.greeter_request("Unsafe default")
+      |> put_in(["routes", Access.at(0), "defaults"], %{"message" => :message})
+
+    changeset = AgentSpec.create_changeset(request)
+
+    refute changeset.valid?
+    assert %{definition: [_message]} = errors_on(changeset)
+  end
 end

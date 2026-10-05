@@ -13,7 +13,7 @@ defmodule Jidoka.AgentLoaderTest do
 
     start_supervised!(child)
 
-    assert :ok = AgentLoader.load(jido: Jidoka.Jido, topology_id: topology_id)
+    assert :ignore = AgentLoader.start(jido: Jidoka.Jido, topology_id: topology_id)
 
     assert %{agents: 2, active_members: 1, dormant_members: 1} =
              Runtime.status(Jidoka.Jido, topology_id)
@@ -26,13 +26,39 @@ defmodule Jidoka.AgentLoaderTest do
     stop_supervised!({Runtime, topology_id})
     start_supervised!(child)
 
-    assert :ok = AgentLoader.load(jido: Jidoka.Jido, topology_id: topology_id)
+    assert :ignore = AgentLoader.start(jido: Jidoka.Jido, topology_id: topology_id)
 
     assert %{agents: 2, active_members: 1, dormant_members: 1} =
              Runtime.status(Jidoka.Jido, topology_id)
 
     assert Runtime.whereis_member(Jidoka.Jido, topology_id, "alice")
     refute Runtime.whereis_member(Jidoka.Jido, topology_id, "bob")
+  end
+
+  test "rejects a persisted topology member without an enabled specification" do
+    topology_id = "loader-drift-test/" <> Ecto.UUID.generate()
+    child = {Jidoka.Topology, jido: Jidoka.Jido, id: topology_id, activation: :lazy}
+
+    {:ok, request} =
+      "orphan"
+      |> AgentView.greeter_request("Orphan")
+      |> Jidoka.AgentDefinition.new()
+
+    start_supervised!(child)
+
+    assert :ok =
+             Runtime.add_agent(
+               Jidoka.Jido,
+               topology_id,
+               request.id,
+               request.definition,
+               initial_state: request.initial_state
+             )
+
+    assert :ok = Runtime.await_ready(Jidoka.Jido, topology_id)
+
+    assert {:error, {:topology_members_without_specs, ["orphan"]}} =
+             AgentLoader.load(jido: Jidoka.Jido, topology_id: topology_id)
   end
 
   defp insert_spec(id, name, activation, initial_state) do

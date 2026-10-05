@@ -5,9 +5,10 @@ defmodule Jidoka.AgentLoader do
   Lazy specifications become dormant topology members. Eager specifications
   are activated before this child finishes startup. The database specification
   remains the desired source; Jido owns the resulting processes and checkpoints.
-  """
 
-  use GenServer
+  Startup fails if the persisted topology contains a member that has no enabled
+  specification. Removal and replacement require a later topology lifecycle.
+  """
 
   import Ecto.Query, only: [from: 2]
 
@@ -15,8 +16,21 @@ defmodule Jidoka.AgentLoader do
   alias Jidoka.{AgentDefinition, AgentSpec, Repo}
 
   @doc false
-  def start_link(opts) do
-    GenServer.start_link(__MODULE__, opts, name: __MODULE__)
+  def child_spec(opts) do
+    %{
+      id: __MODULE__,
+      start: {__MODULE__, :start, [opts]},
+      restart: :permanent,
+      type: :worker
+    }
+  end
+
+  @doc false
+  def start(opts) do
+    case load(opts) do
+      :ok -> :ignore
+      {:error, _reason} = error -> error
+    end
   end
 
   @doc "Loads enabled Agent specifications into one running topology."
@@ -29,17 +43,10 @@ defmodule Jidoka.AgentLoader do
     with :ok <- Runtime.await_ready(jido, topology_id, timeout),
          specs <- Repo.all(from spec in AgentSpec, where: spec.enabled, order_by: spec.id),
          {:ok, prepared} <- prepare(specs),
+         :ok <- validate_membership(prepared, jido, topology_id),
          :ok <- add_members(prepared, jido, topology_id, timeout),
          :ok <- activate_eager(prepared, jido, topology_id, timeout) do
       :ok
-    end
-  end
-
-  @impl true
-  def init(opts) do
-    case load(opts) do
-      :ok -> {:ok, Map.new(opts)}
-      {:error, reason} -> {:stop, reason}
     end
   end
 
@@ -63,6 +70,26 @@ defmodule Jidoka.AgentLoader do
         {:error, _reason} = error -> {:halt, error}
       end
     end)
+  end
+
+  defp validate_membership(prepared, jido, topology_id) do
+    desired = MapSet.new(prepared, fn {spec, _request} -> spec.id end)
+
+    case Runtime.target(jido, topology_id) do
+      %{definition: %{agents: agents}} ->
+        unexpected =
+          agents
+          |> MapSet.new(& &1.key)
+          |> MapSet.difference(desired)
+          |> Enum.sort()
+
+        if unexpected == [],
+          do: :ok,
+          else: {:error, {:topology_members_without_specs, unexpected}}
+
+      {:error, _reason} = error ->
+        error
+    end
   end
 
   defp ensure_member(spec, request, jido, topology_id, timeout) do

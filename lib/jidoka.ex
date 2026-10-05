@@ -11,7 +11,7 @@ defmodule Jidoka do
   @spec list_agents() :: {:ok, [Jidoka.AgentView.t()]} | {:error, term()}
   def list_agents, do: Jidoka.AgentLibrary.list()
 
-  @doc "Returns one stored Agent definition."
+  @doc "Returns one Agent view from the root topology."
   @spec get_agent(String.t()) :: {:ok, Jidoka.AgentView.t()} | {:error, term()}
   def get_agent(identity), do: Jidoka.AgentLibrary.get(identity)
 
