@@ -27,43 +27,60 @@ JIDOKA_DATABASE=jidoka_dev_example mix phx.server
 ## Public server API
 
 `Jidoka` is the transport-neutral API. It can create, list, inspect, and call
-Agents. It also returns the safe capability catalog and topology status. The
-LiveView is one client of this API. Future HTTP, socket, and DASP endpoints must
-use the same API.
+Agents. It also returns the available Action descriptions and topology status.
+The LiveView is one client of this API. Future HTTP, socket, and DASP endpoints
+must use the same API.
 
-An Agent creation request uses string IDs for its Agent type, schema, Actions,
-routes, and external identity. `Jidoka.Capabilities` owns one static manifest.
-It builds both the private Jido Codec Registry and the safe public catalog.
-Stored data cannot add code to this manifest.
+Saving and starting are separate operations. `save_agent/1` validates and
+stores a disabled definition. A restart does not materialize it.
+`start_agent/1` enables it and materializes enabled definitions in Jido.
+`create_agent/1` is a convenience operation that does both. If save succeeds
+and start fails, its tagged error states that the definition is still stored.
 
-Capability IDs are a durable contract:
+An Agent creation request is one versioned JSON document. The document contains
+an inline JSON Schema, initial state, and routes. Each route selects one Action
+with a stable string ID. `Jidoka.Library` maps that ID to an approved
+Elixir Action module. An unknown Action ID makes the request fail. The Action
+owns its input schema and execution. The Agent document owns its state schema.
+
+Action IDs are a durable product contract:
 
 - Use versioned, application-owned IDs.
-- Do not change the meaning or kind of an existing ID.
+- Do not change the meaning of an existing ID.
 - Keep an old ID available while stored records use it.
-- Add a new versioned ID when code or schema meaning changes.
+- Add a new versioned ID when Action behavior changes.
 - Do not create atoms or module names from request or stored text.
 
-The approved Action list is independent of one Agent template. A definition
-can select a supported schema and use several compatible Actions and routes.
+The inline schema and initial state remain plain JSON data. Jidoka validates
+them and creates a neutral Jido Agent value. Jido does not know the product
+document format. Deployment settings, such as enabled state and eager or lazy
+activation, are stored with the Jidoka record. They are not part of version 1
+of the portable product document.
 
 ## Persistence and cutover
 
-Jidoka configures `Jido.Persistence.Ecto` with `Jidoka.Repo`. The Ecto table is
-a byte store. Jido owns the topology target and Agent checkpoint formats.
+Jidoka stores each accepted product change as an append-only Agent event. An
+`agent.created` event stores the accepted definition. A later `agent.started`
+event stores deployment intent. `jidoka_agents` is the rebuildable current
+projection of those events. Jido
+owns the topology target, the live Agent process, and committed runtime
+checkpoints. Runtime Signals and checkpoints do not enter the definition event
+stream. The initial state is not updated after each call.
 
-Current neutral Agent and topology records use the stable Registry. Older raw
-neutral records and older topology target formats fail closed. Jido does not
-delete or replace them. Stop old writers and back up the database before a
-format migration or prototype reset. Do not start an older Jido binary after a
-new-format write unless a reverse migration exists.
+On startup, the `Jidoka.Agents` domain lowers each enabled product document into
+Jido runtime data again. A lazy Agent stays dormant until the first call. Jido
+then restores its latest committed checkpoint.
+
+The JSON Agent definitions in `priv/jido` are startup seeds. Jidoka validates
+the complete seed set before it writes data. Missing seeds create the same
+`agent.created` and `agent.started` events as the public API. Existing Agent
+projections are not replaced. The LiveView presets also read these documents.
+There is no separate Elixir template registry.
 
 ## Jido AI compatibility
 
 The durable Jido contract also supports a neutral definition produced by
-`Jido.AI.Authoring`. The test suite proves that this definition, its AI profile,
-and ordinary committed state survive a runtime restart without a model call.
-Jidoka does not yet expose AI profiles in its public creation request. The next
-step is to add versioned AI profile, model-role, tool, and schema capabilities
-to the same static manifest. Stored text must continue to select only those
-approved values.
+`Jido.AI.Authoring`. The compatibility test proves that its AI profile and
+ordinary committed state survive a runtime restart without a model call. The
+first Jidoka product document supports Action routes only. AI authoring is a
+separate product contract.

@@ -7,18 +7,16 @@ defmodule Jidoka.Application do
 
   @impl true
   def start(_type, _args) do
-    children = [
-      JidokaWeb.Telemetry,
-      Jidoka.Repo,
-      {DNSCluster, query: Application.get_env(:jidoka, :dns_cluster_query) || :ignore},
-      {Phoenix.PubSub, name: Jidoka.PubSub},
-      Jidoka.Jido,
-      {Jidoka.Topology,
-       jido: Jidoka.Jido, id: Jidoka.Topology.topology().name, activation: :lazy},
-      Jidoka.AgentLoader,
-      # Start to serve requests, typically the last entry
-      JidokaWeb.Endpoint
-    ]
+    children =
+      [
+        JidokaWeb.Telemetry,
+        Jidoka.Repo,
+        {DNSCluster, query: Application.get_env(:jidoka, :dns_cluster_query) || :ignore},
+        {Phoenix.PubSub, name: Jidoka.PubSub},
+        Jidoka.Jido,
+        {Jidoka.Topology,
+         jido: Jidoka.Jido, id: Jidoka.Topology.topology().name, activation: :lazy}
+      ] ++ load_agent_children() ++ [JidokaWeb.Endpoint]
 
     # See https://elixir.hexdocs.pm/Supervisor.html
     # for other strategies and supported options
@@ -32,5 +30,19 @@ defmodule Jidoka.Application do
   def config_change(changed, _new, removed) do
     JidokaWeb.Endpoint.config_change(changed, removed)
     :ok
+  end
+
+  defp load_agents do
+    if Application.get_env(:jidoka, :load_seeds, true) do
+      :ok = Jidoka.Seeds.load()
+    end
+
+    :ok = Jidoka.Agents.load()
+  end
+
+  defp load_agent_children do
+    if Application.get_env(:jidoka, :load_agents, true),
+      do: [{Task, fn -> load_agents() end}],
+      else: []
   end
 end

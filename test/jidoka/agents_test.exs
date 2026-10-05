@@ -1,0 +1,124 @@
+defmodule Jidoka.AgentsTest do
+  use Jidoka.DataCase, async: false
+
+  alias Jido.Topology.Runtime
+  alias Jidoka.{Agents, Repo}
+  alias Jidoka.Agents.{Agent, AgentEvent}
+  alias JidokaTest.AgentDocuments
+
+  test "save and start are separate product operations" do
+    topology_id = "save-start-test/" <> Ecto.UUID.generate()
+    opts = [jido: Jidoka.Jido, topology_id: topology_id]
+
+    start_supervised!({Jidoka.Topology, jido: Jidoka.Jido, id: topology_id, activation: :lazy})
+
+    assert {:ok,
+            %{
+              id: "alice",
+              name: "Alice",
+              source: :data_defined,
+              status: :saved,
+              schema: %{"type" => "object"},
+              initial_state: %{"greetings" => 0},
+              operations: [
+                %{
+                  "kind" => "action",
+                  "signal_type" => "agent.greet",
+                  "action_id" => "actions/greet/v1",
+                  "input_schema" => %{"type" => "object"}
+                }
+              ]
+            }} =
+             Agents.save(AgentDocuments.greeter("alice", "Alice"))
+
+    assert %Agent{enabled: false, version: 1} = Repo.get!(Agent, "alice")
+
+    assert %AgentEvent{event_type: "agent.created", subject_version: 1} =
+             Repo.one(AgentEvent)
+
+    assert %{agents: 0} = Runtime.status(Jidoka.Jido, topology_id)
+    assert :ok = Agents.load(opts)
+    assert %{agents: 0} = Runtime.status(Jidoka.Jido, topology_id)
+    assert {:ok, [%{id: "alice", status: :saved}]} = Agents.list(opts)
+
+    assert {:ok, %{id: "alice", status: :dormant}} =
+             Agents.start("alice", opts)
+
+    assert %Agent{enabled: true, version: 2} = Repo.get!(Agent, "alice")
+    assert Repo.aggregate(AgentEvent, :count) == 2
+    assert %{agents: 1, dormant_members: 1} = Runtime.status(Jidoka.Jido, topology_id)
+  end
+
+  test "create reports when the definition was saved but could not start" do
+    id = "saved-not-started"
+    opts = [jido: Jidoka.Jido, topology_id: "missing/" <> Ecto.UUID.generate(), timeout: 10]
+
+    assert {:error, {:agent_saved_but_not_started, ^id, _reason}} =
+             Agents.create(AgentDocuments.greeter(id, "Saved"), opts)
+
+    assert %Agent{id: ^id, enabled: true, version: 2} = Repo.get(Agent, id)
+    assert Repo.aggregate(AgentEvent, :count) == 2
+  end
+
+  test "a saved definition runs and Jido restores its latest checkpoint" do
+    topology_id = "library-test/" <> Ecto.UUID.generate()
+    child = {Jidoka.Topology, jido: Jidoka.Jido, id: topology_id, activation: :lazy}
+    opts = [jido: Jidoka.Jido, topology_id: topology_id]
+
+    start_supervised!(child)
+
+    document = AgentDocuments.counter("counter", "Counter", %{"count" => 4})
+
+    assert {:ok, %{id: "counter", status: :dormant}} =
+             Agents.create(document, opts)
+
+    assert %{active_members: 0, dormant_members: 1, target_revision: 1} =
+             Runtime.status(Jidoka.Jido, topology_id)
+
+    assert {:ok, %Jido.Agent{state: %{data: %{"count" => 6}}}} =
+             Agents.call("counter", "counter.increment", %{}, opts)
+
+    assert Repo.get!(Agent, "counter").initial_state["count"] == 4
+
+    server = Runtime.whereis_member(Jidoka.Jido, topology_id, "counter")
+    snapshot = Jido.AgentServer.snapshot(server)
+    assert %{agent: %{state: %{data: %{"count" => 6}}}, state_version: version} = snapshot
+    assert version > 0
+
+    stop_supervised!({Runtime, topology_id})
+    start_supervised!(child)
+    assert :ok = Agents.load(opts)
+
+    assert {:ok, [%{id: "counter", status: :dormant}]} = Agents.list(opts)
+
+    assert {:ok, %Jido.Agent{state: %{data: %{"count" => 8}}}} =
+             Agents.call("counter", "counter.increment", %{}, opts)
+
+    assert Repo.get!(Agent, "counter").initial_state["count"] == 4
+  end
+
+  test "invalid definitions do not write a row or change the topology" do
+    topology_id = "invalid-test/" <> Ecto.UUID.generate()
+    opts = [jido: Jidoka.Jido, topology_id: topology_id]
+
+    start_supervised!({Jidoka.Topology, jido: Jidoka.Jido, id: topology_id, activation: :lazy})
+
+    document =
+      "unsafe"
+      |> AgentDocuments.greeter("Unsafe")
+      |> put_in(["routes", Access.at(0), "action_id"], "actions/missing/v1")
+
+    assert {:error, _reason} = Agents.create(document, opts)
+    refute Repo.get(Agent, "unsafe")
+    assert Repo.aggregate(AgentEvent, :count) == 0
+    assert %{target_revision: 0, agents: 0} = Runtime.status(Jidoka.Jido, topology_id)
+  end
+
+  test "external Agent IDs stay validated strings" do
+    assert {:error, %Jido.Error.ValidationError{}} =
+             Agents.create(AgentDocuments.greeter("Not Valid", "Unsafe"),
+               jido: Jidoka.Jido,
+               topology_id: "unused"
+             )
+  end
+end

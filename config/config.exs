@@ -40,6 +40,9 @@ config :phoenix_live_view,
   # the attribute set on all root tags. Used for Phoenix.LiveView.ColocatedCSS.
   root_tag_attribute: "phx-r"
 
+# MDEx uses Lumis to highlight fenced code blocks and structured documents.
+config :mdex_native, syntax_highlighter: :lumis
+
 # Configure the mailer
 #
 # By default it uses the "Local" adapter which stores the emails

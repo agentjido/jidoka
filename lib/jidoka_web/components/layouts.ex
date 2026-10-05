@@ -35,21 +35,22 @@ defmodule JidokaWeb.Layouts do
 
   def app(assigns) do
     ~H"""
-    <header class="border-b border-base-300 bg-base-100/90 px-4 backdrop-blur sm:px-6 lg:px-8">
-      <div class="mx-auto flex h-16 max-w-6xl items-center justify-between">
-        <a href={~p"/agents"} class="flex w-fit items-center gap-3">
-          <span class="flex size-9 items-center justify-center rounded-xl bg-base-content text-sm font-bold text-base-100">J</span>
+    <header class="navbar border-b border-base-300 bg-base-100 px-4 sm:px-6 lg:px-8">
+      <div class="mx-auto flex w-full max-w-screen-2xl items-center justify-between">
+        <a href={~p"/agents"} class="btn btn-ghost h-auto gap-3 px-2">
+          <span class="avatar avatar-placeholder">
+            <span class="w-9 rounded-box bg-neutral text-neutral-content">
+              <span class="text-sm font-bold">J</span>
+            </span>
+          </span>
           <span>
-            <span class="block text-sm font-semibold tracking-tight">Jidoka</span>
-            <span class="block text-[10px] uppercase tracking-[0.16em] text-base-content/40">Agent server</span>
+            <span class="block text-left text-sm font-semibold">Jidoka</span>
+            <span class="block text-left text-xs font-normal uppercase opacity-50">Agent server</span>
           </span>
         </a>
-        <ul class="flex items-center gap-2">
+        <ul class="menu menu-horizontal items-center gap-1 p-0">
           <li>
-            <a
-              href={~p"/agents"}
-              class="rounded-lg px-3 py-2 text-sm font-medium text-base-content/65 transition hover:bg-base-200 hover:text-base-content"
-            >Agents</a>
+            <a href={~p"/agents"} class="btn btn-ghost btn-sm">Agents</a>
           </li>
           <li>
             <.theme_toggle />
@@ -58,8 +59,8 @@ defmodule JidokaWeb.Layouts do
       </div>
     </header>
 
-    <main class="px-4 py-10 sm:px-6 lg:px-8 lg:py-14">
-      <div class="mx-auto max-w-6xl space-y-4">
+    <main class="px-4 py-6 sm:px-6 lg:px-8">
+      <div class="mx-auto max-w-screen-2xl space-y-4">
         {render_slot(@inner_block)}
       </div>
     </main>

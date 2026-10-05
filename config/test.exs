@@ -1,5 +1,8 @@
 import Config
 
+config :jidoka, load_seeds: false
+config :jidoka, load_agents: false
+
 # Configure your database
 #
 # The MIX_TEST_PARTITION environment variable can be used

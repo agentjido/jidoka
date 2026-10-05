@@ -1,7 +1,6 @@
 defmodule JidokaWeb.AgentLive do
   use JidokaWeb, :live_view
 
-  alias Jidoka.AgentView
   alias JidokaWeb.AgentLive.Form
 
   @impl true
@@ -82,8 +81,7 @@ defmodule JidokaWeb.AgentLive do
 
     case invoke(view, String.trim(message)) do
       {:ok, %Jido.Agent{} = agent} ->
-        with %AgentView{} <- view,
-             {:ok, view} <- AgentView.apply_agent(view, agent),
+        with {:ok, view} <- apply_agent(view, agent),
              response when is_binary(response) <- view.state["last_response"] do
           {:noreply,
            socket
@@ -106,10 +104,7 @@ defmodule JidokaWeb.AgentLive do
     end
   end
 
-  defp invoke(%AgentView{id: id, operations: [%{"kind" => "ai"} = operation | _]}, message),
-    do: Jidoka.call(id, operation["signal_type"], %{"query" => message})
-
-  defp invoke(%AgentView{id: id, operations: [%{"kind" => "action"} = operation | _]}, message),
+  defp invoke(%{id: id, operations: [%{"kind" => "action"} = operation | _]}, message),
     do: Jidoka.call(id, operation["signal_type"], %{"message" => message})
 
   defp invoke(_view, _message), do: {:error, :operation_unavailable}
@@ -145,12 +140,18 @@ defmodule JidokaWeb.AgentLive do
   defp error_message(error) when is_exception(error), do: Exception.message(error)
   defp error_message(reason), do: "Agent operation failed: #{inspect(reason)}"
 
-  defp operation_label(%AgentView{operations: [%{"kind" => "ai"} | _]}), do: "Ask"
-  defp operation_label(%AgentView{}), do: "Greet"
+  defp apply_agent(view, %Jido.Agent{state: %{data: state}})
+       when is_map(view) and is_map(state) and not is_struct(state) do
+    {:ok, %{view | state: state, status: :running, error: nil}}
+  end
 
-  defp response_for(%AgentView{} = agent, responses) do
+  defp apply_agent(_view, _agent), do: {:error, :invalid_agent_state}
+
+  defp operation_label(%{}), do: "Greet"
+
+  defp response_for(%{} = agent, responses) do
     responses[agent.id] ||
-      (agent.state && (agent.state["last_response"] || agent.state["answer"]))
+      (agent.state && agent.state["last_response"])
   end
 
   defp preset_accent("alice"),

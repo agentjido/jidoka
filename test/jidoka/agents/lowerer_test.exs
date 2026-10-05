@@ -1,0 +1,124 @@
+defmodule Jidoka.Agents.LowererTest do
+  use ExUnit.Case, async: true
+
+  alias Jidoka.Agents.Lowerer
+  alias JidokaTest.AgentDocuments
+
+  test "an inline JSON Schema and stable Action ID lower into trusted Jido data" do
+    document = AgentDocuments.greeter("alice", "Alice")
+
+    assert {:ok, lowering} = Lowerer.lower(document)
+    assert lowering.id == "alice"
+    assert lowering.document["initial_state"]["greetings"] == 0
+    assert lowering.initial_state == %{data: lowering.document["initial_state"]}
+    assert [%{target: Jidoka.Actions.Greet}] = lowering.jido_definition.routes
+
+    assert {:ok, instance} =
+             Jido.Agent.instantiate(lowering.jido_definition,
+               id: lowering.id,
+               state: lowering.initial_state
+             )
+
+    assert instance.state.data["label"] == "Alice"
+  end
+
+  test "the canonical product document survives a JSON round trip" do
+    assert {:ok, lowering} =
+             "counter"
+             |> AgentDocuments.counter("Counter", %{"count" => 4})
+             |> Lowerer.lower()
+
+    stored = lowering.document |> Jason.encode!() |> Jason.decode!()
+
+    assert {:ok, restored} = Lowerer.lower(stored)
+    assert restored.document == lowering.document
+
+    assert restored.document["initial_state"] == %{
+             "label" => "Counter",
+             "count" => 4,
+             "last_change" => 0
+           }
+
+    assert restored.initial_state == %{data: restored.document["initial_state"]}
+  end
+
+  test "an unknown Action is rejected without creating an atom" do
+    unknown = "actions/unknown-#{System.unique_integer([:positive])}/v1"
+    assert_raise ArgumentError, fn -> String.to_existing_atom(unknown) end
+
+    document =
+      "unsafe"
+      |> AgentDocuments.greeter("Unsafe")
+      |> put_in(["routes", Access.at(0), "action_id"], unknown)
+
+    assert {:error, _reason} = Lowerer.lower(document)
+    assert_raise ArgumentError, fn -> String.to_existing_atom(unknown) end
+  end
+
+  test "initial state must satisfy the inline schema" do
+    document =
+      "invalid-state"
+      |> AgentDocuments.counter("Invalid")
+      |> put_in(["initial_state", "count"], "four")
+
+    assert {:error, _reason} = Lowerer.lower(document)
+  end
+
+  test "unsupported JSON Schema forms fail instead of becoming any values" do
+    document =
+      "unsupported-schema"
+      |> AgentDocuments.greeter("Unsupported")
+      |> put_in(["schema", "$ref"], "#/$defs/state")
+
+    assert {:error, %Jido.Error.ValidationError{message: message}} = Lowerer.lower(document)
+
+    assert message =~ "unsupported keywords"
+  end
+
+  test "version 1 rejects schema combinations that Zoi cannot enforce exactly" do
+    document =
+      "unsupported-composition"
+      |> AgentDocuments.greeter("Unsupported")
+      |> put_in(
+        ["schema", "properties", "label"],
+        %{
+          "oneOf" => [
+            %{"type" => "string"},
+            %{"type" => "integer"}
+          ]
+        }
+      )
+
+    assert {:error, %Jido.Error.ValidationError{message: message}} = Lowerer.lower(document)
+
+    assert message =~ "declare a supported type"
+  end
+
+  test "a document can select any registered Action" do
+    document =
+      "wrong-action"
+      |> AgentDocuments.greeter("Wrong action")
+      |> put_in(["routes", Access.at(0), "action_id"], "actions/increment/v1")
+
+    assert {:ok, lowering} = Lowerer.lower(document)
+    assert [%{target: Jidoka.Actions.Increment}] = lowering.jido_definition.routes
+  end
+
+  test "invalid Action defaults fail during lowering" do
+    document =
+      "bad-default"
+      |> AgentDocuments.counter("Bad default")
+      |> put_in(["routes", Access.at(0), "defaults", "amount"], "two")
+
+    assert {:error, {:invalid_action_input, :defaults, :amount, _reason}} =
+             Lowerer.lower(document)
+  end
+
+  test "deployment lifecycle fields are not part of the product document" do
+    document = Map.put(AgentDocuments.greeter("alice", "Alice"), "enabled", false)
+
+    assert {:error, %Jido.Error.ValidationError{message: message}} = Lowerer.lower(document)
+
+    assert message =~ "unknown fields"
+  end
+end

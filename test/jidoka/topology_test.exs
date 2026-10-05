@@ -2,7 +2,7 @@ defmodule Jidoka.TopologyTest do
   use Jidoka.DataCase, async: false
 
   alias Jido.Topology.Runtime
-  alias Jidoka.AgentLibrary
+  alias Jidoka.Agents
 
   test "the lazy topology starts with no member Agents" do
     topology_id = "empty-test/" <> Ecto.UUID.generate()
@@ -25,6 +25,6 @@ defmodule Jidoka.TopologyTest do
     assert Runtime.director(Jidoka.Jido, topology_id) == nil
 
     assert {:error, :agent_not_found} =
-             AgentLibrary.call("missing", "agent.greet", %{"message" => "hello"}, opts)
+             Agents.call("missing", "agent.greet", %{"message" => "hello"}, opts)
   end
 end

@@ -1,0 +1,383 @@
+defmodule Jidoka.Agents.Lowerer do
+  @moduledoc """
+  Lowers one product Agent document into trusted Jido runtime data.
+
+  The product document contains plain JSON data, one inline state schema, and
+  stable Action IDs. Jidoka resolves the IDs and builds the runtime values.
+  Jido does not read or store this product format.
+
+  Jidoka keeps user state below the fixed `:data` runtime key. This keeps
+  arbitrary JSON field names out of Jido's Plugin-owned top-level state.
+  """
+
+  alias Jido.Agent
+  alias Jido.Agent.Authoring
+  alias Jidoka.Agents.Lowering
+  alias Jidoka.Library
+
+  @top_fields ~w(type version id name description schema initial_state metadata routes)
+  @route_fields ~w(signal_type action_id defaults priority)
+  @schema_types ~w(string integer number boolean null array object)
+  @schema_common_fields ~w($schema $id $comment title description type examples deprecated readOnly writeOnly)
+  @schema_fields_by_type %{
+    "string" => ~w(minLength maxLength pattern format),
+    "integer" => ~w(minimum maximum exclusiveMinimum exclusiveMaximum multipleOf),
+    "number" => ~w(minimum maximum exclusiveMinimum exclusiveMaximum multipleOf),
+    "boolean" => [],
+    "null" => [],
+    "array" => ~w(items minItems maxItems uniqueItems),
+    "object" => ~w(properties required additionalProperties)
+  }
+  @schema_string_formats ~w(email uri uuid)
+
+  @doc "Validates and lowers one versioned Jidoka Agent document."
+  @spec lower(map()) :: {:ok, Lowering.t()} | {:error, term()}
+  def lower(attrs) when is_map(attrs) and not is_struct(attrs) do
+    with {:ok, attrs} <- object(attrs, @top_fields, "Agent document"),
+         :ok <- header(attrs),
+         {:ok, id} <- identity(attrs["id"]),
+         {:ok, name} <- optional_string(attrs["name"], :name, id, 200),
+         {:ok, description} <- optional_string(attrs["description"], :description, "", 500),
+         {:ok, schema_document, data_schema} <- lower_state_schema(attrs["schema"]),
+         {:ok, metadata} <- metadata(attrs["metadata"] || %{}),
+         {:ok, routes, route_documents} <- routes(attrs["routes"]),
+         {:ok, jido_definition} <-
+           Agent.new(%{
+             module: Agent,
+             name: internal_name(id),
+             description: description,
+             schema: Zoi.object(%{data: data_schema}),
+             metadata: metadata,
+             routes: routes
+           }),
+         {:ok, instance} <-
+           Agent.instantiate(jido_definition,
+             id: id,
+             state: %{data: attrs["initial_state"] || %{}}
+           ),
+         initial_data = instance.state.data do
+      document = %{
+        "type" => "jidoka.agent",
+        "version" => 1,
+        "id" => id,
+        "name" => name,
+        "description" => description,
+        "schema" => schema_document,
+        "initial_state" => initial_data,
+        "metadata" => metadata,
+        "routes" => route_documents
+      }
+
+      {:ok,
+       %Lowering{
+         id: id,
+         document: document,
+         jido_definition: jido_definition,
+         initial_state: instance.state
+       }}
+    end
+  rescue
+    error in [ArgumentError, FunctionClauseError, KeyError] ->
+      invalid("Agent schema is invalid", %{reason: Exception.message(error)})
+  end
+
+  def lower(value), do: invalid("Agent document must be a JSON object", %{value: value})
+
+  defp header(%{"type" => "jidoka.agent", "version" => 1}), do: :ok
+  defp header(_attrs), do: invalid("Unknown Jidoka Agent document type or version")
+
+  defp routes([_ | _] = routes) do
+    with {:ok, parsed} <- Authoring.traverse(routes, &route/1),
+         paths = Enum.map(parsed, &elem(&1, 0)),
+         true <- length(paths) == length(Enum.uniq(paths)) do
+      {:ok, Enum.map(parsed, &elem(&1, 1)), Enum.map(parsed, &elem(&1, 2))}
+    else
+      false -> invalid("Agent routes must use unique signal types")
+      {:error, _reason} = error -> error
+    end
+  end
+
+  defp routes(_routes), do: invalid("Agent routes must be a nonempty list")
+
+  defp route(route) when is_map(route) and not is_struct(route) do
+    with {:ok, route} <- object(route, @route_fields, "Agent route"),
+         {:ok, signal_type} <- required_string(route["signal_type"], :signal_type),
+         {:ok, action_id} <- required_string(route["action_id"], :action_id),
+         {:ok, action_module} <- Library.fetch(action_id),
+         {:ok, defaults} <- Library.normalize_defaults(action_id, route["defaults"] || %{}),
+         {:ok, priority} <- priority(route["priority"]),
+         {:ok, route_spec} <-
+           Authoring.route(
+             signal_type,
+             if(defaults == %{}, do: action_module, else: {action_module, defaults}),
+             priority: priority
+           ) do
+      document = %{
+        "signal_type" => signal_type,
+        "action_id" => action_id,
+        "defaults" => route["defaults"] || %{},
+        "priority" => priority
+      }
+
+      {:ok, {signal_type, route_spec, document}}
+    end
+  end
+
+  defp route(_route), do: invalid("Each Agent route must be an object")
+
+  defp object(value, allowed, label) do
+    unknown = Map.keys(value) -- allowed
+
+    if unknown == [],
+      do: {:ok, value},
+      else: invalid("#{label} contains unknown fields", %{fields: unknown})
+  end
+
+  defp identity(id) do
+    with {:ok, id} <- required_string(id, :id),
+         true <- byte_size(id) <= 64,
+         true <- Regex.match?(~r/^[a-z][a-z0-9_-]*$/, id) do
+      {:ok, id}
+    else
+      false ->
+        invalid("Agent ID must start with a lowercase letter and use letters, numbers, - or _")
+
+      {:error, _reason} = error ->
+        error
+    end
+  end
+
+  defp required_string(value, _field) when is_binary(value) do
+    value = String.trim(value)
+    if value == "", do: invalid("Required string is empty"), else: {:ok, value}
+  end
+
+  defp required_string(_value, field), do: invalid("#{field} is required")
+
+  defp optional_string(nil, _field, default, _limit), do: {:ok, default}
+
+  defp optional_string(value, field, _default, limit) when is_binary(value) do
+    value = String.trim(value)
+
+    if byte_size(value) <= limit,
+      do: {:ok, value},
+      else: invalid("#{field} is too long")
+  end
+
+  defp optional_string(_value, field, _default, _limit),
+    do: invalid("#{field} must be a string")
+
+  defp metadata(value) when is_map(value) and not is_struct(value), do: {:ok, value}
+  defp metadata(_value), do: invalid("Agent metadata must be an object")
+
+  defp priority(nil), do: {:ok, 0}
+  defp priority(value) when is_integer(value), do: {:ok, value}
+  defp priority(_value), do: invalid("Route priority must be an integer")
+
+  defp lower_state_schema(%{"type" => "object"} = document) do
+    document = Map.put_new(document, "additionalProperties", false)
+
+    with :ok <- validate_schema_node(document, []),
+         schema <- Zoi.from_json_schema(document) do
+      {:ok, document, schema}
+    end
+  end
+
+  defp lower_state_schema(_document),
+    do: invalid("Agent schema must be an inline JSON Schema object")
+
+  defp validate_schema_node(node, path) when is_map(node) and not is_struct(node) do
+    with {:ok, types} <- schema_types(node["type"], path),
+         :ok <- allowed_schema_fields(node, types, path),
+         :ok <- schema_annotations(node, path),
+         :ok <- schema_object_fields(node, types, path),
+         :ok <- schema_array_fields(node, types, path),
+         :ok <- schema_string_fields(node, types, path),
+         :ok <- schema_numeric_fields(node, types, path) do
+      :ok
+    end
+  end
+
+  defp validate_schema_node(_node, path),
+    do: invalid("Each JSON Schema node must be an object", %{path: path})
+
+  defp schema_types(type, _path) when type in @schema_types, do: {:ok, [type]}
+
+  defp schema_types([_ | _] = types, path) do
+    if Enum.all?(types, &(&1 in @schema_types)) and length(types) == length(Enum.uniq(types)),
+      do: {:ok, types},
+      else: invalid("JSON Schema has an unsupported type", %{path: path})
+  end
+
+  defp schema_types(_type, path),
+    do: invalid("Each JSON Schema node must declare a supported type", %{path: path})
+
+  defp allowed_schema_fields(node, types, path) do
+    allowed =
+      @schema_common_fields ++ Enum.flat_map(types, &Map.fetch!(@schema_fields_by_type, &1))
+
+    unknown = Map.keys(node) -- allowed
+
+    if unknown == [],
+      do: :ok,
+      else: invalid("JSON Schema contains unsupported keywords", %{path: path, fields: unknown})
+  end
+
+  defp schema_annotations(node, path) do
+    with :ok <- optional_binary(node["$schema"], "$schema", path),
+         :ok <- optional_binary(node["$id"], "$id", path),
+         :ok <- optional_binary(node["$comment"], "$comment", path),
+         :ok <- optional_binary(node["title"], "title", path),
+         :ok <- optional_binary(node["description"], "description", path),
+         :ok <- optional_list(node["examples"], "examples", path),
+         :ok <- optional_boolean(node["deprecated"], "deprecated", path),
+         :ok <- optional_boolean(node["readOnly"], "readOnly", path),
+         :ok <- optional_boolean(node["writeOnly"], "writeOnly", path) do
+      :ok
+    end
+  end
+
+  defp schema_object_fields(node, types, path) do
+    if "object" in types do
+      properties = Map.get(node, "properties", %{})
+      required = Map.get(node, "required", [])
+      additional = Map.get(node, "additionalProperties")
+
+      with true <- is_map(properties) and not is_struct(properties),
+           true <-
+             Enum.all?(properties, fn {key, value} -> is_binary(key) and is_map(value) end),
+           true <- is_list(required) and Enum.all?(required, &is_binary/1),
+           true <- length(required) == length(Enum.uniq(required)),
+           true <- Enum.all?(required, &Map.has_key?(properties, &1)),
+           true <- additional in [nil, true, false],
+           :ok <- validate_schema_children(properties, path ++ ["properties"]) do
+        :ok
+      else
+        false -> invalid("JSON Schema object fields are invalid", %{path: path})
+        {:error, _reason} = error -> error
+      end
+    else
+      :ok
+    end
+  end
+
+  defp schema_array_fields(node, types, path) do
+    if "array" in types do
+      with :ok <- optional_schema(node["items"], path ++ ["items"]),
+           :ok <- optional_nonnegative_integer(node["minItems"], "minItems", path),
+           :ok <- optional_nonnegative_integer(node["maxItems"], "maxItems", path),
+           :ok <- optional_boolean(node["uniqueItems"], "uniqueItems", path) do
+        :ok
+      end
+    else
+      :ok
+    end
+  end
+
+  defp schema_string_fields(node, types, path) do
+    if "string" in types do
+      with :ok <- optional_nonnegative_integer(node["minLength"], "minLength", path),
+           :ok <- optional_nonnegative_integer(node["maxLength"], "maxLength", path),
+           :ok <- schema_pattern(node["pattern"], path),
+           :ok <- schema_format(node["format"], path) do
+        :ok
+      end
+    else
+      :ok
+    end
+  end
+
+  defp schema_numeric_fields(node, types, path) do
+    if Enum.any?(types, &(&1 in ["integer", "number"])) do
+      with :ok <- optional_number(node["minimum"], "minimum", path),
+           :ok <- optional_number(node["maximum"], "maximum", path),
+           :ok <- optional_number(node["exclusiveMinimum"], "exclusiveMinimum", path),
+           :ok <- optional_number(node["exclusiveMaximum"], "exclusiveMaximum", path),
+           :ok <- positive_number(node["multipleOf"], path) do
+        :ok
+      end
+    else
+      :ok
+    end
+  end
+
+  defp validate_schema_children(properties, path) do
+    Enum.reduce_while(properties, :ok, fn {key, child}, :ok ->
+      case validate_schema_node(child, path ++ [key]) do
+        :ok -> {:cont, :ok}
+        {:error, _reason} = error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp optional_schema(nil, _path), do: :ok
+  defp optional_schema(schema, path), do: validate_schema_node(schema, path)
+
+  defp schema_pattern(nil, _path), do: :ok
+
+  defp schema_pattern(value, path) when is_binary(value) do
+    case Regex.compile(value) do
+      {:ok, _regex} -> :ok
+      {:error, _reason} -> invalid("JSON Schema has an invalid pattern", %{path: path})
+    end
+  end
+
+  defp schema_pattern(_value, path),
+    do: invalid("JSON Schema pattern must be a string", %{path: path})
+
+  defp schema_format(nil, _path), do: :ok
+  defp schema_format(value, _path) when value in @schema_string_formats, do: :ok
+
+  defp schema_format(_value, path),
+    do: invalid("JSON Schema has an unsupported string format", %{path: path})
+
+  defp optional_binary(nil, _field, _path), do: :ok
+  defp optional_binary(value, _field, _path) when is_binary(value), do: :ok
+
+  defp optional_binary(_value, field, path),
+    do: invalid("JSON Schema #{field} must be a string", %{path: path})
+
+  defp optional_list(nil, _field, _path), do: :ok
+  defp optional_list(value, _field, _path) when is_list(value), do: :ok
+
+  defp optional_list(_value, field, path),
+    do: invalid("JSON Schema #{field} must be a list", %{path: path})
+
+  defp optional_boolean(nil, _field, _path), do: :ok
+  defp optional_boolean(value, _field, _path) when is_boolean(value), do: :ok
+
+  defp optional_boolean(_value, field, path),
+    do: invalid("JSON Schema #{field} must be a boolean", %{path: path})
+
+  defp optional_nonnegative_integer(nil, _field, _path), do: :ok
+
+  defp optional_nonnegative_integer(value, _field, _path)
+       when is_integer(value) and value >= 0,
+       do: :ok
+
+  defp optional_nonnegative_integer(_value, field, path),
+    do: invalid("JSON Schema #{field} must be a nonnegative integer", %{path: path})
+
+  defp optional_number(nil, _field, _path), do: :ok
+  defp optional_number(value, _field, _path) when is_number(value), do: :ok
+
+  defp optional_number(_value, field, path),
+    do: invalid("JSON Schema #{field} must be a number", %{path: path})
+
+  defp positive_number(nil, _path), do: :ok
+  defp positive_number(value, _path) when is_number(value) and value > 0, do: :ok
+
+  defp positive_number(_value, path),
+    do: invalid("JSON Schema multipleOf must be positive", %{path: path})
+
+  defp internal_name(id), do: "agent_" <> String.replace(id, "-", "_")
+
+  defp invalid(message, details \\ %{}) do
+    {:error,
+     Jido.Error.validation_error(message,
+       kind: :input,
+       subject: __MODULE__,
+       details: details
+     )}
+  end
+end

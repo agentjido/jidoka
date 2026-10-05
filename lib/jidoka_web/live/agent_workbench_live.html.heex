@@ -1,0 +1,327 @@
+<Layouts.app flash={@flash}>
+  <div id="agent-workbench" class="space-y-4">
+    <header class="card border border-base-300 bg-base-100 shadow-sm">
+      <div class="card-body gap-4 p-5 lg:flex-row lg:items-center lg:justify-between">
+        <div>
+          <div class="mb-1 flex items-center gap-2">
+            <span class="status status-success"></span>
+            <span class="text-xs font-semibold uppercase tracking-wider text-base-content/60">
+              Jidoka workbench
+            </span>
+          </div>
+          <h1 class="card-title text-2xl">Define, inspect, and run Agents</h1>
+          <p class="text-sm text-base-content/60">
+            Stored intent, derived contracts, and runtime state in one view.
+          </p>
+        </div>
+
+        <div
+          id="topology-summary"
+          class="stats stats-horizontal border border-base-300 shadow-none"
+        >
+          <div class="stat px-4 py-3">
+            <div class="stat-title text-xs">Topology</div>
+            <div class="stat-value font-mono text-sm">{@topology["id"]}</div>
+          </div>
+          <div class="stat px-4 py-3">
+            <div class="stat-title text-xs">Status</div>
+            <div class="stat-value text-sm">{topology_readiness(@topology)["status"]}</div>
+          </div>
+          <div class="stat px-4 py-3">
+            <div class="stat-title text-xs">Active</div>
+            <div class="stat-value text-sm">
+              {topology_readiness(@topology)["active_members"]}
+            </div>
+          </div>
+          <div class="stat px-4 py-3">
+            <div class="stat-title text-xs">Dormant</div>
+            <div class="stat-value text-sm">
+              {topology_readiness(@topology)["dormant_members"]}
+            </div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <div class="grid min-h-[40rem] gap-4 xl:grid-cols-[16rem_minmax(0,1fr)_21rem]">
+      <aside id="agent-library" class="card min-h-0 border border-base-300 bg-base-100 shadow-sm">
+        <div class="card-body min-h-0 gap-0 p-0">
+          <div class="flex items-center justify-between border-b border-base-300 p-4">
+            <div>
+              <h2 class="font-semibold">Agent library</h2>
+              <p class="text-xs text-base-content/60">{@agent_count} stored</p>
+            </div>
+            <.link
+              id="new-agent"
+              patch={agent_path("new", "definition")}
+              class="btn btn-square btn-neutral btn-sm"
+              aria-label="Create an Agent"
+            >
+              <.icon name="hero-plus" class="size-4" />
+            </.link>
+          </div>
+
+          <nav id="agents" aria-label="Stored Agents" class="min-h-0 flex-1 overflow-y-auto p-2">
+            <.empty_state :if={@agents_empty?} id="agents-empty" icon="hero-circle-stack">
+              No stored Agents
+            </.empty_state>
+
+            <ul :if={!@agents_empty?} class="menu menu-sm w-full gap-1 p-0">
+              <li :for={agent <- @agents}>
+                <.link
+                  id={"agent-#{agent.id}"}
+                  patch={agent_path(agent.id, @panel)}
+                  class={[@selected_id == agent.id && "menu-active"]}
+                >
+                  <div class="avatar avatar-placeholder">
+                    <div class="w-8 rounded bg-base-300 text-base-content">
+                      <span class="text-xs font-bold">{String.first(agent.name)}</span>
+                    </div>
+                  </div>
+                  <span class="min-w-0 flex-1">
+                    <span class="flex items-center justify-between gap-2">
+                      <span class="truncate font-semibold">{agent.name}</span>
+                      <.status_dot status={agent.status} />
+                    </span>
+                    <span class="block truncate font-mono text-xs opacity-60">{agent.id}</span>
+                  </span>
+                </.link>
+              </li>
+            </ul>
+          </nav>
+        </div>
+      </aside>
+
+      <main class="card min-w-0 border border-base-300 bg-base-100 shadow-sm">
+        <section :if={is_nil(@selected_agent)} id="agent-builder" class="card-body gap-5 p-5">
+          <header class="border-b border-base-300 pb-4">
+            <div>
+              <div class="badge badge-primary badge-outline mb-2">Agent builder</div>
+              <h2 class="card-title text-xl">Add a stored definition</h2>
+              <p class="text-sm text-base-content/60">
+                Submit one Jidoka Agent JSON document.
+              </p>
+            </div>
+          </header>
+
+          <.form for={@document_form} id="document-form" phx-submit="create-document">
+            <.input
+              field={@document_form[:json]}
+              type="textarea"
+              label="Portable Agent document"
+              rows="28"
+              spellcheck="false"
+              class="textarea textarea-bordered min-h-[34rem] w-full font-mono text-xs"
+              error_class="textarea textarea-error w-full"
+            />
+            <div class="mt-3 flex items-center justify-between gap-3">
+              <p class="text-xs text-base-content/60">
+                Jidoka validates the schema and each Action ID before storage.
+              </p>
+              <button id="submit-document" type="submit" class="btn btn-primary btn-sm">
+                <.icon name="hero-code-bracket" class="size-4" /> Validate and save
+              </button>
+            </div>
+          </.form>
+        </section>
+
+        <section :if={@selected_agent} id="agent-inspector" class="card-body gap-0 p-0">
+          <header class="space-y-4 border-b border-base-300 p-5 pb-0">
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <h2 class="card-title text-xl">{@selected_agent.name}</h2>
+                  <.status_badge status={@selected_agent.status} />
+                </div>
+                <p class="font-mono text-xs text-base-content/50">{@selected_agent.id}</p>
+                <p class="mt-2 text-sm text-base-content/60">{@selected_agent.description}</p>
+              </div>
+              <div class="flex flex-wrap gap-1">
+                <.source_badge source="stored" />
+                <.source_badge source="derived" />
+                <.source_badge source="runtime" />
+              </div>
+            </div>
+
+            <nav role="tablist" class="tabs tabs-border" aria-label="Agent data sources">
+              <.link
+                :for={
+                  {panel, label, icon} <- [
+                    {"definition", "Stored", "hero-circle-stack"},
+                    {"derived", "Derived", "hero-sparkles"},
+                    {"runtime", "Runtime", "hero-bolt"}
+                  ]
+                }
+                id={"panel-#{panel}"}
+                patch={agent_path(@selected_agent.id, panel)}
+                role="tab"
+                class={["tab gap-2", @panel == panel && "tab-active"]}
+              >
+                <.icon name={icon} class="size-4" /> {label}
+              </.link>
+            </nav>
+          </header>
+
+          <div class="p-5">
+            <.json_panel
+              :if={@panel == "definition"}
+              id="stored-definition"
+              title="Database document"
+              description="Desired identity, schema, routes, and initial state."
+              source="stored"
+              json={encode_json(@selected_agent.definition)}
+            />
+            <.json_panel
+              :if={@panel == "derived"}
+              id="derived-contract"
+              title="Agent contract"
+              description="Schema and operations derived from the stored definition."
+              source="derived"
+              json={encode_json(@selected_agent.derived)}
+            />
+            <.json_panel
+              :if={@panel == "runtime"}
+              id="runtime-member"
+              title="Topology member"
+              description="Current declaration, dependencies, identity, and status."
+              source="runtime"
+              json={encode_json(@selected_agent.runtime)}
+            />
+          </div>
+        </section>
+      </main>
+
+      <aside class="space-y-4">
+        <section id="operation-runner" class="card border border-base-300 bg-base-100 shadow-sm">
+          <div class="card-body gap-4 p-4">
+            <header class="flex items-start justify-between gap-3">
+              <div>
+                <div class="badge badge-outline mb-2">Operation runner</div>
+                <h2 class="card-title text-lg">Send one Signal</h2>
+              </div>
+              <span :if={@selected_operation} class="badge badge-ghost badge-sm">
+                {operation_kind(@selected_operation)}
+              </span>
+            </header>
+
+            <.empty_state :if={is_nil(@selected_agent)}>
+              Select an Agent to inspect its operations.
+            </.empty_state>
+
+            <.empty_state :if={@selected_agent && @selected_agent.operations == []}>
+              This Agent declares no operations.
+            </.empty_state>
+
+            <div :if={@selected_operation} class="space-y-4">
+              <.form for={@operation_form} id="operation-picker" phx-change="select-operation">
+                <fieldset class="fieldset">
+                  <legend class="fieldset-legend">Route</legend>
+                  <select
+                    id="operation-signal-type"
+                    name="operation[signal_type]"
+                    class="select select-bordered w-full font-mono text-xs"
+                  >
+                    <option
+                      :for={operation <- @selected_agent.operations}
+                      value={operation["signal_type"]}
+                      selected={operation["signal_type"] == @selected_operation["signal_type"]}
+                    >
+                      {operation_label(operation)}
+                    </option>
+                  </select>
+                </fieldset>
+              </.form>
+
+              <div class="stats stats-vertical w-full border border-base-300 shadow-none">
+                <div class="stat px-4 py-3">
+                  <div class="stat-title text-xs">Approved target</div>
+                  <div class="stat-value text-sm">
+                    {target_name(@selected_operation, @actions)}
+                  </div>
+                  <div class="stat-desc break-all font-mono">
+                    {target_id(@selected_operation)}
+                  </div>
+                </div>
+              </div>
+
+              <.form
+                for={@operation_form}
+                id={"operation-form-#{@selected_agent.id}"}
+                phx-submit="invoke"
+              >
+                <.input field={@operation_form[:agent_id]} type="hidden" />
+                <.input field={@operation_form[:signal_type]} type="hidden" />
+                <.input
+                  field={@operation_form[:input]}
+                  type="textarea"
+                  label="Input JSON"
+                  rows="6"
+                  spellcheck="false"
+                  class="textarea textarea-bordered w-full font-mono text-xs"
+                  error_class="textarea textarea-error w-full"
+                />
+                <button id="run-operation" type="submit" class="btn btn-neutral mt-2 w-full">
+                  <.icon name="hero-play" class="size-4" /> Run operation
+                </button>
+              </.form>
+
+              <div
+                :if={response = response_for(@selected_agent, @responses)}
+                id={"response-#{@selected_agent.id}"}
+                class="w-full"
+              >
+                <.markdown content={response} />
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section
+          id="action-library"
+          class="card border border-base-300 bg-base-100 shadow-sm"
+        >
+          <div class="card-body gap-3 p-4">
+            <header>
+              <div class="badge badge-outline mb-2">Action library</div>
+              <h2 class="card-title text-lg">Available Actions</h2>
+              <p class="text-xs text-base-content/60">
+                Stored documents use these stable identifiers.
+              </p>
+            </header>
+
+            <ul class="list rounded-box bg-base-200">
+              <li :for={action <- @actions} class="list-row px-3 py-2">
+                <div>
+                  <div class="text-xs font-semibold">{action["name"]}</div>
+                  <div class="break-all font-mono text-xs opacity-60">{action["id"]}</div>
+                </div>
+              </li>
+            </ul>
+          </div>
+        </section>
+
+        <section class="card border border-base-300 bg-base-100 shadow-sm">
+          <div class="card-body gap-2 p-4">
+            <h2 class="card-title text-sm">Data origin</h2>
+            <table class="table table-xs">
+              <tbody>
+                <tr>
+                  <th>Definition</th>
+                  <td><.source_badge source="stored" /></td>
+                </tr>
+                <tr>
+                  <th>Contract</th>
+                  <td><.source_badge source="derived" /></td>
+                </tr>
+                <tr>
+                  <th>Status</th>
+                  <td><.source_badge source="runtime" /></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </div>
+</Layouts.app>

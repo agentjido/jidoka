@@ -1,7 +1,6 @@
 defmodule Jidoka.AIPersistenceCompatibilityTest do
   use ExUnit.Case, async: false
 
-  alias Jido.Codec.{Data, Registry}
   alias Jido.Topology.Runtime
 
   defmodule Increment do
@@ -23,14 +22,9 @@ defmodule Jidoka.AIPersistenceCompatibilityTest do
     definition = ai_definition()
     desired = desired_topology(topology_id, definition)
     initial = Jido.Topology.new!(%{desired.definition | agents: []})
-    registry = registry(desired, definition)
 
     start_supervised!(
-      {Jido,
-       name: jido,
-       namespace: "jidoka/ai-compatibility/#{suffix}",
-       persistence: store,
-       codec_registry: registry}
+      {Jido, name: jido, namespace: "jidoka/ai-compatibility/#{suffix}", persistence: store}
     )
 
     child = {Runtime, jido: jido, id: topology_id, topology: initial, activation: :lazy}
@@ -88,23 +82,6 @@ defmodule Jidoka.AIPersistenceCompatibilityTest do
       })
 
     Jido.Topology.unwrap!(Jido.Topology.instantiate(topology, id: id))
-  end
-
-  defp registry(target, definition) do
-    {:ok, temporary} = Jido.Topology.Codec.Deriver.topology(target.definition)
-    agent = Jido.Agent.instantiate!(definition, id: "ai-worker", state: %{count: 0})
-
-    entries =
-      Map.values(temporary.entries) ++
-        Data.registry_entries(agent.state) ++ [{:atom, :id}, {:atom, :key}]
-
-    entries
-    |> Enum.uniq()
-    |> Enum.with_index()
-    |> Map.new(fn {{kind, _value} = entry, index} ->
-      {"ai-test/#{kind}/#{index}", entry}
-    end)
-    |> Registry.new!()
   end
 
   defp increment(jido, topology_id, amount) do
