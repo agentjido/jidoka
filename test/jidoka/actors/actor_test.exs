@@ -12,7 +12,7 @@ defmodule Jidoka.Actors.ActorTest do
       |> put_in(["initial_state", "last_message"], "Before boot")
 
     assert {:ok, derived} = Lowerer.lower(request, activation: :eager)
-    assert {:ok, spec} = Store.save(derived)
+    assert {:ok, spec} = Store.create(derived)
 
     assert %StoredActor{
              id: "alice",

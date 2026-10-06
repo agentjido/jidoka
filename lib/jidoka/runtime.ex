@@ -26,7 +26,8 @@ defmodule Jidoka.Runtime do
          {:ok, config} <- config(opts),
          :ok <- await_ready(config),
          {:ok, target} <- target(config),
-         {:ok, missing} <- preflight_target(target, actors),
+         {:ok, {missing, unexpected}} <- preflight_target(target, actors),
+         :ok <- remove_unexpected(unexpected, actors, config),
          :ok <- add_missing(missing, actors, config),
          :ok <- activate_eager(actors, config),
          do: await_ready(config)
@@ -146,13 +147,11 @@ defmodule Jidoka.Runtime do
       |> MapSet.difference(desired_ids)
       |> Enum.sort()
 
-    if unexpected == [] do
-      entries_by_id =
-        Enum.reduce(entries, %{}, fn entry, by_id -> Map.put_new(by_id, entry.key, entry) end)
+    entries_by_id =
+      Enum.reduce(entries, %{}, fn entry, by_id -> Map.put_new(by_id, entry.key, entry) end)
 
-      preflight_expected(actors, entries_by_id, [])
-    else
-      {:error, {:runtime_members_without_actors, unexpected}}
+    with {:ok, missing} <- preflight_expected(actors, entries_by_id, []) do
+      {:ok, {missing, unexpected}}
     end
   end
 
@@ -206,6 +205,49 @@ defmodule Jidoka.Runtime do
     end)
   end
 
+  defp remove_unexpected(unexpected, actors, config) do
+    Enum.reduce_while(unexpected, :ok, fn id, :ok ->
+      case remove_member(id, actors, config) do
+        :ok -> {:cont, :ok}
+        {:error, _reason} = error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp remove_member(id, actors, config) do
+    with :ok <- run_step(config, :before_member_remove, id) do
+      result =
+        runtime_result(fn ->
+          JidoRuntime.remove_agent(
+            config.jido,
+            config.topology_id,
+            id,
+            timeout: config.timeout
+          )
+        end)
+
+      case result do
+        :ok -> finish_member_remove(id, config)
+        {:error, _reason} = error -> accept_concurrent_remove(id, actors, config, error)
+      end
+    end
+  end
+
+  defp accept_concurrent_remove(id, actors, config, original_error) do
+    with {:ok, accepted} <- target(config),
+         {:ok, {_missing, unexpected}} <- preflight_target(accepted, actors) do
+      if id in unexpected, do: original_error, else: finish_member_remove(id, config)
+    else
+      {:error, _reason} -> original_error
+    end
+  end
+
+  defp finish_member_remove(id, config) do
+    with :ok <- run_step(config, :after_target_update, id),
+         :ok <- await_ready(config),
+         do: run_step(config, :after_member_remove, id)
+  end
+
   defp add_member(actor, actors, config) do
     with :ok <- run_step(config, :before_member_add, actor.id) do
       result =
@@ -229,7 +271,7 @@ defmodule Jidoka.Runtime do
 
   defp accept_concurrent_add(actor, actors, config, original_error) do
     with {:ok, accepted} <- target(config),
-         {:ok, missing} <- preflight_target(accepted, actors) do
+         {:ok, {missing, _unexpected}} <- preflight_target(accepted, actors) do
       if Enum.any?(missing, &(&1.id == actor.id)),
         do: original_error,
         else: finish_member_add(actor, config)

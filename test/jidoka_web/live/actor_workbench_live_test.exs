@@ -23,7 +23,7 @@ defmodule JidokaWeb.ActorWorkbenchLiveTest do
     assert has_element?(view, "#action-library")
     assert has_element?(view, "#actor-document-form")
     assert has_element?(view, "#actor-document-form[phx-submit='create-actor']")
-    assert has_element?(view, "#create-actor", "Validate, save, and start")
+    assert has_element?(view, "#create-actor", "Validate, create, and enable")
     assert has_element?(view, "#actors-empty")
 
     assert get(conn, "/" <> "agents").status == 404
@@ -116,7 +116,7 @@ defmodule JidokaWeb.ActorWorkbenchLiveTest do
       assert has_element?(view, "#stored-actor", "true")
 
       assert render(view) =~
-               "Actor #{id} was saved, but Runtime could not materialize it"
+               "Actor #{id} was created and enabled, but Runtime could not materialize it"
 
       view |> element("#new-actor") |> render_click()
       assert_patch(view, ~p"/actors?#{[actor: "new", panel: "stored"]}")
@@ -130,7 +130,7 @@ defmodule JidokaWeb.ActorWorkbenchLiveTest do
     id = "error-refresh-#{System.unique_integer([:positive])}"
 
     assert {:ok, _actor} =
-             Jidoka.create_actor(ActorDocuments.greeter(id, "Refresh Actor"))
+             Jidoka.create_and_enable_actor(ActorDocuments.greeter(id, "Refresh Actor"))
 
     {:ok, view, _html} = live(conn, ~p"/actors?#{[actor: id, panel: "runtime"]}")
     refute has_element?(view, "#runtime-actor", "Fresh Runtime state")
@@ -155,7 +155,7 @@ defmodule JidokaWeb.ActorWorkbenchLiveTest do
 
   test "selects an Actor with the actor query key and stored panel slug", %{conn: conn} do
     id = "selected-#{System.unique_integer([:positive])}"
-    assert {:ok, _actor} = Jidoka.save_actor(ActorDocuments.greeter(id, "Selected Actor"))
+    assert {:ok, _actor} = Jidoka.create_actor(ActorDocuments.greeter(id, "Selected Actor"))
 
     {:ok, view, _html} = live(conn, ~p"/actors?#{[actor: id, panel: "stored"]}")
 

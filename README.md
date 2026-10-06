@@ -31,12 +31,17 @@ Actors. It also returns the available Action descriptions and topology status.
 The LiveView is one client of this API. Future HTTP, socket, and DASP endpoints
 must use the same API.
 
-Saving and starting are separate operations. `save_actor/1` validates and
-stores a disabled definition. A restart does not materialize it.
-`start_actor/1` enables it and materializes enabled definitions in Jido.
-`create_actor/1` is a convenience operation that does both. If save succeeds
-and start fails, its tagged error states that the Actor is stored and enabled,
-but is not materialized.
+`create_actor/1` validates and stores a disabled definition.
+`enable_actor/1` enables it and materializes enabled definitions in Jido.
+`create_and_enable_actor/1` is a convenience operation that does both. If
+creation succeeds and Runtime reconciliation fails, its tagged error states
+that the Actor is stored and enabled but is not materialized.
+
+`revise_actor/2` replaces the complete canonical document of a disabled Actor.
+`disable_actor/1` commits disabled intent and removes the Actor from the live
+topology. `archive_actor/1` removes a disabled Actor projection while keeping
+its event history. Enable, disable, archive, and an unchanged revision are
+idempotent.
 
 An Actor creation request is one versioned JSON document. The document contains
 an inline JSON Schema, initial state, and routes. Each route selects one Action
@@ -73,13 +78,13 @@ Each public Actor view has three sections:
 - `runtime` is observed. It contains current materialization, process state,
   user state, and runtime error data from Jido.
 
-Jidoka stores accepted product changes as append-only Actor events. An
-`actor.created` event stores the accepted definition. A later `actor.enabled`
-event stores desired runtime intent. `jidoka_actors` is the rebuildable current
-projection of `jidoka_actor_events`. Jido owns the topology target, live Agent
-processes, and committed runtime checkpoints. Runtime Signals and checkpoints
-do not enter the Actor event stream. Calls do not change the stored initial
-state.
+Jidoka stores accepted product changes as append-only Actor events. The active
+event types are `actor.created`, `actor.revised`, `actor.enabled`,
+`actor.disabled`, and `actor.archived`. `jidoka_actors` is the rebuildable
+current projection of `jidoka_actor_events`. An archived Actor is not present
+in the active projection. Jido owns the topology target, live Agent processes,
+and committed runtime checkpoints. Runtime Signals and checkpoints do not
+enter the Actor event stream. Calls do not change the stored initial state.
 
 On startup, `Jidoka.Startup` checks the schema, imports missing seeds, and asks
 `Jidoka.Actors` to reconcile all enabled Actors through `Jidoka.Runtime`. A lazy

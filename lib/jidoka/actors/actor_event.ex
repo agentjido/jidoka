@@ -3,7 +3,10 @@ defmodule Jidoka.Actors.ActorEvent do
 
   @subject_type "actor"
   @created_type "actor.created"
+  @revised_type "actor.revised"
   @enabled_type "actor.enabled"
+  @disabled_type "actor.disabled"
+  @archived_type "actor.archived"
   @event_version 1
 
   use Jidoka.Resource, domain: Jidoka.Actors.Domain
@@ -87,7 +90,16 @@ defmodule Jidoka.Actors.ActorEvent do
   def created_type, do: @created_type
 
   @doc false
+  def revised_type, do: @revised_type
+
+  @doc false
   def enabled_type, do: @enabled_type
+
+  @doc false
+  def disabled_type, do: @disabled_type
+
+  @doc false
+  def archived_type, do: @archived_type
 
   @doc false
   def event_version, do: @event_version

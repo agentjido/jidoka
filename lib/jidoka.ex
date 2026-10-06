@@ -3,17 +3,31 @@ defmodule Jidoka do
   The public API for the Jidoka Actor server.
   """
 
-  @doc "Creates one data-defined Actor in the Jidoka topology."
+  @doc "Creates one disabled data-defined Actor."
   @spec create_actor(map()) :: {:ok, Jidoka.Actors.actor_view()} | {:error, term()}
   def create_actor(attrs), do: Jidoka.Actors.create(attrs)
 
-  @doc "Validates and saves one Actor definition without starting it."
-  @spec save_actor(map()) :: {:ok, Jidoka.Actors.actor_view()} | {:error, term()}
-  def save_actor(attrs), do: Jidoka.Actors.save(attrs)
+  @doc "Creates and enables one data-defined Actor."
+  @spec create_and_enable_actor(map()) ::
+          {:ok, Jidoka.Actors.actor_view()} | {:error, term()}
+  def create_and_enable_actor(attrs), do: Jidoka.Actors.create_and_enable(attrs)
 
-  @doc "Turns one saved Actor definition into a runtime member."
-  @spec start_actor(String.t()) :: {:ok, Jidoka.Actors.actor_view()} | {:error, term()}
-  def start_actor(identity), do: Jidoka.Actors.start(identity)
+  @doc "Revises one disabled Actor definition."
+  @spec revise_actor(String.t(), map()) ::
+          {:ok, Jidoka.Actors.actor_view()} | {:error, term()}
+  def revise_actor(identity, attrs), do: Jidoka.Actors.revise(identity, attrs)
+
+  @doc "Enables one Actor and reconciles Runtime."
+  @spec enable_actor(String.t()) :: {:ok, Jidoka.Actors.actor_view()} | {:error, term()}
+  def enable_actor(identity), do: Jidoka.Actors.enable(identity)
+
+  @doc "Disables one Actor and reconciles Runtime."
+  @spec disable_actor(String.t()) :: {:ok, Jidoka.Actors.actor_view()} | {:error, term()}
+  def disable_actor(identity), do: Jidoka.Actors.disable(identity)
+
+  @doc "Archives one disabled Actor."
+  @spec archive_actor(String.t()) :: :ok | {:error, term()}
+  def archive_actor(identity), do: Jidoka.Actors.archive(identity)
 
   @doc "Lists the Actor definitions in the Jidoka topology."
   @spec list_actors() :: {:ok, [Jidoka.Actors.actor_view()]} | {:error, term()}

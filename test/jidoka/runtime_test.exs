@@ -76,13 +76,13 @@ defmodule Jidoka.RuntimeTest do
     assert is_binary(Jason.encode!(status))
   end
 
-  test "rejects unexpected target members" do
+  test "removes unexpected target members" do
     {topology_id, opts} = start_runtime("unexpected")
     orphan = actor("orphan")
     add_raw(topology_id, orphan)
 
-    assert {:error, {:runtime_members_without_actors, ["orphan"]}} =
-             Runtime.reconcile([], opts)
+    assert :ok = Runtime.reconcile([], opts)
+    assert %{"actors" => 0, "target_revision" => 2} = Runtime.status(opts)
   end
 
   test "rejects stale definitions and stale initial state" do
@@ -149,6 +149,24 @@ defmodule Jidoka.RuntimeTest do
     assert %{"dormant_members" => 1} = Runtime.status(activation_opts)
     assert :ok = Runtime.reconcile([eager], activation_opts)
     assert %{"active_members" => 1} = Runtime.status(activation_opts)
+
+    {_remove_id, remove_opts} = start_runtime("retry-remove")
+    alice = actor("alice")
+    bob = actor("bob")
+    assert :ok = Runtime.reconcile([alice, bob], remove_opts)
+
+    assert {:error, :injected_before_remove} =
+             Runtime.reconcile(
+               [alice],
+               Keyword.put(remove_opts, :on_step, fn
+                 :before_member_remove, "bob" -> {:error, :injected_before_remove}
+                 _step, _id -> :ok
+               end)
+             )
+
+    assert %{"actors" => 2} = Runtime.status(remove_opts)
+    assert :ok = Runtime.reconcile([alice], remove_opts)
+    assert %{"actors" => 1} = Runtime.status(remove_opts)
   end
 
   test "accepts an exact member after a concurrent duplicate add" do

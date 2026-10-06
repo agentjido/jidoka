@@ -6,11 +6,11 @@ defmodule Jidoka.ActorsTest do
   alias Jidoka.Actors.{Actor, ActorEvent, Lowerer, StoredActor}
   alias JidokaTest.{ActorDocuments, AshData}
 
-  test "save returns the final nested view and does not change Runtime" do
-    {_topology_id, opts} = start_runtime("save")
+  test "create returns the final nested view and does not change Runtime" do
+    {_topology_id, opts} = start_runtime("create")
     document = ActorDocuments.greeter("alice", "Alice")
 
-    assert {:ok, actor} = Actors.save(document, opts)
+    assert {:ok, actor} = Actors.create(document, opts)
     assert_actor_shape(actor)
 
     assert %{
@@ -52,7 +52,7 @@ defmodule Jidoka.ActorsTest do
     assert %{"actors" => 0, "target_revision" => 0} = Runtime.status(opts)
   end
 
-  test "save stays successful when Runtime observation is unavailable" do
+  test "create stays successful when Runtime observation is unavailable" do
     id = "saved-without-runtime"
     opts = [jido: Jidoka.Jido, topology_id: "missing/" <> Ecto.UUID.generate(), timeout: 10]
 
@@ -67,15 +67,116 @@ defmodule Jidoka.ActorsTest do
                 state: nil,
                 error: %{"code" => "runtime_unavailable"}
               }
-            }} = Actors.save(ActorDocuments.greeter(id, "Saved"), opts)
+            }} = Actors.create(ActorDocuments.greeter(id, "Saved"), opts)
 
     assert %Actor{id: ^id, enabled: false, version: 1} = AshData.actor(id)
   end
 
-  test "start commits intent, returns pending after failure, and recovers without another event" do
+  test "revise replaces one disabled definition and rejects an enabled Actor" do
+    id = "revised"
+    {_topology_id, opts} = start_runtime("revised")
+    original = ActorDocuments.greeter(id, "Original")
+    revised = original |> Map.put("name", "Revised") |> Map.put("description", "New definition")
+
+    assert {:ok, %{stored: %{version: 1}}} = Actors.create(original, opts)
+
+    assert {:ok,
+            %{
+              name: "Revised",
+              description: "New definition",
+              status: :saved,
+              stored: %{version: 2, enabled: false, document: ^revised}
+            }} = Actors.revise(id, revised, opts)
+
+    assert [
+             %ActorEvent{event_type: "actor.created", subject_version: 1},
+             %ActorEvent{event_type: "actor.revised", subject_version: 2}
+           ] = AshData.events()
+
+    assert {:ok, %{status: :dormant, stored: %{version: 3}}} = Actors.enable(id, opts)
+    assert {:error, :actor_must_be_disabled} = Actors.revise(id, original, opts)
+
+    assert {:error, {:actor_version_conflict, ^id, 1, 3}} =
+             Actors.disable(id, Keyword.put(opts, :expected_version, 1))
+  end
+
+  test "disable removes the runtime member and enable restores its checkpoint" do
+    id = "disable-enable"
+    {_topology_id, opts} = start_runtime("disable-enable")
+    document = ActorDocuments.counter(id, "Counter", %{"count" => 4})
+
+    assert {:ok, %{status: :dormant}} = Actors.create_and_enable(document, opts)
+
+    assert {:ok, %Jido.Agent{state: %{data: %{"count" => 6}}}} =
+             Actors.call(id, "counter.increment", %{}, opts)
+
+    assert {:ok,
+            %{
+              status: :saved,
+              stored: %{enabled: false, version: 3},
+              runtime: %{materialized: false, running: false, state: nil, error: nil}
+            }} = Actors.disable(id, opts)
+
+    assert {:ok, %{status: :dormant, stored: %{enabled: true, version: 4}}} =
+             Actors.enable(id, opts)
+
+    assert {:ok, %Jido.Agent{state: %{data: %{"count" => 8}}}} =
+             Actors.call(id, "counter.increment", %{}, opts)
+
+    assert Enum.map(AshData.events(), & &1.event_type) == [
+             "actor.created",
+             "actor.enabled",
+             "actor.disabled",
+             "actor.enabled"
+           ]
+  end
+
+  test "archive removes one disabled projection and keeps its event history" do
+    id = "archived"
+    {_topology_id, opts} = start_runtime("archived")
+    document = ActorDocuments.greeter(id, "Archived")
+
+    assert {:ok, _actor} = Actors.create(document, opts)
+    assert :ok = Actors.archive(id, opts)
+    assert :ok = Actors.archive(id, opts)
+    assert {:error, :actor_not_found} = Actors.get(id, opts)
+    assert {:ok, []} = Actors.list(opts)
+
+    assert Enum.map(AshData.events(), & &1.event_type) == ["actor.created", "actor.archived"]
+    assert {:ok, %{actors: 0, events: 2}} = Actors.rebuild_projection()
+    assert {:error, :actor_not_found} = Actors.get(id, opts)
+  end
+
+  test "archive retries Runtime cleanup without a second event" do
+    id = "archive-retry"
+    {_topology_id, opts} = start_runtime("archive-retry")
+    document = ActorDocuments.greeter(id, "Archive retry")
+
+    assert :ok = Runtime.reconcile([enabled_actor(document)], opts)
+    assert {:ok, %{status: :unavailable}} = Actors.create(document, opts)
+
+    failed_opts =
+      Keyword.put(opts, :on_step, fn
+        :before_member_remove, ^id -> {:error, :injected_before_remove}
+        _step, _actor_id -> :ok
+      end)
+
+    assert {:error, {:actor_archived_but_still_materialized, ^id, :injected_before_remove}} =
+             Actors.archive(id, failed_opts)
+
+    assert {:error, :actor_not_found} = Actors.get(id, opts)
+    assert %{"actors" => 1} = Runtime.status(opts)
+
+    assert :ok = Actors.archive(id, opts)
+    assert %{"actors" => 0} = Runtime.status(opts)
+
+    assert Enum.map(AshData.events(), & &1.event_type) == ["actor.created", "actor.archived"]
+  end
+
+  test "enable commits intent, returns pending after failure, and recovers without another event" do
     id = "pending"
     {_topology_id, opts} = start_runtime("pending")
-    assert {:ok, %{status: :saved}} = Actors.save(ActorDocuments.greeter(id, "Pending"), opts)
+    assert {:ok, %{status: :saved}} = Actors.create(ActorDocuments.greeter(id, "Pending"), opts)
 
     failed_opts =
       Keyword.put(opts, :on_step, fn
@@ -83,8 +184,8 @@ defmodule Jidoka.ActorsTest do
         _step, _actor_id -> :ok
       end)
 
-    assert {:error, {:actor_saved_but_not_materialized, ^id, :injected_before_add}} =
-             Actors.start(id, failed_opts)
+    assert {:error, {:actor_enabled_but_not_materialized, ^id, :injected_before_add}} =
+             Actors.enable(id, failed_opts)
 
     assert {:ok,
             %{
@@ -100,14 +201,14 @@ defmodule Jidoka.ActorsTest do
     assert AshData.count(ActorEvent) == 2
   end
 
-  test "create does not double-wrap a partial start failure" do
+  test "create and enable does not double-wrap a partial Runtime failure" do
     id = "saved-not-materialized"
     opts = [jido: Jidoka.Jido, topology_id: "missing/" <> Ecto.UUID.generate(), timeout: 10]
 
     assert {:error,
-            {:actor_saved_but_not_materialized, ^id,
+            {:actor_enabled_but_not_materialized, ^id,
              {:runtime_unavailable, :topology_not_running}}} =
-             Actors.create(ActorDocuments.greeter(id, "Saved"), opts)
+             Actors.create_and_enable(ActorDocuments.greeter(id, "Saved"), opts)
 
     assert %Actor{id: ^id, enabled: true, version: 2} = AshData.actor(id)
     assert AshData.count(ActorEvent) == 2
@@ -117,7 +218,7 @@ defmodule Jidoka.ActorsTest do
     {_topology_id, opts} = start_runtime("statuses")
 
     assert {:ok, %{id: "lazy", status: :dormant, runtime: %{running: false}}} =
-             Actors.create(ActorDocuments.greeter("lazy", "Lazy"), opts)
+             Actors.create_and_enable(ActorDocuments.greeter("lazy", "Lazy"), opts)
 
     eager_opts = Keyword.put(opts, :activation, :eager)
 
@@ -127,7 +228,7 @@ defmodule Jidoka.ActorsTest do
               status: :running,
               stored: %{enabled: true, activation: :eager},
               runtime: %{materialized: true, running: true, state: %{"greetings" => 0}}
-            }} = Actors.create(ActorDocuments.greeter("eager", "Eager"), eager_opts)
+            }} = Actors.create_and_enable(ActorDocuments.greeter("eager", "Eager"), eager_opts)
 
     assert {:ok, actors} = Actors.list(opts)
     assert Enum.map(actors, &{&1.id, &1.status}) == [{"eager", :running}, {"lazy", :dormant}]
@@ -147,7 +248,7 @@ defmodule Jidoka.ActorsTest do
                 materialized: true,
                 error: %{"code" => "actor_disabled_member"}
               }
-            }} = Actors.save(document, opts)
+            }} = Actors.create(document, opts)
   end
 
   test "definition conflicts are normalized in the joined view" do
@@ -157,10 +258,12 @@ defmodule Jidoka.ActorsTest do
     stale = Map.put(current, "description", "Stale")
 
     assert :ok = Runtime.reconcile([enabled_actor(stale)], opts)
-    assert {:ok, %{status: :unavailable, stored: %{enabled: false}}} = Actors.save(current, opts)
 
-    assert {:error, {:actor_saved_but_not_materialized, ^id, {:actor_definition_conflict, ^id}}} =
-             Actors.start(id, opts)
+    assert {:ok, %{status: :unavailable, stored: %{enabled: false}}} =
+             Actors.create(current, opts)
+
+    assert {:error, {:actor_enabled_but_not_materialized, ^id, {:actor_definition_conflict, ^id}}} =
+             Actors.enable(id, opts)
 
     assert {:ok,
             %{
@@ -179,10 +282,10 @@ defmodule Jidoka.ActorsTest do
       timeout: 10
     ]
 
-    assert {:ok, _actor} = Actors.save(ActorDocuments.greeter(id, "Pending"), missing_opts)
+    assert {:ok, _actor} = Actors.create(ActorDocuments.greeter(id, "Pending"), missing_opts)
 
-    assert {:error, {:actor_saved_but_not_materialized, ^id, _reason}} =
-             Actors.start(id, missing_opts)
+    assert {:error, {:actor_enabled_but_not_materialized, ^id, _reason}} =
+             Actors.enable(id, missing_opts)
 
     {_topology_id, opts} = start_runtime("pending-call")
 
@@ -196,7 +299,7 @@ defmodule Jidoka.ActorsTest do
     {topology_id, opts} = start_runtime("checkpoint")
     document = ActorDocuments.counter("counter", "Counter", %{"count" => 4})
 
-    assert {:ok, %{status: :dormant}} = Actors.create(document, opts)
+    assert {:ok, %{status: :dormant}} = Actors.create_and_enable(document, opts)
 
     assert {:ok, %Jido.Agent{state: %{data: %{"count" => 6}}}} =
              Actors.call("counter", "counter.increment", %{}, opts)
@@ -219,7 +322,9 @@ defmodule Jidoka.ActorsTest do
 
   test "list and get return unavailable views after Runtime exits" do
     {topology_id, opts} = start_runtime("runtime-exit")
-    assert {:ok, _actor} = Actors.create(ActorDocuments.greeter("alice", "Alice"), opts)
+
+    assert {:ok, _actor} =
+             Actors.create_and_enable(ActorDocuments.greeter("alice", "Alice"), opts)
 
     stop_supervised!({Jido.Topology.Runtime, topology_id})
 
@@ -255,8 +360,11 @@ defmodule Jidoka.ActorsTest do
     Code.ensure_loaded!(Jidoka)
 
     assert function_exported?(Jidoka, :create_actor, 1)
-    assert function_exported?(Jidoka, :save_actor, 1)
-    assert function_exported?(Jidoka, :start_actor, 1)
+    assert function_exported?(Jidoka, :create_and_enable_actor, 1)
+    assert function_exported?(Jidoka, :revise_actor, 2)
+    assert function_exported?(Jidoka, :enable_actor, 1)
+    assert function_exported?(Jidoka, :disable_actor, 1)
+    assert function_exported?(Jidoka, :archive_actor, 1)
     assert function_exported?(Jidoka, :list_actors, 0)
     assert function_exported?(Jidoka, :get_actor, 1)
     assert function_exported?(Jidoka, :rebuild_actor_projection, 0)

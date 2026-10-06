@@ -4,11 +4,11 @@ defmodule Jidoka.Actors.ReplayTest do
   alias Jidoka.Actors.{Actor, ActorEvent, Lowerer, Store, StoredActor}
   alias JidokaTest.{ActorDocuments, AshData}
 
-  test "save appends a definition event and updates the projection atomically" do
+  test "create appends a definition event and updates the projection atomically" do
     document = ActorDocuments.greeter("alice", "Alice")
 
     assert {:ok, %StoredActor{id: "alice", enabled: false, version: 1}} =
-             save(document)
+             create(document)
 
     assert %Actor{id: "alice", version: 1} = AshData.actor("alice")
 
@@ -27,9 +27,9 @@ defmodule Jidoka.Actors.ReplayTest do
            } = AshData.events() |> List.first()
   end
 
-  test "start appends a second event and changes desired deployment state" do
-    assert {:ok, _actor} = save(ActorDocuments.greeter("alice", "Alice"))
-    assert {:ok, %StoredActor{enabled: true, version: 2}} = Store.start("alice")
+  test "enable appends a second event and changes desired deployment state" do
+    assert {:ok, _actor} = create(ActorDocuments.greeter("alice", "Alice"))
+    assert {:ok, %StoredActor{enabled: true, version: 2}} = Store.enable("alice")
 
     assert [
              %ActorEvent{event_type: "actor.created", subject_version: 1},
@@ -40,11 +40,41 @@ defmodule Jidoka.Actors.ReplayTest do
              }
            ] = AshData.events()
 
-    assert {:ok, %StoredActor{enabled: true, version: 2}} = Store.start("alice")
+    assert {:ok, %StoredActor{enabled: true, version: 2}} = Store.enable("alice")
     assert AshData.count(ActorEvent) == 2
   end
 
-  test "invalid save writes neither an event nor a projection" do
+  test "replay applies revision and disable events in order" do
+    original = ActorDocuments.greeter("alice", "Alice")
+    revised = Map.put(original, "description", "Revised description")
+
+    assert {:ok, _actor} = create(original)
+    assert {:ok, lowered} = Lowerer.lower(revised, activation: :eager)
+    assert {:ok, %StoredActor{version: 2}} = Store.revise(lowered)
+    assert {:ok, %StoredActor{enabled: true, version: 3}} = Store.enable("alice")
+    assert {:ok, %StoredActor{enabled: false, version: 4}} = Store.disable("alice")
+
+    assert AshData.delete_actors!() == 1
+    assert {:ok, %{actors: 1, events: 4}} = Store.rebuild()
+
+    assert {:ok,
+            %StoredActor{
+              description: "Revised description",
+              activation: :eager,
+              enabled: false,
+              version: 4
+            }} = Store.get("alice")
+  end
+
+  test "replay keeps archived Actors out of the active projection" do
+    assert {:ok, _actor} = create(ActorDocuments.greeter("alice", "Alice"))
+    assert :ok = Store.archive("alice")
+    assert {:error, :actor_not_found} = Store.get("alice")
+    assert {:ok, %{actors: 0, events: 2}} = Store.rebuild()
+    assert {:error, :actor_not_found} = Store.get("alice")
+  end
+
+  test "invalid create writes neither an event nor a projection" do
     invalid =
       "unsafe"
       |> ActorDocuments.greeter("Unsafe")
@@ -56,9 +86,9 @@ defmodule Jidoka.Actors.ReplayTest do
   end
 
   test "replay rebuilds definitions and deployment state" do
-    assert {:ok, _alice} = save(ActorDocuments.greeter("alice", "Alice"))
-    assert {:ok, _bob} = save(ActorDocuments.counter("bob", "Bob"))
-    assert {:ok, _bob} = Store.start("bob")
+    assert {:ok, _alice} = create(ActorDocuments.greeter("alice", "Alice"))
+    assert {:ok, _bob} = create(ActorDocuments.counter("bob", "Bob"))
+    assert {:ok, _bob} = Store.enable("bob")
 
     assert AshData.delete_actors!() == 2
     assert AshData.count(ActorEvent) == 3
@@ -72,7 +102,7 @@ defmodule Jidoka.Actors.ReplayTest do
   end
 
   test "an unsupported event leaves the existing projection unchanged" do
-    assert {:ok, alice} = save(ActorDocuments.greeter("alice", "Alice"))
+    assert {:ok, alice} = create(ActorDocuments.greeter("alice", "Alice"))
 
     invalid_event =
       AshData.create_event!(%{
@@ -121,7 +151,7 @@ defmodule Jidoka.Actors.ReplayTest do
     refute AshData.actor("broken")
   end
 
-  defp save(document) do
-    with {:ok, actor} <- Lowerer.lower(document), do: Store.save(actor)
+  defp create(document) do
+    with {:ok, actor} <- Lowerer.lower(document), do: Store.create(actor)
   end
 end

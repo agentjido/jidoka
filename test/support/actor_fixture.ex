@@ -60,7 +60,7 @@ defmodule JidokaTest.ActorFixture do
     fixture
   end
 
-  def start_actor!(repo, id) do
+  def enable_actor!(repo, id) do
     actor = repo.get!(Actor, id)
     enabled = repo.update!(Actor.enable_changeset(actor))
 

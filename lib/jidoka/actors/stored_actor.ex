@@ -74,4 +74,12 @@ defmodule Jidoka.Actors.StoredActor do
   @doc false
   @spec comparable(t()) :: map()
   def comparable(%__MODULE__{} = actor), do: Map.from_struct(actor)
+
+  @doc false
+  @spec revised_attributes(map(), :eager | :lazy, pos_integer()) :: map()
+  def revised_attributes(document, activation, version) do
+    document
+    |> attributes_from_document(activation)
+    |> Map.put(:version, version)
+  end
 end

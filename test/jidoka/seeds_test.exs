@@ -45,7 +45,7 @@ defmodule Jidoka.SeedsTest do
 
   test "startup import preserves an existing Actor projection" do
     assert {:ok, [alice | _]} = Seeds.actor_documents()
-    assert {:ok, %{stored: %{enabled: false}}} = Actors.save(alice)
+    assert {:ok, %{stored: %{enabled: false}}} = Actors.create(alice)
 
     assert :ok = Seeds.load()
 

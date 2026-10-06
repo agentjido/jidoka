@@ -19,7 +19,10 @@ defmodule Jidoka.Actors.Store do
   @resources [ActorEvent, Actor]
   @subject_type ActorEvent.subject_type()
   @created ActorEvent.created_type()
+  @revised ActorEvent.revised_type()
   @enabled ActorEvent.enabled_type()
+  @disabled ActorEvent.disabled_type()
+  @archived ActorEvent.archived_type()
   @event_version ActorEvent.event_version()
   @storage_error :actor_storage_error
   @transaction_error_key {__MODULE__, :transaction_error}
@@ -71,15 +74,15 @@ defmodule Jidoka.Actors.Store do
     _exception -> {:error, @storage_error}
   end
 
-  @doc "Appends an Actor definition event and creates its disabled projection."
-  @spec save(DerivedActor.t(), keyword()) :: {:ok, StoredActor.t()} | {:error, term()}
-  def save(actor, opts \\ [])
+  @doc "Appends an Actor created event and creates its disabled projection."
+  @spec create(DerivedActor.t(), keyword()) :: {:ok, StoredActor.t()} | {:error, term()}
+  def create(actor, opts \\ [])
 
-  def save(%DerivedActor{} = actor, opts) when is_list(opts) do
+  def create(%DerivedActor{} = actor, opts) when is_list(opts) do
     with :ok <- valid_new_derived_actor(actor) do
       transact(fn ->
         with :ok <- @backend.lock_writer([actor.id]),
-             {:ok, stored} <- save_in_transaction(actor, opts) do
+             {:ok, stored} <- create_in_transaction(actor, opts) do
           stored
         end
       end)
@@ -87,21 +90,42 @@ defmodule Jidoka.Actors.Store do
     end
   end
 
-  def save(_actor, _opts), do: {:error, {:invalid_derived_actor, :expected_derived_actor}}
+  def create(_actor, _opts), do: {:error, {:invalid_derived_actor, :expected_derived_actor}}
 
-  @doc "Appends a start event once and enables the Actor projection."
-  @spec start(String.t(), keyword()) :: {:ok, StoredActor.t()} | {:error, term()}
-  def start(id, opts \\ [])
+  @doc "Appends an Actor revised event and replaces one disabled Actor definition."
+  @spec revise(DerivedActor.t(), keyword()) :: {:ok, StoredActor.t()} | {:error, term()}
+  def revise(actor, opts \\ [])
 
-  def start(id, opts) when is_binary(id) and is_list(opts) do
+  def revise(%DerivedActor{} = actor, opts) when is_list(opts) do
+    with :ok <- valid_new_derived_actor(actor) do
+      transact(fn ->
+        with :ok <- @backend.lock_writer([actor.id]),
+             {:ok, current} <- read_for_update(actor.id),
+             :ok <- expected_version(current, opts),
+             {:ok, revised} <- revise_in_transaction(current, actor, opts) do
+          revised
+        end
+      end)
+      |> stored_result()
+    end
+  end
+
+  def revise(_actor, _opts), do: {:error, {:invalid_derived_actor, :expected_derived_actor}}
+
+  @doc "Appends an Actor enabled event once and enables the Actor projection."
+  @spec enable(String.t(), keyword()) :: {:ok, StoredActor.t()} | {:error, term()}
+  def enable(id, opts \\ [])
+
+  def enable(id, opts) when is_binary(id) and is_list(opts) do
     result =
       transact(fn ->
         with :ok <- @backend.lock_writer([id]),
-             {:ok, actor} <- read_for_update(id) do
+             {:ok, actor} <- read_for_update(id),
+             :ok <- expected_version(actor, opts) do
           if actor.enabled do
             actor
           else
-            start_in_transaction(actor, opts)
+            enable_in_transaction(actor, opts)
           end
         end
       end)
@@ -119,7 +143,56 @@ defmodule Jidoka.Actors.Store do
     end
   end
 
-  def start(_id, _opts), do: {:error, :actor_not_found}
+  def enable(_id, _opts), do: {:error, :actor_not_found}
+
+  @doc "Appends an Actor disabled event once and disables the Actor projection."
+  @spec disable(String.t(), keyword()) :: {:ok, StoredActor.t()} | {:error, term()}
+  def disable(id, opts \\ [])
+
+  def disable(id, opts) when is_binary(id) and is_list(opts) do
+    transact(fn ->
+      with :ok <- @backend.lock_writer([id]),
+           {:ok, actor} <- read_for_update(id),
+           :ok <- expected_version(actor, opts) do
+        if actor.enabled do
+          disable_in_transaction(actor, opts)
+        else
+          actor
+        end
+      end
+    end)
+    |> stored_result()
+  end
+
+  def disable(_id, _opts), do: {:error, :actor_not_found}
+
+  @doc "Appends an Actor archived event and removes its disabled projection."
+  @spec archive(String.t(), keyword()) :: :ok | {:error, term()}
+  def archive(id, opts \\ [])
+
+  def archive(id, opts) when is_binary(id) and is_list(opts) do
+    transact(fn ->
+      with :ok <- @backend.lock_writer([id]) do
+        case read_for_update_optional(id) do
+          {:ok, nil} ->
+            already_archived(id, opts)
+
+          {:ok, actor} ->
+            with :ok <- expected_version(actor, opts),
+                 do: archive_in_transaction(actor, opts)
+
+          {:error, _reason} = error ->
+            error
+        end
+      end
+    end)
+    |> case do
+      {:ok, :ok} -> :ok
+      {:error, _reason} = error -> error
+    end
+  end
+
+  def archive(_id, _opts), do: {:error, :actor_not_found}
 
   @doc "Creates and enables every missing Actor in one transaction."
   @spec import_missing([DerivedActor.t()], keyword()) :: :ok | {:error, term()}
@@ -189,7 +262,7 @@ defmodule Jidoka.Actors.Store do
     _exception -> {:error, @storage_error}
   end
 
-  defp save_in_transaction(actor, opts) do
+  defp create_in_transaction(actor, opts) do
     attrs = actor_attributes(actor)
 
     with {:ok, _event} <- create_event(created_event(actor)),
@@ -200,7 +273,44 @@ defmodule Jidoka.Actors.Store do
     end
   end
 
-  defp start_in_transaction(actor, opts) do
+  defp revise_in_transaction(current, revised, opts) do
+    current_document = current |> StoredActor.from_record() |> StoredActor.document()
+
+    cond do
+      current.enabled ->
+        halt(:actor_must_be_disabled)
+
+      current_document == revised.document and current.activation == revised.activation ->
+        {:ok, current}
+
+      true ->
+        revised_version = current.version + 1
+
+        attrs =
+          StoredActor.revised_attributes(revised.document, revised.activation, revised_version)
+
+        with {:ok, _event} <-
+               create_event(%{
+                 subject_type: @subject_type,
+                 subject_id: current.id,
+                 subject_version: revised_version,
+                 event_type: @revised,
+                 event_version: @event_version,
+                 data: %{
+                   "definition" => revised.document,
+                   "activation" => Atom.to_string(revised.activation)
+                 },
+                 metadata: %{}
+               }),
+             :ok <- run_step(opts, :after_event),
+             {:ok, actor} <- update_actor(current, Map.drop(attrs, [:id])),
+             :ok <- run_step(opts, :after_projection) do
+          {:ok, actor}
+        end
+    end
+  end
+
+  defp enable_in_transaction(actor, opts) do
     enabled_version = actor.version + 1
 
     with {:ok, _event} <-
@@ -217,6 +327,48 @@ defmodule Jidoka.Actors.Store do
          {:ok, enabled} <- update_actor(actor, %{enabled: true, version: enabled_version}),
          :ok <- run_step(opts, :after_projection) do
       enabled
+    end
+  end
+
+  defp disable_in_transaction(actor, opts) do
+    disabled_version = actor.version + 1
+
+    with {:ok, _event} <-
+           create_event(%{
+             subject_type: @subject_type,
+             subject_id: actor.id,
+             subject_version: disabled_version,
+             event_type: @disabled,
+             event_version: @event_version,
+             data: %{"enabled" => false},
+             metadata: %{}
+           }),
+         :ok <- run_step(opts, :after_event),
+         {:ok, disabled} <- update_actor(actor, %{enabled: false, version: disabled_version}),
+         :ok <- run_step(opts, :after_projection) do
+      disabled
+    end
+  end
+
+  defp archive_in_transaction(%Actor{enabled: true}, _opts), do: halt(:actor_must_be_disabled)
+
+  defp archive_in_transaction(actor, opts) do
+    archived_version = actor.version + 1
+
+    with {:ok, _event} <-
+           create_event(%{
+             subject_type: @subject_type,
+             subject_id: actor.id,
+             subject_version: archived_version,
+             event_type: @archived,
+             event_version: @event_version,
+             data: %{"archived" => true},
+             metadata: %{}
+           }),
+         :ok <- run_step(opts, :after_event),
+         :ok <- Ash.destroy(actor, domain: Domain, authorize?: false),
+         :ok <- run_step(opts, :after_projection) do
+      :ok
     end
   end
 
@@ -272,15 +424,43 @@ defmodule Jidoka.Actors.Store do
   end
 
   defp read_for_update(id) do
-    case Ash.get(
-           Actor,
-           id,
-           [domain: Domain, authorize?: false, not_found_error?: false] ++
-             @backend.read_lock_options()
-         ) do
+    case read_for_update_optional(id) do
       {:ok, nil} -> halt(:actor_not_found)
       {:ok, actor} -> {:ok, actor}
       {:error, _error} = error -> error
+    end
+  end
+
+  defp read_for_update_optional(id) do
+    Ash.get(
+      Actor,
+      id,
+      [domain: Domain, authorize?: false, not_found_error?: false] ++
+        @backend.read_lock_options()
+    )
+  end
+
+  defp already_archived(id, opts) do
+    ActorEvent
+    |> Ash.Query.filter(subject_type: @subject_type, subject_id: id, event_type: @archived)
+    |> Ash.read(domain: Domain, authorize?: false)
+    |> case do
+      {:ok, [%ActorEvent{} = event | _events]} -> expected_archived_version(event, opts)
+      {:ok, []} -> halt(:actor_not_found)
+      {:error, _error} = error -> error
+    end
+  end
+
+  defp expected_archived_version(event, opts) do
+    case Keyword.fetch(opts, :expected_version) do
+      :error ->
+        :ok
+
+      {:ok, expected} when expected + 1 == event.subject_version ->
+        :ok
+
+      {:ok, expected} ->
+        halt({:actor_version_conflict, event.subject_id, expected, event.subject_version})
     end
   end
 
@@ -301,7 +481,7 @@ defmodule Jidoka.Actors.Store do
       if MapSet.member?(existing_ids, actor.id) do
         {:cont, :ok}
       else
-        case save_and_start_in_transaction(actor, opts) do
+        case create_and_enable_in_transaction(actor, opts) do
           {:ok, _actor} -> {:cont, :ok}
           {:error, reason} -> {:halt, halt({:actor_import_failed, actor.id, reason})}
         end
@@ -309,9 +489,9 @@ defmodule Jidoka.Actors.Store do
     end)
   end
 
-  defp save_and_start_in_transaction(derived, opts) do
-    with {:ok, actor} <- save_in_transaction(derived, opts) do
-      case start_in_transaction(actor, opts) do
+  defp create_and_enable_in_transaction(derived, opts) do
+    with {:ok, actor} <- create_in_transaction(derived, opts) do
+      case enable_in_transaction(actor, opts) do
         %Actor{} = enabled -> {:ok, enabled}
         {:error, _reason} = error -> error
       end
@@ -412,6 +592,19 @@ defmodule Jidoka.Actors.Store do
           {:error, reason} -> halt(reason)
           other -> halt({:invalid_store_step_result, step, other})
         end
+    end
+  end
+
+  defp expected_version(actor, opts) do
+    case Keyword.fetch(opts, :expected_version) do
+      :error ->
+        :ok
+
+      {:ok, expected} when expected == actor.version ->
+        :ok
+
+      {:ok, expected} ->
+        halt({:actor_version_conflict, actor.id, expected, actor.version})
     end
   end
 

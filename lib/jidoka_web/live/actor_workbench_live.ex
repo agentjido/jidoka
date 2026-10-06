@@ -33,13 +33,13 @@ defmodule JidokaWeb.ActorWorkbenchLive do
   def handle_event("create-actor", %{"document" => %{"json" => json}}, socket) do
     result =
       with {:ok, document} <- decode_json_object(json, "Actor document"),
-           do: Jidoka.create_actor(document)
+           do: Jidoka.create_and_enable_actor(document)
 
     case result do
       {:ok, actor} ->
         created(socket, actor)
 
-      {:error, {:actor_saved_but_not_materialized, id, reason}} ->
+      {:error, {:actor_enabled_but_not_materialized, id, reason}} ->
         partially_created(socket, id, json, reason)
 
       {:error, reason} ->
@@ -99,7 +99,7 @@ defmodule JidokaWeb.ActorWorkbenchLive do
   defp created(socket, actor) do
     socket =
       socket
-      |> put_flash(:info, "#{actor.name} was validated, saved, and started.")
+      |> put_flash(:info, "#{actor.name} was validated, created, and enabled.")
       |> assign(:document_form, document_form())
       |> load_actors()
       |> push_patch(to: actor_path(actor.id, "stored"))
@@ -297,7 +297,7 @@ defmodule JidokaWeb.ActorWorkbenchLive do
   defp error_message(reason), do: "Actor operation failed: #{inspect(reason)}"
 
   defp partial_success_message(id, reason) do
-    "Actor #{id} was saved, but Runtime could not materialize it: #{error_message(reason)}"
+    "Actor #{id} was created and enabled, but Runtime could not materialize it: #{error_message(reason)}"
   end
 
   defp response_for(nil, _responses), do: nil

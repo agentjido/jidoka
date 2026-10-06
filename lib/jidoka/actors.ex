@@ -41,29 +41,53 @@ defmodule Jidoka.Actors do
           required(:runtime) => runtime_view()
         }
 
-  @doc "Saves and starts one Actor."
+  @doc "Creates one disabled Actor without changing Runtime."
   @spec create(map(), keyword()) :: {:ok, actor_view()} | {:error, term()}
-  def create(attrs, opts \\ []) do
-    with {:ok, saved} <- save(attrs, opts),
-         do: start(saved.id, opts)
-  end
+  def create(attrs, opts \\ [])
 
-  @doc "Validates and saves one Actor definition without changing Runtime."
-  @spec save(map(), keyword()) :: {:ok, actor_view()} | {:error, term()}
-  def save(attrs, opts \\ [])
-
-  def save(attrs, opts) when is_list(opts) do
+  def create(attrs, opts) when is_list(opts) do
     if Keyword.keyword?(opts) do
       with {:ok, derived} <- Lowerer.lower(attrs, Keyword.take(opts, [:activation])),
-           {:ok, actor} <- Store.save(derived) do
+           {:ok, actor} <- Store.create(derived, command_opts(opts)) do
         view(actor, opts)
       end
     else
-      Authoring.error("Actor save options must be a keyword list")
+      Authoring.error("Actor create options must be a keyword list")
     end
   end
 
-  def save(_attrs, _opts), do: Authoring.error("Actor save options must be a keyword list")
+  def create(_attrs, _opts), do: Authoring.error("Actor create options must be a keyword list")
+
+  @doc "Creates and enables one Actor."
+  @spec create_and_enable(map(), keyword()) :: {:ok, actor_view()} | {:error, term()}
+  def create_and_enable(attrs, opts \\ [])
+
+  def create_and_enable(attrs, opts) when is_list(opts) do
+    with :ok <- keyword_options(opts, "Actor create and enable options"),
+         {:ok, created} <- create(attrs, Keyword.delete(opts, :expected_version)),
+         do: enable(created.id, Keyword.put(opts, :expected_version, created.stored.version))
+  end
+
+  def create_and_enable(_attrs, _opts),
+    do: Authoring.error("Actor create and enable options must be a keyword list")
+
+  @doc "Replaces the canonical definition of one disabled Actor."
+  @spec revise(String.t(), map(), keyword()) :: {:ok, actor_view()} | {:error, term()}
+  def revise(id, attrs, opts \\ [])
+
+  def revise(id, attrs, opts) when is_binary(id) and is_map(attrs) and is_list(opts) do
+    with :ok <- keyword_options(opts, "Actor revision options"),
+         {:ok, current} <- Store.get(id),
+         {:ok, derived} <-
+           Lowerer.lower(attrs, activation: Keyword.get(opts, :activation, current.activation)),
+         :ok <- matching_identity(id, derived.id),
+         {:ok, actor} <- Store.revise(derived, command_opts(opts)) do
+      view(actor, opts)
+    end
+  end
+
+  def revise(_id, _attrs, _opts),
+    do: Authoring.error("Actor revision requires a string identity and map document")
 
   @doc "Validates and returns the canonical form of one Actor document."
   @spec validate(map()) :: {:ok, map()} | {:error, term()}
@@ -82,20 +106,53 @@ defmodule Jidoka.Actors do
   def import_missing(_documents),
     do: Authoring.error("Actor import requires a list of Actor documents")
 
-  @doc "Commits start intent, reconciles all enabled Actors, and returns one Actor."
-  @spec start(String.t(), keyword()) :: {:ok, actor_view()} | {:error, term()}
-  def start(id, opts \\ [])
+  @doc "Commits enabled intent, reconciles Runtime, and returns one Actor."
+  @spec enable(String.t(), keyword()) :: {:ok, actor_view()} | {:error, term()}
+  def enable(id, opts \\ [])
 
-  def start(id, opts) when is_binary(id) and is_list(opts) do
-    with {:ok, _actor} <- Store.start(id) do
+  def enable(id, opts) when is_binary(id) and is_list(opts) do
+    with :ok <- keyword_options(opts, "Actor enable options"),
+         {:ok, _actor} <- Store.enable(id, command_opts(opts)) do
       case reconcile(opts) do
         :ok -> get(id, opts)
-        {:error, reason} -> {:error, {:actor_saved_but_not_materialized, id, reason}}
+        {:error, reason} -> {:error, {:actor_enabled_but_not_materialized, id, reason}}
       end
     end
   end
 
-  def start(_id, _opts), do: {:error, :actor_not_found}
+  def enable(_id, _opts), do: {:error, :actor_not_found}
+
+  @doc "Commits disabled intent, reconciles Runtime, and returns one Actor."
+  @spec disable(String.t(), keyword()) :: {:ok, actor_view()} | {:error, term()}
+  def disable(id, opts \\ [])
+
+  def disable(id, opts) when is_binary(id) and is_list(opts) do
+    with :ok <- keyword_options(opts, "Actor disable options"),
+         {:ok, _actor} <- Store.disable(id, command_opts(opts)) do
+      case reconcile(opts) do
+        :ok -> get(id, opts)
+        {:error, reason} -> {:error, {:actor_disabled_but_still_materialized, id, reason}}
+      end
+    end
+  end
+
+  def disable(_id, _opts), do: {:error, :actor_not_found}
+
+  @doc "Archives one disabled Actor and removes its active projection."
+  @spec archive(String.t(), keyword()) :: :ok | {:error, term()}
+  def archive(id, opts \\ [])
+
+  def archive(id, opts) when is_binary(id) and is_list(opts) do
+    with :ok <- keyword_options(opts, "Actor archive options"),
+         :ok <- Store.archive(id, command_opts(opts)) do
+      case reconcile(opts) do
+        :ok -> :ok
+        {:error, reason} -> {:error, {:actor_archived_but_still_materialized, id, reason}}
+      end
+    end
+  end
+
+  def archive(_id, _opts), do: {:error, :actor_not_found}
 
   @doc "Reconciles the complete stored enabled set with Runtime."
   @spec reconcile(keyword()) :: :ok | {:error, term()}
@@ -159,6 +216,9 @@ defmodule Jidoka.Actors do
   end
 
   defp route(_document, _signal_type), do: Authoring.error("Stored Actor routes are invalid")
+
+  defp matching_identity(id, id), do: :ok
+  defp matching_identity(_expected, _actual), do: {:error, :actor_identity_mismatch}
 
   defp view(%StoredActor{} = actor, opts) do
     with {:ok, derived} <- Lowerer.lower(actor) do
@@ -253,6 +313,12 @@ defmodule Jidoka.Actors do
 
   defp runtime_opts(opts),
     do: Keyword.take(opts, [:jido, :topology_id, :timeout, :on_step, :context])
+
+  defp command_opts(opts), do: Keyword.take(opts, [:expected_version])
+
+  defp keyword_options(opts, subject) do
+    if Keyword.keyword?(opts), do: :ok, else: Authoring.error("#{subject} must be a keyword list")
+  end
 
   defp public_error(nil), do: nil
   defp public_error(reason), do: %{"code" => error_code(reason)}
