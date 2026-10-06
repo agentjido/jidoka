@@ -3,7 +3,8 @@ defmodule Jidoka.Agents.ProjectionTest do
 
   import Ecto.Query, only: [from: 2]
 
-  alias Jidoka.Agents.{Agent, AgentEvent, Projection}
+  alias Jidoka.Agents.Projection
+  alias Jidoka.Agents.Legacy.{Agent, AgentEvent}
   alias Jidoka.Repo
   alias JidokaTest.AgentDocuments
 

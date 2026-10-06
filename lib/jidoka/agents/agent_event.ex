@@ -1,41 +1,77 @@
 defmodule Jidoka.Agents.AgentEvent do
-  @moduledoc """
-  One accepted change to a data-defined Jidoka Agent.
+  @moduledoc false
 
-  Events are append-only. `subject_version` gives each Agent an ordered event
-  stream. The `Jidoka.Agents.Agent` table is a rebuildable projection.
-  """
+  use Jidoka.Data.Resource, domain: Jidoka.Agents.Domain
 
-  use Ecto.Schema
+  postgres do
+    table("jidoka_agent_events")
+    repo(Jidoka.Repo)
 
-  import Ecto.Changeset
+    migration_types(
+      subject_type: {:varchar, 255},
+      subject_id: {:varchar, 255},
+      subject_version: :integer,
+      event_type: {:varchar, 255},
+      event_version: :integer
+    )
 
-  @required_fields ~w(subject_type subject_id subject_version event_type event_version data)a
+    migration_defaults(event_version: "1", inserted_at: "nil")
+    identity_index_names(subject_version: "jidoka_agent_events_subject_version_index")
 
-  schema "jidoka_agent_events" do
-    field :subject_type, :string
-    field :subject_id, :string
-    field :subject_version, :integer
-    field :event_type, :string
-    field :event_version, :integer, default: 1
-    field :data, :map
-    field :metadata, :map, default: %{}
-
-    timestamps(type: :utc_datetime_usec, updated_at: false)
+    custom_indexes do
+      index(:event_type, name: "jidoka_agent_events_event_type_index")
+    end
   end
 
-  @type t :: %__MODULE__{}
+  sqlite do
+    table("jidoka_agent_events")
+    repo(Jidoka.SqliteRepo)
 
-  @doc false
-  @spec changeset(map()) :: Ecto.Changeset.t()
-  def changeset(attrs) when is_map(attrs) do
-    %__MODULE__{}
-    |> cast(attrs, @required_fields ++ [:metadata])
-    |> validate_required(@required_fields ++ [:metadata])
-    |> validate_number(:subject_version, greater_than: 0)
-    |> validate_number(:event_version, greater_than: 0)
-    |> unique_constraint(:subject_version,
-      name: :jidoka_agent_events_subject_version_index
+    migration_types(
+      subject_type: {:varchar, 255},
+      subject_id: {:varchar, 255},
+      subject_version: :integer,
+      event_type: {:varchar, 255},
+      event_version: :integer
     )
+
+    migration_defaults(event_version: "1", inserted_at: "nil")
+    identity_index_names(subject_version: "jidoka_agent_events_subject_version_index")
+
+    custom_indexes do
+      index(:event_type, name: "jidoka_agent_events_event_type_index")
+    end
+  end
+
+  actions do
+    defaults [:read]
+
+    create :create do
+      accept([
+        :subject_type,
+        :subject_id,
+        :subject_version,
+        :event_type,
+        :event_version,
+        :data,
+        :metadata
+      ])
+    end
+  end
+
+  attributes do
+    integer_primary_key(:id)
+    attribute(:subject_type, :string, allow_nil?: false)
+    attribute(:subject_id, :string, allow_nil?: false)
+    attribute(:subject_version, :integer, allow_nil?: false, constraints: [min: 1])
+    attribute(:event_type, :string, allow_nil?: false)
+    attribute(:event_version, :integer, allow_nil?: false, default: 1, constraints: [min: 1])
+    attribute(:data, :map, allow_nil?: false)
+    attribute(:metadata, :map, allow_nil?: false, default: %{})
+    create_timestamp(:inserted_at)
+  end
+
+  identities do
+    identity(:subject_version, [:subject_type, :subject_id, :subject_version])
   end
 end

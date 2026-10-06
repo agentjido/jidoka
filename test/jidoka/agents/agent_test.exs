@@ -2,7 +2,8 @@ defmodule Jidoka.Agents.AgentTest do
   use Jidoka.DataCase, async: true
 
   alias Jidoka.Repo
-  alias Jidoka.Agents.{Agent, Lowerer}
+  alias Jidoka.Agents.Lowerer
+  alias Jidoka.Agents.Legacy.Agent
   alias JidokaTest.AgentDocuments
 
   test "stores the product definition and explicit initial state" do

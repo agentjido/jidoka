@@ -1,133 +1,120 @@
 defmodule Jidoka.Agents.Agent do
-  @moduledoc """
-  The current projection of one data-defined Jidoka Agent.
+  @moduledoc false
 
-  Agent events are the durable source. This schema is the rebuildable view
-  that the loader uses as the desired topology state.
-  """
+  use Jidoka.Data.Resource, domain: Jidoka.Agents.Domain
 
-  use Ecto.Schema
+  postgres do
+    table("jidoka_agents")
+    repo(Jidoka.Repo)
 
-  import Ecto.Changeset
+    migration_types(
+      id: {:varchar, 255},
+      name: {:varchar, 255},
+      activation: {:varchar, 255},
+      version: :integer
+    )
 
-  alias Jidoka.Agents.{Lowerer, Lowering}
+    migration_defaults(
+      description: ~s(""),
+      enabled: "false",
+      activation: ~s("lazy"),
+      version: "1",
+      inserted_at: "nil",
+      updated_at: "nil"
+    )
 
-  @primary_key {:id, :string, autogenerate: false}
-  @derive {Jason.Encoder,
-           only: [
-             :id,
-             :name,
-             :description,
-             :definition,
-             :initial_state,
-             :enabled,
-             :activation,
-             :version
-           ]}
-  schema "jidoka_agents" do
-    field :name, :string
-    field :description, :string, default: ""
-    field :definition, :map
-    field :initial_state, :map, default: %{}
-    field :enabled, :boolean, default: false
-    field :activation, Ecto.Enum, values: [:eager, :lazy], default: :lazy
-    field :version, :integer, default: 1
+    custom_indexes do
+      index([:enabled, :activation], name: "jidoka_agents_enabled_activation_index")
+    end
 
-    timestamps(type: :utc_datetime_usec)
-  end
-
-  @type t :: %__MODULE__{}
-
-  @doc "Builds the first projection from a lowered Agent document."
-  @spec create_changeset(map() | Lowering.t(), keyword()) :: Ecto.Changeset.t()
-  def create_changeset(request, opts \\ [])
-
-  def create_changeset(%Lowering{} = request, opts) when is_list(opts) do
-    document = request.document
-
-    stored_changeset(%__MODULE__{}, %{
-      id: document["id"],
-      name: document["name"],
-      description: document["description"],
-      definition: Map.drop(document, ["id", "name", "description", "initial_state"]),
-      initial_state: document["initial_state"],
-      enabled: Keyword.get(opts, :enabled, false),
-      activation: Keyword.get(opts, :activation, :lazy),
-      version: Keyword.get(opts, :version, 1)
-    })
-  end
-
-  def create_changeset(attrs, opts) when is_map(attrs) and is_list(opts) do
-    case Lowerer.lower(attrs) do
-      {:ok, request} -> create_changeset(request, opts)
-      {:error, error} -> invalid_definition(error)
+    check_constraints do
+      check_constraint(:activation, "jidoka_agents_activation",
+        check: "activation IN ('eager', 'lazy')"
+      )
     end
   end
 
-  def create_changeset(_attrs, _opts), do: invalid_definition(:invalid_agent_definition)
+  sqlite do
+    table("jidoka_agents")
+    repo(Jidoka.SqliteRepo)
 
-  @doc "Marks the projected Agent as started at the next event version."
-  @spec start_changeset(t()) :: Ecto.Changeset.t()
-  def start_changeset(%__MODULE__{} = agent) do
-    agent
-    |> change(enabled: true, version: agent.version + 1)
-    |> validate_number(:version, greater_than: 1)
+    migration_types(
+      id: {:varchar, 255},
+      name: {:varchar, 255},
+      activation: {:varchar, 255},
+      version: :integer
+    )
+
+    migration_defaults(
+      description: ~s(""),
+      enabled: "false",
+      activation: ~s("lazy"),
+      version: "1",
+      inserted_at: "nil",
+      updated_at: "nil"
+    )
+
+    custom_indexes do
+      index([:enabled, :activation], name: "jidoka_agents_enabled_activation_index")
+    end
   end
 
-  @doc "Returns the portable Agent definition stored by the projection."
-  @spec document(t()) :: map()
-  def document(%__MODULE__{} = agent) do
-    agent.definition
-    |> Map.put("id", agent.id)
-    |> Map.put("name", agent.name)
-    |> Map.put("description", agent.description)
-    |> Map.put("initial_state", agent.initial_state)
+  actions do
+    defaults [:read]
+
+    create :create do
+      accept([
+        :id,
+        :name,
+        :description,
+        :definition,
+        :initial_state,
+        :enabled,
+        :activation,
+        :version
+      ])
+    end
+
+    update :update do
+      accept([:name, :description, :definition, :initial_state, :enabled, :activation, :version])
+    end
   end
 
-  @doc "Returns the event payload that can rebuild this projection."
-  @spec event_data(t()) :: map()
-  def event_data(%__MODULE__{} = agent) do
-    %{
-      "definition" => document(agent),
-      "enabled" => agent.enabled,
-      "activation" => Atom.to_string(agent.activation)
-    }
-  end
+  attributes do
+    attribute :id, :string do
+      allow_nil?(false)
+      primary_key?(true)
+      constraints(max_length: 64, match: ~r/^[a-z][a-z0-9_-]*$/)
+    end
 
-  defp stored_changeset(agent, attrs) do
-    agent
-    |> cast(attrs, [
-      :id,
-      :name,
-      :description,
-      :definition,
-      :initial_state,
-      :enabled,
-      :activation,
-      :version
-    ])
-    |> validate_required([
-      :id,
-      :name,
-      :definition,
-      :initial_state,
-      :enabled,
-      :activation,
-      :version
-    ])
-    |> validate_length(:id, max: 64)
-    |> validate_length(:name, max: 200)
-    |> validate_length(:description, max: 500)
-    |> validate_format(:id, ~r/^[a-z][a-z0-9_-]*$/)
-    |> validate_number(:version, greater_than: 0)
-    |> unique_constraint(:id)
-  end
+    attribute :name, :string do
+      allow_nil?(false)
+      constraints(max_length: 200)
+    end
 
-  defp invalid_definition(error) do
-    message = if is_exception(error), do: Exception.message(error), else: "is invalid"
+    attribute :description, :string do
+      allow_nil?(false)
+      default("")
+      constraints(max_length: 500, allow_empty?: true)
+    end
 
-    %__MODULE__{}
-    |> change()
-    |> add_error(:definition, message)
+    attribute(:definition, :map, allow_nil?: false)
+    attribute(:initial_state, :map, allow_nil?: false, default: %{})
+    attribute(:enabled, :boolean, allow_nil?: false, default: false)
+
+    attribute :activation, :atom do
+      allow_nil?(false)
+      default(:lazy)
+      constraints(one_of: [:eager, :lazy])
+    end
+
+    attribute :version, :integer do
+      allow_nil?(false)
+      default(1)
+      constraints(min: 1)
+    end
+
+    create_timestamp(:inserted_at)
+    update_timestamp(:updated_at)
   end
 end

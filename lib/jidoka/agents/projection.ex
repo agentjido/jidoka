@@ -10,7 +10,8 @@ defmodule Jidoka.Agents.Projection do
   import Ecto.Query, only: [from: 2]
 
   alias Ecto.Multi
-  alias Jidoka.Agents.{Agent, AgentEvent, Lowerer, Lowering}
+  alias Jidoka.Agents.{Lowerer, Lowering}
+  alias Jidoka.Agents.Legacy.{Agent, AgentEvent}
   alias Jidoka.Repo
 
   @subject_type "agent"

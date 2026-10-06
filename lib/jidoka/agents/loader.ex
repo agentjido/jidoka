@@ -10,7 +10,8 @@ defmodule Jidoka.Agents.Loader do
   import Ecto.Query, only: [from: 2]
 
   alias Jido.Topology.Runtime
-  alias Jidoka.Agents.{Agent, Lowerer}
+  alias Jidoka.Agents.Lowerer
+  alias Jidoka.Agents.Legacy.Agent
   alias Jidoka.Repo
 
   @doc false

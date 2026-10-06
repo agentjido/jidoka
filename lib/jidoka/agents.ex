@@ -13,7 +13,8 @@ defmodule Jidoka.Agents do
   alias Jido.Signal
   alias Jido.Topology.Runtime
   alias Jidoka.{Library, Repo}
-  alias Jidoka.Agents.{Agent, Loader, Lowerer, Projection}
+  alias Jidoka.Agents.{Loader, Lowerer, Projection}
+  alias Jidoka.Agents.Legacy.Agent
 
   @type agent_status :: :saved | :dormant | :running | :unavailable
   @type agent_view :: %{

@@ -2,7 +2,7 @@ defmodule Jidoka.SeedsTest do
   use Jidoka.DataCase, async: false
 
   alias Jidoka.{Agents, Repo, Seeds}
-  alias Jidoka.Agents.{Agent, AgentEvent}
+  alias Jidoka.Agents.Legacy.{Agent, AgentEvent}
 
   test "Alice, Bob, and Charlie are valid JSON Agent definitions" do
     assert {:ok, documents} = Seeds.agent_documents()

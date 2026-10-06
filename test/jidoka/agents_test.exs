@@ -3,7 +3,7 @@ defmodule Jidoka.AgentsTest do
 
   alias Jido.Topology.Runtime
   alias Jidoka.{Agents, Repo}
-  alias Jidoka.Agents.{Agent, AgentEvent}
+  alias Jidoka.Agents.Legacy.{Agent, AgentEvent}
   alias JidokaTest.AgentDocuments
 
   test "save and start are separate product operations" do
