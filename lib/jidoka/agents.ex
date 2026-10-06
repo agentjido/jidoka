@@ -7,14 +7,11 @@ defmodule Jidoka.Agents do
   owns live processes, accepted topology targets, and runtime checkpoints.
   """
 
-  import Ecto.Query, only: [from: 2]
-
   alias Jido.Agent.Authoring
   alias Jido.Signal
   alias Jido.Topology.Runtime
-  alias Jidoka.{Library, Repo}
-  alias Jidoka.Agents.{Error, Loader, Lowerer, Projection, Store, StoredAgent}
-  alias Jidoka.Agents.Legacy.Agent, as: LegacyAgent
+  alias Jidoka.Library
+  alias Jidoka.Agents.{Error, Loader, Lowerer, Store, StoredAgent}
 
   @type agent_status :: :saved | :dormant | :running | :unavailable
   @type agent_view :: %{
@@ -48,8 +45,7 @@ defmodule Jidoka.Agents do
   @doc "Validates and saves one Agent definition without changing the runtime."
   @spec save(map()) :: {:ok, agent_view()} | {:error, term()}
   def save(attrs) do
-    with {:ok, saved} <- Projection.save(attrs),
-         {:ok, agent} <- Store.get(saved.id),
+    with {:ok, agent} <- Store.save(attrs),
          do: agent_view(agent)
   end
 
@@ -64,7 +60,7 @@ defmodule Jidoka.Agents do
   def import_missing(documents) when is_list(documents) do
     with {:ok, lowerings} <- lower_documents(documents),
          :ok <- unique_lowering_ids(lowerings),
-         {:ok, :ok} <- Repo.transaction(fn -> insert_missing(lowerings) end) do
+         :ok <- Store.import_missing(lowerings) do
       :ok
     else
       {:error, _reason} = error -> error
@@ -81,7 +77,7 @@ defmodule Jidoka.Agents do
   def start(id, opts) when is_binary(id) and is_list(opts) do
     {jido, topology_id} = context(opts)
 
-    with {:ok, _agent} <- Projection.start(id),
+    with {:ok, _agent} <- Store.start(id),
          :ok <-
            Loader.load(
              jido: jido,
@@ -101,7 +97,7 @@ defmodule Jidoka.Agents do
   @doc "Rebuilds the current Agent projection from Agent events."
   @spec rebuild_projection() ::
           {:ok, %{agents: non_neg_integer(), events: non_neg_integer()}} | {:error, term()}
-  def rebuild_projection, do: Projection.rebuild()
+  def rebuild_projection, do: Store.rebuild()
 
   @doc "Lists the stored Agents and their current runtime status."
   @spec list(keyword()) :: {:ok, [agent_view()]} | {:error, term()}
@@ -286,31 +282,6 @@ defmodule Jidoka.Agents do
     if duplicates == [],
       do: :ok,
       else: {:error, {:duplicate_agent_ids, duplicates}}
-  end
-
-  defp insert_missing(lowerings) do
-    ids = Enum.map(lowerings, & &1.id)
-
-    existing_ids =
-      Repo.all(from agent in LegacyAgent, where: agent.id in ^ids, select: agent.id)
-      |> MapSet.new()
-
-    Enum.reduce_while(lowerings, :ok, fn lowering, :ok ->
-      if MapSet.member?(existing_ids, lowering.id) do
-        {:cont, :ok}
-      else
-        case insert_lowering(lowering) do
-          :ok -> {:cont, :ok}
-          {:error, reason} -> Repo.rollback({:agent_import_failed, lowering.id, reason})
-        end
-      end
-    end)
-  end
-
-  defp insert_lowering(lowering) do
-    with {:ok, agent} <- Projection.save(lowering),
-         {:ok, _agent} <- Projection.start(agent.id),
-         do: :ok
   end
 
   defp document_id(document) when is_map(document), do: document["id"]

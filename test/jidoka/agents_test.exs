@@ -2,7 +2,7 @@ defmodule Jidoka.AgentsTest do
   use Jidoka.DataCase, async: false
 
   alias Jido.Topology.Runtime
-  alias Jidoka.{Agents, Repo}
+  alias Jidoka.Agents
   alias Jidoka.Agents.Legacy.{Agent, AgentEvent}
   alias JidokaTest.AgentDocuments
 

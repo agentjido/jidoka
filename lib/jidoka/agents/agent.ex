@@ -60,7 +60,7 @@ defmodule Jidoka.Agents.Agent do
   end
 
   actions do
-    defaults [:read]
+    defaults [:read, :destroy]
 
     create :create do
       accept([

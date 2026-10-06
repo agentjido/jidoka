@@ -1,7 +1,6 @@
 defmodule Jidoka.Agents.AgentTest do
-  use Jidoka.DataCase, async: true
+  use Jidoka.DataCase, async: false
 
-  alias Jidoka.Repo
   alias Jidoka.Agents.Lowerer
   alias Jidoka.Agents.Legacy.Agent
   alias JidokaTest.AgentDocuments

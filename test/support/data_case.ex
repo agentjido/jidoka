@@ -40,11 +40,12 @@ defmodule Jidoka.DataCase do
   def setup_sandbox(tags) do
     repo = Jidoka.Data.repo()
 
-    for application <- [:ash, :ecto_sql, adapter_application()] do
+    for application <- [:ash, :ecto_sql, adapter_application(), :jido] do
       {:ok, _started} = Application.ensure_all_started(application)
     end
 
     unless Process.whereis(repo), do: ExUnit.Callbacks.start_supervised!(repo)
+    unless Process.whereis(Jidoka.Jido), do: ExUnit.Callbacks.start_supervised!(Jidoka.Jido)
 
     pid = Ecto.Adapters.SQL.Sandbox.start_owner!(repo, shared: not tags[:async])
     on_exit(fn -> Ecto.Adapters.SQL.Sandbox.stop_owner(pid) end)

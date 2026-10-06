@@ -3,15 +3,14 @@ defmodule Jidoka.Agents.ProjectionTest do
 
   import Ecto.Query, only: [from: 2]
 
-  alias Jidoka.Agents.Projection
+  alias Jidoka.Agents.{Projection, Store, StoredAgent}
   alias Jidoka.Agents.Legacy.{Agent, AgentEvent}
-  alias Jidoka.Repo
   alias JidokaTest.AgentDocuments
 
   test "save appends a definition event and updates the projection atomically" do
     document = AgentDocuments.greeter("alice", "Alice")
 
-    assert {:ok, %Agent{id: "alice", enabled: false, version: 1}} =
+    assert {:ok, %StoredAgent{id: "alice", enabled: false, version: 1}} =
              Projection.save(document)
 
     assert %Agent{id: "alice", version: 1} = Repo.get(Agent, "alice")
@@ -33,7 +32,7 @@ defmodule Jidoka.Agents.ProjectionTest do
 
   test "start appends a second event and changes desired deployment state" do
     assert {:ok, _agent} = Projection.save(AgentDocuments.greeter("alice", "Alice"))
-    assert {:ok, %Agent{enabled: true, version: 2}} = Projection.start("alice")
+    assert {:ok, %StoredAgent{enabled: true, version: 2}} = Projection.start("alice")
 
     assert [
              %AgentEvent{event_type: "agent.created", subject_version: 1},
@@ -44,7 +43,7 @@ defmodule Jidoka.Agents.ProjectionTest do
              }
            ] = Repo.all(from event in AgentEvent, order_by: event.subject_version)
 
-    assert {:ok, %Agent{enabled: true, version: 2}} = Projection.start("alice")
+    assert {:ok, %StoredAgent{enabled: true, version: 2}} = Projection.start("alice")
     assert Repo.aggregate(AgentEvent, :count) == 2
   end
 
@@ -96,6 +95,6 @@ defmodule Jidoka.Agents.ProjectionTest do
              {:unsupported_agent_event, "agent.definition.unknown"}}} = Projection.rebuild()
 
     assert event_id == invalid_event.id
-    assert Repo.get(Agent, "alice") == alice
+    assert {:ok, ^alice} = Store.get("alice")
   end
 end
