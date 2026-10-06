@@ -14,6 +14,12 @@ This is a web application written using the Phoenix web framework.
 - Keep Stored, Derived, and Runtime data separate. Stored data is durable
   authority. Derived data is rebuildable. Runtime data is a current Jido
   observation and must not be stored in an Actor projection.
+- `docs/solutions/` contains documented learnings, organized by category with
+  searchable YAML fields such as `module`, `tags`, and `problem_type`. It is
+  relevant when implementing, debugging, or making decisions in documented
+  areas.
+- `CONCEPTS.md` defines the shared domain vocabulary for entities, named
+  processes, and status concepts.
 - `Jidoka.Runtime` is the only application module that can call
   `Jido.Topology.Runtime` or `Jido.AgentServer`. It accepts only trusted
   `Jidoka.Actors.DerivedActor` values.
