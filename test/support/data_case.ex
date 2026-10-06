@@ -47,12 +47,27 @@ defmodule Jidoka.DataCase do
     unless Process.whereis(repo), do: ExUnit.Callbacks.start_supervised!(repo)
     unless Process.whereis(Jidoka.Jido), do: ExUnit.Callbacks.start_supervised!(Jidoka.Jido)
 
-    pid = Ecto.Adapters.SQL.Sandbox.start_owner!(repo, shared: not tags[:async])
-    on_exit(fn -> Ecto.Adapters.SQL.Sandbox.stop_owner(pid) end)
+    case Application.fetch_env!(:jidoka, :storage).target do
+      :server ->
+        pid = Ecto.Adapters.SQL.Sandbox.start_owner!(repo, shared: not tags[:async])
+        on_exit(fn -> Ecto.Adapters.SQL.Sandbox.stop_owner(pid) end)
+
+      :desktop ->
+        reset_sqlite!(repo)
+        on_exit(fn -> if Process.whereis(repo), do: reset_sqlite!(repo) end)
+    end
   end
 
   defp adapter_application do
     Map.fetch!(%{server: :postgrex, desktop: :ecto_sqlite3}, Jidoka.Data.target())
+  end
+
+  defp reset_sqlite!(repo) do
+    for table <- ["jidoka_agent_events", "jidoka_agents", "jido_persistence_records"] do
+      Ecto.Adapters.SQL.query!(repo, "DELETE FROM #{table}", [])
+    end
+
+    :ok
   end
 
   @doc """

@@ -59,6 +59,32 @@ defmodule Jidoka.Agents.LoaderTest do
              Loader.load(jido: Jidoka.Jido, topology_id: topology_id)
   end
 
+  test "restart completes eager activation after member reconciliation fails" do
+    topology_id = "loader-reconcile-test/" <> Ecto.UUID.generate()
+    child = {Jidoka.Topology, jido: Jidoka.Jido, id: topology_id, activation: :lazy}
+
+    insert_spec("eager", "Eager", "eager", %{"greetings" => 1})
+    start_supervised!(child)
+
+    assert {:error, :injected_before_activation} =
+             Loader.load(
+               jido: Jidoka.Jido,
+               topology_id: topology_id,
+               on_step: fn
+                 :before_activation, "eager" -> {:error, :injected_before_activation}
+                 _step, _id -> :ok
+               end
+             )
+
+    assert %{agents: 1, dormant_members: 1} = Runtime.status(Jidoka.Jido, topology_id)
+
+    stop_supervised!({Runtime, topology_id})
+    start_supervised!(child)
+
+    assert :ok = Loader.load(jido: Jidoka.Jido, topology_id: topology_id)
+    assert %{agents: 1, active_members: 1} = Runtime.status(Jidoka.Jido, topology_id)
+  end
+
   defp insert_spec(id, name, activation, initial_state) do
     request =
       id

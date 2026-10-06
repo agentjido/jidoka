@@ -3,10 +3,11 @@ defmodule Jidoka.PersistenceTest do
 
   alias Jido.Persistence.Store
   alias Jido.Topology.{Controller, Runtime}
-  alias Jidoka.Repo
 
-  test "the Jido instance stores durable bytes through Jidoka.Repo" do
-    assert {Jido.Persistence.Ecto, repo: Jidoka.Repo} =
+  test "the Jido instance stores durable bytes through the selected Repo" do
+    repo = Jidoka.Data.repo()
+
+    assert {Jido.Persistence.Ecto, repo: ^repo} =
              persistence = Jidoka.Jido.__jido_persistence__()
 
     assert {:ok, ^persistence} = Store.open(persistence)

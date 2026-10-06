@@ -1,7 +1,7 @@
 defmodule JidokaWeb.AgentWorkbenchLive do
   use JidokaWeb, :live_view
 
-  alias Jidoka.{Agents, Seeds}
+  alias Jidoka.Seeds
   import JidokaWeb.AgentWorkbenchLive.Components
 
   @panels ~w(definition derived runtime)
@@ -33,7 +33,7 @@ defmodule JidokaWeb.AgentWorkbenchLive do
   def handle_event("create-document", %{"document" => %{"json" => json}}, socket) do
     result =
       with {:ok, document} <- decode_document(json),
-           do: Agents.create(document)
+           do: Jidoka.create_agent(document)
 
     case result do
       {:ok, agent} ->
@@ -70,7 +70,7 @@ defmodule JidokaWeb.AgentWorkbenchLive do
     result =
       with {:ok, input} <- decode_operation_input(input),
            %{} <- find_operation(socket.assigns.selected_agent, signal_type),
-           do: Agents.call(agent_id, signal_type, input)
+           do: Jidoka.call(agent_id, signal_type, input)
 
     case result do
       {:ok, response} ->
@@ -105,7 +105,7 @@ defmodule JidokaWeb.AgentWorkbenchLive do
   end
 
   defp load_agents(socket) do
-    case Agents.list() do
+    case Jidoka.list_agents() do
       {:ok, records} ->
         agents = Enum.map(records, &present/1)
 
@@ -128,7 +128,7 @@ defmodule JidokaWeb.AgentWorkbenchLive do
   end
 
   defp load_topology(socket) do
-    case Agents.status() do
+    case Jidoka.status() do
       %{"status" => _status} = status ->
         assign(socket, :topology, topology_view(status))
 

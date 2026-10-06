@@ -60,6 +60,36 @@ defmodule Jidoka.AgentsTest do
     assert Repo.aggregate(AgentEvent, :count) == 2
   end
 
+  test "restart reconciles committed intent after a topology update failure" do
+    id = "reconcile-after-target"
+    topology_id = "reconcile/" <> Ecto.UUID.generate()
+    child = {Jidoka.Topology, jido: Jidoka.Jido, id: topology_id, activation: :lazy}
+
+    start_supervised!(child)
+
+    opts = [
+      jido: Jidoka.Jido,
+      topology_id: topology_id,
+      on_step: fn
+        :after_target_update, ^id -> {:error, :injected_after_checkpoint}
+        _step, _agent_id -> :ok
+      end
+    ]
+
+    assert {:error, {:agent_saved_but_not_started, ^id, :injected_after_checkpoint}} =
+             Agents.create(AgentDocuments.greeter(id, "Reconcile"), opts)
+
+    assert %Agent{id: ^id, enabled: true, version: 2} = Repo.get!(Agent, id)
+    assert Repo.aggregate(AgentEvent, :count) == 2
+
+    stop_supervised!({Runtime, topology_id})
+    start_supervised!(child)
+
+    assert :ok = Agents.load(jido: Jidoka.Jido, topology_id: topology_id)
+    assert %{agents: 1, dormant_members: 1} = Runtime.status(Jidoka.Jido, topology_id)
+    assert Repo.aggregate(AgentEvent, :count) == 2
+  end
+
   test "a saved definition runs and Jido restores its latest checkpoint" do
     topology_id = "library-test/" <> Ecto.UUID.generate()
     child = {Jidoka.Topology, jido: Jidoka.Jido, id: topology_id, activation: :lazy}

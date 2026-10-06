@@ -82,7 +82,8 @@ defmodule Jidoka.Agents do
            Loader.load(
              jido: jido,
              topology_id: topology_id,
-             timeout: Keyword.get(opts, :timeout, 60_000)
+             timeout: Keyword.get(opts, :timeout, 60_000),
+             on_step: Keyword.get(opts, :on_step)
            ) do
       get(id, opts)
     end

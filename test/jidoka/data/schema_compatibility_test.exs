@@ -9,15 +9,7 @@ defmodule Jidoka.Data.SchemaCompatibilityTest do
 
   setup do
     repo = Jidoka.Data.repo()
-
-    for application <- [:ash, :ecto_sql, adapter_application()] do
-      assert {:ok, _started} = Application.ensure_all_started(application)
-    end
-
-    unless Process.whereis(repo), do: start_supervised!(repo)
-
-    owner = Ecto.Adapters.SQL.Sandbox.start_owner!(repo, shared: true)
-    on_exit(fn -> Ecto.Adapters.SQL.Sandbox.stop_owner(owner) end)
+    :ok = Jidoka.DataCase.setup_sandbox(%{async: false})
     {:ok, repo: repo}
   end
 
@@ -130,10 +122,6 @@ defmodule Jidoka.Data.SchemaCompatibilityTest do
       activation: activation,
       version: 1
     }
-  end
-
-  defp adapter_application do
-    Map.fetch!(%{server: :postgrex, desktop: :ecto_sqlite3}, Jidoka.Data.target())
   end
 
   defp assert_catalog(Jidoka.Repo = repo) do

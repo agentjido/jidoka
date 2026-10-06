@@ -27,7 +27,6 @@ case System.get_env("MIX_TARGET", "host") do
 
     config :jidoka, Jidoka.SqliteRepo,
       database: database,
-      pool: Ecto.Adapters.SQL.Sandbox,
       pool_size: 1,
       timeout: 15_000,
       default_transaction_mode: :immediate,

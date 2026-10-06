@@ -25,8 +25,11 @@ defmodule Jidoka.Application do
       {DNSCluster, query: Application.get_env(:jidoka, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Jidoka.PubSub},
       Jidoka.Jido,
-      {Jidoka.Topology, jido: Jidoka.Jido, id: Jidoka.Topology.topology().name, activation: :lazy}
-    ] ++ load_agent_children() ++ [JidokaWeb.Endpoint]
+      {Jidoka.Topology,
+       jido: Jidoka.Jido, id: Jidoka.Topology.topology().name, activation: :lazy},
+      {Jidoka.Agents.Startup, startup_options()},
+      JidokaWeb.Endpoint
+    ]
   end
 
   # Tell Phoenix to update the endpoint configuration
@@ -37,17 +40,10 @@ defmodule Jidoka.Application do
     :ok
   end
 
-  defp load_agents do
-    if Application.get_env(:jidoka, :load_seeds, true) do
-      :ok = Jidoka.Seeds.load()
-    end
-
-    :ok = Jidoka.Agents.load()
-  end
-
-  defp load_agent_children do
-    if Application.get_env(:jidoka, :load_agents, true),
-      do: [{Task, fn -> load_agents() end}],
-      else: []
+  defp startup_options do
+    [
+      load_seeds: Application.get_env(:jidoka, :load_seeds, true),
+      load_agents: Application.get_env(:jidoka, :load_agents, true)
+    ]
   end
 end
