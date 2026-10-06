@@ -39,6 +39,9 @@ defmodule JidokaWeb.ActorWorkbenchLive do
       {:ok, actor} ->
         created(socket, actor)
 
+      {:error, {:actor_saved_but_not_materialized, id, reason}} ->
+        partially_created(socket, id, json, reason)
+
       {:error, reason} ->
         {:noreply,
          socket
@@ -86,10 +89,10 @@ defmodule JidokaWeb.ActorWorkbenchLive do
         {:noreply, socket}
 
       {:error, reason} ->
-        {:noreply, put_flash(socket, :error, error_message(reason))}
+        invoke_failed(socket, reason)
 
       _other ->
-        {:noreply, put_flash(socket, :error, error_message(:unknown_operation))}
+        invoke_failed(socket, :unknown_operation)
     end
   end
 
@@ -100,6 +103,28 @@ defmodule JidokaWeb.ActorWorkbenchLive do
       |> assign(:document_form, document_form())
       |> load_actors()
       |> push_patch(to: actor_path(actor.id, "stored"))
+
+    {:noreply, socket}
+  end
+
+  defp partially_created(socket, id, json, reason) do
+    socket =
+      socket
+      |> assign(:document_form, document_form(json))
+      |> load_actors()
+      |> select_actor(id, "stored")
+      |> put_flash(:error, partial_success_message(id, reason))
+      |> push_patch(to: actor_path(id, "stored"))
+
+    {:noreply, socket}
+  end
+
+  defp invoke_failed(socket, reason) do
+    socket =
+      socket
+      |> load_actors()
+      |> refresh_selected_actor()
+      |> put_flash(:error, error_message(reason))
 
     {:noreply, socket}
   end
@@ -270,6 +295,10 @@ defmodule JidokaWeb.ActorWorkbenchLive do
   defp error_message(error) when is_exception(error), do: Exception.message(error)
   defp error_message(reason) when is_binary(reason), do: reason
   defp error_message(reason), do: "Actor operation failed: #{inspect(reason)}"
+
+  defp partial_success_message(id, reason) do
+    "Actor #{id} was saved, but Runtime could not materialize it: #{error_message(reason)}"
+  end
 
   defp response_for(nil, _responses), do: nil
   defp response_for(actor, responses), do: responses[actor.id]

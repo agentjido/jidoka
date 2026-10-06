@@ -6,6 +6,13 @@ defmodule JidokaWeb.ActorWorkbenchLiveTest do
   alias JidokaWeb.ActorWorkbenchLive.Components
   alias JidokaTest.ActorDocuments
 
+  @topology_child {Jido.Topology.Runtime, "jidoka"}
+
+  setup do
+    reset_root_topology!()
+    :ok
+  end
+
   test "serves only the Actor workbench route", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/actors")
 
@@ -82,6 +89,70 @@ defmodule JidokaWeb.ActorWorkbenchLiveTest do
     refute has_element?(view, "#runtime-actor", "activation")
   end
 
+  test "selects the saved Actor and keeps its document after partial create success", %{
+    conn: conn
+  } do
+    id = "partial-live-#{System.unique_integer([:positive])}"
+
+    document =
+      id
+      |> ActorDocuments.greeter("Partial Live Actor")
+      |> Map.put("description", "Partial form marker")
+
+    json = Jason.encode!(document, pretty: true)
+    {:ok, view, _html} = live(conn, ~p"/actors")
+
+    stop_root_topology!()
+
+    try do
+      view
+      |> form("#actor-document-form", document: %{json: json})
+      |> render_submit()
+
+      assert_patch(view, ~p"/actors?#{[actor: id, panel: "stored"]}")
+      assert has_element?(view, "#actor-#{id}", "Partial Live Actor")
+      assert has_element?(view, "#actor-inspector", id)
+      assert has_element?(view, "#stored-actor", "enabled")
+      assert has_element?(view, "#stored-actor", "true")
+
+      assert render(view) =~
+               "Actor #{id} was saved, but Runtime could not materialize it"
+
+      view |> element("#new-actor") |> render_click()
+      assert_patch(view, ~p"/actors?#{[actor: "new", panel: "stored"]}")
+      assert has_element?(view, "#document_json", "Partial form marker")
+    after
+      start_root_topology!()
+    end
+  end
+
+  test "refreshes the selected Actor after an operation error", %{conn: conn} do
+    id = "error-refresh-#{System.unique_integer([:positive])}"
+
+    assert {:ok, _actor} =
+             Jidoka.create_actor(ActorDocuments.greeter(id, "Refresh Actor"))
+
+    {:ok, view, _html} = live(conn, ~p"/actors?#{[actor: id, panel: "runtime"]}")
+    refute has_element?(view, "#runtime-actor", "Fresh Runtime state")
+
+    assert {:ok, %Jido.Agent{}} =
+             Jidoka.call(id, "actor.greet", %{"message" => "Fresh Runtime state"})
+
+    view
+    |> form("#actor-operation-form-#{id}",
+      operation: %{
+        actor_id: id,
+        signal_type: "actor.greet",
+        input: Jason.encode!(%{"message" => 42})
+      }
+    )
+    |> render_submit()
+
+    assert has_element?(view, "#runtime-actor", "Fresh Runtime state")
+    assert has_element?(view, "#runtime-actor", "greetings")
+    assert render(view) =~ "Actor operation failed"
+  end
+
   test "selects an Actor with the actor query key and stored panel slug", %{conn: conn} do
     id = "selected-#{System.unique_integer([:positive])}"
     assert {:ok, _actor} = Jidoka.save_actor(ActorDocuments.greeter(id, "Selected Actor"))
@@ -118,5 +189,18 @@ defmodule JidokaWeb.ActorWorkbenchLiveTest do
     assert markdown_html =~ "language-elixir"
     assert markdown_html =~ "light-dark("
     refute markdown_html =~ "<script>"
+  end
+
+  defp reset_root_topology! do
+    stop_root_topology!()
+    start_root_topology!()
+  end
+
+  defp stop_root_topology! do
+    assert :ok = Supervisor.terminate_child(Jidoka.Supervisor, @topology_child)
+  end
+
+  defp start_root_topology! do
+    assert {:ok, _pid} = Supervisor.restart_child(Jidoka.Supervisor, @topology_child)
   end
 end
