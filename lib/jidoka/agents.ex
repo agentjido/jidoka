@@ -13,8 +13,8 @@ defmodule Jidoka.Agents do
   alias Jido.Signal
   alias Jido.Topology.Runtime
   alias Jidoka.{Library, Repo}
-  alias Jidoka.Agents.{Loader, Lowerer, Projection}
-  alias Jidoka.Agents.Legacy.Agent
+  alias Jidoka.Agents.{Error, Loader, Lowerer, Projection, Store, StoredAgent}
+  alias Jidoka.Agents.Legacy.Agent, as: LegacyAgent
 
   @type agent_status :: :saved | :dormant | :running | :unavailable
   @type agent_view :: %{
@@ -48,7 +48,8 @@ defmodule Jidoka.Agents do
   @doc "Validates and saves one Agent definition without changing the runtime."
   @spec save(map()) :: {:ok, agent_view()} | {:error, term()}
   def save(attrs) do
-    with {:ok, agent} <- Projection.save(attrs),
+    with {:ok, saved} <- Projection.save(attrs),
+         {:ok, agent} <- Store.get(saved.id),
          do: agent_view(agent)
   end
 
@@ -109,11 +110,12 @@ defmodule Jidoka.Agents do
 
     with status when is_map(status) <- Runtime.status(jido, topology_id),
          %{definition: %{agents: members}} <- Runtime.target(jido, topology_id),
-         agents <- Repo.all(from agent in Agent, order_by: agent.id),
+         {:ok, agents} <- Store.list(),
          {:ok, views} <-
            Authoring.traverse(agents, &view(&1, jido, topology_id, status, members)) do
       {:ok, views}
     else
+      {:error, %Error{} = error} -> {:error, error}
       {:error, reason} -> topology_error(reason)
       _other -> topology_error(:topology_unavailable)
     end
@@ -126,13 +128,14 @@ defmodule Jidoka.Agents do
   def get(id, opts) when is_binary(id) do
     {jido, topology_id} = context(opts)
 
-    with %Agent{} = agent <- Repo.get(Agent, id),
+    with {:ok, agent} <- Store.get(id),
          status when is_map(status) <- Runtime.status(jido, topology_id),
          %{definition: %{agents: members}} <- Runtime.target(jido, topology_id),
          {:ok, view} <- view(agent, jido, topology_id, status, members) do
       {:ok, view}
     else
-      nil -> {:error, :agent_not_found}
+      {:error, :agent_not_found} -> {:error, :agent_not_found}
+      {:error, %Error{} = error} -> {:error, error}
       {:error, reason} -> topology_error(reason)
       _other -> topology_error(:topology_unavailable)
     end
@@ -149,8 +152,8 @@ defmodule Jidoka.Agents do
       when is_binary(id) and is_binary(signal_type) and is_map(input) and is_list(opts) do
     {jido, topology_id} = context(opts)
 
-    with %Agent{enabled: true} = agent <- Repo.get(Agent, id),
-         {:ok, route} <- route(Agent.document(agent), signal_type),
+    with {:ok, %StoredAgent{enabled: true} = agent} <- Store.get(id),
+         {:ok, route} <- route(StoredAgent.document(agent), signal_type),
          {:ok, input} <-
            Library.normalize_input(
              route["action_id"],
@@ -160,8 +163,7 @@ defmodule Jidoka.Agents do
          {:ok, signal} <- Signal.new(signal_type, input, source: "/jidoka") do
       Runtime.call(jido, topology_id, id, signal, runtime_opts(opts))
     else
-      nil -> {:error, :agent_not_found}
-      %Agent{} -> {:error, :agent_not_found}
+      {:ok, %StoredAgent{}} -> {:error, :agent_not_found}
       {:error, _reason} = error -> error
     end
   end
@@ -197,8 +199,8 @@ defmodule Jidoka.Agents do
     )
   end
 
-  defp agent_view(%Agent{} = agent, opts \\ []) do
-    document = Agent.document(agent)
+  defp agent_view(%StoredAgent{} = agent, opts \\ []) do
+    document = StoredAgent.document(agent)
 
     with {:ok, operations} <- operations(document["routes"]) do
       error = member_error(Keyword.get(opts, :topology_status), agent.id)
@@ -290,7 +292,7 @@ defmodule Jidoka.Agents do
     ids = Enum.map(lowerings, & &1.id)
 
     existing_ids =
-      Repo.all(from agent in Agent, where: agent.id in ^ids, select: agent.id)
+      Repo.all(from agent in LegacyAgent, where: agent.id in ^ids, select: agent.id)
       |> MapSet.new()
 
     Enum.reduce_while(lowerings, :ok, fn lowering, :ok ->

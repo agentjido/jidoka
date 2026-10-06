@@ -7,12 +7,8 @@ defmodule Jidoka.Agents.Loader do
   checkpoints.
   """
 
-  import Ecto.Query, only: [from: 2]
-
   alias Jido.Topology.Runtime
-  alias Jidoka.Agents.Lowerer
-  alias Jidoka.Agents.Legacy.Agent
-  alias Jidoka.Repo
+  alias Jidoka.Agents.{Lowerer, Store, StoredAgent}
 
   @doc false
   def child_spec(opts) do
@@ -40,7 +36,7 @@ defmodule Jidoka.Agents.Loader do
     timeout = Keyword.get(opts, :timeout, 60_000)
 
     with :ok <- Runtime.await_ready(jido, topology_id, timeout),
-         agents <- Repo.all(from agent in Agent, where: agent.enabled, order_by: agent.id),
+         {:ok, agents} <- Store.enabled(),
          {:ok, prepared} <- prepare(agents),
          :ok <- validate_membership(prepared, jido, topology_id),
          :ok <- add_members(prepared, jido, topology_id, timeout),
@@ -51,7 +47,7 @@ defmodule Jidoka.Agents.Loader do
 
   defp prepare(agents) do
     Enum.reduce_while(agents, {:ok, []}, fn agent, {:ok, prepared} ->
-      case agent |> Agent.document() |> Lowerer.lower() do
+      case agent |> StoredAgent.document() |> Lowerer.lower() do
         {:ok, request} -> {:cont, {:ok, [{agent, request} | prepared]}}
         {:error, reason} -> {:halt, {:error, {:invalid_agent_projection, agent.id, reason}}}
       end
@@ -122,10 +118,10 @@ defmodule Jidoka.Agents.Loader do
 
   defp activate_eager(prepared, jido, topology_id, timeout) do
     Enum.reduce_while(prepared, :ok, fn
-      {%Agent{activation: :lazy}, _request}, :ok ->
+      {%StoredAgent{activation: :lazy}, _request}, :ok ->
         {:cont, :ok}
 
-      {%Agent{id: id, activation: :eager}, _request}, :ok ->
+      {%StoredAgent{id: id, activation: :eager}, _request}, :ok ->
         case activate(id, jido, topology_id, timeout) do
           :ok -> {:cont, :ok}
           {:error, _reason} = error -> {:halt, error}

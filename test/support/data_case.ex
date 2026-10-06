@@ -17,8 +17,10 @@ defmodule Jidoka.DataCase do
   use ExUnit.CaseTemplate
 
   using do
+    repo = Jidoka.Data.repo()
+
     quote do
-      alias Jidoka.Repo
+      alias unquote(repo), as: Repo
 
       import Ecto
       import Ecto.Changeset
@@ -36,8 +38,20 @@ defmodule Jidoka.DataCase do
   Sets up the sandbox based on the test tags.
   """
   def setup_sandbox(tags) do
-    pid = Ecto.Adapters.SQL.Sandbox.start_owner!(Jidoka.Repo, shared: not tags[:async])
+    repo = Jidoka.Data.repo()
+
+    for application <- [:ash, :ecto_sql, adapter_application()] do
+      {:ok, _started} = Application.ensure_all_started(application)
+    end
+
+    unless Process.whereis(repo), do: ExUnit.Callbacks.start_supervised!(repo)
+
+    pid = Ecto.Adapters.SQL.Sandbox.start_owner!(repo, shared: not tags[:async])
     on_exit(fn -> Ecto.Adapters.SQL.Sandbox.stop_owner(pid) end)
+  end
+
+  defp adapter_application do
+    Map.fetch!(%{server: :postgrex, desktop: :ecto_sqlite3}, Jidoka.Data.target())
   end
 
   @doc """
