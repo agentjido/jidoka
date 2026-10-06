@@ -85,6 +85,48 @@ defmodule Jidoka.RuntimeTest do
     assert %{"actors" => 0, "target_revision" => 2} = Runtime.status(opts)
   end
 
+  test "removes unexpected members while the topology is degraded" do
+    {topology_id, opts} = start_runtime("degraded-cleanup")
+    actors = [actor("alpha", activation: :eager), actor("beta", activation: :eager)]
+
+    for actor <- actors do
+      assert :ok =
+               JidoRuntime.add_agent(
+                 Jidoka.Jido,
+                 topology_id,
+                 actor.id,
+                 actor.jido_definition,
+                 initial_state: actor.initial_state
+               )
+    end
+
+    assert :ok = JidoRuntime.await_ready(Jidoka.Jido, topology_id)
+    target = JidoRuntime.target(Jidoka.Jido, topology_id)
+
+    foreign =
+      Enum.map(actors, fn actor ->
+        member_id = target.plan.agents["agent/" <> actor.id].id
+
+        {:ok, pid} =
+          Jido.start_agent(Jidoka.Jido, actor.jido_definition,
+            id: member_id,
+            initial_state: actor.initial_state
+          )
+
+        pid
+      end)
+
+    on_exit(fn -> Enum.each(foreign, &Jido.stop_agent(Jidoka.Jido, &1)) end)
+
+    assert {:error, {:runtime_unavailable, reason}} =
+             Runtime.reconcile(actors, Keyword.put(opts, :timeout, 100))
+
+    assert reason in [:activation_timeout, :timeout]
+
+    assert :ok = Runtime.reconcile([], Keyword.put(opts, :timeout, 1_000))
+    assert %{definition: %{agents: []}} = JidoRuntime.target(Jidoka.Jido, topology_id)
+  end
+
   test "rejects stale definitions and stale initial state" do
     {definition_id, definition_opts} = start_runtime("definition-conflict")
     current = actor("alice")
@@ -280,6 +322,26 @@ defmodule Jidoka.RuntimeTest do
              Runtime.observe(alice, opts)
 
     assert {:runtime_unavailable, :topology_not_running} = observation.error
+  end
+
+  test "uses the public timeout as one finite deadline" do
+    {topology_id, opts} = start_runtime("bounded-timeout")
+    controller = JidoRuntime.controller(Jidoka.Jido, topology_id)
+    :ok = :sys.suspend(controller)
+
+    try do
+      started_at = System.monotonic_time(:millisecond)
+
+      assert {:error, {:runtime_unavailable, :timeout}} =
+               Runtime.status(Keyword.put(opts, :timeout, 10))
+
+      assert System.monotonic_time(:millisecond) - started_at < 250
+
+      assert {:error, {:runtime_unavailable, {:invalid_runtime_timeout, :infinity}}} =
+               Runtime.status(Keyword.put(opts, :timeout, :infinity))
+    after
+      :sys.resume(controller)
+    end
   end
 
   test "prepares an inactive definition through the topology boundary" do
