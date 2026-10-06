@@ -11,8 +11,8 @@ mix setup
 mix phx.server
 ```
 
-Open [localhost:4000/agents](http://localhost:4000/agents). Create a sample
-Agent and call it. Stop and start the server. The Agent definition returns as a
+Open [localhost:4000/actors](http://localhost:4000/actors). Create a sample
+Actor and call it. Stop and start the server. The Actor definition returns as a
 dormant topology member. The next call restores its committed state and starts
 its process.
 

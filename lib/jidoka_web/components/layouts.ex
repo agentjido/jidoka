@@ -45,7 +45,7 @@ defmodule JidokaWeb.Layouts do
           </span>
           <span>
             <span class="block text-left text-sm font-semibold">Jidoka</span>
-            <span class="block text-left text-xs font-normal uppercase opacity-50">Agent server</span>
+            <span class="block text-left text-xs font-normal uppercase opacity-50">Actor server</span>
           </span>
         </a>
         <ul class="menu menu-horizontal items-center gap-1 p-0">

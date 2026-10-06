@@ -1,5 +1,5 @@
 <Layouts.app flash={@flash}>
-  <div id="agent-workbench" class="space-y-4">
+  <div id="actor-workbench" class="space-y-4">
     <header class="card border border-base-300 bg-base-100 shadow-sm">
       <div class="card-body gap-4 p-5 lg:flex-row lg:items-center lg:justify-between">
         <div>
@@ -9,7 +9,7 @@
               Jidoka workbench
             </span>
           </div>
-          <h1 class="card-title text-2xl">Define, inspect, and run Agents</h1>
+          <h1 class="card-title text-2xl">Define, inspect, and run Actors</h1>
           <p class="text-sm text-base-content/60">
             Stored intent, derived contracts, and runtime state in one view.
           </p>
@@ -44,46 +44,46 @@
     </header>
 
     <div class="grid min-h-[40rem] gap-4 xl:grid-cols-[16rem_minmax(0,1fr)_21rem]">
-      <aside id="agent-library" class="card min-h-0 border border-base-300 bg-base-100 shadow-sm">
+      <aside id="actor-library" class="card min-h-0 border border-base-300 bg-base-100 shadow-sm">
         <div class="card-body min-h-0 gap-0 p-0">
           <div class="flex items-center justify-between border-b border-base-300 p-4">
             <div>
-              <h2 class="font-semibold">Agent library</h2>
-              <p class="text-xs text-base-content/60">{length(@agents)} stored</p>
+              <h2 class="font-semibold">Actor library</h2>
+              <p class="text-xs text-base-content/60">{length(@actors)} stored</p>
             </div>
             <.link
-              id="new-agent"
-              patch={agent_path("new", "definition")}
+              id="new-actor"
+              patch={actor_path("new", "stored")}
               class="btn btn-square btn-neutral btn-sm"
-              aria-label="Create an Agent"
+              aria-label="Create an Actor"
             >
               <.icon name="hero-plus" class="size-4" />
             </.link>
           </div>
 
-          <nav id="agents" aria-label="Stored Agents" class="min-h-0 flex-1 overflow-y-auto p-2">
-            <.empty_state :if={@agents == []} id="agents-empty" icon="hero-circle-stack">
-              No stored Agents
+          <nav id="actors" aria-label="Stored Actors" class="min-h-0 flex-1 overflow-y-auto p-2">
+            <.empty_state :if={@actors == []} id="actors-empty" icon="hero-circle-stack">
+              No stored Actors
             </.empty_state>
 
-            <ul :if={@agents != []} class="menu menu-sm w-full gap-1 p-0">
-              <li :for={agent <- @agents}>
+            <ul :if={@actors != []} class="menu menu-sm w-full gap-1 p-0">
+              <li :for={actor <- @actors}>
                 <.link
-                  id={"agent-#{agent.id}"}
-                  patch={agent_path(agent.id, @panel)}
-                  class={[@selected_id == agent.id && "menu-active"]}
+                  id={"actor-#{actor.id}"}
+                  patch={actor_path(actor.id, @panel)}
+                  class={[@selected_id == actor.id && "menu-active"]}
                 >
                   <div class="avatar avatar-placeholder">
                     <div class="w-8 rounded bg-base-300 text-base-content">
-                      <span class="text-xs font-bold">{String.first(agent.name)}</span>
+                      <span class="text-xs font-bold">{String.first(actor.name)}</span>
                     </div>
                   </div>
                   <span class="min-w-0 flex-1">
                     <span class="flex items-center justify-between gap-2">
-                      <span class="truncate font-semibold">{agent.name}</span>
-                      <.status_dot status={agent.status} />
+                      <span class="truncate font-semibold">{actor.name}</span>
+                      <.status_dot status={actor.status} />
                     </span>
-                    <span class="block truncate font-mono text-xs opacity-60">{agent.id}</span>
+                    <span class="block truncate font-mono text-xs opacity-60">{actor.id}</span>
                   </span>
                 </.link>
               </li>
@@ -93,22 +93,22 @@
       </aside>
 
       <main class="card min-w-0 border border-base-300 bg-base-100 shadow-sm">
-        <section :if={is_nil(@selected_agent)} id="agent-builder" class="card-body gap-5 p-5">
+        <section :if={is_nil(@selected_actor)} id="actor-builder" class="card-body gap-5 p-5">
           <header class="border-b border-base-300 pb-4">
             <div>
-              <div class="badge badge-primary badge-outline mb-2">Agent builder</div>
-              <h2 class="card-title text-xl">Add a stored definition</h2>
+              <div class="badge badge-primary badge-outline mb-2">Actor builder</div>
+              <h2 class="card-title text-xl">Add a stored Actor</h2>
               <p class="text-sm text-base-content/60">
-                Submit one Jidoka Agent JSON document.
+                Submit one Jidoka Actor JSON document.
               </p>
             </div>
           </header>
 
-          <.form for={@document_form} id="document-form" phx-submit="create-document">
+          <.form for={@document_form} id="actor-document-form" phx-submit="create-actor">
             <.input
               field={@document_form[:json]}
               type="textarea"
-              label="Portable Agent document"
+              label="Portable Actor document"
               rows="28"
               spellcheck="false"
               class="textarea textarea-bordered min-h-[34rem] w-full font-mono text-xs"
@@ -116,25 +116,25 @@
             />
             <div class="mt-3 flex items-center justify-between gap-3">
               <p class="text-xs text-base-content/60">
-                Jidoka validates the schema and each Action ID before storage.
+                Jidoka validates the schema and each Action ID before it saves and starts the Actor.
               </p>
-              <button id="submit-document" type="submit" class="btn btn-primary btn-sm">
-                <.icon name="hero-code-bracket" class="size-4" /> Validate and save
+              <button id="create-actor" type="submit" class="btn btn-primary btn-sm">
+                <.icon name="hero-code-bracket" class="size-4" /> Validate, save, and start
               </button>
             </div>
           </.form>
         </section>
 
-        <section :if={@selected_agent} id="agent-inspector" class="card-body gap-0 p-0">
+        <section :if={@selected_actor} id="actor-inspector" class="card-body gap-0 p-0">
           <header class="space-y-4 border-b border-base-300 p-5 pb-0">
             <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-2">
-                  <h2 class="card-title text-xl">{@selected_agent.name}</h2>
-                  <.status_badge status={@selected_agent.status} />
+                  <h2 class="card-title text-xl">{@selected_actor.name}</h2>
+                  <.status_badge status={@selected_actor.status} />
                 </div>
-                <p class="font-mono text-xs text-base-content/50">{@selected_agent.id}</p>
-                <p class="mt-2 text-sm text-base-content/60">{@selected_agent.description}</p>
+                <p class="font-mono text-xs text-base-content/50">{@selected_actor.id}</p>
+                <p class="mt-2 text-sm text-base-content/60">{@selected_actor.description}</p>
               </div>
               <div class="flex flex-wrap gap-1">
                 <.source_badge source="stored" />
@@ -143,17 +143,17 @@
               </div>
             </div>
 
-            <nav role="tablist" class="tabs tabs-border" aria-label="Agent data sources">
+            <nav role="tablist" class="tabs tabs-border" aria-label="Actor data sources">
               <.link
                 :for={
                   {panel, label, icon} <- [
-                    {"definition", "Stored", "hero-circle-stack"},
+                    {"stored", "Stored", "hero-circle-stack"},
                     {"derived", "Derived", "hero-sparkles"},
                     {"runtime", "Runtime", "hero-bolt"}
                   ]
                 }
                 id={"panel-#{panel}"}
-                patch={agent_path(@selected_agent.id, panel)}
+                patch={actor_path(@selected_actor.id, panel)}
                 role="tab"
                 class={["tab gap-2", @panel == panel && "tab-active"]}
               >
@@ -164,35 +164,38 @@
 
           <div class="p-5">
             <.json_panel
-              :if={@panel == "definition"}
-              id="stored-definition"
-              title="Database document"
-              description="Desired identity, schema, routes, and initial state."
+              :if={@panel == "stored"}
+              id="stored-actor"
+              title="Stored Actor"
+              description="Canonical document, projection version, and desired runtime intent."
               source="stored"
-              json={encode_json(@selected_agent.definition)}
+              json={encode_json(@selected_actor.stored)}
             />
             <.json_panel
               :if={@panel == "derived"}
-              id="derived-contract"
-              title="Agent contract"
-              description="Schema and operations derived from the stored definition."
+              id="derived-actor"
+              title="Derived Actor"
+              description="Public contract and operations derived from the stored document."
               source="derived"
-              json={encode_json(@selected_agent.derived)}
+              json={encode_json(@selected_actor.derived)}
             />
             <.json_panel
               :if={@panel == "runtime"}
-              id="runtime-member"
-              title="Topology member"
-              description="Current declaration, dependencies, identity, and status."
+              id="runtime-actor"
+              title="Runtime observation"
+              description="Observed materialization, running state, user state, and error."
               source="runtime"
-              json={encode_json(@selected_agent.runtime)}
+              json={encode_json(@selected_actor.runtime)}
             />
           </div>
         </section>
       </main>
 
       <aside class="space-y-4">
-        <section id="operation-runner" class="card border border-base-300 bg-base-100 shadow-sm">
+        <section
+          id="actor-operation-runner"
+          class="card border border-base-300 bg-base-100 shadow-sm"
+        >
           <div class="card-body gap-4 p-4">
             <header class="flex items-start justify-between gap-3">
               <div>
@@ -204,12 +207,12 @@
               </span>
             </header>
 
-            <.empty_state :if={is_nil(@selected_agent)}>
-              Select an Agent to inspect its operations.
+            <.empty_state :if={is_nil(@selected_actor)}>
+              Select an Actor to inspect its operations.
             </.empty_state>
 
-            <.empty_state :if={@selected_agent && @selected_agent.operations == []}>
-              This Agent declares no operations.
+            <.empty_state :if={@selected_actor && @selected_actor.derived.operations == []}>
+              This Actor declares no operations.
             </.empty_state>
 
             <div :if={@selected_operation} class="space-y-4">
@@ -222,7 +225,7 @@
                     class="select select-bordered w-full font-mono text-xs"
                   >
                     <option
-                      :for={operation <- @selected_agent.operations}
+                      :for={operation <- @selected_actor.derived.operations}
                       value={operation["signal_type"]}
                       selected={operation["signal_type"] == @selected_operation["signal_type"]}
                     >
@@ -246,10 +249,10 @@
 
               <.form
                 for={@operation_form}
-                id={"operation-form-#{@selected_agent.id}"}
+                id={"actor-operation-form-#{@selected_actor.id}"}
                 phx-submit="invoke"
               >
-                <.input field={@operation_form[:agent_id]} type="hidden" />
+                <.input field={@operation_form[:actor_id]} type="hidden" />
                 <.input field={@operation_form[:signal_type]} type="hidden" />
                 <.input
                   field={@operation_form[:input]}
@@ -266,8 +269,8 @@
               </.form>
 
               <div
-                :if={response = response_for(@selected_agent, @responses)}
-                id={"response-#{@selected_agent.id}"}
+                :if={response = response_for(@selected_actor, @responses)}
+                id={"actor-response-#{@selected_actor.id}"}
                 class="w-full"
               >
                 <.markdown content={response} />
@@ -306,15 +309,15 @@
             <table class="table table-xs">
               <tbody>
                 <tr>
-                  <th>Definition</th>
+                  <th>Document and intent</th>
                   <td><.source_badge source="stored" /></td>
                 </tr>
                 <tr>
-                  <th>Contract</th>
+                  <th>Contract and operations</th>
                   <td><.source_badge source="derived" /></td>
                 </tr>
                 <tr>
-                  <th>Status</th>
+                  <th>Observation</th>
                   <td><.source_badge source="runtime" /></td>
                 </tr>
               </tbody>

@@ -1,43 +1,43 @@
-defmodule JidokaWeb.AgentWorkbenchLive do
+defmodule JidokaWeb.ActorWorkbenchLive do
   use JidokaWeb, :live_view
 
   alias Jidoka.Seeds
-  import JidokaWeb.AgentWorkbenchLive.Components
+  import JidokaWeb.ActorWorkbenchLive.Components
 
-  @panels ~w(definition derived runtime)
+  @panels ~w(stored derived runtime)
 
   @impl true
   def mount(_params, _session, socket) do
     socket =
       socket
-      |> assign(:page_title, "Agent workbench")
+      |> assign(:page_title, "Actor workbench")
       |> assign(:actions, Jidoka.actions())
       |> assign(:document_form, document_form())
       |> assign(:operation_form, operation_form(nil, nil))
-      |> assign(:panel, "definition")
+      |> assign(:panel, "stored")
       |> assign(:selected_id, "new")
-      |> assign(:selected_agent, nil)
+      |> assign(:selected_actor, nil)
       |> assign(:selected_operation, nil)
       |> assign(:responses, %{})
-      |> load_agents()
+      |> load_actors()
 
     {:ok, socket}
   end
 
   @impl true
   def handle_params(params, _uri, socket) do
-    {:noreply, select_agent(socket, params["agent"], params["panel"])}
+    {:noreply, select_actor(socket, params["actor"], params["panel"])}
   end
 
   @impl true
-  def handle_event("create-document", %{"document" => %{"json" => json}}, socket) do
+  def handle_event("create-actor", %{"document" => %{"json" => json}}, socket) do
     result =
-      with {:ok, document} <- decode_json_object(json, "Agent definition"),
+      with {:ok, document} <- decode_json_object(json, "Actor document"),
            do: Jidoka.create_actor(document)
 
     case result do
-      {:ok, agent} ->
-        created(socket, agent)
+      {:ok, actor} ->
+        created(socket, actor)
 
       {:error, reason} ->
         {:noreply,
@@ -48,7 +48,7 @@ defmodule JidokaWeb.AgentWorkbenchLive do
   end
 
   def handle_event("select-operation", %{"operation" => %{"signal_type" => signal_type}}, socket) do
-    operation = find_operation(socket.assigns.selected_agent, signal_type)
+    operation = find_operation(socket.assigns.selected_actor, signal_type)
 
     {:noreply,
      socket
@@ -60,7 +60,7 @@ defmodule JidokaWeb.AgentWorkbenchLive do
         "invoke",
         %{
           "operation" => %{
-            "agent_id" => agent_id,
+            "actor_id" => actor_id,
             "signal_type" => signal_type,
             "input" => input
           }
@@ -69,8 +69,8 @@ defmodule JidokaWeb.AgentWorkbenchLive do
       ) do
     result =
       with {:ok, input} <- decode_json_object(input, "Operation input"),
-           %{} <- find_operation(socket.assigns.selected_agent, signal_type),
-           do: Jidoka.call(agent_id, signal_type, input)
+           %{} <- find_operation(socket.assigns.selected_actor, signal_type),
+           do: Jidoka.call(actor_id, signal_type, input)
 
     case result do
       {:ok, response} ->
@@ -78,10 +78,10 @@ defmodule JidokaWeb.AgentWorkbenchLive do
           socket
           |> assign(
             :responses,
-            Map.put(socket.assigns.responses, agent_id, result_text(response))
+            Map.put(socket.assigns.responses, actor_id, result_text(response))
           )
-          |> load_agents()
-          |> refresh_selected_agent()
+          |> load_actors()
+          |> refresh_selected_actor()
 
         {:noreply, socket}
 
@@ -93,31 +93,29 @@ defmodule JidokaWeb.AgentWorkbenchLive do
     end
   end
 
-  defp created(socket, agent) do
+  defp created(socket, actor) do
     socket =
       socket
-      |> put_flash(:info, "#{agent.name} is stored in the topology.")
+      |> put_flash(:info, "#{actor.name} was validated, saved, and started.")
       |> assign(:document_form, document_form())
-      |> load_agents()
-      |> push_patch(to: agent_path(agent.id, "definition"))
+      |> load_actors()
+      |> push_patch(to: actor_path(actor.id, "stored"))
 
     {:noreply, socket}
   end
 
-  defp load_agents(socket) do
+  defp load_actors(socket) do
     case Jidoka.list_actors() do
-      {:ok, records} ->
-        agents = Enum.map(records, &present/1)
-
+      {:ok, actors} ->
         socket
-        |> assign(:agents, agents)
-        |> assign(:agent_views, Map.new(agents, &{&1.id, &1}))
+        |> assign(:actors, actors)
+        |> assign(:actor_views, Map.new(actors, &{&1.id, &1}))
         |> load_topology()
 
       {:error, reason} ->
         socket
-        |> assign(:agents, [])
-        |> assign(:agent_views, %{})
+        |> assign(:actors, [])
+        |> assign(:actor_views, %{})
         |> load_topology()
         |> put_flash(:error, error_message(reason))
     end
@@ -138,82 +136,63 @@ defmodule JidokaWeb.AgentWorkbenchLive do
     end
   end
 
-  defp select_agent(socket, requested_id, requested_panel) do
-    panel = if requested_panel in @panels, do: requested_panel, else: "definition"
+  defp select_actor(socket, requested_id, requested_panel) do
+    panel = if requested_panel in @panels, do: requested_panel, else: "stored"
 
     id =
       cond do
         requested_id == "new" ->
           "new"
 
-        is_binary(requested_id) and Map.has_key?(socket.assigns.agent_views, requested_id) ->
+        is_binary(requested_id) and Map.has_key?(socket.assigns.actor_views, requested_id) ->
           requested_id
 
-        socket.assigns.agents == [] ->
+        socket.assigns.actors == [] ->
           "new"
 
         true ->
-          hd(socket.assigns.agents).id
+          hd(socket.assigns.actors).id
       end
 
-    case socket.assigns.agent_views[id] do
+    case socket.assigns.actor_views[id] do
       nil ->
         socket
         |> assign(:selected_id, "new")
-        |> assign(:selected_agent, nil)
+        |> assign(:selected_actor, nil)
         |> assign(:selected_operation, nil)
         |> assign(:operation_form, operation_form(nil, nil))
         |> assign(:panel, panel)
 
-      agent ->
-        operation = List.first(agent.operations)
+      actor ->
+        operation = List.first(actor.derived.operations)
 
         socket
         |> assign(:selected_id, id)
-        |> assign(:selected_agent, agent)
+        |> assign(:selected_actor, actor)
         |> assign(:selected_operation, operation)
         |> assign(:operation_form, operation_form(id, operation))
         |> assign(:panel, panel)
     end
   end
 
-  defp refresh_selected_agent(%{assigns: %{selected_id: "new"}} = socket), do: socket
+  defp refresh_selected_actor(%{assigns: %{selected_id: "new"}} = socket), do: socket
 
-  defp refresh_selected_agent(socket) do
-    case socket.assigns.agent_views[socket.assigns.selected_id] do
-      nil -> select_agent(socket, nil, socket.assigns.panel)
-      agent -> assign(socket, :selected_agent, agent)
+  defp refresh_selected_actor(socket) do
+    case socket.assigns.actor_views[socket.assigns.selected_id] do
+      nil -> select_actor(socket, nil, socket.assigns.panel)
+      actor -> assign(socket, :selected_actor, actor)
     end
-  end
-
-  defp present(record) do
-    %{
-      id: record.id,
-      name: record.name,
-      description: record.description,
-      status: record.status,
-      operations: record.operations,
-      definition: record.document,
-      derived: record.contract,
-      runtime: %{
-        "status" => Atom.to_string(record.status),
-        "enabled" => record.enabled,
-        "activation" => Atom.to_string(record.activation),
-        "state" => record.state,
-        "error" => record.error
-      }
-    }
   end
 
   defp find_operation(nil, _signal_type), do: nil
 
-  defp find_operation(agent, signal_type) do
-    Enum.find(agent.operations, &(&1["signal_type"] == signal_type))
+  defp find_operation(actor, signal_type) do
+    Enum.find(actor.derived.operations, &(&1["signal_type"] == signal_type))
   end
 
-  defp operation_form(agent_id, operation) do
+  defp operation_form(actor_id, operation) do
     %{
-      "agent_id" => agent_id || "",
+      "actor_id" => actor_id || "",
       "signal_type" => (operation && operation["signal_type"]) || "",
       "input" => operation |> default_input() |> encode_json()
     }
@@ -257,10 +236,10 @@ defmodule JidokaWeb.AgentWorkbenchLive do
   defp default_document_json do
     with {:ok, document} <- Seeds.actor_document("alice") do
       document
-      |> Map.put("id", "new-agent")
-      |> Map.put("name", "New Agent")
-      |> Map.put("description", "A new data-defined Agent.")
-      |> put_in(["initial_state", "label"], "New Agent")
+      |> Map.put("id", "new-actor")
+      |> Map.put("name", "New Actor")
+      |> Map.put("description", "A new data-defined Actor.")
+      |> put_in(["initial_state", "label"], "New Actor")
       |> encode_json()
     else
       _error -> "{}"
@@ -290,10 +269,10 @@ defmodule JidokaWeb.AgentWorkbenchLive do
 
   defp error_message(error) when is_exception(error), do: Exception.message(error)
   defp error_message(reason) when is_binary(reason), do: reason
-  defp error_message(reason), do: "Agent operation failed: #{inspect(reason)}"
+  defp error_message(reason), do: "Actor operation failed: #{inspect(reason)}"
 
   defp response_for(nil, _responses), do: nil
-  defp response_for(agent, responses), do: responses[agent.id]
+  defp response_for(actor, responses), do: responses[actor.id]
 
   defp operation_label(%{"signal_type" => signal_type} = operation) do
     "#{signal_type} · #{target_id(operation)}"
@@ -341,5 +320,5 @@ defmodule JidokaWeb.AgentWorkbenchLive do
     }
   end
 
-  defp agent_path(id, panel), do: ~p"/actors?#{[agent: id, panel: panel]}"
+  defp actor_path(id, panel), do: ~p"/actors?#{[actor: id, panel: panel]}"
 end

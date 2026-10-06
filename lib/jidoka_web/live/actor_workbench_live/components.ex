@@ -1,4 +1,4 @@
-defmodule JidokaWeb.AgentWorkbenchLive.Components do
+defmodule JidokaWeb.ActorWorkbenchLive.Components do
   @moduledoc false
 
   use JidokaWeb, :html
@@ -76,7 +76,7 @@ defmodule JidokaWeb.AgentWorkbenchLive.Components do
 
     ~H"""
     <div class="chat chat-start w-full">
-      <div class="chat-header mb-1 text-xs opacity-60">Agent response</div>
+      <div class="chat-header mb-1 text-xs opacity-60">Actor response</div>
       <div class="chat-bubble chat-bubble-success max-w-full overflow-x-auto">
         {@html}
       </div>
@@ -101,12 +101,12 @@ defmodule JidokaWeb.AgentWorkbenchLive.Components do
   end
 
   defp status_badge_class(:running), do: "badge-success"
-  defp status_badge_class(:starting), do: "badge-warning"
+  defp status_badge_class(:pending), do: "badge-warning"
   defp status_badge_class(:unavailable), do: "badge-error"
   defp status_badge_class(_status), do: "badge-ghost"
 
   defp status_dot_class(:running), do: "status-success"
-  defp status_dot_class(:starting), do: "status-warning"
+  defp status_dot_class(:pending), do: "status-warning"
   defp status_dot_class(:unavailable), do: "status-error"
   defp status_dot_class(_status), do: "status-neutral"
 
