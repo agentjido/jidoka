@@ -52,9 +52,28 @@ defmodule Jidoka.RuntimeTest do
     actors = [actor("alice", activation: :eager), actor("bob", activation: :lazy)]
 
     assert :ok = Runtime.reconcile(actors, opts)
-    assert %{target_revision: revision} = Runtime.status(opts)
+    assert %{"target_revision" => revision} = Runtime.status(opts)
     assert :ok = Runtime.reconcile(actors, opts)
-    assert %{target_revision: ^revision, agents: 2} = Runtime.status(opts)
+    assert %{"target_revision" => ^revision, "actors" => 2} = Runtime.status(opts)
+  end
+
+  test "returns one JSON-safe Actor-named public status" do
+    {_topology_id, opts} = start_runtime("public-status")
+
+    assert %{
+             "status" => "ready",
+             "ready" => true,
+             "activation" => "lazy",
+             "actors" => 0,
+             "active_members" => 0,
+             "dormant_members" => 0,
+             "target_revision" => 0,
+             "last_error" => nil
+           } = status = Runtime.status(opts)
+
+    refute Map.has_key?(status, "agents")
+    refute Map.has_key?(status, :agents)
+    assert is_binary(Jason.encode!(status))
   end
 
   test "rejects unexpected target members" do
@@ -90,7 +109,8 @@ defmodule Jidoka.RuntimeTest do
 
     assert :ok = Runtime.reconcile([eager, lazy], opts)
 
-    assert %{agents: 2, active_members: 1, dormant_members: 1} = Runtime.status(opts)
+    assert %{"actors" => 2, "active_members" => 1, "dormant_members" => 1} =
+             Runtime.status(opts)
 
     assert %{materialized: true, running: true, state: %{"greetings" => 0}, error: nil} =
              Runtime.observe(eager, opts)
@@ -113,7 +133,7 @@ defmodule Jidoka.RuntimeTest do
              )
 
     assert :ok = Runtime.reconcile([eager], target_opts)
-    assert %{active_members: 1} = Runtime.status(target_opts)
+    assert %{"active_members" => 1} = Runtime.status(target_opts)
 
     {_activation_id, activation_opts} = start_runtime("retry-activation")
 
@@ -126,9 +146,9 @@ defmodule Jidoka.RuntimeTest do
                end)
              )
 
-    assert %{dormant_members: 1} = Runtime.status(activation_opts)
+    assert %{"dormant_members" => 1} = Runtime.status(activation_opts)
     assert :ok = Runtime.reconcile([eager], activation_opts)
-    assert %{active_members: 1} = Runtime.status(activation_opts)
+    assert %{"active_members" => 1} = Runtime.status(activation_opts)
   end
 
   test "accepts an exact member after a concurrent duplicate add" do
@@ -144,7 +164,7 @@ defmodule Jidoka.RuntimeTest do
     end
 
     assert :ok = Runtime.reconcile([alice], Keyword.put(opts, :on_step, on_step))
-    assert %{agents: 1, target_revision: 1} = Runtime.status(opts)
+    assert %{"actors" => 1, "target_revision" => 1} = Runtime.status(opts)
   end
 
   test "returns pending and conflict call errors without mutation or dispatch" do
@@ -153,16 +173,16 @@ defmodule Jidoka.RuntimeTest do
     signal = signal("hello")
 
     assert {:error, {:actor_pending, "alice"}} = Runtime.call(alice, signal, opts)
-    assert %{agents: 0, target_revision: 0} = Runtime.status(opts)
+    assert %{"actors" => 0, "target_revision" => 0} = Runtime.status(opts)
 
     stale = actor("alice", description: "Stale definition")
     add_raw(topology_id, stale)
-    %{target_revision: revision} = Runtime.status(opts)
+    %{"target_revision" => revision} = Runtime.status(opts)
 
     assert {:error, {:actor_definition_conflict, "alice"}} =
              Runtime.call(alice, signal, opts)
 
-    assert %{active_members: 0, target_revision: ^revision} = Runtime.status(opts)
+    assert %{"active_members" => 0, "target_revision" => ^revision} = Runtime.status(opts)
 
     {state_id, state_opts} = start_runtime("call-state-checks")
     stale_state = actor("alice", initial_state: %{"greetings" => 9})
@@ -171,7 +191,7 @@ defmodule Jidoka.RuntimeTest do
     assert {:error, {:actor_initial_state_conflict, "alice"}} =
              Runtime.call(alice, signal, state_opts)
 
-    assert %{active_members: 0, target_revision: 1} = Runtime.status(state_opts)
+    assert %{"active_members" => 0, "target_revision" => 1} = Runtime.status(state_opts)
   end
 
   test "does not call a disabled Actor" do
@@ -183,7 +203,7 @@ defmodule Jidoka.RuntimeTest do
     assert {:error, {:actor_pending, "alice"}} =
              Runtime.call(disabled, signal("hello"), opts)
 
-    assert %{active_members: 0} = Runtime.status(opts)
+    assert %{"active_members" => 0} = Runtime.status(opts)
   end
 
   test "observes current live state and survives a member exit" do

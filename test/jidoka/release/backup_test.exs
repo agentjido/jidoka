@@ -2,7 +2,7 @@ defmodule Jidoka.Release.BackupTest do
   use Jidoka.StorageCase, async: false
 
   if Application.compile_env!(:jidoka, :storage).target == :desktop do
-    alias Jidoka.Actors.Store
+    alias Jidoka.Actors
     alias Jidoka.Release.Backup
     alias JidokaTest.ActorDocuments
 
@@ -14,7 +14,7 @@ defmodule Jidoka.Release.BackupTest do
     end
 
     test "VACUUM INTO publishes a separately validated backup", %{root: root} do
-      assert {:ok, _actor} = Store.save(ActorDocuments.greeter("backup-actor", "Backup"))
+      assert {:ok, _actor} = Actors.save(ActorDocuments.greeter("backup-actor", "Backup"))
       destination = Path.join(root, "backup.sqlite3")
 
       assert {:ok, manifest} =
@@ -56,7 +56,7 @@ defmodule Jidoka.Release.BackupTest do
     end
 
     test "restore validates staging and quarantines the replaced database", %{root: root} do
-      assert {:ok, _actor} = Store.save(ActorDocuments.greeter("first", "First"))
+      assert {:ok, _actor} = Actors.save(ActorDocuments.greeter("first", "First"))
       first = Path.join(root, "first.sqlite3")
 
       assert {:ok, _manifest} =
@@ -66,7 +66,7 @@ defmodule Jidoka.Release.BackupTest do
                  destination: first
                )
 
-      assert {:ok, _actor} = Store.save(ActorDocuments.greeter("second", "Second"))
+      assert {:ok, _actor} = Actors.save(ActorDocuments.greeter("second", "Second"))
       current = Path.join(root, "current.sqlite3")
 
       assert {:ok, _manifest} =

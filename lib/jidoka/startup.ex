@@ -1,8 +1,9 @@
-defmodule Jidoka.Actors.Startup do
+defmodule Jidoka.Startup do
   @moduledoc """
-  Synchronous startup gate for schema validation and durable Actor recovery.
+  Runs the synchronous application startup gate.
 
-  The endpoint starts only after this service returns successfully.
+  The endpoint starts only after schema validation, seed import, and Actor
+  reconciliation succeed in that order.
   """
 
   @doc false
@@ -23,12 +24,12 @@ defmodule Jidoka.Actors.Startup do
     end
   end
 
-  @doc "Runs the ordered startup checks and reconciliation work."
+  @doc "Runs schema check, seed import, and Actor reconciliation in order."
   @spec run(keyword()) :: :ok | {:error, term()}
   def run(opts \\ []) do
     schema_check = Keyword.get(opts, :schema_check, &Jidoka.Release.Migrator.schema_check/0)
     seed_import = Keyword.get(opts, :seed_import, &Jidoka.Seeds.load/0)
-    runtime_reconcile = Keyword.get(opts, :runtime_reconcile, &Jidoka.Actors.load/0)
+    actor_reconcile = Keyword.get(opts, :runtime_reconcile, &Jidoka.Actors.reconcile/0)
 
     with :ok <- stage(:schema_check, schema_check),
          :ok <- maybe_stage(Keyword.get(opts, :load_seeds, true), :seed_import, seed_import),
@@ -36,7 +37,7 @@ defmodule Jidoka.Actors.Startup do
            maybe_stage(
              Keyword.get(opts, :reconcile_runtime, true),
              :runtime_reconcile,
-             runtime_reconcile
+             actor_reconcile
            ) do
       :ok
     end

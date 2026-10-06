@@ -27,7 +27,7 @@ defmodule Jidoka.Application do
       Jidoka.Jido,
       {Jidoka.Topology,
        jido: Jidoka.Jido, id: Jidoka.Topology.topology().name, activation: :lazy},
-      {Jidoka.Actors.Startup, startup_options()},
+      {Jidoka.Startup, startup_options()},
       JidokaWeb.Endpoint
     ]
   end

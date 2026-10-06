@@ -1,7 +1,7 @@
 defmodule Jidoka.ApplicationTest do
   use ExUnit.Case, async: true
 
-  alias Jidoka.Actors.Startup
+  alias Jidoka.Startup
 
   test "the endpoint follows the synchronous startup gate" do
     children = Jidoka.Application.children()
@@ -38,6 +38,30 @@ defmodule Jidoka.ApplicationTest do
     assert_received :schema_check
     assert_received :seed_import
     refute_received :runtime_reconcile
+  end
+
+  test "startup runs schema, seed, and Actor reconciliation in order" do
+    test_process = self()
+
+    assert :ok =
+             Startup.run(
+               schema_check: fn ->
+                 send(test_process, :schema_check)
+                 :ok
+               end,
+               seed_import: fn ->
+                 assert_received :schema_check
+                 send(test_process, :seed_import)
+                 :ok
+               end,
+               runtime_reconcile: fn ->
+                 assert_received :seed_import
+                 send(test_process, :runtime_reconcile)
+                 :ok
+               end
+             )
+
+    assert_received :runtime_reconcile
   end
 
   test "a failed startup child never reports success" do

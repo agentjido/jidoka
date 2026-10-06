@@ -29,7 +29,7 @@ defmodule Jidoka do
 
   @doc "Returns the root topology runtime status."
   @spec status() :: map() | {:error, term()}
-  def status, do: Jidoka.Actors.status()
+  def status, do: Jidoka.Runtime.status([])
 
   @doc "Sends one Signal to a topology member."
   @spec call(String.t(), String.t(), map(), keyword()) ::

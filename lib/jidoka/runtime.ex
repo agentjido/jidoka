@@ -53,11 +53,13 @@ defmodule Jidoka.Runtime do
          do: dispatch(actor, signal, config)
   end
 
-  @doc "Returns the root topology status with stable unavailable errors."
+  @doc "Returns the JSON-safe public root topology status."
   @spec status(keyword()) :: map() | {:error, term()}
   def status(opts) do
     with {:ok, config} <- config(opts),
-         do: runtime_result(fn -> JidoRuntime.status(config.jido, config.topology_id) end)
+         status when is_map(status) <-
+           runtime_result(fn -> JidoRuntime.status(config.jido, config.topology_id) end),
+         do: public_status(status)
   end
 
   defp validate_actor_set(actors) when is_list(actors) do
@@ -409,6 +411,31 @@ defmodule Jidoka.Runtime do
   defp observation(materialized, running, state, error) do
     %{materialized: materialized, running: running, state: state, error: error}
   end
+
+  defp public_status(status) do
+    %{
+      "status" => Atom.to_string(status.status),
+      "ready" => status.status == :ready,
+      "activation" => Atom.to_string(status.activation),
+      "actors" => status.agents,
+      "active_members" => status.active_members,
+      "dormant_members" => status.dormant_members,
+      "target_revision" => status.target_revision,
+      "last_error" => public_status_error(status)
+    }
+  end
+
+  defp public_status_error(%{restore_error: reason}) when not is_nil(reason),
+    do: %{"code" => error_code(reason)}
+
+  defp public_status_error(%{errors: errors}) when is_map(errors) and map_size(errors) > 0,
+    do: %{"code" => "member_unavailable"}
+
+  defp public_status_error(_status), do: nil
+
+  defp error_code(reason) when is_atom(reason), do: Atom.to_string(reason)
+  defp error_code({code, _details}) when is_atom(code), do: Atom.to_string(code)
+  defp error_code(_reason), do: "unavailable"
 
   defp unavailable(reason), do: {:error, runtime_unavailable(reason)}
   defp runtime_unavailable(reason), do: {:runtime_unavailable, reason}

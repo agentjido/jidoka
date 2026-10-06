@@ -2,7 +2,7 @@ defmodule Jidoka.Release.AuditTest do
   use Jidoka.StorageCase, async: false
 
   alias Jido.Persistence.Store, as: PersistenceStore
-  alias Jidoka.Actors.Store
+  alias Jidoka.Actors
   alias Jidoka.Release.Audit
   alias JidokaTest.ActorDocuments
 
@@ -10,8 +10,7 @@ defmodule Jidoka.Release.AuditTest do
     secret = "private-audit-value"
     document = ActorDocuments.greeter("audit-actor", secret)
 
-    assert {:ok, _actor} = Store.save(document)
-    assert {:ok, _actor} = Store.start("audit-actor")
+    assert :ok = Actors.import_missing([document])
     persistence = Jidoka.Storage.persistence()
 
     assert :ok =
