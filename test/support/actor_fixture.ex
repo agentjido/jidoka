@@ -1,94 +1,9 @@
 defmodule JidokaTest.ActorFixture do
   @moduledoc false
 
-  import Ecto.Changeset
   import Ecto.Query
 
   alias JidokaTest.ActorFixture.{Actor, ActorEvent}
-
-  defmodule Actor do
-    @moduledoc false
-
-    use Ecto.Schema
-
-    import Ecto.Changeset
-
-    @primary_key {:id, :string, autogenerate: false}
-    schema "jidoka_actors" do
-      field :name, :string
-      field :description, :string, default: ""
-      field :definition, :map
-      field :initial_state, :map, default: %{}
-      field :enabled, :boolean, default: false
-      field :activation, Ecto.Enum, values: [:eager, :lazy], default: :lazy
-      field :version, :integer, default: 1
-
-      timestamps(type: :utc_datetime_usec)
-    end
-
-    def create_changeset(attrs) do
-      %__MODULE__{}
-      |> cast(attrs, [
-        :id,
-        :name,
-        :description,
-        :definition,
-        :initial_state,
-        :enabled,
-        :activation,
-        :version
-      ])
-      |> validate_required([
-        :id,
-        :name,
-        :definition,
-        :initial_state,
-        :enabled,
-        :activation,
-        :version
-      ])
-      |> unique_constraint(:id)
-    end
-
-    def enable_changeset(actor) do
-      actor
-      |> change(enabled: true, version: actor.version + 1)
-      |> validate_number(:version, greater_than: 1)
-    end
-  end
-
-  defmodule ActorEvent do
-    @moduledoc false
-
-    use Ecto.Schema
-
-    import Ecto.Changeset
-
-    @required_fields ~w(subject_type subject_id subject_version event_type event_version data)a
-
-    schema "jidoka_actor_events" do
-      field :subject_type, :string
-      field :subject_id, :string
-      field :subject_version, :integer
-      field :event_type, :string
-      field :event_version, :integer, default: 1
-      field :data, :map
-      field :metadata, :map, default: %{}
-
-      timestamps(type: :utc_datetime_usec, updated_at: false)
-    end
-
-    def changeset(attrs) do
-      %__MODULE__{}
-      |> cast(attrs, @required_fields ++ [:metadata])
-      |> validate_required(@required_fields ++ [:metadata])
-      |> validate_number(:subject_version, greater_than: 0)
-      |> validate_number(:event_version, greater_than: 0)
-      |> unique_constraint(:subject_version,
-        name: :jidoka_actor_events_subject_version_index
-      )
-    end
-  end
 
   def seed!(repo) do
     timestamp = ~U[2026-09-30 12:34:56.123456Z]
@@ -217,12 +132,4 @@ defmodule JidokaTest.ActorFixture do
       inserted_at: timestamp
     })
   end
-end
-
-defmodule JidokaTest.SqliteLifecycleRepo do
-  @moduledoc false
-
-  use Ecto.Repo,
-    otp_app: :jidoka,
-    adapter: Ecto.Adapters.SQLite3
 end

@@ -147,7 +147,10 @@ defmodule Jidoka.Runtime do
       |> Enum.sort()
 
     if unexpected == [] do
-      preflight_expected(actors, entries, [])
+      entries_by_id =
+        Enum.reduce(entries, %{}, fn entry, by_id -> Map.put_new(by_id, entry.key, entry) end)
+
+      preflight_expected(actors, entries_by_id, [])
     else
       {:error, {:runtime_members_without_actors, unexpected}}
     end
@@ -156,16 +159,16 @@ defmodule Jidoka.Runtime do
   defp preflight_target(target, _actors),
     do: unavailable({:invalid_runtime_target, target})
 
-  defp preflight_expected([], _entries, missing), do: {:ok, Enum.reverse(missing)}
+  defp preflight_expected([], _entries_by_id, missing), do: {:ok, Enum.reverse(missing)}
 
-  defp preflight_expected([actor | actors], entries, missing) do
-    case Enum.find(entries, &(&1.key == actor.id)) do
-      nil ->
-        preflight_expected(actors, entries, [actor | missing])
+  defp preflight_expected([actor | actors], entries_by_id, missing) do
+    case Map.fetch(entries_by_id, actor.id) do
+      :error ->
+        preflight_expected(actors, entries_by_id, [actor | missing])
 
-      entry ->
+      {:ok, entry} ->
         case matching_member(entry, actor) do
-          :ok -> preflight_expected(actors, entries, missing)
+          :ok -> preflight_expected(actors, entries_by_id, missing)
           {:error, _reason} = error -> error
         end
     end
@@ -400,12 +403,7 @@ defmodule Jidoka.Runtime do
   end
 
   defp runtime_value(operation) do
-    {:ok, operation.()}
-  rescue
-    exception -> unavailable(exception)
-  catch
-    :exit, reason -> unavailable(reason)
-    kind, reason -> unavailable({kind, reason})
+    runtime_result(fn -> {:ok, operation.()} end)
   end
 
   defp observation(materialized, running, state, error) do

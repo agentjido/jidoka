@@ -62,7 +62,7 @@ defmodule Jidoka.Actors.Lowerer do
          {:ok, metadata} <- metadata(Map.get(attrs, "metadata", %{})),
          {:ok, routes, route_documents} <- routes(attrs["routes"]),
          {:ok, operations} <- operations(route_documents),
-         :ok <- state_compatible_routes(schema_document, route_documents),
+         :ok <- state_compatible_operations(schema_document, operations),
          {:ok, jido_definition} <-
            Agent.new(%{
              module: Agent,
@@ -103,7 +103,6 @@ defmodule Jidoka.Actors.Lowerer do
           id: id,
           document: document,
           contract: contract,
-          operations: operations,
           jido_definition: jido_definition,
           initial_state: instance.state,
           enabled: enabled,
@@ -113,7 +112,6 @@ defmodule Jidoka.Actors.Lowerer do
               id,
               document,
               contract,
-              operations,
               jido_definition,
               instance.state,
               enabled,
@@ -469,18 +467,20 @@ defmodule Jidoka.Actors.Lowerer do
   defp positive_number(_value, path),
     do: invalid("JSON Schema multipleOf must be positive", %{path: path})
 
-  defp state_compatible_routes(schema, routes) do
-    Enum.reduce_while(routes, :ok, fn route, :ok ->
-      case state_compatible_route(schema, route) do
+  defp state_compatible_operations(schema, operations) do
+    Enum.reduce_while(operations, :ok, fn operation, :ok ->
+      case state_compatible_operation(schema, operation) do
         :ok -> {:cont, :ok}
         {:error, _reason} = error -> {:halt, error}
       end
     end)
   end
 
-  defp state_compatible_route(schema, %{"action_id" => action_id}) do
-    with {:ok, requirements} <- Library.state_requirements(action_id),
-         :ok <- readable_state(schema, action_id, requirements["reads"]),
+  defp state_compatible_operation(schema, %{
+         "action_id" => action_id,
+         "state_requirements" => requirements
+       }) do
+    with :ok <- readable_state(schema, action_id, requirements["reads"]),
          :ok <- writable_state(schema, action_id, requirements["writes"]) do
       :ok
     end
@@ -605,7 +605,6 @@ defmodule Jidoka.Actors.Lowerer do
          id,
          document,
          contract,
-         operations,
          jido_definition,
          initial_state,
          enabled,
@@ -615,7 +614,6 @@ defmodule Jidoka.Actors.Lowerer do
       id,
       document,
       contract,
-      operations,
       jido_definition,
       initial_state,
       enabled,

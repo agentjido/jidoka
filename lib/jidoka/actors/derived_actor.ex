@@ -14,7 +14,6 @@ defmodule Jidoka.Actors.DerivedActor do
     :id,
     :document,
     :contract,
-    :operations,
     :jido_definition,
     :initial_state,
     :enabled,
@@ -27,7 +26,6 @@ defmodule Jidoka.Actors.DerivedActor do
             id: String.t(),
             document: map(),
             contract: map(),
-            operations: [map()],
             jido_definition: Agent.definition(),
             initial_state: %{data: map()},
             enabled: boolean(),
@@ -36,6 +34,10 @@ defmodule Jidoka.Actors.DerivedActor do
           }
 
   @document_fields ~w(type version id name description schema initial_state metadata routes)
+
+  @doc "Returns the public operations from the derived contract."
+  @spec operations(t()) :: [map()]
+  def operations(%__MODULE__{contract: contract}), do: contract["operations"]
 
   @doc "Checks structural invariants without lowering the document again."
   @spec validate(term()) :: :ok | {:error, {:invalid_derived_actor, atom()}}
@@ -88,25 +90,27 @@ defmodule Jidoka.Actors.DerivedActor do
   defp validate_intent(_actor), do: invalid(:invalid_runtime_intent)
 
   defp validate_public_contract(%__MODULE__{} = actor) do
+    operations = operations(actor)
+
     expected = %{
       "type" => "jidoka.actor.contract",
       "version" => 1,
       "id" => actor.id,
       "schema" => actor.document["schema"],
-      "operations" => actor.operations
+      "operations" => operations
     }
 
     cond do
       actor.contract !== expected ->
         invalid(:public_contract_mismatch)
 
-      not is_list(actor.operations) or actor.operations == [] ->
+      not is_list(operations) or operations == [] ->
         invalid(:invalid_operations)
 
       not json_value?(actor.contract) ->
         invalid(:non_json_public_value)
 
-      not operations_agree?(actor.document["routes"], actor.operations) ->
+      not operations_agree?(actor.document["routes"], operations) ->
         invalid(:operation_mismatch)
 
       true ->
@@ -226,7 +230,6 @@ defmodule Jidoka.Actors.DerivedActor do
       actor.id,
       actor.document,
       actor.contract,
-      actor.operations,
       actor.jido_definition,
       actor.initial_state,
       actor.enabled,

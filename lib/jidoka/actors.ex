@@ -193,7 +193,7 @@ defmodule Jidoka.Actors do
       },
       derived: %{
         contract: derived.contract,
-        operations: derived.operations
+        operations: DerivedActor.operations(derived)
       },
       runtime: %{
         materialized: observation.materialized,
@@ -220,26 +220,18 @@ defmodule Jidoka.Actors do
   defp actor_status(true, %{materialized: true, running: true}, nil), do: :running
 
   defp lower_documents(documents) do
-    Enum.reduce_while(documents, {:ok, []}, fn document, {:ok, derived} ->
+    Authoring.traverse(documents, fn document ->
       case Lowerer.lower(document) do
-        {:ok, actor} ->
-          {:cont, {:ok, [actor | derived]}}
-
-        {:error, reason} ->
-          {:halt, {:error, {:invalid_actor_document, document_id(document), reason}}}
+        {:ok, actor} -> {:ok, actor}
+        {:error, reason} -> {:error, {:invalid_actor_document, document_id(document), reason}}
       end
     end)
-    |> case do
-      {:ok, derived} -> {:ok, Enum.reverse(derived)}
-      {:error, _reason} = error -> error
-    end
   end
 
   defp unique_derived_ids(derived) do
     duplicates =
       derived
-      |> Enum.map(& &1.id)
-      |> Enum.frequencies()
+      |> Enum.frequencies_by(& &1.id)
       |> Enum.filter(fn {_id, count} -> count > 1 end)
       |> Enum.map(&elem(&1, 0))
       |> Enum.sort()
@@ -251,16 +243,12 @@ defmodule Jidoka.Actors do
   defp document_id(_document), do: nil
 
   defp derive_enabled(actors) do
-    Enum.reduce_while(actors, {:ok, []}, fn actor, {:ok, derived} ->
+    Authoring.traverse(actors, fn actor ->
       case Lowerer.lower(actor) do
-        {:ok, value} -> {:cont, {:ok, [value | derived]}}
-        {:error, reason} -> {:halt, {:error, {:invalid_actor_projection, actor.id, reason}}}
+        {:ok, value} -> {:ok, value}
+        {:error, reason} -> {:error, {:invalid_actor_projection, actor.id, reason}}
       end
     end)
-    |> case do
-      {:ok, derived} -> {:ok, Enum.reverse(derived)}
-      {:error, _reason} = error -> error
-    end
   end
 
   defp runtime_opts(opts),

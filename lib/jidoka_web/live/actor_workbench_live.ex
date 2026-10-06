@@ -109,13 +109,11 @@ defmodule JidokaWeb.ActorWorkbenchLive do
       {:ok, actors} ->
         socket
         |> assign(:actors, actors)
-        |> assign(:actor_views, Map.new(actors, &{&1.id, &1}))
         |> load_topology()
 
       {:error, reason} ->
         socket
         |> assign(:actors, [])
-        |> assign(:actor_views, %{})
         |> load_topology()
         |> put_flash(:error, error_message(reason))
     end
@@ -144,7 +142,7 @@ defmodule JidokaWeb.ActorWorkbenchLive do
         requested_id == "new" ->
           "new"
 
-        is_binary(requested_id) and Map.has_key?(socket.assigns.actor_views, requested_id) ->
+        is_binary(requested_id) and actor_for(socket.assigns.actors, requested_id) ->
           requested_id
 
         socket.assigns.actors == [] ->
@@ -154,7 +152,7 @@ defmodule JidokaWeb.ActorWorkbenchLive do
           hd(socket.assigns.actors).id
       end
 
-    case socket.assigns.actor_views[id] do
+    case actor_for(socket.assigns.actors, id) do
       nil ->
         socket
         |> assign(:selected_id, "new")
@@ -178,11 +176,13 @@ defmodule JidokaWeb.ActorWorkbenchLive do
   defp refresh_selected_actor(%{assigns: %{selected_id: "new"}} = socket), do: socket
 
   defp refresh_selected_actor(socket) do
-    case socket.assigns.actor_views[socket.assigns.selected_id] do
+    case actor_for(socket.assigns.actors, socket.assigns.selected_id) do
       nil -> select_actor(socket, nil, socket.assigns.panel)
       actor -> assign(socket, :selected_actor, actor)
     end
   end
+
+  defp actor_for(actors, id), do: Enum.find(actors, &(&1.id == id))
 
   defp find_operation(nil, _signal_type), do: nil
 

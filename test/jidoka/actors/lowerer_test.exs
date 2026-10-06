@@ -94,7 +94,7 @@ defmodule Jidoka.Actors.LowererTest do
     assert {:ok, actor} = Lowerer.lower(ActorDocuments.greeter("public", "Public"))
 
     assert actor.contract["type"] == "jidoka.actor.contract"
-    assert actor.contract["operations"] === actor.operations
+    assert actor.contract["operations"] === DerivedActor.operations(actor)
     assert json_value?(actor.contract)
     assert Jason.decode!(Jason.encode!(actor.contract)) === actor.contract
   end
