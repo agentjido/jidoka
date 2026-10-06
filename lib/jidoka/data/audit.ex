@@ -50,8 +50,10 @@ defmodule Jidoka.Data.Audit do
   end
 
   defp read_events do
+    subject_type = AgentEvent.subject_type()
+
     AgentEvent
-    |> Ash.Query.filter(subject_type: "agent")
+    |> Ash.Query.filter(subject_type == ^subject_type)
     |> Ash.Query.sort([:subject_id, :subject_version, :id])
     |> Ash.read(domain: Domain, authorize?: false)
   end

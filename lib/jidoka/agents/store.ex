@@ -17,10 +17,10 @@ defmodule Jidoka.Agents.Store do
              else: Jidoka.Agents.Store.Sqlite
            )
   @resources [AgentEvent, Agent]
-  @subject_type "agent"
-  @created "agent.created"
-  @started "agent.started"
-  @event_version 1
+  @subject_type AgentEvent.subject_type()
+  @created AgentEvent.created_type()
+  @started AgentEvent.started_type()
+  @event_version AgentEvent.event_version()
   @transaction_error_key {__MODULE__, :transaction_error}
 
   @doc "Returns one stored Agent."
@@ -46,13 +46,7 @@ defmodule Jidoka.Agents.Store do
   def list do
     Agent
     |> Ash.Query.sort(:id)
-    |> Ash.read(domain: Domain, authorize?: false)
-    |> case do
-      {:ok, resources} -> {:ok, Enum.map(resources, &StoredAgent.from_record/1)}
-      {:error, _error} -> {:error, Error.storage()}
-    end
-  rescue
-    _exception -> {:error, Error.storage()}
+    |> read_agents()
   end
 
   @doc "Lists enabled stored Agents in identity order."
@@ -61,6 +55,11 @@ defmodule Jidoka.Agents.Store do
     Agent
     |> Ash.Query.filter(enabled: true)
     |> Ash.Query.sort(:id)
+    |> read_agents()
+  end
+
+  defp read_agents(query) do
+    query
     |> Ash.read(domain: Domain, authorize?: false)
     |> case do
       {:ok, resources} -> {:ok, Enum.map(resources, &StoredAgent.from_record/1)}
@@ -211,18 +210,7 @@ defmodule Jidoka.Agents.Store do
   end
 
   defp agent_attributes(lowering, activation) do
-    document = lowering.document
-
-    %{
-      id: lowering.id,
-      name: document["name"],
-      description: document["description"],
-      definition: Map.drop(document, ["id", "name", "description", "initial_state"]),
-      initial_state: document["initial_state"],
-      enabled: false,
-      activation: activation,
-      version: 1
-    }
+    StoredAgent.attributes_from_document(lowering.document, activation)
   end
 
   defp create_event(attrs) do

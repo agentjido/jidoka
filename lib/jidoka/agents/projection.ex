@@ -1,30 +1,16 @@
 defmodule Jidoka.Agents.Projection do
   @moduledoc """
-  Pure Agent event replay and compatibility delegates for the Agent Store.
+  Pure Agent event replay for the Agent Store.
 
   The event stream is the durable source for product definition and deployment
   intent. Jido Signals, Turns, and checkpoints stay in Jido runtime storage.
   """
 
-  alias Jidoka.Agents.{AgentEvent, Lowerer, Store, StoredAgent}
+  alias Jidoka.Agents.{AgentEvent, Lowerer, StoredAgent}
 
-  @created "agent.created"
-  @started "agent.started"
-  @event_version 1
-
-  @doc "Appends a definition event and creates its disabled projection atomically."
-  @spec save(map() | Jidoka.Agents.Lowering.t(), keyword()) ::
-          {:ok, StoredAgent.t()} | {:error, term()}
-  defdelegate save(attrs, opts \\ []), to: Store
-
-  @doc "Appends a start event and updates the projection atomically."
-  @spec start(String.t()) :: {:ok, StoredAgent.t()} | {:error, term()}
-  defdelegate start(id), to: Store
-
-  @doc "Rebuilds `jidoka_agents` from the accepted Agent event stream."
-  @spec rebuild() ::
-          {:ok, %{agents: non_neg_integer(), events: non_neg_integer()}} | {:error, term()}
-  defdelegate rebuild(), to: Store
+  @created AgentEvent.created_type()
+  @started AgentEvent.started_type()
+  @event_version AgentEvent.event_version()
 
   @doc false
   @spec replay([AgentEvent.t()]) :: {:ok, [StoredAgent.t()]} | {:error, term()}
@@ -57,7 +43,7 @@ defmodule Jidoka.Agents.Projection do
        }) do
     with {:ok, activation} <- activation(activation),
          {:ok, lowering} <- Lowerer.lower(document) do
-      {:ok, stored_agent(lowering.document, activation, inserted_at)}
+      {:ok, StoredAgent.from_document(lowering.document, activation, inserted_at)}
     end
   end
 
@@ -84,21 +70,6 @@ defmodule Jidoka.Agents.Projection do
 
   defp apply_event(_agent, %AgentEvent{event_type: event_type}),
     do: {:error, {:unsupported_agent_event, event_type}}
-
-  defp stored_agent(document, activation, timestamp) do
-    %StoredAgent{
-      id: document["id"],
-      name: document["name"],
-      description: document["description"],
-      definition: Map.drop(document, ["id", "name", "description", "initial_state"]),
-      initial_state: document["initial_state"],
-      enabled: false,
-      activation: activation,
-      version: 1,
-      inserted_at: timestamp,
-      updated_at: timestamp
-    }
-  end
 
   defp activation("eager"), do: {:ok, :eager}
   defp activation("lazy"), do: {:ok, :lazy}

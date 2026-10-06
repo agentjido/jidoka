@@ -49,7 +49,7 @@
           <div class="flex items-center justify-between border-b border-base-300 p-4">
             <div>
               <h2 class="font-semibold">Agent library</h2>
-              <p class="text-xs text-base-content/60">{@agent_count} stored</p>
+              <p class="text-xs text-base-content/60">{length(@agents)} stored</p>
             </div>
             <.link
               id="new-agent"
@@ -62,11 +62,11 @@
           </div>
 
           <nav id="agents" aria-label="Stored Agents" class="min-h-0 flex-1 overflow-y-auto p-2">
-            <.empty_state :if={@agents_empty?} id="agents-empty" icon="hero-circle-stack">
+            <.empty_state :if={@agents == []} id="agents-empty" icon="hero-circle-stack">
               No stored Agents
             </.empty_state>
 
-            <ul :if={!@agents_empty?} class="menu menu-sm w-full gap-1 p-0">
+            <ul :if={@agents != []} class="menu menu-sm w-full gap-1 p-0">
               <li :for={agent <- @agents}>
                 <.link
                   id={"agent-#{agent.id}"}

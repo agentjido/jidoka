@@ -52,7 +52,7 @@ defmodule Jidoka.Data.Migrator do
 
   @doc false
   @spec migration_path() :: Path.t()
-  def migration_path, do: Application.app_dir(:jidoka, Jidoka.Data.migration_path())
+  def migration_path, do: Ecto.Migrator.migrations_path(Jidoka.Data.repo())
 
   defp run_locked(opts) do
     repo = Keyword.get(opts, :repo, Jidoka.Data.repo())
@@ -74,8 +74,6 @@ defmodule Jidoka.Data.Migrator do
     _exception -> {:error, {:migration_failed, :runtime}}
   catch
     kind, _reason -> {:error, {:migration_failed, kind}}
-  after
-    Process.delete({__MODULE__, :prepared_backup})
   end
 
   defp migrate(repo, opts) do
@@ -83,8 +81,18 @@ defmodule Jidoka.Data.Migrator do
     migrations = Ecto.Migrator.migrations(repo, path)
     pending = pending_versions(migrations)
 
-    with {:ok, backup} <- prepare_backup(repo, pending, opts),
-         {:ok, migrated} <- run_migrations(repo, path, opts),
+    case prepare_backup(repo, pending, opts) do
+      {:ok, backup} -> migrate_prepared(repo, path, pending, backup, opts)
+      {:error, reason} -> {:error, reason, nil}
+    end
+  rescue
+    _exception -> {:error, {:migration_failed, :execution}, nil}
+  catch
+    kind, _reason -> {:error, {:migration_failed, kind}, nil}
+  end
+
+  defp migrate_prepared(repo, path, pending, backup, opts) do
+    with {:ok, migrated} <- run_migrations(repo, path, opts),
          :ok <- SchemaCheck.run() do
       {:ok,
        %{
@@ -94,12 +102,12 @@ defmodule Jidoka.Data.Migrator do
          backup: backup
        }}
     else
-      {:error, reason} -> {:error, reason, prepared_backup(opts)}
+      {:error, reason} -> {:error, reason, backup}
     end
   rescue
-    _exception -> {:error, {:migration_failed, :execution}, prepared_backup(opts)}
+    _exception -> {:error, {:migration_failed, :execution}, backup}
   catch
-    kind, _reason -> {:error, {:migration_failed, kind}, prepared_backup(opts)}
+    kind, _reason -> {:error, {:migration_failed, kind}, backup}
   end
 
   defp prepare_backup(_repo, [], _opts), do: {:ok, nil}
@@ -113,7 +121,6 @@ defmodule Jidoka.Data.Migrator do
 
       case SqliteBackup.create(backup_opts) do
         {:ok, backup} ->
-          Process.put({__MODULE__, :prepared_backup}, backup)
           {:ok, backup}
 
         {:error, reason} ->
@@ -158,13 +165,6 @@ defmodule Jidoka.Data.Migrator do
 
       {:error, restore_reason} ->
         {:error, {:migration_and_restore_failed, reason, restore_reason}}
-    end
-  end
-
-  defp prepared_backup(opts) do
-    case Process.delete({__MODULE__, :prepared_backup}) do
-      nil -> Keyword.get(opts, :prepared_backup)
-      backup -> backup
     end
   end
 

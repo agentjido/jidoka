@@ -39,6 +39,28 @@ defmodule Jidoka.Agents.StoredAgent do
     struct!(__MODULE__, Map.take(record, @enforce_keys))
   end
 
+  @doc false
+  @spec attributes_from_document(map(), :eager | :lazy) :: map()
+  def attributes_from_document(document, activation) do
+    %{
+      id: document["id"],
+      name: document["name"],
+      description: document["description"],
+      definition: Map.drop(document, ["id", "name", "description", "initial_state"]),
+      initial_state: document["initial_state"],
+      enabled: false,
+      activation: activation,
+      version: 1
+    }
+  end
+
+  @doc false
+  @spec from_document(map(), :eager | :lazy, DateTime.t()) :: t()
+  def from_document(document, activation, timestamp) do
+    attributes = attributes_from_document(document, activation)
+    struct!(__MODULE__, Map.merge(attributes, %{inserted_at: timestamp, updated_at: timestamp}))
+  end
+
   @doc "Returns the canonical Agent document."
   @spec document(t()) :: map()
   def document(%__MODULE__{} = agent) do

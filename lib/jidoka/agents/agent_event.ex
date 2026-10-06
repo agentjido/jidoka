@@ -1,6 +1,11 @@
 defmodule Jidoka.Agents.AgentEvent do
   @moduledoc false
 
+  @subject_type "agent"
+  @created_type "agent.created"
+  @started_type "agent.started"
+  @event_version 1
+
   use Jidoka.Data.Resource, domain: Jidoka.Agents.Domain
 
   postgres do
@@ -74,4 +79,16 @@ defmodule Jidoka.Agents.AgentEvent do
   identities do
     identity(:subject_version, [:subject_type, :subject_id, :subject_version])
   end
+
+  @doc false
+  def subject_type, do: @subject_type
+
+  @doc false
+  def created_type, do: @created_type
+
+  @doc false
+  def started_type, do: @started_type
+
+  @doc false
+  def event_version, do: @event_version
 end

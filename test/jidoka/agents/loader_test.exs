@@ -2,7 +2,7 @@ defmodule Jidoka.Agents.LoaderTest do
   use Jidoka.DataCase, async: false
 
   alias Jido.Topology.Runtime
-  alias Jidoka.Agents.{Loader, Lowerer, Projection}
+  alias Jidoka.Agents.{Loader, Lowerer, Store}
   alias JidokaTest.AgentDocuments
 
   test "loads saved definitions with explicit initial state and activation policy" do
@@ -92,8 +92,8 @@ defmodule Jidoka.Agents.LoaderTest do
       |> Map.update!("initial_state", &Map.merge(&1, initial_state))
 
     assert {:ok, _agent} =
-             Projection.save(request, activation: String.to_existing_atom(activation))
+             Store.save(request, activation: String.to_existing_atom(activation))
 
-    assert {:ok, _agent} = Projection.start(id)
+    assert {:ok, _agent} = Store.start(id)
   end
 end

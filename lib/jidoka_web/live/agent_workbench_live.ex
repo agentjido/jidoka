@@ -32,7 +32,7 @@ defmodule JidokaWeb.AgentWorkbenchLive do
   @impl true
   def handle_event("create-document", %{"document" => %{"json" => json}}, socket) do
     result =
-      with {:ok, document} <- decode_document(json),
+      with {:ok, document} <- decode_json_object(json, "Agent definition"),
            do: Jidoka.create_agent(document)
 
     case result do
@@ -68,7 +68,7 @@ defmodule JidokaWeb.AgentWorkbenchLive do
         socket
       ) do
     result =
-      with {:ok, input} <- decode_operation_input(input),
+      with {:ok, input} <- decode_json_object(input, "Operation input"),
            %{} <- find_operation(socket.assigns.selected_agent, signal_type),
            do: Jidoka.call(agent_id, signal_type, input)
 
@@ -111,17 +111,13 @@ defmodule JidokaWeb.AgentWorkbenchLive do
 
         socket
         |> assign(:agents, agents)
-        |> assign(:agent_count, length(agents))
         |> assign(:agent_views, Map.new(agents, &{&1.id, &1}))
-        |> assign(:agents_empty?, agents == [])
         |> load_topology()
 
       {:error, reason} ->
         socket
         |> assign(:agents, [])
-        |> assign(:agent_count, 0)
         |> assign(:agent_views, %{})
-        |> assign(:agents_empty?, true)
         |> load_topology()
         |> put_flash(:error, error_message(reason))
     end
@@ -247,29 +243,16 @@ defmodule JidokaWeb.AgentWorkbenchLive do
   defp example_value(_key, type) when type in ["array", "list"], do: []
   defp example_value(_key, _type), do: ""
 
-  defp decode_document(json) do
+  defp decode_json_object(json, label) do
     case Jason.decode(json) do
-      {:ok, document} when is_map(document) ->
-        {:ok, document}
+      {:ok, value} when is_map(value) ->
+        {:ok, value}
 
       {:ok, _other} ->
-        {:error, "Agent definition must be one JSON object."}
+        {:error, "#{label} must be one JSON object."}
 
       {:error, error} ->
-        {:error, "Agent definition is not valid JSON: #{Exception.message(error)}"}
-    end
-  end
-
-  defp decode_operation_input(json) do
-    case Jason.decode(json) do
-      {:ok, input} when is_map(input) ->
-        {:ok, input}
-
-      {:ok, _other} ->
-        {:error, "Operation input must be one JSON object."}
-
-      {:error, error} ->
-        {:error, "Operation input is not valid JSON: #{Exception.message(error)}"}
+        {:error, "#{label} is not valid JSON: #{Exception.message(error)}"}
     end
   end
 
