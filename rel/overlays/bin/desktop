@@ -1,0 +1,34 @@
+#!/bin/sh
+set -eu
+
+release_root="${RELEASE_ROOT:-$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)}"
+data_root="${JIDO_HOME:-${HOME}/.jido}"
+mkdir -p "$data_root/state"
+data_root="$(CDPATH= cd -- "$data_root" && pwd -P)"
+lock_dir="$data_root/state/.jidoka-desktop.lock"
+owner_file="$lock_dir/owner"
+token="$$-$(date -u +%Y%m%dT%H%M%SZ)"
+
+if ! mkdir "$lock_dir" 2>/dev/null; then
+  echo "Jidoka Desktop data root is already locked: $data_root" >&2
+  exit 1
+fi
+
+cleanup() {
+  rm -f "$owner_file"
+  rmdir "$lock_dir" 2>/dev/null || true
+}
+trap cleanup EXIT INT TERM
+
+printf 'pid=%s\ntoken=%s\nacquired_at=%s\n' "$$" "$token" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$owner_file"
+
+export JIDO_HOME="$data_root"
+export JIDOKA_TARGET=desktop
+export JIDOKA_DESKTOP_LOCK_TOKEN="$token"
+export JIDOKA_DESKTOP_LOCK_MODE=borrow
+
+"$release_root/bin/jidoka_desktop" eval 'Jidoka.Release.migrate()'
+
+export JIDOKA_DESKTOP_LOCK_MODE=adopt
+trap - EXIT INT TERM
+exec "$release_root/bin/jidoka_desktop" start

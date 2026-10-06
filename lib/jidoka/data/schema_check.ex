@@ -18,7 +18,7 @@ defmodule Jidoka.Data.SchemaCheck do
 
     migrations =
       Keyword.get(opts, :migrations, fn ->
-        Ecto.Migrator.migrations(repo, Jidoka.Data.migration_path())
+        Ecto.Migrator.migrations(repo, Jidoka.Data.Migrator.migration_path())
       end)
 
     query = Keyword.get(opts, :query, &Ecto.Adapters.SQL.query/3)

@@ -77,6 +77,23 @@ the complete seed set before it writes data. Missing seeds create the same
 projections are not replaced. The LiveView presets also read these documents.
 There is no separate Elixir template registry.
 
+## Storage targets
+
+Jidoka builds one fixed store into each artifact:
+
+- `MIX_TARGET=server` uses AshPostgres and `Jidoka.Repo`.
+- `MIX_TARGET=desktop` uses AshSqlite and `Jidoka.SqliteRepo`.
+
+The Desktop database is `$JIDO_HOME/state/jidoka.sqlite3`; the default home is
+`~/.jido`. A request or Agent cannot select or change the store. There is no
+Desktop-to-Server synchronization in this release.
+
+Server migration is an explicit release operation. Desktop must start through
+the packaged `bin/desktop` launcher so one data-root lock covers preparation,
+migration, and the application lifetime. See
+[the storage operations guide](docs/operations/storage.md) for migration,
+backup, restore, audit, cutover, and rollback steps.
+
 ## Jido AI compatibility
 
 The durable Jido contract also supports a neutral definition produced by

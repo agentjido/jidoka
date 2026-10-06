@@ -1,0 +1,6 @@
+#!/bin/sh
+set -eu
+
+release_root="${RELEASE_ROOT:-$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)}"
+target="${JIDOKA_TARGET:?JIDOKA_TARGET must be desktop or server}"
+exec "$release_root/bin/jidoka_${target}" eval 'Jidoka.Release.schema_check()'
