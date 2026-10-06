@@ -11,7 +11,7 @@ config :ash, :disable_async?, true
 # Run `mix help test` for more information.
 case System.get_env("MIX_TARGET", "host") do
   target when target in ["host", "server"] ->
-    config :jidoka, Jidoka.Repo,
+    config :jidoka, Jidoka.Repo.Postgres,
       username: "postgres",
       password: "postgres",
       hostname: "localhost",
@@ -26,7 +26,7 @@ case System.get_env("MIX_TARGET", "host") do
         __DIR__
       )
 
-    config :jidoka, Jidoka.SqliteRepo,
+    config :jidoka, Jidoka.Repo.Sqlite,
       database: database,
       pool_size: 1,
       timeout: 15_000,

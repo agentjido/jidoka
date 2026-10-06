@@ -3,7 +3,7 @@ import Config
 # Configure the selected database.
 case System.get_env("MIX_TARGET", "host") do
   target when target in ["host", "server"] ->
-    config :jidoka, Jidoka.Repo,
+    config :jidoka, Jidoka.Repo.Postgres,
       username: "postgres",
       password: "postgres",
       hostname: "localhost",
@@ -15,7 +15,7 @@ case System.get_env("MIX_TARGET", "host") do
   "desktop" ->
     data_root = System.get_env("JIDO_HOME", Path.expand("../tmp/dev-home", __DIR__))
 
-    config :jidoka, Jidoka.SqliteRepo,
+    config :jidoka, Jidoka.Repo.Sqlite,
       database: Path.join([data_root, "state", "jidoka.sqlite3"]),
       stacktrace: true,
       show_sensitive_data_on_connection_error: true,

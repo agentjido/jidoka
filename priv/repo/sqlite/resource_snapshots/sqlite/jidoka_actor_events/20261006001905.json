@@ -102,7 +102,7 @@
   ],
   "table": "jidoka_actor_events",
   "hash": "C35D85D1045C1D980DD138DBEBA0908EBDE11C584CCC74FD7161B0ACDD4C97ED",
-  "repo": "Elixir.Jidoka.SqliteRepo",
+  "repo": "Elixir.Jidoka.Repo.Sqlite",
   "strict?": false,
   "custom_indexes": [
     {

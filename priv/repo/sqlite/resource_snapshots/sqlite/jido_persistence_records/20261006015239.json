@@ -33,7 +33,7 @@
   ],
   "table": "jido_persistence_records",
   "hash": "2C5E0D27949C1A88537D5C4990CE55D336E01E9C55EA5AD500B00AA50E2C4D4E",
-  "repo": "Elixir.Jidoka.SqliteRepo",
+  "repo": "Elixir.Jidoka.Repo.Sqlite",
   "strict?": false,
   "custom_indexes": [],
   "identities": [],

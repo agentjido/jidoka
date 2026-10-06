@@ -20,9 +20,9 @@ defmodule Jidoka.Storage.SchemaContractTest do
     assert Ash.DataLayer.data_layer(ActorEvent) == Jidoka.Storage.data_layer()
 
     assert AshPostgres.DataLayer.Info.table(Actor) == "jidoka_actors"
-    assert AshPostgres.DataLayer.Info.repo(Actor, :read) == Jidoka.Repo
+    assert AshPostgres.DataLayer.Info.repo(Actor, :read) == Jidoka.Repo.Postgres
     assert AshSqlite.DataLayer.Info.table(Actor) == "jidoka_actors"
-    assert AshSqlite.DataLayer.Info.repo(Actor) == Jidoka.SqliteRepo
+    assert AshSqlite.DataLayer.Info.repo(Actor) == Jidoka.Repo.Sqlite
 
     assert EctoActor.__schema__(:source) == "jidoka_actors"
     assert EctoActorEvent.__schema__(:source) == "jidoka_actor_events"
@@ -177,7 +177,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
     }
   end
 
-  defp assert_catalog(Jidoka.Repo = repo) do
+  defp assert_catalog(Jidoka.Repo.Postgres = repo) do
     assert postgres_tables(repo) == [
              "jido_persistence_records",
              "jidoka_actor_events",
@@ -214,7 +214,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
              Ecto.Adapters.SQL.query!(repo, "SELECT version FROM schema_migrations", [])
   end
 
-  defp assert_catalog(Jidoka.SqliteRepo = repo) do
+  defp assert_catalog(Jidoka.Repo.Sqlite = repo) do
     assert sqlite_tables(repo) == [
              "jido_persistence_records",
              "jidoka_actor_events",

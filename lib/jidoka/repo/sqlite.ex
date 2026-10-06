@@ -1,4 +1,4 @@
-defmodule Jidoka.SqliteRepo do
+defmodule Jidoka.Repo.Sqlite do
   @moduledoc "The SQLite Repo used by the Desktop artifact."
 
   use AshSqlite.Repo, otp_app: :jidoka
@@ -6,7 +6,7 @@ defmodule Jidoka.SqliteRepo do
   defoverridable migrations_path: 0
 
   @impl true
-  def migrations_path, do: "priv/sqlite_repo/migrations"
+  def migrations_path, do: "priv/repo/sqlite/migrations"
 
   @impl true
   def write_transactions?, do: true

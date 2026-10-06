@@ -1,4 +1,4 @@
-defmodule Jidoka.Repo.Migrations.CreateJidokaActorPersistence do
+defmodule Jidoka.Repo.Postgres.Migrations.CreateJidokaActorPersistence do
   use Ecto.Migration
 
   def up do

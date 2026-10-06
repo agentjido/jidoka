@@ -20,9 +20,9 @@ storage =
         target: :desktop,
         mix_target: :desktop,
         data_layer: AshSqlite.DataLayer,
-        repo: Jidoka.SqliteRepo,
-        migration_path: "priv/sqlite_repo/migrations",
-        snapshot_path: "priv/sqlite_repo/resource_snapshots",
+        repo: Jidoka.Repo.Sqlite,
+        migration_path: "priv/repo/sqlite/migrations",
+        snapshot_path: "priv/repo/sqlite/resource_snapshots",
         release: :jidoka_desktop
       }
 
@@ -31,9 +31,9 @@ storage =
         target: :server,
         mix_target: String.to_existing_atom(target),
         data_layer: AshPostgres.DataLayer,
-        repo: Jidoka.Repo,
-        migration_path: "priv/repo/migrations",
-        snapshot_path: "priv/repo/resource_snapshots",
+        repo: Jidoka.Repo.Postgres,
+        migration_path: "priv/repo/postgres/migrations",
+        snapshot_path: "priv/repo/postgres/resource_snapshots",
         release: :jidoka_server
       }
 
@@ -46,6 +46,8 @@ config :jidoka,
   ash_domains: [Jidoka.Actors.Domain, Jidoka.Storage],
   ecto_repos: [storage.repo],
   generators: [timestamp_type: :utc_datetime]
+
+config :jidoka, storage.repo, priv: Path.dirname(storage.migration_path)
 
 config :ash, default_string_length_count: :codepoints
 

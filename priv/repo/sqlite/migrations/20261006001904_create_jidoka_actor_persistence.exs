@@ -1,4 +1,4 @@
-defmodule Jidoka.SqliteRepo.Migrations.CreateJidokaActorPersistence do
+defmodule Jidoka.Repo.Sqlite.Migrations.CreateJidokaActorPersistence do
   @moduledoc """
   Updates resources based on their most recent snapshots.
 

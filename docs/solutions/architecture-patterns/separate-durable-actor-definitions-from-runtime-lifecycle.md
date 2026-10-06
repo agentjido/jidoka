@@ -231,8 +231,8 @@ Apply this pattern when a product has all of these conditions:
 Use the same boundary for PostgreSQL Server builds and SQLite Desktop builds.
 Both base migrations define `jidoka_actors`, `jidoka_actor_events`,
 `stream_version`, `definition_version`, and `definition_status`
-(`priv/repo/migrations/20261004180608_create_jidoka_actor_persistence.exs:7-62`,
-`priv/sqlite_repo/migrations/20261006001904_create_jidoka_actor_persistence.exs:13-88`).
+(`priv/repo/postgres/migrations/20261004180608_create_jidoka_actor_persistence.exs:7-62`,
+`priv/repo/sqlite/migrations/20261006001904_create_jidoka_actor_persistence.exs:13-88`).
 
 This schema is a clean break. The product does not support old Agent tables or
 an earlier Actor layout. Operators must use a fresh database or reset the old

@@ -5,8 +5,8 @@ store.
 
 | Target | Build input | Repo | Durable database |
 | --- | --- | --- | --- |
-| Server | `MIX_TARGET=server` | `Jidoka.Repo` | PostgreSQL |
-| Desktop | `MIX_TARGET=desktop` | `Jidoka.SqliteRepo` | `$JIDO_HOME/state/jidoka.sqlite3` |
+| Server | `MIX_TARGET=server` | `Jidoka.Repo.Postgres` | PostgreSQL |
+| Desktop | `MIX_TARGET=desktop` | `Jidoka.Repo.Sqlite` | `$JIDO_HOME/state/jidoka.sqlite3` |
 
 Set `JIDOKA_TARGET` to the target name when you run a release. Jidoka rejects a
 different value before the Repo starts. The default Desktop home is `~/.jido`.

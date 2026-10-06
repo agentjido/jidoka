@@ -38,5 +38,6 @@ defmodule Jidoka.Actors.Store.Postgres do
       Ash.DataLayer.data_layer_can?(event, :transact)
   end
 
-  defp query!(statement, params), do: Ecto.Adapters.SQL.query!(Jidoka.Repo, statement, params)
+  defp query!(statement, params),
+    do: Ecto.Adapters.SQL.query!(Jidoka.Repo.Postgres, statement, params)
 end

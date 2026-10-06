@@ -156,8 +156,8 @@ There is no separate Elixir template registry.
 
 Jidoka builds one fixed store into each artifact:
 
-- `MIX_TARGET=server` uses AshPostgres and `Jidoka.Repo`.
-- `MIX_TARGET=desktop` uses AshSqlite and `Jidoka.SqliteRepo`.
+- `MIX_TARGET=server` uses AshPostgres and `Jidoka.Repo.Postgres`.
+- `MIX_TARGET=desktop` uses AshSqlite and `Jidoka.Repo.Sqlite`.
 
 The Desktop database is `$JIDO_HOME/state/jidoka.sqlite3`; the default home is
 `~/.jido`. A request or Actor cannot select or change the store. There is no

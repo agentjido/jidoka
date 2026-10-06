@@ -7,12 +7,12 @@ defmodule Jidoka.Storage.JidoStore do
 
   postgres do
     table "jido_persistence_records"
-    repo Jidoka.Repo
+    repo Jidoka.Repo.Postgres
   end
 
   sqlite do
     table "jido_persistence_records"
-    repo Jidoka.SqliteRepo
+    repo Jidoka.Repo.Sqlite
   end
 
   jido do

@@ -58,7 +58,7 @@ Each running system will have one compiled storage backend.
 ### Problem Frame
 
 The current application has a small Ecto persistence layer, but it assumes PostgreSQL.
-`Jidoka.Repo` uses `Ecto.Adapters.Postgres`.
+`Jidoka.Repo.Postgres` uses `Ecto.Adapters.Postgres`.
 `Jidoka.Agents.Projection` uses `FOR UPDATE` and PostgreSQL table locks.
 The test harness also assumes PostgreSQL and direct Ecto schemas.
 
@@ -158,7 +158,7 @@ This plan reuses its boundaries, not its umbrella layout or its PostgreSQL-only 
 
 - AE1. **PostgreSQL in-place upgrade**
   - **Covers:** R10, R23, R25.
-  - **Given:** A database created by `priv/repo/migrations/20261004180608_create_jidoka_persistence.exs` contains Agent rows, Agent events, and Jido checkpoint bytes.
+  - **Given:** A database created by `priv/repo/postgres/migrations/20261004180608_create_jidoka_persistence.exs` contains Agent rows, Agent events, and Jido checkpoint bytes.
   - **When:** The first Ash Server release runs its migration and schema checks.
   - **Then:** It changes no catalog object or migration-ledger row, reads the same records through `Jidoka`, passes a semantic pure-replay audit, appends the next event in qualification, and leaves the checkpoint bytes unchanged.
 
@@ -233,7 +233,7 @@ This plan reuses its boundaries, not its umbrella layout or its PostgreSQL-only 
 
 - KTD2. **Ship separate fixed Desktop and Server artifacts.** (session-settled: user-directed — chosen over live datastore switching because the Ash data layer is compiled into each Resource and a running system must use one datastore.) Use `MIX_TARGET=desktop` and `MIX_TARGET=server`. Keep `dev`, `test`, and `prod` as build environments. Do not create Desktop or Server Mix environments. Governs R6-R9.
 
-- KTD3. **Use shared Resources and separate Repo modules.** The Server Resource build selects `AshPostgres.DataLayer` and `Jidoka.Repo`. The Desktop Resource build selects `AshSqlite.DataLayer` and `Jidoka.SqliteRepo`. Both adapter extensions and both adapter DSL sections can exist in the shared Resource source. A private table-free Resource must prove this pattern under both targets before persistent schemas change. Governs R1, R6, R7, R24.
+- KTD3. **Use shared Resources and separate Repo modules.** The Server Resource build selects `AshPostgres.DataLayer` and `Jidoka.Repo.Postgres`. The Desktop Resource build selects `AshSqlite.DataLayer` and `Jidoka.Repo.Sqlite`. Both adapter extensions and both adapter DSL sections can exist in the shared Resource source. A private table-free Resource must prove this pattern under both targets before persistent schemas change. Governs R1, R6, R7, R24.
 
 - KTD4. **Keep one compile-selected storage specification.** `config_target/0` produces one immutable value with the storage target, data layer, Repo, migration path, and snapshot path. Resources, `ecto_repos`, application children, `Jidoka.Jido`, Mix tasks, and release operations must read that value. `JIDOKA_TARGET` is a validation input only. Runtime configuration supplies only a PostgreSQL URL or `JIDO_HOME`. Release compile-environment validation stays enabled. Governs R8, R9.
 
@@ -241,11 +241,11 @@ This plan reuses its boundaries, not its umbrella layout or its PostgreSQL-only 
 
 - KTD6. **Use one selected Repo for both authorities, with separate commits.** The selected Repo contains the Ash-owned Jidoka tables and the Jido-owned checkpoint table. The Ash transaction ends before any Jido call starts. Jido keeps its own compare-and-swap transactions through `Jido.Persistence.Ecto`. The enabled projection is the durable reconciliation intent after failure before the first Jido call, after checkpoint compare-and-swap, or after member addition. Recovery retries through startup reconciliation and never rolls back across the two authorities. Governs R2, R16, R17.
 
-- KTD7. **Adopt PostgreSQL in place with an independent catalog gate.** Keep `priv/repo/migrations/20261004180608_create_jidoka_persistence.exs`, its version, and the existing `schema_migrations` ledger. Compare normalized PostgreSQL catalogs from a legacy-migration database and a throwaway Ash-generated schema. The comparison includes columns, types and precision, null rules, defaults, keys, constraint names and definitions, index names and order, event sequence ownership, the Jido table, and the migration ledger. Commit `priv/repo/resource_snapshots` only after this comparison passes. Snapshots do not change the ledger and are not proof by themselves. Governs R10, R18, R23, R25.
+- KTD7. **Adopt PostgreSQL in place with an independent catalog gate.** Keep `priv/repo/postgres/migrations/20261004180608_create_jidoka_persistence.exs`, its version, and the existing `schema_migrations` ledger. Compare normalized PostgreSQL catalogs from a legacy-migration database and a throwaway Ash-generated schema. The comparison includes columns, types and precision, null rules, defaults, keys, constraint names and definitions, index names and order, event sequence ownership, the Jido table, and the migration ledger. Commit `priv/repo/postgres/resource_snapshots` only after this comparison passes. Snapshots do not change the ledger and are not proof by themselves. Governs R10, R18, R23, R25.
 
-- KTD8. **Give SQLite its own complete schema history.** Put Desktop migrations and snapshots under `priv/sqlite_repo`. The first chain creates `jido_persistence_records` with `Jido.Persistence.Ecto.Migration.up(version: 1)` and creates the two Jidoka tables from the shared Ash Resources. The Desktop database path is `JIDO_HOME/state/jidoka.sqlite3`, with `~/.jido` as the default home. Governs R2, R6, R18, R26.
+- KTD8. **Give SQLite its own complete schema history.** Put Desktop migrations and snapshots under `priv/repo/sqlite`. The first chain creates `jido_persistence_records` with `Jido.Persistence.Ecto.Migration.up(version: 1)` and creates the two Jidoka tables from the shared Ash Resources. The Desktop database path is `JIDO_HOME/state/jidoka.sqlite3`, with `~/.jido` as the default home. Governs R2, R6, R18, R26.
 
-- KTD9. **Use one transaction API and one ordered maintenance-lock protocol.** `Jidoka.SqliteRepo.write_transactions?/0` must return `true`. Each multi-record command uses one `Ash.transact/3` call with AgentEvent and Agent, and both Resources must resolve to the same selected Repo. SQLite uses `pool_size: 1`, `default_transaction_mode: :immediate`, a Repo timeout of 15 seconds, and a busy timeout of 20 seconds. PostgreSQL save, start, and import get one shared transaction-level advisory maintenance lock before any table access. Rebuild gets the exclusive form of the same lock first. Any per-Agent locks use sorted Agent IDs after the maintenance lock. A unique event identity and conflict reread protect idempotent start on both stores. Governs R11-R15.
+- KTD9. **Use one transaction API and one ordered maintenance-lock protocol.** `Jidoka.Repo.Sqlite.write_transactions?/0` must return `true`. Each multi-record command uses one `Ash.transact/3` call with AgentEvent and Agent, and both Resources must resolve to the same selected Repo. SQLite uses `pool_size: 1`, `default_transaction_mode: :immediate`, a Repo timeout of 15 seconds, and a busy timeout of 20 seconds. PostgreSQL save, start, and import get one shared transaction-level advisory maintenance lock before any table access. Rebuild gets the exclusive form of the same lock first. Any per-Agent locks use sorted Agent IDs after the maintenance lock. A unique event identity and conflict reread protect idempotent start on both stores. Governs R11-R15.
 
 - KTD10. **Run migrations outside normal application boot under one continuous Desktop lock.** Server operators use a release migration command. One long-lived Desktop launcher resolves symlinks, gets an OS advisory lock from the canonical data-root path, and holds it through preparation and the full BEAM lifetime. A PID file is diagnostic only. For a pending migration, the launcher creates a new `VACUUM INTO` backup, validates it through a separate connection, and publishes it without overwriting the last good backup. Restore validates a staging file, quarantines the current database and sidecars, and replaces the live file only while the Repo is stopped and the same lock is held. A failed migration restores the verified backup instead of using a down migration on user data. Governs R19-R22.
 
@@ -266,17 +266,17 @@ flowchart TB
   DesktopArtifact --> DesktopGuard[Target and data-root guard]
   ServerArtifact --> ServerGuard[Target and database-URL guard]
 
-  DesktopGuard --> SqliteRepo[SQLite Repo]
+  DesktopGuard --> Sqlite[SQLite Repo]
   ServerGuard --> PostgresRepo[PostgreSQL Repo]
 
   Api[Jidoka public API] --> Agents[Jidoka.Agents]
   Agents --> Store[Closed Agent Store]
   Store --> Domain[Ash Agent Domain]
-  Domain --> SqliteRepo
+  Domain --> Sqlite
   Domain --> PostgresRepo
 
   Jido[Jido runtime] --> Persistence[Jido.Persistence.Ecto]
-  Persistence --> SqliteRepo
+  Persistence --> Sqlite
   Persistence --> PostgresRepo
 ```
 
@@ -398,7 +398,7 @@ The Desktop host preparation command runs them before application start.
 - **Goal:** Make Desktop and Server compile into different storage artifacts before persistent behavior changes.
 - **Requirements:** R6-R9, R24.
 - **Dependencies:** None.
-- **Files:** `mix.exs`, `mix.lock`, `config/config.exs`, `config/dev.exs`, `config/test.exs`, `config/runtime.exs`, `lib/jidoka/data.ex`, `lib/jidoka/data/target.ex`, `lib/jidoka/data/compile_probe.ex`, `lib/jidoka/repo.ex`, `lib/jidoka/sqlite_repo.ex`, `test/jidoka/data/target_test.exs`, `test/jidoka/runtime_config_test.exs`.
+- **Files:** `mix.exs`, `mix.lock`, `config/config.exs`, `config/dev.exs`, `config/test.exs`, `config/runtime.exs`, `lib/jidoka/data.ex`, `lib/jidoka/data/target.ex`, `lib/jidoka/data/compile_probe.ex`, `lib/jidoka/repo/postgres.ex`, `lib/jidoka/repo/sqlite.ex`, `test/jidoka/data/target_test.exs`, `test/jidoka/runtime_config_test.exs`.
 - **Approach:** Add the Ash dependencies. Use `config_target/0` to map `desktop` to AshSqlite and `server` to AshPostgres. Keep `host` as the existing development default that maps to Server/PostgreSQL, but do not allow a production release with an implicit host target. Configure `ecto_repos` with only the selected Repo. Add named Desktop and Server releases. Add a private table-free Resource that contains both extensions and DSL sections. Do not set a shared `MIX_BUILD_PATH`; Mix target paths provide isolation.
 - **Test scenarios:** Compile the probe under both targets from clean target build paths. Prove each target selects one data layer and one Repo. Prove the Resource, `ecto_repos`, application child, Jido persistence configuration, and migration operation select the same Repo. Prove production release compilation needs an explicit target. Prove startup rejects each mismatched target/configuration pair before Repo start.
 - **Verification:** Both target compile checks succeed before U2 starts. Each release artifact reports one immutable compiled target. No runtime setting changes the selected Repo.
@@ -408,7 +408,7 @@ The Desktop host preparation command runs them before application start.
 - **Goal:** Represent the current Jidoka records as shared Ash Resources without changing the Server schema.
 - **Requirements:** R1, R2, R10, R18, R25.
 - **Dependencies:** U1.
-- **Files:** `lib/jidoka/agents/domain.ex`, `lib/jidoka/agents/agent.ex`, `lib/jidoka/agents/agent_event.ex`, `lib/jidoka/agents/legacy/agent.ex`, `lib/jidoka/agents/legacy/agent_event.ex`, `priv/repo/migrations/20261004180608_create_jidoka_persistence.exs`, `priv/repo/resource_snapshots/`, `priv/sqlite_repo/migrations/`, `priv/sqlite_repo/resource_snapshots/`, `.formatter.exs`, `test/support/legacy_ecto_schema.ex`, `test/jidoka/data/schema_compatibility_test.exs`.
+- **Files:** `lib/jidoka/agents/domain.ex`, `lib/jidoka/agents/agent.ex`, `lib/jidoka/agents/agent_event.ex`, `lib/jidoka/agents/legacy/agent.ex`, `lib/jidoka/agents/legacy/agent_event.ex`, `priv/repo/postgres/migrations/20261004180608_create_jidoka_persistence.exs`, `priv/repo/postgres/resource_snapshots/`, `priv/repo/sqlite/migrations/`, `priv/repo/sqlite/resource_snapshots/`, `.formatter.exs`, `test/support/legacy_ecto_schema.ex`, `test/jidoka/data/schema_compatibility_test.exs`.
 - **Approach:** Move the current Ecto schemas to temporary legacy modules. Convert the final module names to private Ash Resources. Preserve exact sources, defaults, timestamp types, named constraints, and the composite event identity. Compare normalized catalogs from the legacy migration and a throwaway Ash-generated schema before snapshots are accepted. Keep the existing Server migration unchanged. Generate Server snapshots only after the catalog and legacy round-trip gates pass. Generate a new SQLite chain that includes the pinned Jido migration helper and equivalent Agent tables.
 - **Test scenarios:** Migrate empty databases on both targets. Compare columns, types and precision, null rules, defaults, keys, named constraints, indexes and order, event ID sequence ownership, Jido fields, and ledger versions. Prove the legacy database has no catalog or ledger change after baseline generation. Prove maps, activation, booleans, generated event IDs, event uniqueness, timestamps, and Jido binary records round-trip on both stores.
 - **Verification:** Fresh migration succeeds for both targets. PostgreSQL retains only migration version `20261004180608` at this stage. The independent catalog comparison and both snapshot drift checks are clean.
@@ -487,8 +487,8 @@ Do not set one shared `MIX_BUILD_PATH`; `MIX_TARGET` must keep the build outputs
 | Format | `mix format --check-formatted` | No formatting changes. |
 | Server compile | `MIX_TARGET=server MIX_ENV=test mix compile --warnings-as-errors` | AshPostgres Resource and Repo compile. |
 | Desktop compile | `MIX_TARGET=desktop MIX_ENV=test mix compile --warnings-as-errors` | AshSqlite Resource and Repo compile. |
-| Server migration drift | `MIX_TARGET=server mix ash_postgres.generate_migrations --check --domains Jidoka.Agents.Domain,Jidoka.Storage --snapshot-path priv/repo/resource_snapshots --migration-path priv/repo/migrations` | No uncommitted migration or snapshot drift. |
-| Desktop migration drift | `MIX_TARGET=desktop mix ash_sqlite.generate_migrations --check --domains Jidoka.Agents.Domain,Jidoka.Storage --snapshot-path priv/sqlite_repo/resource_snapshots --migration-path priv/sqlite_repo/migrations` | No uncommitted migration or snapshot drift. |
+| Server migration drift | `MIX_TARGET=server mix ash_postgres.generate_migrations --check --domains Jidoka.Agents.Domain,Jidoka.Storage --snapshot-path priv/repo/postgres/resource_snapshots --migration-path priv/repo/postgres/migrations` | No uncommitted migration or snapshot drift. |
+| Desktop migration drift | `MIX_TARGET=desktop mix ash_sqlite.generate_migrations --check --domains Jidoka.Agents.Domain,Jidoka.Storage --snapshot-path priv/repo/sqlite/resource_snapshots --migration-path priv/repo/sqlite/migrations` | No uncommitted migration or snapshot drift. |
 | Server tests | `MIX_TARGET=server MIX_ENV=test mix test` | Shared, PostgreSQL, upgrade, and release tests pass. |
 | Desktop tests | `MIX_TARGET=desktop MIX_ENV=test mix test` | Shared, SQLite, lifecycle, backup, and release tests pass. |
 | Server release | `MIX_TARGET=server MIX_ENV=prod mix release jidoka_server` | Server artifact builds with one selected Repo. |
@@ -540,7 +540,7 @@ Otherwise restore the tested backup and state the loss of writes after its recov
 
 - All R-IDs have an implementation and a passing verification gate.
 - Both named releases compile from the same source with different fixed Ash data layers.
-- Server uses `Jidoka.Repo` with AshPostgres. Desktop uses `Jidoka.SqliteRepo` with AshSqlite.
+- Server uses `Jidoka.Repo.Postgres` with AshPostgres. Desktop uses `Jidoka.Repo.Sqlite` with AshSqlite.
 - The selected Repo serves `AshJido.Persistence.Adapter` without changing the checkpoint table or byte contract.
 - The first Server cutover keeps the existing migration ledger and applies no Jidoka product-table DDL.
 - The first Server node passes the read-only audit before traffic and the backward-write fixture before code-only rollback is permitted after an Ash write.
@@ -571,10 +571,10 @@ Otherwise restore the tested backup and state the loss of writes after its recov
 
 ### Repository Evidence
 
-- `lib/jidoka/repo.ex` fixes the current Repo to PostgreSQL.
+- `lib/jidoka/repo/postgres.ex` fixes the current Repo to PostgreSQL.
 - `lib/jidoka/agents/projection.ex` owns the current atomic writes, PostgreSQL row lock, and PostgreSQL table locks.
-- `priv/repo/migrations/20261004180608_create_jidoka_persistence.exs` is the current Server schema and migration-history anchor.
-- `lib/jidoka/jido.ex` already routes Jido persistence through `Jidoka.Repo`.
+- `priv/repo/postgres/migrations/20261004180608_create_jidoka_persistence.exs` is the current Server schema and migration-history anchor.
+- `lib/jidoka/jido.ex` already routes Jido persistence through `Jidoka.Repo.Postgres`.
 - `lib/jidoka.ex` already provides the transport-neutral public boundary.
 - `../jidoka_v3/docs/decisions/0026-configuration-boundaries.md` separates build environment, deployment target, and settings.
 - `../jidoka_v3/apps/jidoka_session/lib/jidoka/session/store.ex` shows the closed Store boundary.

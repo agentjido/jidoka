@@ -5,7 +5,7 @@ defmodule Jidoka.Actors.Actor do
 
   postgres do
     table("jidoka_actors")
-    repo(Jidoka.Repo)
+    repo(Jidoka.Repo.Postgres)
 
     migration_types(
       id: {:varchar, 255},
@@ -56,7 +56,7 @@ defmodule Jidoka.Actors.Actor do
 
   sqlite do
     table("jidoka_actors")
-    repo(Jidoka.SqliteRepo)
+    repo(Jidoka.Repo.Sqlite)
 
     migration_types(
       id: {:varchar, 255},

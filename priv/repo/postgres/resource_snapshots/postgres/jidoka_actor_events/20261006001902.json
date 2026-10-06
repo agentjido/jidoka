@@ -169,7 +169,7 @@
     "global": null,
     "strategy": null
   },
-  "repo": "Elixir.Jidoka.Repo",
+  "repo": "Elixir.Jidoka.Repo.Postgres",
   "schema": null,
   "table": "jidoka_actor_events",
   "temporal": null

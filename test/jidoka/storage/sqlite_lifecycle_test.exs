@@ -200,7 +200,7 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
     defp migrate! do
       Ecto.Migrator.run(
         LifecycleRepo,
-        Application.app_dir(:jidoka, "priv/sqlite_repo/migrations"),
+        Application.app_dir(:jidoka, "priv/repo/sqlite/migrations"),
         :up,
         all: true
       )
@@ -226,7 +226,7 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
     end
 
     defp unload_packaged_migration do
-      module = Jidoka.SqliteRepo.Migrations.CreateJidokaActorPersistence
+      module = Jidoka.Repo.Sqlite.Migrations.CreateJidokaActorPersistence
       :code.purge(module)
       :code.delete(module)
       :ok

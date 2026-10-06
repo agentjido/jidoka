@@ -375,10 +375,10 @@ Runtime inspection must normalize topology-wide failure into runtime error data 
 | startup stage `:agent_load` | `:runtime_reconcile` |
 | audit keys `agent_count`, `enabled_agent_count`, `agent_digest` | `actor_count`, `enabled_actor_count`, `actor_digest` |
 | public status key `"agents"` | `"actors"` |
-| `priv/repo/migrations/20261004180608_create_jidoka_persistence.exs` | `priv/repo/migrations/20261004180608_create_jidoka_actor_persistence.exs` |
-| `Jidoka.Repo.Migrations.CreateJidokaPersistence` | `Jidoka.Repo.Migrations.CreateJidokaActorPersistence` |
-| `priv/sqlite_repo/migrations/20261006001904_create_jidoka_persistence.exs` | `priv/sqlite_repo/migrations/20261006001904_create_jidoka_actor_persistence.exs` |
-| `Jidoka.SqliteRepo.Migrations.CreateJidokaPersistence` | `Jidoka.SqliteRepo.Migrations.CreateJidokaActorPersistence` |
+| `priv/repo/postgres/migrations/20261004180608_create_jidoka_persistence.exs` | `priv/repo/postgres/migrations/20261004180608_create_jidoka_actor_persistence.exs` |
+| `Jidoka.Repo.Postgres.Migrations.CreateJidokaPersistence` | `Jidoka.Repo.Postgres.Migrations.CreateJidokaActorPersistence` |
+| `priv/repo/sqlite/migrations/20261006001904_create_jidoka_persistence.exs` | `priv/repo/sqlite/migrations/20261006001904_create_jidoka_actor_persistence.exs` |
+| `Jidoka.Repo.Sqlite.Migrations.CreateJidokaPersistence` | `Jidoka.Repo.Sqlite.Migrations.CreateJidokaActorPersistence` |
 
 ### System-Wide Impact
 
@@ -432,7 +432,7 @@ Runtime inspection must normalize topology-wide failure into runtime error data 
 - **Goal:** Replace the current product vocabulary and fresh-install schema without compatibility code.
 - **Requirements:** R1-R4, R8-R10, R32-R44.
 - **Dependencies:** U1.
-- **Files:** `lib/jidoka/agents.ex`, `lib/jidoka/agents/`, `config/config.exs`, `config/test.exs`, `lib/jidoka/seeds.ex`, `priv/jido/`, `priv/repo/migrations/20261004180608_create_jidoka_persistence.exs`, `priv/repo/resource_snapshots/`, `priv/sqlite_repo/migrations/20261006001904_create_jidoka_persistence.exs`, `priv/sqlite_repo/resource_snapshots/`, `lib/jidoka/release/`, `test/support/`, `test/jidoka/agents*`, `test/jidoka/storage/`, `test/jidoka/release/`.
+- **Files:** `lib/jidoka/agents.ex`, `lib/jidoka/agents/`, `config/config.exs`, `config/test.exs`, `lib/jidoka/seeds.ex`, `priv/jido/`, `priv/repo/postgres/migrations/20261004180608_create_jidoka_persistence.exs`, `priv/repo/postgres/resource_snapshots/`, `priv/repo/sqlite/migrations/20261006001904_create_jidoka_persistence.exs`, `priv/repo/sqlite/resource_snapshots/`, `lib/jidoka/release/`, `test/support/`, `test/jidoka/agents*`, `test/jidoka/storage/`, `test/jidoka/release/`.
 - **Approach:** Move source and tests to `actors` paths. Rename Resources, Domain, stored value, Store, backend modules, Replay, event constants, document types, seed helpers, sample signal types, table names, indexes, constraints, audit keys, public status keys, startup options, and stage tags. Rename the two existing base migration files and modules while keeping their timestamps. Replace old snapshots with final Actor snapshots. Remove `jidoka_library_actions` from the SQLite base. Use stable Actor error terms instead of `Jidoka.Agents.Error`.
 - **Test scenarios:** Fresh Server and Desktop migrations create only final table names. Save and concurrent start produce `actor.created` and one `actor.enabled`. Replay rebuilds Actor intent. Ash Resources and the selected Repo match on both targets. Backup and audit use Actor names.
 - **Verification:** Actor persistence tests pass against fresh databases. Migration drift checks produce no new migration. Focused source search finds no old product schema or namespace in active code and tests.
@@ -498,8 +498,8 @@ Run all commands from `jidoka/`. Use a fresh test partition because the base mig
 | Server suite | `MIX_TARGET=server MIX_ENV=test MIX_TEST_PARTITION=_actor_runtime mix test` | Full Server suite passes on the fresh Actor schema. |
 | Desktop compile | `MIX_TARGET=desktop MIX_ENV=test MIX_TEST_PARTITION=_actor_runtime mix compile --warnings-as-errors` | Compilation succeeds with no warning. |
 | Desktop suite | `MIX_TARGET=desktop MIX_ENV=test MIX_TEST_PARTITION=_actor_runtime mix test` | Full Desktop suite passes on the fresh Actor schema. |
-| Server migration drift | `MIX_TARGET=server mix ash_postgres.generate_migrations --check --domains Jidoka.Actors.Domain,Jidoka.Storage --snapshot-path priv/repo/resource_snapshots --migration-path priv/repo/migrations` | No new migration or snapshot drift. |
-| Desktop migration drift | `MIX_TARGET=desktop mix ash_sqlite.generate_migrations --check --domains Jidoka.Actors.Domain,Jidoka.Storage --snapshot-path priv/sqlite_repo/resource_snapshots --migration-path priv/sqlite_repo/migrations` | No new migration or snapshot drift. |
+| Server migration drift | `MIX_TARGET=server mix ash_postgres.generate_migrations --check --domains Jidoka.Actors.Domain,Jidoka.Storage --snapshot-path priv/repo/postgres/resource_snapshots --migration-path priv/repo/postgres/migrations` | No new migration or snapshot drift. |
+| Desktop migration drift | `MIX_TARGET=desktop mix ash_sqlite.generate_migrations --check --domains Jidoka.Actors.Domain,Jidoka.Storage --snapshot-path priv/repo/sqlite/resource_snapshots --migration-path priv/repo/sqlite/migrations` | No new migration or snapshot drift. |
 | Old product vocabulary | `rg 'Jidoka\.Agents|jidoka_agents|jidoka_agent_events|jidoka\.agent|agent\.(created|started)|/agents' lib config priv test README.md docs/operations/storage.md AGENTS.md` | No obsolete product match. Review any Jido-owned false positive. |
 | Runtime ownership | `rg 'Jido\.Topology\.Runtime|Jido\.AgentServer' lib` | Direct calls exist only in `lib/jidoka/runtime.ex`; macro or type references are reviewed separately. |
 | Diff integrity | `git diff --check` | No whitespace error. |
@@ -543,8 +543,8 @@ Manual QA must start a fresh development database, open `/actors`, create the sa
 - `lib/jidoka/agents/replay.ex` is already a pure event fold and should remain separate from Store effects.
 - `lib/jidoka/agents/error.ex` contains only one fixed storage error and does not justify a final module.
 - `lib/jidoka_web/live/agent_workbench_live.ex` currently reconstructs the three views and places desired values in its Runtime map.
-- `priv/repo/migrations/20261004180608_create_jidoka_persistence.exs` and `priv/sqlite_repo/migrations/20261006001904_create_jidoka_persistence.exs` are the current base schema anchors. U2 renames them in place while keeping their timestamps.
-- `priv/sqlite_repo/migrations/20261006001904_create_jidoka_persistence.exs` contains an unowned `jidoka_library_actions` table.
+- `priv/repo/postgres/migrations/20261004180608_create_jidoka_persistence.exs` and `priv/repo/sqlite/migrations/20261006001904_create_jidoka_persistence.exs` are the current base schema anchors. U2 renames them in place while keeping their timestamps.
+- `priv/repo/sqlite/migrations/20261006001904_create_jidoka_persistence.exs` contains an unowned `jidoka_library_actions` table.
 - `../jido/lib/jido/topology/runtime.ex` defines the required call, add, activation, readiness, target, status, and member lookup operations.
 - `../jidoka_v3/apps/jidoka_session/lib/jidoka/session/store.ex` is prior art for a closed product Store.
 - `../jidoka_v3/apps/jidoka/lib/jidoka/runtime.ex` is prior art for an application-owned runtime boundary.
