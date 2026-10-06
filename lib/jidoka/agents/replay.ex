@@ -1,4 +1,4 @@
-defmodule Jidoka.Agents.Projection do
+defmodule Jidoka.Agents.Replay do
   @moduledoc """
   Pure Agent event replay for the Agent Store.
 

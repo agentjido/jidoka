@@ -1,5 +1,5 @@
 defmodule Jidoka.Agents.StoreContractTest do
-  use Jidoka.DataCase, async: false
+  use Jidoka.StorageCase, async: false
 
   alias Jidoka.Agents.{Agent, AgentEvent, Lowerer, Store, StoredAgent}
   alias JidokaTest.{AgentDocuments, AshData}

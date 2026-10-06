@@ -1,6 +1,6 @@
 ExUnit.start()
 
-repo = Jidoka.Data.repo()
+repo = Jidoka.Storage.repo()
 
 repo_config = Application.get_env(:jidoka, repo, [])
 

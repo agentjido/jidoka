@@ -1,7 +1,7 @@
-defmodule Jidoka.Data.MigratorTest do
-  use Jidoka.DataCase, async: false
+defmodule Jidoka.Release.MigratorTest do
+  use Jidoka.StorageCase, async: false
 
-  alias Jidoka.Data.Migrator
+  alias Jidoka.Release.Migrator
 
   test "release migration is idempotent for the selected target" do
     assert {:ok,
@@ -10,14 +10,14 @@ defmodule Jidoka.Data.MigratorTest do
               pending_versions: [],
               migrated_versions: [],
               backup: nil
-            }} = Migrator.run(lock?: false)
+            }} = Migrator.run()
 
-    assert target == Jidoka.Data.target()
+    assert target == Jidoka.Storage.target()
     assert :ok = Migrator.schema_check()
   end
 
   if Application.compile_env!(:jidoka, :storage).target == :desktop do
-    alias Jidoka.Data.SqliteBackup
+    alias Jidoka.Release.Backup
     alias JidokaTest.SqliteLifecycleRepo, as: LifecycleRepo
 
     setup do
@@ -50,7 +50,7 @@ defmodule Jidoka.Data.MigratorTest do
     test "pending migration creates and validates a backup before it changes data", context do
       runner = fn repo, path ->
         assert File.regular?(context.backup)
-        assert :ok = SqliteBackup.validate(context.backup)
+        assert :ok = Backup.validate(context.backup)
         Ecto.Migrator.run(repo, path, :up, all: true)
       end
 
@@ -62,7 +62,7 @@ defmodule Jidoka.Data.MigratorTest do
               }} = run_migrator(context, runner)
 
       assert backup == context.backup
-      assert :ok = SqliteBackup.validate(backup)
+      assert :ok = Backup.validate(backup)
 
       start_repo!()
 
@@ -85,7 +85,7 @@ defmodule Jidoka.Data.MigratorTest do
 
       runner = fn repo, _path ->
         assert File.regular?(context.backup)
-        assert :ok = SqliteBackup.validate(context.backup)
+        assert :ok = Backup.validate(context.backup)
 
         Ecto.Adapters.SQL.query!(
           repo,
@@ -106,7 +106,7 @@ defmodule Jidoka.Data.MigratorTest do
               {:migration_failed_and_restored, :injected_migration_failure, backup_sha256}} =
                run_migrator(context, runner)
 
-      assert backup_sha256 == SqliteBackup.manifest(context.backup).sha256
+      assert backup_sha256 == Backup.manifest(context.backup).sha256
 
       start_repo!()
 
@@ -126,7 +126,7 @@ defmodule Jidoka.Data.MigratorTest do
         backup_destination: context.backup,
         available_bytes: 10_000_000,
         runner: runner,
-        lock?: false
+        schema_check: fn -> :ok end
       )
     end
 

@@ -1,8 +1,9 @@
-defmodule Jidoka.Data.PostgresUpgradeTest do
-  use Jidoka.DataCase, async: false
+defmodule Jidoka.Storage.PostgresUpgradeTest do
+  use Jidoka.StorageCase, async: false
 
   if Application.compile_env!(:jidoka, :storage).target == :server do
     alias Jido.Persistence.Ecto, as: JidoEcto
+    alias Jido.Persistence.Store, as: PersistenceStore
     alias Jidoka.Agents.{Store, StoredAgent}
     alias JidokaTest.{AgentDocuments, PreAshFixture}
     alias JidokaTest.PreAshFixture.{Agent, AgentEvent}
@@ -64,11 +65,28 @@ defmodule Jidoka.Data.PostgresUpgradeTest do
 
       assert appended.id > legacy_start_event.id
       assert Repo.aggregate(AgentEvent, :count) == 8
-      assert {:ok, ^checkpoint_value} = JidoEcto.get(checkpoint_key, repo: Repo)
+      persistence = Jidoka.Storage.persistence()
+
+      assert {:ok, ^checkpoint_value, {:token, token}} =
+               PersistenceStore.read(persistence, checkpoint_key)
 
       next_checkpoint = <<0, 4, 0, 5>>
-      assert :ok = JidoEcto.put(checkpoint_key, next_checkpoint, repo: Repo)
+
+      assert :ok =
+               PersistenceStore.compare_and_swap(
+                 persistence,
+                 checkpoint_key,
+                 {:token, token},
+                 next_checkpoint
+               )
+
       assert {:ok, ^next_checkpoint} = JidoEcto.get(checkpoint_key, repo: Repo)
+
+      final_checkpoint = <<0, 6, 0, 7>>
+      assert :ok = JidoEcto.put(checkpoint_key, final_checkpoint, repo: Repo)
+
+      assert {:ok, ^final_checkpoint, {:token, _token}} =
+               PersistenceStore.read(persistence, checkpoint_key)
 
       assert migration_ledger() == ledger_before
       assert catalog_digest() == catalog_before
@@ -103,7 +121,7 @@ defmodule Jidoka.Data.PostgresUpgradeTest do
     end
   else
     test "PostgreSQL upgrade qualification belongs to the Server artifact" do
-      assert Jidoka.Data.target() == :desktop
+      assert Jidoka.Storage.target() == :desktop
     end
   end
 end

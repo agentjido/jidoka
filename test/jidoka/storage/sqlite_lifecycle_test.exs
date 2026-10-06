@@ -1,9 +1,9 @@
-defmodule Jidoka.Data.SqliteLifecycleTest do
+defmodule Jidoka.Storage.SqliteLifecycleTest do
   use ExUnit.Case, async: false
 
   if Application.compile_env!(:jidoka, :storage).target == :desktop do
     alias Jido.Persistence.Ecto, as: JidoEcto
-    alias Jidoka.Data.SqliteBackup
+    alias Jidoka.Release.Backup
     alias JidokaTest.PreAshFixture
     alias JidokaTest.PreAshFixture.Agent
     alias JidokaTest.SqliteLifecycleRepo, as: LifecycleRepo
@@ -49,14 +49,20 @@ defmodule Jidoka.Data.SqliteLifecycleTest do
       assert :ok = JidoEcto.put(checkpoint_key, second_checkpoint, repo: LifecycleRepo)
 
       assert {:ok, backup_manifest} =
-               SqliteBackup.create(
+               Backup.create(
                  repo: LifecycleRepo,
                  database: context.database,
                  destination: context.backup
                )
 
       assert backup_manifest.path == context.backup
-      assert :ok = SqliteBackup.validate(context.backup)
+      assert :ok = Backup.validate(context.backup)
+
+      assert {:error, :repo_running} =
+               Backup.restore(context.backup,
+                 repo: LifecycleRepo,
+                 database: context.database
+               )
 
       LifecycleRepo.insert!(%Agent{
         id: "after-backup",
@@ -80,11 +86,9 @@ defmodule Jidoka.Data.SqliteLifecycleTest do
       assert File.exists?(context.database <> "-shm")
 
       assert {:ok, restore} =
-               SqliteBackup.restore(context.backup,
+               Backup.restore(context.backup,
                  repo: LifecycleRepo,
-                 database: context.database,
-                 root: context.root,
-                 lock?: false
+                 database: context.database
                )
 
       assert File.dir?(restore.quarantine)
@@ -97,7 +101,7 @@ defmodule Jidoka.Data.SqliteLifecycleTest do
       assert LifecycleRepo.aggregate(Agent, :count) == 2
       refute LifecycleRepo.get(Agent, "after-backup")
       assert {:ok, ^second_checkpoint} = JidoEcto.get(checkpoint_key, repo: LifecycleRepo)
-      assert :ok = SqliteBackup.validate(context.database)
+      assert :ok = Backup.validate(context.database)
     end
 
     test "live WAL backup includes committed agent and checkpoint values", context do
@@ -151,7 +155,7 @@ defmodule Jidoka.Data.SqliteLifecycleTest do
                )
 
       assert {:ok, _manifest} =
-               SqliteBackup.create(
+               Backup.create(
                  repo: LifecycleRepo,
                  database: context.database,
                  destination: context.backup
@@ -225,7 +229,7 @@ defmodule Jidoka.Data.SqliteLifecycleTest do
     end
   else
     test "SQLite lifecycle qualification belongs to the Desktop artifact" do
-      assert Jidoka.Data.target() == :server
+      assert Jidoka.Storage.target() == :server
     end
   end
 end

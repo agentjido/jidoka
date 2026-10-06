@@ -1,13 +1,11 @@
 defmodule Jidoka.PersistenceTest do
-  use Jidoka.DataCase, async: false
+  use Jidoka.StorageCase, async: false
 
   alias Jido.Persistence.Store
   alias Jido.Topology.{Controller, Runtime}
 
   test "the Jido instance stores durable bytes through the selected Repo" do
-    repo = Jidoka.Data.repo()
-
-    assert {Jido.Persistence.Ecto, repo: ^repo} =
+    assert {AshJido.Persistence.Adapter, resource: Jidoka.Storage.JidoStore} =
              persistence = Jidoka.Jido.__jido_persistence__()
 
     assert {:ok, ^persistence} = Store.open(persistence)
@@ -15,9 +13,11 @@ defmodule Jidoka.PersistenceTest do
     key = "test:" <> Ecto.UUID.generate()
     assert {:error, :not_found} = Store.read(persistence, key)
     assert :ok = Store.compare_and_swap(persistence, key, :not_found, "first")
-    assert {:ok, "first", "first"} = Store.read(persistence, key)
-    assert :ok = Store.compare_and_swap(persistence, key, "first", "second")
-    assert {:ok, "second", "second"} = Store.read(persistence, key)
+    assert {:ok, "first", {:token, first_token}} = Store.read(persistence, key)
+    assert is_binary(first_token)
+    assert :ok = Store.compare_and_swap(persistence, key, {:token, first_token}, "second")
+    assert {:ok, "second", {:token, second_token}} = Store.read(persistence, key)
+    assert second_token != first_token
   end
 
   test "a Topology target update is durable" do
@@ -31,6 +31,7 @@ defmodule Jidoka.PersistenceTest do
 
     assert :ok = Controller.update(controller, Jidoka.Topology.new!(id: id))
     assert %{target_revision: 1} = Runtime.status(Jidoka.Jido, id)
-    assert Repo.aggregate(Jido.Persistence.Ecto.Record, :count) == 1
+    assert {:ok, records} = Jidoka.Storage.checkpoint_records()
+    assert length(records) == 1
   end
 end

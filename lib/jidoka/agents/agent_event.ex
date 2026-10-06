@@ -6,7 +6,7 @@ defmodule Jidoka.Agents.AgentEvent do
   @started_type "agent.started"
   @event_version 1
 
-  use Jidoka.Data.Resource, domain: Jidoka.Agents.Domain
+  use Jidoka.Resource, domain: Jidoka.Agents.Domain
 
   postgres do
     table("jidoka_agent_events")

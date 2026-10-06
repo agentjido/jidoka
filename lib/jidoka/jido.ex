@@ -4,5 +4,5 @@ defmodule Jidoka.Jido do
   use Jido,
     otp_app: :jidoka,
     namespace: "jidoka/primary",
-    persistence: {Jido.Persistence.Ecto, repo: Jidoka.Data.repo()}
+    persistence: Jidoka.Storage.persistence()
 end

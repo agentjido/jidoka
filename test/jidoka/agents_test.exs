@@ -1,5 +1,5 @@
 defmodule Jidoka.AgentsTest do
-  use Jidoka.DataCase, async: false
+  use Jidoka.StorageCase, async: false
 
   alias Jido.Topology.Runtime
   alias Jidoka.Agents

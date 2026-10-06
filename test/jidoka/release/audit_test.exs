@@ -1,9 +1,9 @@
-defmodule Jidoka.Data.AuditTest do
-  use Jidoka.DataCase, async: false
+defmodule Jidoka.Release.AuditTest do
+  use Jidoka.StorageCase, async: false
 
-  alias Jido.Persistence.Ecto, as: JidoEcto
+  alias Jido.Persistence.Store, as: PersistenceStore
   alias Jidoka.Agents.Store
-  alias Jidoka.Data.Audit
+  alias Jidoka.Release.Audit
   alias JidokaTest.AgentDocuments
 
   test "audit returns counts and digests without durable content" do
@@ -12,10 +12,18 @@ defmodule Jidoka.Data.AuditTest do
 
     assert {:ok, _agent} = Store.save(document)
     assert {:ok, _agent} = Store.start("audit-agent")
-    assert :ok = JidoEcto.put(<<0, 1, 2>>, <<255, 0, 7, 9>>, repo: Jidoka.Data.repo())
+    persistence = Jidoka.Storage.persistence()
+
+    assert :ok =
+             PersistenceStore.compare_and_swap(
+               persistence,
+               <<0, 1, 2>>,
+               :not_found,
+               <<255, 0, 7, 9>>
+             )
 
     assert {:ok, manifest} = Audit.run()
-    assert manifest.compiled_target == Jidoka.Data.target()
+    assert manifest.compiled_target == Jidoka.Storage.target()
     assert manifest.agent_count == 1
     assert manifest.event_count == 2
     assert manifest.checkpoint_count == 1

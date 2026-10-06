@@ -7,7 +7,7 @@ defmodule Jidoka.Application do
 
   @impl true
   def start(_type, _args) do
-    :ok = Jidoka.Data.Target.validate_runtime_target()
+    :ok = Jidoka.Storage.validate_runtime_target()
 
     children = children()
 
@@ -19,18 +19,17 @@ defmodule Jidoka.Application do
 
   @doc false
   def children do
-    [JidokaWeb.Telemetry] ++
-      data_lock_children() ++
-      [
-        Jidoka.Data.repo(),
-        {DNSCluster, query: Application.get_env(:jidoka, :dns_cluster_query) || :ignore},
-        {Phoenix.PubSub, name: Jidoka.PubSub},
-        Jidoka.Jido,
-        {Jidoka.Topology,
-         jido: Jidoka.Jido, id: Jidoka.Topology.topology().name, activation: :lazy},
-        {Jidoka.Agents.Startup, startup_options()},
-        JidokaWeb.Endpoint
-      ]
+    [
+      JidokaWeb.Telemetry,
+      Jidoka.Storage.repo(),
+      {DNSCluster, query: Application.get_env(:jidoka, :dns_cluster_query) || :ignore},
+      {Phoenix.PubSub, name: Jidoka.PubSub},
+      Jidoka.Jido,
+      {Jidoka.Topology,
+       jido: Jidoka.Jido, id: Jidoka.Topology.topology().name, activation: :lazy},
+      {Jidoka.Agents.Startup, startup_options()},
+      JidokaWeb.Endpoint
+    ]
   end
 
   # Tell Phoenix to update the endpoint configuration
@@ -46,12 +45,5 @@ defmodule Jidoka.Application do
       load_seeds: Application.get_env(:jidoka, :load_seeds, true),
       load_agents: Application.get_env(:jidoka, :load_agents, true)
     ]
-  end
-
-  defp data_lock_children do
-    case Application.fetch_env!(:jidoka, :storage).target do
-      :desktop -> [Jidoka.Data.DesktopLock]
-      :server -> []
-    end
   end
 end

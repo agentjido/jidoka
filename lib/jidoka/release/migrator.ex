@@ -1,12 +1,19 @@
-defmodule Jidoka.Data.Migrator do
+defmodule Jidoka.Release.Migrator do
   @moduledoc """
   Runs the one packaged migration set through a release-safe boundary.
 
-  Server migration is explicit. Desktop migration holds the data-root lock and
-  creates a validated backup before it changes an existing schema.
+  Server migration is explicit. Desktop migration creates a validated backup
+  before it changes an existing schema.
   """
 
-  alias Jidoka.Data.{DesktopLock, SchemaCheck, SqliteBackup}
+  alias Jidoka.Release.Backup
+  alias Jidoka.Agents.Store
+
+  @required_queries [
+    "SELECT id, name, description, definition, initial_state, enabled, activation, version, inserted_at, updated_at FROM jidoka_agents WHERE 1 = 0",
+    "SELECT id, subject_type, subject_id, subject_version, event_type, event_version, data, metadata, inserted_at FROM jidoka_agent_events WHERE 1 = 0",
+    "SELECT key, value, write_token FROM jido_persistence_records WHERE 1 = 0"
+  ]
 
   defmodule Error do
     @moduledoc false
@@ -16,15 +23,8 @@ defmodule Jidoka.Data.Migrator do
   @doc "Runs all pending migrations for the compiled storage target."
   @spec run(keyword()) :: {:ok, map()} | {:error, term()}
   def run(opts \\ []) when is_list(opts) do
-    with :ok <- Jidoka.Data.Target.validate_runtime_target() do
-      operation = fn -> run_locked(opts) end
-
-      if desktop?() and Keyword.get(opts, :lock?, true),
-        do:
-          DesktopLock.with_lock(operation,
-            root: Keyword.get(opts, :root, DesktopLock.data_root())
-          ),
-        else: operation.()
+    with :ok <- Jidoka.Storage.validate_runtime_target() do
+      run_migration(opts)
     end
   end
 
@@ -37,25 +37,50 @@ defmodule Jidoka.Data.Migrator do
     end
   end
 
-  @doc "Runs the startup schema check with only the selected Repo started."
+  @doc "Checks the schema, and starts only the selected Repo when needed."
   @spec schema_check(keyword()) :: :ok | {:error, term()}
   def schema_check(opts \\ []) do
-    repo = Keyword.get(opts, :repo, Jidoka.Data.repo())
+    repo = Keyword.get(opts, :repo, Jidoka.Storage.repo())
 
-    case Ecto.Migrator.with_repo(repo, fn _started_repo -> SchemaCheck.run() end) do
-      {:ok, result, _apps} -> result
-      {:error, _reason} -> {:error, {:schema_check_failed, :repo_start}}
+    if Process.whereis(repo) do
+      check_schema(opts)
+    else
+      case Ecto.Migrator.with_repo(repo, fn _started_repo -> check_schema(opts) end) do
+        {:ok, result, _apps} -> result
+        {:error, _reason} -> {:error, {:schema_check_failed, :repo_start}}
+      end
     end
   rescue
     _exception -> {:error, {:schema_check_failed, :repo_start}}
   end
 
   @doc false
-  @spec migration_path() :: Path.t()
-  def migration_path, do: Ecto.Migrator.migrations_path(Jidoka.Data.repo())
+  @spec check_schema(keyword()) :: :ok | {:error, term()}
+  def check_schema(opts \\ []) do
+    repo = Keyword.get(opts, :repo, Jidoka.Storage.repo())
+    path = Keyword.get(opts, :migration_path, migration_path())
 
-  defp run_locked(opts) do
-    repo = Keyword.get(opts, :repo, Jidoka.Data.repo())
+    migrations =
+      Keyword.get(opts, :migrations, fn -> Ecto.Migrator.migrations(repo, path) end)
+
+    query = Keyword.get(opts, :query, &Ecto.Adapters.SQL.query/3)
+
+    with :ok <- Store.transaction_contract(),
+         :ok <- check_migrations(migrations.()),
+         :ok <- check_queries(repo, query),
+         :ok <- check_integrity(repo, query) do
+      :ok
+    end
+  rescue
+    _exception -> {:error, {:schema_check_failed, :unavailable}}
+  end
+
+  @doc false
+  @spec migration_path() :: Path.t()
+  def migration_path, do: Jidoka.Storage.migration_path()
+
+  defp run_migration(opts) do
+    repo = Keyword.get(opts, :repo, Jidoka.Storage.repo())
 
     case Ecto.Migrator.with_repo(repo, fn started_repo -> migrate(started_repo, opts) end) do
       {:ok, {:ok, result}, _apps} ->
@@ -92,11 +117,16 @@ defmodule Jidoka.Data.Migrator do
   end
 
   defp migrate_prepared(repo, path, pending, backup, opts) do
+    schema_check =
+      Keyword.get(opts, :schema_check, fn ->
+        check_schema(repo: repo, migration_path: path)
+      end)
+
     with {:ok, migrated} <- run_migrations(repo, path, opts),
-         :ok <- SchemaCheck.run() do
+         :ok <- schema_check.() do
       {:ok,
        %{
-         target: Jidoka.Data.target(),
+         target: Jidoka.Storage.target(),
          pending_versions: pending,
          migrated_versions: migrated,
          backup: backup
@@ -115,11 +145,11 @@ defmodule Jidoka.Data.Migrator do
   defp prepare_backup(repo, _pending, opts) do
     if desktop?() and existing_desktop_schema?(repo) do
       backup_opts =
-        [repo: repo, database: Keyword.get(opts, :database, DesktopLock.database_path())]
+        [repo: repo, database: Keyword.get(opts, :database, Jidoka.Storage.database_path())]
         |> maybe_put(:destination, Keyword.get(opts, :backup_destination))
         |> maybe_put(:available_bytes, Keyword.get(opts, :available_bytes))
 
-      case SqliteBackup.create(backup_opts) do
+      case Backup.create(backup_opts) do
         {:ok, backup} ->
           {:ok, backup}
 
@@ -155,12 +185,10 @@ defmodule Jidoka.Data.Migrator do
   defp restore_after_failure(repo, backup, reason, opts) do
     restore_opts = [
       repo: repo,
-      lock?: false,
-      database: Keyword.get(opts, :database, DesktopLock.database_path()),
-      root: Keyword.get(opts, :root, DesktopLock.data_root())
+      database: Keyword.get(opts, :database, Jidoka.Storage.database_path())
     ]
 
-    case SqliteBackup.restore(backup.path, restore_opts) do
+    case Backup.restore(backup.path, restore_opts) do
       {:ok, _manifest} ->
         {:error, {:migration_failed_and_restored, reason, backup.sha256}}
 
@@ -176,6 +204,40 @@ defmodule Jidoka.Data.Migrator do
       _migration -> []
     end)
     |> Enum.sort()
+  end
+
+  defp check_migrations([]), do: {:error, {:schema_check_failed, :missing_migrations}}
+
+  defp check_migrations(migrations) when is_list(migrations) do
+    pending = for {status, version, _name} <- migrations, status != :up, do: version
+
+    if pending == [],
+      do: :ok,
+      else: {:error, {:schema_check_failed, {:pending_migrations, Enum.sort(pending)}}}
+  end
+
+  defp check_migrations(_migrations), do: {:error, {:schema_check_failed, :migrations}}
+
+  defp check_queries(repo, query) do
+    Enum.reduce_while(@required_queries, :ok, fn statement, :ok ->
+      case query.(repo, statement, []) do
+        {:ok, _result} -> {:cont, :ok}
+        {:error, _reason} -> {:halt, {:error, {:schema_check_failed, :required_tables}}}
+      end
+    end)
+  end
+
+  defp check_integrity(repo, query) do
+    case Application.fetch_env!(:jidoka, :storage).target do
+      :server ->
+        :ok
+
+      :desktop ->
+        case query.(repo, "PRAGMA quick_check", []) do
+          {:ok, %{rows: [["ok"]]}} -> :ok
+          _result -> {:error, {:schema_check_failed, :integrity}}
+        end
+    end
   end
 
   defp desktop? do

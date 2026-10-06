@@ -12,11 +12,8 @@ defmodule Jidoka.ApplicationTest do
     assert endpoint_index == startup_index + 1
     refute Enum.any?(children, &match?({Task, _operation}, &1))
 
-    if Application.fetch_env!(:jidoka, :storage).target == :desktop do
-      lock_index = Enum.find_index(children, &(&1 == Jidoka.Data.DesktopLock))
-      repo_index = Enum.find_index(children, &(&1 == Jidoka.SqliteRepo))
-      assert lock_index < repo_index
-    end
+    assert Jidoka.Storage.repo() in children
+    assert Enum.at(children, 1) == Jidoka.Storage.repo()
   end
 
   test "startup stops at the first failed stage" do

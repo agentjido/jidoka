@@ -1,4 +1,4 @@
-defmodule Jidoka.Data.SqliteBackup do
+defmodule Jidoka.Release.Backup do
   @moduledoc """
   Creates and restores validated SQLite backups for the Desktop artifact.
 
@@ -6,15 +6,13 @@ defmodule Jidoka.Data.SqliteBackup do
   a validated staging file and keeps the replaced database set in quarantine.
   """
 
-  alias Jidoka.Data.DesktopLock
-
   @required_tables ["jido_persistence_records", "jidoka_agent_events", "jidoka_agents"]
 
   @doc "Creates and validates a new backup without replacing an older backup."
   @spec create(keyword()) :: {:ok, map()} | {:error, term()}
   def create(opts \\ []) do
-    repo = Keyword.get(opts, :repo, Jidoka.SqliteRepo)
-    database = Keyword.get(opts, :database, DesktopLock.database_path())
+    repo = Keyword.get(opts, :repo, Jidoka.Storage.repo())
+    database = Keyword.get(opts, :database, Jidoka.Storage.database_path())
     destination = Keyword.get(opts, :destination) || default_destination(database)
     temporary = destination <> ".tmp-#{System.unique_integer([:positive])}"
 
@@ -79,17 +77,17 @@ defmodule Jidoka.Data.SqliteBackup do
   @doc "Restores a validated backup while the selected Repo is stopped."
   @spec restore(Path.t(), keyword()) :: {:ok, map()} | {:error, term()}
   def restore(source, opts \\ []) when is_binary(source) do
-    if Process.whereis(Keyword.get(opts, :repo, Jidoka.SqliteRepo)) do
-      {:error, :repo_running}
-    else
-      operation = fn -> restore_locked(source, opts) end
+    repo = Keyword.get(opts, :repo, Jidoka.Storage.repo())
 
-      if Keyword.get(opts, :lock?, true),
-        do:
-          DesktopLock.with_lock(operation,
-            root: Keyword.get(opts, :root, DesktopLock.data_root())
-          ),
-        else: operation.()
+    cond do
+      repo == Jidoka.Storage.repo() and Process.whereis(Jidoka.Supervisor) ->
+        {:error, :application_running}
+
+      Process.whereis(repo) ->
+        {:error, :repo_running}
+
+      true ->
+        restore_stopped(source, opts)
     end
   end
 
@@ -105,8 +103,8 @@ defmodule Jidoka.Data.SqliteBackup do
     }
   end
 
-  defp restore_locked(source, opts) do
-    database = Keyword.get(opts, :database, DesktopLock.database_path())
+  defp restore_stopped(source, opts) do
+    database = Keyword.get(opts, :database, Jidoka.Storage.database_path())
     state = Path.dirname(database)
     staging = Path.join(state, ".restore-#{System.unique_integer([:positive])}.sqlite3")
 

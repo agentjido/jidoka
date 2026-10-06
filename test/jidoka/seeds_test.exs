@@ -1,5 +1,5 @@
 defmodule Jidoka.SeedsTest do
-  use Jidoka.DataCase, async: false
+  use Jidoka.StorageCase, async: false
 
   alias Jidoka.{Agents, Seeds}
   alias Jidoka.Agents.{Agent, AgentEvent}

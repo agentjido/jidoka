@@ -28,7 +28,7 @@ defmodule JidokaWeb.ConnCase do
   end
 
   setup tags do
-    Jidoka.DataCase.setup_sandbox(tags)
+    Jidoka.StorageCase.setup_sandbox(tags)
     {:ok, conn: Phoenix.ConnTest.build_conn()}
   end
 end

@@ -1,4 +1,4 @@
-defmodule Jidoka.DataCase do
+defmodule Jidoka.StorageCase do
   @moduledoc """
   This module defines the setup for tests requiring
   access to the application's data layer.
@@ -13,7 +13,7 @@ defmodule Jidoka.DataCase do
   use ExUnit.CaseTemplate
 
   using do
-    repo = Jidoka.Data.repo()
+    repo = Jidoka.Storage.repo()
 
     quote do
       alias unquote(repo), as: Repo
@@ -21,12 +21,12 @@ defmodule Jidoka.DataCase do
       import Ecto
       import Ecto.Changeset
       import Ecto.Query
-      import Jidoka.DataCase
+      import Jidoka.StorageCase
     end
   end
 
   setup tags do
-    Jidoka.DataCase.setup_sandbox(tags)
+    Jidoka.StorageCase.setup_sandbox(tags)
     :ok
   end
 
@@ -34,7 +34,7 @@ defmodule Jidoka.DataCase do
   Sets up the sandbox based on the test tags.
   """
   def setup_sandbox(tags) do
-    repo = Jidoka.Data.repo()
+    repo = Jidoka.Storage.repo()
 
     target = :jidoka |> Application.fetch_env!(:storage) |> Map.fetch!(:target)
 
@@ -61,7 +61,7 @@ defmodule Jidoka.DataCase do
   end
 
   defp adapter_application do
-    Map.fetch!(%{server: :postgrex, desktop: :ecto_sqlite3}, Jidoka.Data.target())
+    Map.fetch!(%{server: :postgrex, desktop: :ecto_sqlite3}, Jidoka.Storage.target())
   end
 
   defp reset_sqlite!(repo) do

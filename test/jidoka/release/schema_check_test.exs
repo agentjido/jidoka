@@ -1,18 +1,20 @@
-defmodule Jidoka.Data.SchemaCheckTest do
-  use Jidoka.DataCase, async: false
+defmodule Jidoka.Release.SchemaCheckTest do
+  use Jidoka.StorageCase, async: false
 
-  alias Jidoka.Data.SchemaCheck
+  alias Jidoka.Release.Migrator
 
   test "the selected migrated schema passes the startup check" do
-    assert :ok = SchemaCheck.run()
+    assert :ok = Migrator.schema_check()
   end
 
   test "pending migrations and missing tables stop startup" do
     assert {:error, {:schema_check_failed, {:pending_migrations, [2]}}} =
-             SchemaCheck.run(migrations: fn -> [{:up, 1, "first"}, {:down, 2, "second"}] end)
+             Migrator.check_schema(
+               migrations: fn -> [{:up, 1, "first"}, {:down, 2, "second"}] end
+             )
 
     assert {:error, {:schema_check_failed, :required_tables}} =
-             SchemaCheck.run(
+             Migrator.check_schema(
                migrations: fn -> [{:up, 1, "first"}] end,
                query: fn _repo, _statement, _params -> {:error, :missing} end
              )

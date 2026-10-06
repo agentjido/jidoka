@@ -26,7 +26,7 @@ defmodule Jidoka.Agents.Startup do
   @doc "Runs the ordered startup checks and reconciliation work."
   @spec run(keyword()) :: :ok | {:error, term()}
   def run(opts \\ []) do
-    schema_check = Keyword.get(opts, :schema_check, &Jidoka.Data.SchemaCheck.run/0)
+    schema_check = Keyword.get(opts, :schema_check, &Jidoka.Release.Migrator.schema_check/0)
     seed_import = Keyword.get(opts, :seed_import, &Jidoka.Seeds.load/0)
     agent_load = Keyword.get(opts, :agent_load, &Jidoka.Agents.load/0)
 

@@ -3,9 +3,9 @@ defmodule Jidoka.RuntimeConfigTest do
 
   test "the compiled artifact exposes one matching release name" do
     expected_release =
-      Map.fetch!(%{server: :jidoka_server, desktop: :jidoka_desktop}, Jidoka.Data.target())
+      Map.fetch!(%{server: :jidoka_server, desktop: :jidoka_desktop}, Jidoka.Storage.target())
 
-    assert Jidoka.Data.release() == expected_release
-    assert Jidoka.Data.config_target().mix_target in [:host, Jidoka.Data.target()]
+    assert Jidoka.Storage.release() == expected_release
+    assert Jidoka.Storage.config_target().mix_target in [:host, Jidoka.Storage.target()]
   end
 end

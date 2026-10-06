@@ -1,22 +1,23 @@
-defmodule Jidoka.Data.SchemaCompatibilityTest do
+defmodule Jidoka.Storage.SchemaCompatibilityTest do
   use ExUnit.Case, async: false
 
   alias Jido.Persistence.Ecto, as: JidoEcto
+  alias Jido.Persistence.Store, as: PersistenceStore
   alias Jidoka.Agents.{Agent, AgentEvent, Domain}
   alias JidokaTest.{AgentDocuments, LegacyEctoSchema}
   alias JidokaTest.PreAshFixture.Agent, as: LegacyAgent
   alias JidokaTest.PreAshFixture.AgentEvent, as: LegacyAgentEvent
 
   setup do
-    repo = Jidoka.Data.repo()
-    :ok = Jidoka.DataCase.setup_sandbox(%{async: false})
+    repo = Jidoka.Storage.repo()
+    :ok = Jidoka.StorageCase.setup_sandbox(%{async: false})
     {:ok, repo: repo}
   end
 
   test "shared resources retain the legacy model and selected data layer" do
     assert Ash.Domain.Info.resources(Domain) == [Agent, AgentEvent]
-    assert Ash.DataLayer.data_layer(Agent) == Jidoka.Data.data_layer()
-    assert Ash.DataLayer.data_layer(AgentEvent) == Jidoka.Data.data_layer()
+    assert Ash.DataLayer.data_layer(Agent) == Jidoka.Storage.data_layer()
+    assert Ash.DataLayer.data_layer(AgentEvent) == Jidoka.Storage.data_layer()
 
     assert AshPostgres.DataLayer.Info.table(Agent) == "jidoka_agents"
     assert AshPostgres.DataLayer.Info.repo(Agent, :read) == Jidoka.Repo
@@ -97,6 +98,16 @@ defmodule Jidoka.Data.SchemaCompatibilityTest do
     value = <<255, 0, 7, 9>>
     assert :ok = JidoEcto.put(key, value, repo: repo)
     assert {:ok, ^value} = JidoEcto.get(key, repo: repo)
+
+    persistence = Jidoka.Storage.persistence()
+    assert {:ok, ^value, {:token, token}} = PersistenceStore.read(persistence, key)
+
+    next_value = <<255, 0, 8, 9>>
+
+    assert :ok =
+             PersistenceStore.compare_and_swap(persistence, key, {:token, token}, next_value)
+
+    assert {:ok, ^next_value} = JidoEcto.get(key, repo: repo)
   end
 
   defp legacy_columns(resource) do

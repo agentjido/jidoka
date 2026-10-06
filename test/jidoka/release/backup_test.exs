@@ -1,9 +1,9 @@
-defmodule Jidoka.Data.SqliteBackupTest do
-  use Jidoka.DataCase, async: false
+defmodule Jidoka.Release.BackupTest do
+  use Jidoka.StorageCase, async: false
 
   if Application.compile_env!(:jidoka, :storage).target == :desktop do
     alias Jidoka.Agents.Store
-    alias Jidoka.Data.{DesktopLock, SqliteBackup}
+    alias Jidoka.Release.Backup
     alias JidokaTest.AgentDocuments
 
     setup do
@@ -18,21 +18,21 @@ defmodule Jidoka.Data.SqliteBackupTest do
       destination = Path.join(root, "backup.sqlite3")
 
       assert {:ok, manifest} =
-               SqliteBackup.create(
+               Backup.create(
                  repo: Jidoka.SqliteRepo,
-                 database: DesktopLock.database_path(),
+                 database: Jidoka.Storage.database_path(),
                  destination: destination
                )
 
       assert manifest.path == destination
       assert manifest.bytes > 0
       assert manifest.sha256 =~ ~r/^[a-f0-9]{64}$/
-      assert :ok = SqliteBackup.validate(destination)
+      assert :ok = Backup.validate(destination)
 
       assert {:error, :backup_exists} =
-               SqliteBackup.create(
+               Backup.create(
                  repo: Jidoka.SqliteRepo,
-                 database: DesktopLock.database_path(),
+                 database: Jidoka.Storage.database_path(),
                  destination: destination
                )
     end
@@ -41,9 +41,9 @@ defmodule Jidoka.Data.SqliteBackupTest do
       destination = Path.join(root, "no-space.sqlite3")
 
       assert {:error, {:insufficient_space, _required}} =
-               SqliteBackup.create(
+               Backup.create(
                  repo: Jidoka.SqliteRepo,
-                 database: DesktopLock.database_path(),
+                 database: Jidoka.Storage.database_path(),
                  destination: destination,
                  available_bytes: 1
                )
@@ -51,14 +51,18 @@ defmodule Jidoka.Data.SqliteBackupTest do
       refute File.exists?(destination)
     end
 
+    test "restore refuses to run while the Jidoka application is running" do
+      assert {:error, :application_running} = Backup.restore("not-read")
+    end
+
     test "restore validates staging and quarantines the replaced database", %{root: root} do
       assert {:ok, _agent} = Store.save(AgentDocuments.greeter("first", "First"))
       first = Path.join(root, "first.sqlite3")
 
       assert {:ok, _manifest} =
-               SqliteBackup.create(
+               Backup.create(
                  repo: Jidoka.SqliteRepo,
-                 database: DesktopLock.database_path(),
+                 database: Jidoka.Storage.database_path(),
                  destination: first
                )
 
@@ -66,21 +70,19 @@ defmodule Jidoka.Data.SqliteBackupTest do
       current = Path.join(root, "current.sqlite3")
 
       assert {:ok, _manifest} =
-               SqliteBackup.create(
+               Backup.create(
                  repo: Jidoka.SqliteRepo,
-                 database: DesktopLock.database_path(),
+                 database: Jidoka.Storage.database_path(),
                  destination: current
                )
 
       assert {:ok, result} =
-               SqliteBackup.restore(first,
+               Backup.restore(first,
                  repo: Jidoka.NonRunningRepo,
-                 database: current,
-                 root: root,
-                 lock?: false
+                 database: current
                )
 
-      assert :ok = SqliteBackup.validate(current)
+      assert :ok = Backup.validate(current)
       assert File.dir?(result.quarantine)
       assert File.exists?(Path.join(result.quarantine, "current.sqlite3"))
       assert agent_count(current) == 1
@@ -90,14 +92,12 @@ defmodule Jidoka.Data.SqliteBackupTest do
       File.write!(corrupt, "not a database")
 
       assert {:error, :invalid_backup} =
-               SqliteBackup.restore(corrupt,
+               Backup.restore(corrupt,
                  repo: Jidoka.NonRunningRepo,
-                 database: current,
-                 root: root,
-                 lock?: false
+                 database: current
                )
 
-      assert SqliteBackup.manifest(current).sha256 == before_digest
+      assert Backup.manifest(current).sha256 == before_digest
     end
 
     defp agent_count(path) do
@@ -110,7 +110,7 @@ defmodule Jidoka.Data.SqliteBackupTest do
     end
   else
     test "SQLite backup operations belong to the Desktop artifact" do
-      assert Jidoka.Data.target() == :server
+      assert Jidoka.Storage.target() == :server
     end
   end
 end

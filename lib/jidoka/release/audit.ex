@@ -1,4 +1,4 @@
-defmodule Jidoka.Data.Audit do
+defmodule Jidoka.Release.Audit do
   @moduledoc """
   Produces redacted, read-only storage evidence for release qualification.
 
@@ -6,56 +6,37 @@ defmodule Jidoka.Data.Audit do
   database credentials, or checkpoint bytes.
   """
 
-  require Ash.Query
-
-  alias Jidoka.Agents.{Agent, AgentEvent, Domain, Projection, StoredAgent}
+  alias Jidoka.Agents.{Store, StoredAgent}
 
   @doc "Reads the selected database and returns a redacted evidence manifest."
   @spec run() :: {:ok, map()} | {:error, term()}
   def run do
-    repo = Jidoka.Data.repo()
+    repo = Jidoka.Storage.repo()
 
-    with {:ok, agents} <- read_agents(),
-         {:ok, events} <- read_events(),
-         :ok <- event_continuity(events),
-         {:ok, replayed} <- Projection.replay(events),
+    with {:ok, snapshot} <- Store.audit_snapshot(),
+         :ok <- event_continuity(snapshot.events),
          {:ok, versions} <- migration_versions(repo),
-         checkpoints <- repo.all(Jido.Persistence.Ecto.Record) do
+         {:ok, checkpoints} <- Jidoka.Storage.checkpoint_records() do
       {:ok,
        %{
          artifact_version: to_string(Application.spec(:jidoka, :vsn)),
-         compiled_target: Jidoka.Data.target(),
+         compiled_target: Jidoka.Storage.target(),
          migration_versions: versions,
-         agent_count: length(agents),
-         enabled_agent_count: Enum.count(agents, & &1.enabled),
-         event_count: length(events),
+         agent_count: length(snapshot.agents),
+         enabled_agent_count: Enum.count(snapshot.agents, & &1.enabled),
+         event_count: length(snapshot.events),
          checkpoint_count: length(checkpoints),
          event_continuity: true,
-         schema_fingerprint: digest(schema_value(versions)),
-         agent_digest: digest(Enum.map(agents, &agent_value/1)),
-         event_digest: digest(Enum.map(events, &event_value/1)),
-         replay_digest: digest(Enum.map(replayed, &StoredAgent.comparable/1)),
+         schema_fingerprint: digest(schema_value(versions, snapshot.schema)),
+         agent_digest: digest(Enum.map(snapshot.agents, &StoredAgent.comparable/1)),
+         event_digest: digest(snapshot.events),
+         replay_digest: digest(Enum.map(snapshot.replayed, &StoredAgent.comparable/1)),
          checkpoint_digest: digest(Enum.map(checkpoints, &checkpoint_value/1)),
          audited_at: DateTime.utc_now() |> DateTime.to_iso8601()
        }}
     end
   rescue
     _exception -> {:error, :audit_failed}
-  end
-
-  defp read_agents do
-    Agent
-    |> Ash.Query.sort(:id)
-    |> Ash.read(domain: Domain, authorize?: false)
-  end
-
-  defp read_events do
-    subject_type = AgentEvent.subject_type()
-
-    AgentEvent
-    |> Ash.Query.filter(subject_type == ^subject_type)
-    |> Ash.Query.sort([:subject_id, :subject_version, :id])
-    |> Ash.read(domain: Domain, authorize?: false)
   end
 
   defp event_continuity(events) do
@@ -82,44 +63,17 @@ defmodule Jidoka.Data.Audit do
     end
   end
 
-  defp agent_value(agent) do
-    agent
-    |> StoredAgent.from_record()
-    |> StoredAgent.comparable()
-  end
-
-  defp event_value(event) do
-    Map.take(event, [
-      :id,
-      :subject_type,
-      :subject_id,
-      :subject_version,
-      :event_type,
-      :event_version,
-      :data,
-      :metadata,
-      :inserted_at
-    ])
-  end
-
   defp checkpoint_value(record) do
     %{key: record.key, value: record.value, write_token: record.write_token}
   end
 
-  defp schema_value(versions) do
+  defp schema_value(versions, resource_schema) do
     %{
       migration_versions: versions,
-      agents: resource_attributes(Agent),
-      events: resource_attributes(AgentEvent),
-      checkpoints: Jido.Persistence.Ecto.Record.__schema__(:fields)
+      agents: resource_schema.agents,
+      events: resource_schema.events,
+      checkpoints: [:key, :value, :write_token]
     }
-  end
-
-  defp resource_attributes(resource) do
-    resource
-    |> Ash.Resource.Info.attributes()
-    |> Enum.map(&{&1.name, &1.type, &1.allow_nil?})
-    |> Enum.sort()
   end
 
   defp digest(value) do

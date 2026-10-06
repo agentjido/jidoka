@@ -1,5 +1,5 @@
-defmodule Jidoka.Agents.ProjectionTest do
-  use Jidoka.DataCase, async: false
+defmodule Jidoka.Agents.ReplayTest do
+  use Jidoka.StorageCase, async: false
 
   alias Jidoka.Agents.{Agent, AgentEvent, Store, StoredAgent}
   alias JidokaTest.{AgentDocuments, AshData}

@@ -8,7 +8,7 @@ defmodule Jidoka.Agents.Store do
 
   require Ash.Query
 
-  alias Jidoka.Agents.{Agent, AgentEvent, Domain, Error, Lowerer, Lowering, Projection}
+  alias Jidoka.Agents.{Agent, AgentEvent, Domain, Error, Lowerer, Lowering, Replay}
   alias Jidoka.Agents.StoredAgent
 
   @storage Application.compile_env!(:jidoka, :storage)
@@ -161,6 +161,27 @@ defmodule Jidoka.Agents.Store do
       else: {:error, Error.storage()}
   end
 
+  @doc false
+  @spec audit_snapshot() :: {:ok, map()} | {:error, term()}
+  def audit_snapshot do
+    with {:ok, agents} <- list(),
+         {:ok, events} <- read_events(),
+         {:ok, replayed} <- Replay.replay(events) do
+      {:ok,
+       %{
+         agents: agents,
+         events: Enum.map(events, &event_value/1),
+         replayed: replayed,
+         schema: %{
+           agents: resource_attributes(Agent),
+           events: resource_attributes(AgentEvent)
+         }
+       }}
+    end
+  rescue
+    _exception -> {:error, Error.storage()}
+  end
+
   defp save_in_transaction(lowering, opts) do
     activation = Keyword.get(opts, :activation, :lazy)
     attrs = agent_attributes(lowering, activation)
@@ -299,10 +320,31 @@ defmodule Jidoka.Agents.Store do
   end
 
   defp replay(events) do
-    case Projection.replay(events) do
+    case Replay.replay(events) do
       {:ok, agents} -> {:ok, agents}
       {:error, reason} -> halt(reason)
     end
+  end
+
+  defp event_value(event) do
+    Map.take(event, [
+      :id,
+      :subject_type,
+      :subject_id,
+      :subject_version,
+      :event_type,
+      :event_version,
+      :data,
+      :metadata,
+      :inserted_at
+    ])
+  end
+
+  defp resource_attributes(resource) do
+    resource
+    |> Ash.Resource.Info.attributes()
+    |> Enum.map(&{&1.name, &1.type, &1.allow_nil?})
+    |> Enum.sort()
   end
 
   defp replace_projection(agents, opts) do
