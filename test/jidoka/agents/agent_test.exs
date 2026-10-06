@@ -1,9 +1,8 @@
 defmodule Jidoka.Agents.AgentTest do
   use Jidoka.DataCase, async: false
 
-  alias Jidoka.Agents.Lowerer
-  alias Jidoka.Agents.Legacy.Agent
-  alias JidokaTest.AgentDocuments
+  alias Jidoka.Agents.{Lowerer, Store, StoredAgent}
+  alias JidokaTest.{AgentDocuments, AshData}
 
   test "stores the product definition and explicit initial state" do
     request =
@@ -12,10 +11,9 @@ defmodule Jidoka.Agents.AgentTest do
       |> put_in(["initial_state", "greetings"], 3)
       |> put_in(["initial_state", "last_message"], "Before boot")
 
-    assert {:ok, spec} =
-             request |> Agent.create_changeset(activation: :eager) |> Repo.insert()
+    assert {:ok, spec} = Store.save(request, activation: :eager)
 
-    assert %Agent{
+    assert %StoredAgent{
              id: "alice",
              name: "Alice",
              enabled: false,
@@ -36,7 +34,7 @@ defmodule Jidoka.Agents.AgentTest do
     assert spec.definition["version"] == 1
     assert spec.definition["schema"]["type"] == "object"
 
-    assert {:ok, lowering} = spec |> Agent.document() |> Lowerer.lower()
+    assert {:ok, lowering} = spec |> StoredAgent.document() |> Lowerer.lower()
     assert lowering.document["initial_state"]["greetings"] == 3
     assert lowering.initial_state.data["last_message"] == "Before boot"
     refute Map.has_key?(lowering.document, "enabled")
@@ -49,11 +47,8 @@ defmodule Jidoka.Agents.AgentTest do
       |> AgentDocuments.greeter("Unsafe")
       |> put_in(["routes", Access.at(0), "action_id"], "actions/unknown/v1")
 
-    changeset = Agent.create_changeset(request)
-
-    refute changeset.valid?
-    assert %{definition: [_message]} = errors_on(changeset)
-    refute Repo.get(Agent, "unsafe")
+    assert {:error, _reason} = Store.save(request)
+    refute AshData.agent("unsafe")
   end
 
   test "rejects values that JSON storage would change" do
@@ -62,9 +57,6 @@ defmodule Jidoka.Agents.AgentTest do
       |> AgentDocuments.greeter("Unsafe default")
       |> put_in(["routes", Access.at(0), "defaults"], %{"message" => :message})
 
-    changeset = Agent.create_changeset(request)
-
-    refute changeset.valid?
-    assert %{definition: [_message]} = errors_on(changeset)
+    assert {:error, _reason} = Store.save(request)
   end
 end

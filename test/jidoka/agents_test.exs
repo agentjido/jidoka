@@ -3,8 +3,8 @@ defmodule Jidoka.AgentsTest do
 
   alias Jido.Topology.Runtime
   alias Jidoka.Agents
-  alias Jidoka.Agents.Legacy.{Agent, AgentEvent}
-  alias JidokaTest.AgentDocuments
+  alias Jidoka.Agents.{Agent, AgentEvent}
+  alias JidokaTest.{AgentDocuments, AshData}
 
   test "save and start are separate product operations" do
     topology_id = "save-start-test/" <> Ecto.UUID.generate()
@@ -31,10 +31,10 @@ defmodule Jidoka.AgentsTest do
             }} =
              Agents.save(AgentDocuments.greeter("alice", "Alice"))
 
-    assert %Agent{enabled: false, version: 1} = Repo.get!(Agent, "alice")
+    assert %Agent{enabled: false, version: 1} = AshData.agent("alice")
 
     assert %AgentEvent{event_type: "agent.created", subject_version: 1} =
-             Repo.one(AgentEvent)
+             AshData.events() |> List.first()
 
     assert %{agents: 0} = Runtime.status(Jidoka.Jido, topology_id)
     assert :ok = Agents.load(opts)
@@ -44,8 +44,8 @@ defmodule Jidoka.AgentsTest do
     assert {:ok, %{id: "alice", status: :dormant}} =
              Agents.start("alice", opts)
 
-    assert %Agent{enabled: true, version: 2} = Repo.get!(Agent, "alice")
-    assert Repo.aggregate(AgentEvent, :count) == 2
+    assert %Agent{enabled: true, version: 2} = AshData.agent("alice")
+    assert AshData.count(AgentEvent) == 2
     assert %{agents: 1, dormant_members: 1} = Runtime.status(Jidoka.Jido, topology_id)
   end
 
@@ -56,8 +56,8 @@ defmodule Jidoka.AgentsTest do
     assert {:error, {:agent_saved_but_not_started, ^id, _reason}} =
              Agents.create(AgentDocuments.greeter(id, "Saved"), opts)
 
-    assert %Agent{id: ^id, enabled: true, version: 2} = Repo.get(Agent, id)
-    assert Repo.aggregate(AgentEvent, :count) == 2
+    assert %Agent{id: ^id, enabled: true, version: 2} = AshData.agent(id)
+    assert AshData.count(AgentEvent) == 2
   end
 
   test "restart reconciles committed intent after a topology update failure" do
@@ -79,15 +79,15 @@ defmodule Jidoka.AgentsTest do
     assert {:error, {:agent_saved_but_not_started, ^id, :injected_after_checkpoint}} =
              Agents.create(AgentDocuments.greeter(id, "Reconcile"), opts)
 
-    assert %Agent{id: ^id, enabled: true, version: 2} = Repo.get!(Agent, id)
-    assert Repo.aggregate(AgentEvent, :count) == 2
+    assert %Agent{id: ^id, enabled: true, version: 2} = AshData.agent(id)
+    assert AshData.count(AgentEvent) == 2
 
     stop_supervised!({Runtime, topology_id})
     start_supervised!(child)
 
     assert :ok = Agents.load(jido: Jidoka.Jido, topology_id: topology_id)
     assert %{agents: 1, dormant_members: 1} = Runtime.status(Jidoka.Jido, topology_id)
-    assert Repo.aggregate(AgentEvent, :count) == 2
+    assert AshData.count(AgentEvent) == 2
   end
 
   test "a saved definition runs and Jido restores its latest checkpoint" do
@@ -108,7 +108,7 @@ defmodule Jidoka.AgentsTest do
     assert {:ok, %Jido.Agent{state: %{data: %{"count" => 6}}}} =
              Agents.call("counter", "counter.increment", %{}, opts)
 
-    assert Repo.get!(Agent, "counter").initial_state["count"] == 4
+    assert AshData.agent("counter").initial_state["count"] == 4
 
     server = Runtime.whereis_member(Jidoka.Jido, topology_id, "counter")
     snapshot = Jido.AgentServer.snapshot(server)
@@ -124,7 +124,7 @@ defmodule Jidoka.AgentsTest do
     assert {:ok, %Jido.Agent{state: %{data: %{"count" => 8}}}} =
              Agents.call("counter", "counter.increment", %{}, opts)
 
-    assert Repo.get!(Agent, "counter").initial_state["count"] == 4
+    assert AshData.agent("counter").initial_state["count"] == 4
   end
 
   test "invalid definitions do not write a row or change the topology" do
@@ -139,8 +139,8 @@ defmodule Jidoka.AgentsTest do
       |> put_in(["routes", Access.at(0), "action_id"], "actions/missing/v1")
 
     assert {:error, _reason} = Agents.create(document, opts)
-    refute Repo.get(Agent, "unsafe")
-    assert Repo.aggregate(AgentEvent, :count) == 0
+    refute AshData.agent("unsafe")
+    assert AshData.count(AgentEvent) == 0
     assert %{target_revision: 0, agents: 0} = Runtime.status(Jidoka.Jido, topology_id)
   end
 

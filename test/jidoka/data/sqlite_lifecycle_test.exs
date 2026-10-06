@@ -29,6 +29,7 @@ defmodule Jidoka.Data.SqliteLifecycleTest do
 
     test "fresh install, restart, backup, restore, and checkpoint recovery", context do
       start_repo!(context.database)
+      unload_packaged_migration()
 
       assert [202_610_060_019_04] = migrate!()
       assert [] = migrate!()
@@ -125,6 +126,13 @@ defmodule Jidoka.Data.SqliteLifecycleTest do
         :up,
         all: true
       )
+    end
+
+    defp unload_packaged_migration do
+      module = Jidoka.SqliteRepo.Migrations.CreateJidokaPersistence
+      :code.purge(module)
+      :code.delete(module)
+      :ok
     end
   else
     test "SQLite lifecycle qualification belongs to the Desktop artifact" do

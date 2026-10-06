@@ -1,9 +1,8 @@
 defmodule Jidoka.Agents.StoreContractTest do
   use Jidoka.DataCase, async: false
 
-  alias Jidoka.Agents.{Lowerer, Store, StoredAgent}
-  alias Jidoka.Agents.Legacy.{Agent, AgentEvent}
-  alias JidokaTest.AgentDocuments
+  alias Jidoka.Agents.{Agent, AgentEvent, Lowerer, Store, StoredAgent}
+  alias JidokaTest.{AgentDocuments, AshData}
 
   test "get and list return plain Agents in identity order" do
     insert_agent("bravo", true)
@@ -37,8 +36,8 @@ defmodule Jidoka.Agents.StoreContractTest do
                end
              )
 
-    assert Repo.aggregate(Agent, :count) == 0
-    assert Repo.aggregate(AgentEvent, :count) == 0
+    assert AshData.count(Agent) == 0
+    assert AshData.count(AgentEvent) == 0
 
     assert_raise RuntimeError, "injected exception", fn ->
       Store.save(document,
@@ -49,8 +48,8 @@ defmodule Jidoka.Agents.StoreContractTest do
       )
     end
 
-    assert Repo.aggregate(Agent, :count) == 0
-    assert Repo.aggregate(AgentEvent, :count) == 0
+    assert AshData.count(Agent) == 0
+    assert AshData.count(AgentEvent) == 0
   end
 
   test "start is idempotent under concurrent calls" do
@@ -66,8 +65,8 @@ defmodule Jidoka.Agents.StoreContractTest do
       |> Enum.map(fn {:ok, result} -> result end)
 
     assert Enum.all?(results, &match?({:ok, %StoredAgent{enabled: true, version: 2}}, &1))
-    assert Repo.aggregate(AgentEvent, :count) == 2
-    assert %Agent{enabled: true, version: 2} = Repo.get!(Agent, "race")
+    assert AshData.count(AgentEvent) == 2
+    assert %Agent{enabled: true, version: 2} = AshData.agent("race")
   end
 
   test "a failed start and import leave no partial write" do
@@ -81,8 +80,8 @@ defmodule Jidoka.Agents.StoreContractTest do
                end
              )
 
-    assert %Agent{enabled: false, version: 1} = Repo.get!(Agent, "saved")
-    assert Repo.aggregate(AgentEvent, :count) == 1
+    assert %Agent{enabled: false, version: 1} = AshData.agent("saved")
+    assert AshData.count(AgentEvent) == 1
 
     assert {:ok, alpha} = Lowerer.lower(AgentDocuments.greeter("alpha", "Alpha"))
     assert {:ok, bravo} = Lowerer.lower(AgentDocuments.greeter("bravo", "Bravo"))
@@ -95,9 +94,9 @@ defmodule Jidoka.Agents.StoreContractTest do
                end
              )
 
-    refute Repo.get(Agent, "alpha")
-    refute Repo.get(Agent, "bravo")
-    assert Repo.aggregate(AgentEvent, :count) == 1
+    refute AshData.agent("alpha")
+    refute AshData.agent("bravo")
+    assert AshData.count(AgentEvent) == 1
   end
 
   test "concurrent imports use one ordered lock protocol" do
@@ -114,8 +113,8 @@ defmodule Jidoka.Agents.StoreContractTest do
       |> Enum.map(fn {:ok, result} -> result end)
 
     assert results == [:ok, :ok]
-    assert Repo.aggregate(Agent, :count) == 2
-    assert Repo.aggregate(AgentEvent, :count) == 4
+    assert AshData.count(Agent) == 2
+    assert AshData.count(AgentEvent) == 4
   end
 
   test "rebuild serializes with a writer and rolls back a failed replacement" do
@@ -165,15 +164,17 @@ defmodule Jidoka.Agents.StoreContractTest do
              )
 
     assert {:ok, %StoredAgent{enabled: true, version: 2}} = Store.get("serialize")
-    assert Repo.aggregate(AgentEvent, :count) == 2
+    assert AshData.count(AgentEvent) == 2
   end
 
   defp insert_agent(id, enabled) do
-    changeset =
-      id
-      |> AgentDocuments.greeter(String.capitalize(id))
-      |> Agent.create_changeset(enabled: enabled, version: if(enabled, do: 2, else: 1))
+    assert {:ok, %StoredAgent{id: ^id}} =
+             id
+             |> AgentDocuments.greeter(String.capitalize(id))
+             |> Store.save()
 
-    assert {:ok, %Agent{id: ^id}} = Repo.insert(changeset)
+    if enabled do
+      assert {:ok, %StoredAgent{id: ^id, enabled: true}} = Store.start(id)
+    end
   end
 end

@@ -1,8 +1,8 @@
 defmodule Jidoka.Data.TargetTest do
   use ExUnit.Case, async: true
 
+  alias Jidoka.Agents.{Agent, AgentEvent}
   alias Jidoka.Data
-  alias Jidoka.Data.CompileProbe
   alias Jidoka.Data.Target
 
   test "one compile target selects one data layer and Repo" do
@@ -15,7 +15,8 @@ defmodule Jidoka.Data.TargetTest do
     assert Data.migration_path() == storage.migration_path
     assert Data.snapshot_path() == storage.snapshot_path
     assert Application.fetch_env!(:jidoka, :ecto_repos) == [storage.repo]
-    assert Ash.DataLayer.data_layer(CompileProbe) == storage.data_layer
+    assert Ash.DataLayer.data_layer(Agent) == storage.data_layer
+    assert Ash.DataLayer.data_layer(AgentEvent) == storage.data_layer
   end
 
   test "the Resource, application, Jido, and migration path use the selected Repo" do
@@ -25,7 +26,8 @@ defmodule Jidoka.Data.TargetTest do
     assert {Jido.Persistence.Ecto, repo: ^repo} = Jidoka.Jido.__jido_persistence__()
     assert Data.migration_path() == repo.migrations_path()
 
-    assert resource_repo(CompileProbe, Data.data_layer()) == repo
+    assert resource_repo(Agent, Data.data_layer()) == repo
+    assert resource_repo(AgentEvent, Data.data_layer()) == repo
   end
 
   test "runtime target validation cannot select a different store" do

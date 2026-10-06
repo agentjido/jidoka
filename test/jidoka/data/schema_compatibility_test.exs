@@ -3,9 +3,9 @@ defmodule Jidoka.Data.SchemaCompatibilityTest do
 
   alias Jido.Persistence.Ecto, as: JidoEcto
   alias Jidoka.Agents.{Agent, AgentEvent, Domain}
-  alias Jidoka.Agents.Legacy.Agent, as: LegacyAgent
-  alias Jidoka.Agents.Legacy.AgentEvent, as: LegacyAgentEvent
   alias JidokaTest.{AgentDocuments, LegacyEctoSchema}
+  alias JidokaTest.PreAshFixture.Agent, as: LegacyAgent
+  alias JidokaTest.PreAshFixture.AgentEvent, as: LegacyAgentEvent
 
   setup do
     repo = Jidoka.Data.repo()
@@ -76,10 +76,11 @@ defmodule Jidoka.Data.SchemaCompatibilityTest do
     assert repo.get!(LegacyAgentEvent, event_id).data == %{"definition" => document}
 
     legacy_id = "legacy-round-trip"
+    legacy_document = AgentDocuments.greeter(legacy_id, "Legacy round trip")
 
     assert {:ok, %LegacyAgent{id: ^legacy_id}} =
-             legacy_id
-             |> AgentDocuments.greeter("Legacy round trip")
+             legacy_document
+             |> resource_attributes(:lazy)
              |> LegacyAgent.create_changeset()
              |> repo.insert()
 

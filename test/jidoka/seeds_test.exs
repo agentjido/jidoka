@@ -2,7 +2,8 @@ defmodule Jidoka.SeedsTest do
   use Jidoka.DataCase, async: false
 
   alias Jidoka.{Agents, Seeds}
-  alias Jidoka.Agents.Legacy.{Agent, AgentEvent}
+  alias Jidoka.Agents.{Agent, AgentEvent}
+  alias JidokaTest.AshData
 
   test "Alice, Bob, and Charlie are valid JSON Agent definitions" do
     assert {:ok, documents} = Seeds.agent_documents()
@@ -31,15 +32,15 @@ defmodule Jidoka.SeedsTest do
   test "startup import records definition and start events for missing Agents" do
     assert :ok = Seeds.load()
 
-    assert Repo.aggregate(Agent, :count) == 3
-    assert Repo.aggregate(AgentEvent, :count) == 6
+    assert AshData.count(Agent) == 3
+    assert AshData.count(AgentEvent) == 6
 
-    assert Enum.all?(Repo.all(Agent), &(&1.enabled and &1.version == 2))
+    assert Enum.all?(AshData.agents(), &(&1.enabled and &1.version == 2))
 
-    Repo.delete_all(Agent)
+    assert AshData.delete_agents!() == 3
 
     assert {:ok, %{agents: 3, events: 6}} = Agents.rebuild_projection()
-    assert Enum.all?(Repo.all(Agent), &(&1.enabled and &1.version == 2))
+    assert Enum.all?(AshData.agents(), &(&1.enabled and &1.version == 2))
   end
 
   test "startup import preserves an existing Agent projection" do
@@ -49,10 +50,10 @@ defmodule Jidoka.SeedsTest do
     assert :ok = Seeds.load()
 
     assert %Agent{enabled: false, activation: :lazy, version: 1} =
-             Repo.get!(Agent, "alice")
+             AshData.agent("alice")
 
-    assert Repo.aggregate(Agent, :count) == 3
-    assert Repo.aggregate(AgentEvent, :count) == 5
+    assert AshData.count(Agent) == 3
+    assert AshData.count(AgentEvent) == 5
   end
 
   test "duplicate Agent IDs fail before any event is written" do
@@ -61,8 +62,8 @@ defmodule Jidoka.SeedsTest do
     assert {:error, {:duplicate_seed_agent_ids, ["alice"]}} =
              Seeds.load(paths: [alice, alice])
 
-    assert Repo.aggregate(Agent, :count) == 0
-    assert Repo.aggregate(AgentEvent, :count) == 0
+    assert AshData.count(Agent) == 0
+    assert AshData.count(AgentEvent) == 0
   end
 
   test "one invalid JSON Agent prevents the complete import" do
@@ -71,8 +72,8 @@ defmodule Jidoka.SeedsTest do
     assert {:error, {:invalid_seed_agent, "invalid", _reason}} =
              Seeds.load(paths: [seed_path("alice.json"), invalid])
 
-    assert Repo.aggregate(Agent, :count) == 0
-    assert Repo.aggregate(AgentEvent, :count) == 0
+    assert AshData.count(Agent) == 0
+    assert AshData.count(AgentEvent) == 0
   end
 
   defp seed_path(name), do: Path.join([:code.priv_dir(:jidoka), "jido", name])

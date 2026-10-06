@@ -26,6 +26,30 @@ defmodule JidokaTest.PreAshFixture do
       timestamps(type: :utc_datetime_usec)
     end
 
+    def create_changeset(attrs) do
+      %__MODULE__{}
+      |> cast(attrs, [
+        :id,
+        :name,
+        :description,
+        :definition,
+        :initial_state,
+        :enabled,
+        :activation,
+        :version
+      ])
+      |> validate_required([
+        :id,
+        :name,
+        :definition,
+        :initial_state,
+        :enabled,
+        :activation,
+        :version
+      ])
+      |> unique_constraint(:id)
+    end
+
     def start_changeset(agent) do
       agent
       |> change(enabled: true, version: agent.version + 1)

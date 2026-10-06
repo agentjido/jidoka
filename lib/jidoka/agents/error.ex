@@ -8,13 +8,4 @@ defmodule Jidoka.Agents.Error do
   @doc false
   @spec storage() :: t()
   def storage, do: %__MODULE__{}
-
-  @doc false
-  @spec legacy_read_mismatch(atom()) :: t()
-  def legacy_read_mismatch(operation) do
-    %__MODULE__{
-      code: :legacy_read_mismatch,
-      message: "Agent #{operation} result does not match the legacy schema"
-    }
-  end
 end
