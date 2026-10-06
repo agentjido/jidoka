@@ -7,9 +7,46 @@
 # General application configuration
 import Config
 
+mix_target = System.get_env("MIX_TARGET", "host")
+
+if config_env() == :prod and mix_target == "host" do
+  raise "MIX_TARGET must be desktop or server for a production build"
+end
+
+storage =
+  case mix_target do
+    "desktop" ->
+      %{
+        target: :desktop,
+        mix_target: :desktop,
+        data_layer: AshSqlite.DataLayer,
+        repo: Jidoka.SqliteRepo,
+        migration_path: "priv/sqlite_repo/migrations",
+        snapshot_path: "priv/sqlite_repo/resource_snapshots",
+        release: :jidoka_desktop
+      }
+
+    target when target in ["host", "server"] ->
+      %{
+        target: :server,
+        mix_target: String.to_existing_atom(target),
+        data_layer: AshPostgres.DataLayer,
+        repo: Jidoka.Repo,
+        migration_path: "priv/repo/migrations",
+        snapshot_path: "priv/repo/resource_snapshots",
+        release: :jidoka_server
+      }
+
+    target ->
+      raise "unsupported MIX_TARGET=#{inspect(target)}; expected desktop or server"
+  end
+
 config :jidoka,
-  ecto_repos: [Jidoka.Repo],
+  storage: storage,
+  ecto_repos: [storage.repo],
   generators: [timestamp_type: :utc_datetime]
+
+config :ash, default_string_length_count: :codepoints
 
 # Jido AI model roles use ReqLLM model identifiers. ReqLLM loads provider
 # credentials from the local .env file when the application starts.

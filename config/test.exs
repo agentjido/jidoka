@@ -3,18 +3,36 @@ import Config
 config :jidoka, load_seeds: false
 config :jidoka, load_agents: false
 
-# Configure your database
+# Configure the selected database.
 #
 # The MIX_TEST_PARTITION environment variable can be used
 # to provide built-in test partitioning in CI environment.
 # Run `mix help test` for more information.
-config :jidoka, Jidoka.Repo,
-  username: "postgres",
-  password: "postgres",
-  hostname: "localhost",
-  database: "jidoka_test#{System.get_env("MIX_TEST_PARTITION")}",
-  pool: Ecto.Adapters.SQL.Sandbox,
-  pool_size: System.schedulers_online() * 2
+case System.get_env("MIX_TARGET", "host") do
+  target when target in ["host", "server"] ->
+    config :jidoka, Jidoka.Repo,
+      username: "postgres",
+      password: "postgres",
+      hostname: "localhost",
+      database: "jidoka_test#{System.get_env("MIX_TEST_PARTITION")}",
+      pool: Ecto.Adapters.SQL.Sandbox,
+      pool_size: System.schedulers_online() * 2
+
+  "desktop" ->
+    database =
+      Path.expand(
+        "../tmp/jidoka_test#{System.get_env("MIX_TEST_PARTITION")}.sqlite3",
+        __DIR__
+      )
+
+    config :jidoka, Jidoka.SqliteRepo,
+      database: database,
+      pool: Ecto.Adapters.SQL.Sandbox,
+      pool_size: 1,
+      timeout: 15_000,
+      default_transaction_mode: :immediate,
+      busy_timeout: 20_000
+end
 
 # We don't run a server during test. If one is required,
 # you can enable the server option below.

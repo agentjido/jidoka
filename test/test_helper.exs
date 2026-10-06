@@ -1,2 +1,7 @@
 ExUnit.start()
-Ecto.Adapters.SQL.Sandbox.mode(Jidoka.Repo, :manual)
+
+repo = Jidoka.Data.repo()
+
+if Process.whereis(repo) do
+  Ecto.Adapters.SQL.Sandbox.mode(repo, :manual)
+end

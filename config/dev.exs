@@ -1,14 +1,29 @@
 import Config
 
-# Configure your database
-config :jidoka, Jidoka.Repo,
-  username: "postgres",
-  password: "postgres",
-  hostname: "localhost",
-  database: System.get_env("JIDOKA_DATABASE", "jidoka_dev"),
-  stacktrace: true,
-  show_sensitive_data_on_connection_error: true,
-  pool_size: 10
+# Configure the selected database.
+case System.get_env("MIX_TARGET", "host") do
+  target when target in ["host", "server"] ->
+    config :jidoka, Jidoka.Repo,
+      username: "postgres",
+      password: "postgres",
+      hostname: "localhost",
+      database: System.get_env("JIDOKA_DATABASE", "jidoka_dev"),
+      stacktrace: true,
+      show_sensitive_data_on_connection_error: true,
+      pool_size: 10
+
+  "desktop" ->
+    data_root = System.get_env("JIDO_HOME", Path.expand("../tmp/dev-home", __DIR__))
+
+    config :jidoka, Jidoka.SqliteRepo,
+      database: Path.join([data_root, "state", "jidoka.sqlite3"]),
+      stacktrace: true,
+      show_sensitive_data_on_connection_error: true,
+      pool_size: 1,
+      timeout: 15_000,
+      default_transaction_mode: :immediate,
+      busy_timeout: 20_000
+end
 
 # For development, we disable any cache and enable
 # debugging and code reloading.

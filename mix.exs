@@ -8,11 +8,21 @@ defmodule Jidoka.MixProject do
       elixir: "~> 1.17",
       elixirc_paths: elixirc_paths(Mix.env()),
       start_permanent: Mix.env() == :prod,
+      releases: releases(),
       aliases: aliases(),
       deps: deps(),
       compilers: [:phoenix_live_view] ++ Mix.compilers(),
       listeners: [Phoenix.CodeReloader]
     ]
+  end
+
+  defp releases do
+    case System.get_env("MIX_TARGET", "host") do
+      "server" -> [jidoka_server: [applications: [jidoka: :permanent]]]
+      "desktop" -> [jidoka_desktop: [applications: [jidoka: :permanent]]]
+      "host" -> []
+      target -> Mix.raise("unsupported MIX_TARGET=#{inspect(target)}; expected desktop or server")
+    end
   end
 
   # Configuration for the OTP application.
@@ -60,6 +70,9 @@ defmodule Jidoka.MixProject do
       # Phoenix and database
       {:phoenix, "~> 1.8.15"},
       {:phoenix_ecto, "~> 4.5"},
+      {:ash, "~> 3.34"},
+      {:ash_postgres, "~> 2.14"},
+      {:ash_sqlite, "~> 0.2.19"},
       {:ecto_sql, "~> 3.13"},
       {:postgrex, ">= 0.0.0"},
       {:bandit, "~> 1.5"},

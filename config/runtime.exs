@@ -1,5 +1,16 @@
 import Config
 
+storage = Application.fetch_env!(:jidoka, :storage)
+runtime_target = System.get_env("JIDOKA_TARGET")
+
+if runtime_target && runtime_target != Atom.to_string(storage.target) do
+  raise "JIDOKA_TARGET=#{inspect(runtime_target)} does not match compiled target #{storage.target}"
+end
+
+if config_env() == :prod and is_nil(runtime_target) do
+  raise "JIDOKA_TARGET must be set to #{storage.target}"
+end
+
 # config/runtime.exs is executed for all environments, including
 # during releases. It is executed after compilation and before the
 # system starts, so it is typically used to load production configuration
@@ -41,22 +52,32 @@ if config_env() == :dev do
 end
 
 if config_env() == :prod do
-  database_url =
-    System.get_env("DATABASE_URL") ||
-      raise """
-      environment variable DATABASE_URL is missing.
-      For example: ecto://USER:PASS@HOST/DATABASE
-      """
+  case storage.target do
+    :server ->
+      database_url =
+        System.get_env("DATABASE_URL") ||
+          raise """
+          environment variable DATABASE_URL is missing.
+          For example: ecto://USER:PASS@HOST/DATABASE
+          """
 
-  maybe_ipv6 = if System.get_env("ECTO_IPV6") in ~w(true 1), do: [:inet6], else: []
+      maybe_ipv6 = if System.get_env("ECTO_IPV6") in ~w(true 1), do: [:inet6], else: []
 
-  config :jidoka, Jidoka.Repo,
-    # ssl: true,
-    url: database_url,
-    pool_size: String.to_integer(System.get_env("POOL_SIZE") || "10"),
-    # For machines with several cores, consider starting multiple pools of `pool_size`
-    # pool_count: 4,
-    socket_options: maybe_ipv6
+      config :jidoka, Jidoka.Repo,
+        url: database_url,
+        pool_size: String.to_integer(System.get_env("POOL_SIZE") || "10"),
+        socket_options: maybe_ipv6
+
+    :desktop ->
+      data_root = System.get_env("JIDO_HOME", Path.join(System.user_home!(), ".jido"))
+
+      config :jidoka, Jidoka.SqliteRepo,
+        database: Path.join([data_root, "state", "jidoka.sqlite3"]),
+        pool_size: 1,
+        timeout: 15_000,
+        default_transaction_mode: :immediate,
+        busy_timeout: 20_000
+  end
 
   # The secret key base is used to sign/encrypt cookies and other secrets.
   # A default value is used in config/dev.exs and config/test.exs but you

@@ -7,21 +7,26 @@ defmodule Jidoka.Application do
 
   @impl true
   def start(_type, _args) do
-    children =
-      [
-        JidokaWeb.Telemetry,
-        Jidoka.Repo,
-        {DNSCluster, query: Application.get_env(:jidoka, :dns_cluster_query) || :ignore},
-        {Phoenix.PubSub, name: Jidoka.PubSub},
-        Jidoka.Jido,
-        {Jidoka.Topology,
-         jido: Jidoka.Jido, id: Jidoka.Topology.topology().name, activation: :lazy}
-      ] ++ load_agent_children() ++ [JidokaWeb.Endpoint]
+    :ok = Jidoka.Data.Target.validate_runtime_target()
+
+    children = children()
 
     # See https://elixir.hexdocs.pm/Supervisor.html
     # for other strategies and supported options
     opts = [strategy: :rest_for_one, name: Jidoka.Supervisor]
     Supervisor.start_link(children, opts)
+  end
+
+  @doc false
+  def children do
+    [
+      JidokaWeb.Telemetry,
+      Jidoka.Data.repo(),
+      {DNSCluster, query: Application.get_env(:jidoka, :dns_cluster_query) || :ignore},
+      {Phoenix.PubSub, name: Jidoka.PubSub},
+      Jidoka.Jido,
+      {Jidoka.Topology, jido: Jidoka.Jido, id: Jidoka.Topology.topology().name, activation: :lazy}
+    ] ++ load_agent_children() ++ [JidokaWeb.Endpoint]
   end
 
   # Tell Phoenix to update the endpoint configuration
