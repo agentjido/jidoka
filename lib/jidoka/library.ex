@@ -1,9 +1,9 @@
 defmodule Jidoka.Library do
   @moduledoc """
-  The product-owned Action list for data-defined Agents.
+  The product-owned Action list for data-defined Actors.
 
   Each stable string ID selects one trusted module. The Action owns its input
-  contract and execution. The Agent definition owns its state schema.
+  contract and execution. The Actor document owns its state schema.
   """
 
   @actions %{
@@ -12,7 +12,7 @@ defmodule Jidoka.Library do
     "actions/reset-counter/v1" => Jidoka.Actions.ResetCounter
   }
 
-  @doc "Returns JSON-safe descriptions of the Actions available to Agent authors."
+  @doc "Returns JSON-safe descriptions of the Actions available to Actor authors."
   @spec entries() :: [map()]
   def entries do
     @actions

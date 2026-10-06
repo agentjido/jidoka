@@ -4,8 +4,8 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
   if Application.compile_env!(:jidoka, :storage).target == :desktop do
     alias Jido.Persistence.Ecto, as: JidoEcto
     alias Jidoka.Release.Backup
-    alias JidokaTest.PreAshFixture
-    alias JidokaTest.PreAshFixture.Agent
+    alias JidokaTest.ActorFixture
+    alias JidokaTest.ActorFixture.Actor
     alias JidokaTest.SqliteLifecycleRepo, as: LifecycleRepo
 
     setup do
@@ -34,7 +34,7 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
       assert [202_610_060_019_04] = migrate!()
       assert [] = migrate!()
 
-      PreAshFixture.seed!(LifecycleRepo)
+      ActorFixture.seed!(LifecycleRepo)
       checkpoint_key = <<0, 10, 0, 11>>
       first_checkpoint = <<255, 0, 1, 0>>
       assert :ok = JidoEcto.put(checkpoint_key, first_checkpoint, repo: LifecycleRepo)
@@ -42,7 +42,7 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
       stop_repo()
       start_repo!(context.database)
 
-      assert LifecycleRepo.aggregate(Agent, :count) == 2
+      assert LifecycleRepo.aggregate(Actor, :count) == 2
       assert {:ok, ^first_checkpoint} = JidoEcto.get(checkpoint_key, repo: LifecycleRepo)
 
       second_checkpoint = <<255, 0, 2, 0>>
@@ -64,7 +64,7 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
                  database: context.database
                )
 
-      LifecycleRepo.insert!(%Agent{
+      LifecycleRepo.insert!(%Actor{
         id: "after-backup",
         name: "After Backup",
         description: "must not survive restore",
@@ -98,13 +98,13 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
 
       start_repo!(context.database)
 
-      assert LifecycleRepo.aggregate(Agent, :count) == 2
-      refute LifecycleRepo.get(Agent, "after-backup")
+      assert LifecycleRepo.aggregate(Actor, :count) == 2
+      refute LifecycleRepo.get(Actor, "after-backup")
       assert {:ok, ^second_checkpoint} = JidoEcto.get(checkpoint_key, repo: LifecycleRepo)
       assert :ok = Backup.validate(context.database)
     end
 
-    test "live WAL backup includes committed agent and checkpoint values", context do
+    test "live WAL backup includes committed Actor and checkpoint values", context do
       start_repo!(context.database)
       unload_packaged_migration()
       assert [202_610_060_019_04] = migrate!()
@@ -117,11 +117,11 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
 
       checkpoint_key = <<0, 20, 0, 21>>
       checkpoint_value = <<255, 10, 0, 11>>
-      agent_id = "live-wal-agent"
+      actor_id = "live-wal-actor"
 
-      LifecycleRepo.insert!(%Agent{
-        id: agent_id,
-        name: "Live WAL Agent",
+      LifecycleRepo.insert!(%Actor{
+        id: actor_id,
+        name: "Live WAL Actor",
         description: "committed while the Repo remains open",
         definition: %{"schema" => %{}, "routes" => []},
         initial_state: %{"source" => "wal"},
@@ -143,7 +143,7 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
       File.cp!(context.database, main_only)
 
       assert nil ==
-               sqlite_scalar(main_only, "SELECT name FROM jidoka_agents WHERE id = ?", [agent_id])
+               sqlite_scalar(main_only, "SELECT name FROM jidoka_actors WHERE id = ?", [actor_id])
 
       assert nil ==
                sqlite_scalar(
@@ -161,9 +161,9 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
                  destination: context.backup
                )
 
-      assert "Live WAL Agent" ==
-               sqlite_scalar(context.backup, "SELECT name FROM jidoka_agents WHERE id = ?", [
-                 agent_id
+      assert "Live WAL Actor" ==
+               sqlite_scalar(context.backup, "SELECT name FROM jidoka_actors WHERE id = ?", [
+                 actor_id
                ])
 
       assert checkpoint_value ==
@@ -222,7 +222,7 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
     end
 
     defp unload_packaged_migration do
-      module = Jidoka.SqliteRepo.Migrations.CreateJidokaPersistence
+      module = Jidoka.SqliteRepo.Migrations.CreateJidokaActorPersistence
       :code.purge(module)
       :code.delete(module)
       :ok

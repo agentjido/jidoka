@@ -18,7 +18,7 @@ defmodule JidokaWeb.Router do
     pipe_through :browser
 
     get "/", PageController, :home
-    live "/agents", AgentWorkbenchLive, :index
+    live "/actors", AgentWorkbenchLive, :index
   end
 
   # Other scopes may use custom stacks.

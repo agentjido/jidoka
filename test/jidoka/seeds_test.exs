@@ -1,19 +1,19 @@
 defmodule Jidoka.SeedsTest do
   use Jidoka.StorageCase, async: false
 
-  alias Jidoka.{Agents, Seeds}
-  alias Jidoka.Agents.{Agent, AgentEvent}
+  alias Jidoka.{Actors, Seeds}
+  alias Jidoka.Actors.{Actor, ActorEvent}
   alias JidokaTest.AshData
 
-  test "Alice, Bob, and Charlie are valid JSON Agent definitions" do
-    assert {:ok, documents} = Seeds.agent_documents()
+  test "Alice, Bob, and Charlie are valid JSON Actor definitions" do
+    assert {:ok, documents} = Seeds.actor_documents()
     assert Enum.map(documents, & &1["id"]) == ["alice", "bob", "charlie"]
-    assert {:ok, alice} = Seeds.agent_document("alice")
+    assert {:ok, alice} = Seeds.actor_document("alice")
     assert alice == hd(documents)
-    assert {:error, :unknown_agent_template} = Seeds.agent_document("missing")
+    assert {:error, :unknown_actor_template} = Seeds.actor_document("missing")
 
     for document <- documents do
-      assert {:ok, canonical} = Agents.validate(document)
+      assert {:ok, canonical} = Actors.validate(document)
       assert canonical == document
     end
 
@@ -21,7 +21,7 @@ defmodule Jidoka.SeedsTest do
 
     assert bob["routes"] == [
              %{
-               "signal_type" => "agent.greet",
+               "signal_type" => "actor.greet",
                "action_id" => "actions/greet/v1",
                "defaults" => %{},
                "priority" => 0
@@ -29,54 +29,54 @@ defmodule Jidoka.SeedsTest do
            ]
   end
 
-  test "startup import records definition and start events for missing Agents" do
+  test "startup import records definition and enable events for missing Actors" do
     assert :ok = Seeds.load()
 
-    assert AshData.count(Agent) == 3
-    assert AshData.count(AgentEvent) == 6
+    assert AshData.count(Actor) == 3
+    assert AshData.count(ActorEvent) == 6
 
-    assert Enum.all?(AshData.agents(), &(&1.enabled and &1.version == 2))
+    assert Enum.all?(AshData.actors(), &(&1.enabled and &1.version == 2))
 
-    assert AshData.delete_agents!() == 3
+    assert AshData.delete_actors!() == 3
 
-    assert {:ok, %{agents: 3, events: 6}} = Agents.rebuild_projection()
-    assert Enum.all?(AshData.agents(), &(&1.enabled and &1.version == 2))
+    assert {:ok, %{actors: 3, events: 6}} = Actors.rebuild_projection()
+    assert Enum.all?(AshData.actors(), &(&1.enabled and &1.version == 2))
   end
 
-  test "startup import preserves an existing Agent projection" do
-    assert {:ok, [alice | _]} = Seeds.agent_documents()
-    assert {:ok, %{enabled: false}} = Agents.save(alice)
+  test "startup import preserves an existing Actor projection" do
+    assert {:ok, [alice | _]} = Seeds.actor_documents()
+    assert {:ok, %{enabled: false}} = Actors.save(alice)
 
     assert :ok = Seeds.load()
 
-    assert %Agent{enabled: false, activation: :lazy, version: 1} =
-             AshData.agent("alice")
+    assert %Actor{enabled: false, activation: :lazy, version: 1} =
+             AshData.actor("alice")
 
-    assert AshData.count(Agent) == 3
-    assert AshData.count(AgentEvent) == 5
+    assert AshData.count(Actor) == 3
+    assert AshData.count(ActorEvent) == 5
   end
 
-  test "duplicate Agent IDs fail before any event is written" do
+  test "duplicate Actor IDs fail before any event is written" do
     alice = seed_path("alice.json")
 
-    assert {:error, {:duplicate_seed_agent_ids, ["alice"]}} =
+    assert {:error, {:duplicate_seed_actor_ids, ["alice"]}} =
              Seeds.load(paths: [alice, alice])
 
-    assert AshData.count(Agent) == 0
-    assert AshData.count(AgentEvent) == 0
+    assert AshData.count(Actor) == 0
+    assert AshData.count(ActorEvent) == 0
   end
 
-  test "one invalid JSON Agent prevents the complete import" do
+  test "one invalid JSON Actor prevents the complete import" do
     invalid = temporary_seed!(~s({"id":"invalid","routes":[]}))
 
-    assert {:error, {:invalid_seed_agent, "invalid", _reason}} =
+    assert {:error, {:invalid_seed_actor, "invalid", _reason}} =
              Seeds.load(paths: [seed_path("alice.json"), invalid])
 
-    assert AshData.count(Agent) == 0
-    assert AshData.count(AgentEvent) == 0
+    assert AshData.count(Actor) == 0
+    assert AshData.count(ActorEvent) == 0
   end
 
-  defp seed_path(name), do: Path.join([:code.priv_dir(:jidoka), "jido", name])
+  defp seed_path(name), do: Path.join([:code.priv_dir(:jidoka), "actors", name])
 
   defp temporary_seed!(contents) do
     path = Path.join(System.tmp_dir!(), "jidoka-seed-#{System.unique_integer([:positive])}.json")

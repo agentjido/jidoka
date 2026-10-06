@@ -6,7 +6,7 @@ defmodule Jidoka.Release.Backup do
   a validated staging file and keeps the replaced database set in quarantine.
   """
 
-  @required_tables ["jido_persistence_records", "jidoka_agent_events", "jidoka_agents"]
+  @required_tables ["jido_persistence_records", "jidoka_actor_events", "jidoka_actors"]
 
   @doc "Creates and validates a new backup without replacing an older backup."
   @spec create(keyword()) :: {:ok, map()} | {:error, term()}
@@ -49,7 +49,7 @@ defmodule Jidoka.Release.Backup do
                {:ok, table_count} <-
                  scalar(
                    connection,
-                   "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name IN ('jido_persistence_records', 'jidoka_agent_events', 'jidoka_agents')"
+                   "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name IN ('jido_persistence_records', 'jidoka_actor_events', 'jidoka_actors')"
                  ),
                true <- table_count == length(@required_tables),
                {:ok, migration_count} <-

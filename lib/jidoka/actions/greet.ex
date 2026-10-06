@@ -1,12 +1,12 @@
 defmodule Jidoka.Actions.Greet do
-  @moduledoc "Updates one greeter Agent after it receives a greeting."
+  @moduledoc "Updates one greeter Actor after it receives a greeting."
 
   use Jido.Action,
     name: "greet",
     description: "Record one greeting and prepare a reply.",
     schema: Zoi.object(%{message: Zoi.string()})
 
-  @doc "Declares the Agent state fields this Action reads and writes."
+  @doc "Declares the Actor state fields this Action reads and writes."
   def state_requirements do
     %{
       "reads" => %{

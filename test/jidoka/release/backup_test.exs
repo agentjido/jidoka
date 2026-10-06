@@ -2,9 +2,9 @@ defmodule Jidoka.Release.BackupTest do
   use Jidoka.StorageCase, async: false
 
   if Application.compile_env!(:jidoka, :storage).target == :desktop do
-    alias Jidoka.Agents.Store
+    alias Jidoka.Actors.Store
     alias Jidoka.Release.Backup
-    alias JidokaTest.AgentDocuments
+    alias JidokaTest.ActorDocuments
 
     setup do
       root = Path.join(System.tmp_dir!(), "jidoka-backup-#{System.unique_integer([:positive])}")
@@ -14,7 +14,7 @@ defmodule Jidoka.Release.BackupTest do
     end
 
     test "VACUUM INTO publishes a separately validated backup", %{root: root} do
-      assert {:ok, _agent} = Store.save(AgentDocuments.greeter("backup-agent", "Backup"))
+      assert {:ok, _actor} = Store.save(ActorDocuments.greeter("backup-actor", "Backup"))
       destination = Path.join(root, "backup.sqlite3")
 
       assert {:ok, manifest} =
@@ -56,7 +56,7 @@ defmodule Jidoka.Release.BackupTest do
     end
 
     test "restore validates staging and quarantines the replaced database", %{root: root} do
-      assert {:ok, _agent} = Store.save(AgentDocuments.greeter("first", "First"))
+      assert {:ok, _actor} = Store.save(ActorDocuments.greeter("first", "First"))
       first = Path.join(root, "first.sqlite3")
 
       assert {:ok, _manifest} =
@@ -66,7 +66,7 @@ defmodule Jidoka.Release.BackupTest do
                  destination: first
                )
 
-      assert {:ok, _agent} = Store.save(AgentDocuments.greeter("second", "Second"))
+      assert {:ok, _actor} = Store.save(ActorDocuments.greeter("second", "Second"))
       current = Path.join(root, "current.sqlite3")
 
       assert {:ok, _manifest} =
@@ -85,7 +85,7 @@ defmodule Jidoka.Release.BackupTest do
       assert :ok = Backup.validate(current)
       assert File.dir?(result.quarantine)
       assert File.exists?(Path.join(result.quarantine, "current.sqlite3"))
-      assert agent_count(current) == 1
+      assert actor_count(current) == 1
 
       before_digest = result.source_sha256
       corrupt = Path.join(root, "corrupt.sqlite3")
@@ -100,9 +100,9 @@ defmodule Jidoka.Release.BackupTest do
       assert Backup.manifest(current).sha256 == before_digest
     end
 
-    defp agent_count(path) do
+    defp actor_count(path) do
       {:ok, connection} = Exqlite.Sqlite3.open(path, mode: :readonly)
-      {:ok, statement} = Exqlite.Sqlite3.prepare(connection, "SELECT count(*) FROM jidoka_agents")
+      {:ok, statement} = Exqlite.Sqlite3.prepare(connection, "SELECT count(*) FROM jidoka_actors")
       {:row, [count]} = Exqlite.Sqlite3.step(connection, statement)
       :ok = Exqlite.Sqlite3.release(connection, statement)
       :ok = Exqlite.Sqlite3.close(connection)

@@ -1,0 +1,322 @@
+defmodule Jidoka.Storage.SchemaContractTest do
+  use ExUnit.Case, async: false
+
+  alias Jido.Persistence.Ecto, as: JidoEcto
+  alias Jido.Persistence.Store, as: PersistenceStore
+  alias Jidoka.Actors.{Actor, ActorEvent, Domain}
+  alias JidokaTest.{ActorDocuments, ActorEctoSchema}
+  alias JidokaTest.ActorFixture.Actor, as: EctoActor
+  alias JidokaTest.ActorFixture.ActorEvent, as: EctoActorEvent
+
+  setup do
+    repo = Jidoka.Storage.repo()
+    :ok = Jidoka.StorageCase.setup_sandbox(%{async: false})
+    {:ok, repo: repo}
+  end
+
+  test "shared Actor resources use the selected data layer and final tables" do
+    assert Ash.Domain.Info.resources(Domain) == [Actor, ActorEvent]
+    assert Ash.DataLayer.data_layer(Actor) == Jidoka.Storage.data_layer()
+    assert Ash.DataLayer.data_layer(ActorEvent) == Jidoka.Storage.data_layer()
+
+    assert AshPostgres.DataLayer.Info.table(Actor) == "jidoka_actors"
+    assert AshPostgres.DataLayer.Info.repo(Actor, :read) == Jidoka.Repo
+    assert AshSqlite.DataLayer.Info.table(Actor) == "jidoka_actors"
+    assert AshSqlite.DataLayer.Info.repo(Actor) == Jidoka.SqliteRepo
+
+    assert EctoActor.__schema__(:source) == "jidoka_actors"
+    assert EctoActorEvent.__schema__(:source) == "jidoka_actor_events"
+    assert ecto_columns(EctoActor) == ActorEctoSchema.actor_columns()
+    assert ecto_columns(EctoActorEvent) == ActorEctoSchema.event_columns()
+
+    assert ActorEvent
+           |> Ash.Resource.Info.actions()
+           |> Enum.map(& &1.type)
+           |> Enum.sort() == [:create, :read]
+  end
+
+  test "Ecto and Ash round-trip the same final Actor values", %{repo: repo} do
+    ash_id = "ash-round-trip"
+    document = ActorDocuments.greeter(ash_id, "Ash round trip")
+
+    assert {:ok, %Actor{id: ^ash_id, activation: :eager}} =
+             Actor
+             |> Ash.Changeset.for_create(:create, resource_attributes(document, :eager))
+             |> Ash.create(domain: Domain)
+
+    assert %EctoActor{
+             id: ^ash_id,
+             activation: :eager,
+             enabled: false,
+             definition: definition,
+             initial_state: initial_state
+           } = ecto_actor = repo.get!(EctoActor, ash_id)
+
+    assert definition == Map.drop(document, ["id", "name", "description", "initial_state"])
+    assert initial_state == document["initial_state"]
+
+    assert {:ok, %EctoActor{enabled: true, version: 2}} =
+             ecto_actor |> EctoActor.enable_changeset() |> repo.update()
+
+    assert {:ok, %Actor{enabled: true, version: 2}} = Ash.get(Actor, ash_id, domain: Domain)
+
+    assert {:ok, %ActorEvent{id: event_id}} =
+             ActorEvent
+             |> Ash.Changeset.for_create(:create, %{
+               subject_type: "actor",
+               subject_id: ash_id,
+               subject_version: 1,
+               event_type: "actor.created",
+               event_version: 1,
+               data: %{"definition" => document},
+               metadata: %{"source" => "test"}
+             })
+             |> Ash.create(domain: Domain)
+
+    assert is_integer(event_id)
+    assert repo.get!(EctoActorEvent, event_id).data == %{"definition" => document}
+
+    ecto_id = "ecto-round-trip"
+    ecto_document = ActorDocuments.greeter(ecto_id, "Ecto round trip")
+
+    assert {:ok, %EctoActor{id: ^ecto_id}} =
+             ecto_document
+             |> resource_attributes(:lazy)
+             |> EctoActor.create_changeset()
+             |> repo.insert()
+
+    assert {:ok, %Actor{id: ^ecto_id, activation: :lazy, enabled: false}} =
+             Ash.get(Actor, ecto_id, domain: Domain)
+  end
+
+  test "the selected database keeps the table, index, ledger, and checkpoint contract", %{
+    repo: repo
+  } do
+    assert_catalog(repo)
+
+    key = <<0, 1, 2, 3>>
+    value = <<255, 0, 7, 9>>
+    assert :ok = JidoEcto.put(key, value, repo: repo)
+    assert {:ok, ^value} = JidoEcto.get(key, repo: repo)
+
+    persistence = Jidoka.Storage.persistence()
+    assert {:ok, ^value, {:token, token}} = PersistenceStore.read(persistence, key)
+
+    next_value = <<255, 0, 8, 9>>
+
+    assert :ok =
+             PersistenceStore.compare_and_swap(persistence, key, {:token, token}, next_value)
+
+    assert {:ok, ^next_value} = JidoEcto.get(key, repo: repo)
+  end
+
+  defp ecto_columns(resource) do
+    Enum.map(resource.__schema__(:fields), fn field ->
+      type = resource.__schema__(:type, field)
+      default = Map.fetch!(resource.__struct__(), field)
+      {field, normalized_ecto_type(type), false, default}
+    end)
+  end
+
+  defp normalized_ecto_type({:parameterized, {Ecto.Enum, _}}),
+    do: {:parameterized, Ecto.Enum}
+
+  defp normalized_ecto_type(type), do: type
+
+  defp resource_attributes(document, activation) do
+    %{
+      id: document["id"],
+      name: document["name"],
+      description: document["description"],
+      definition: Map.drop(document, ["id", "name", "description", "initial_state"]),
+      initial_state: document["initial_state"],
+      enabled: false,
+      activation: activation,
+      version: 1
+    }
+  end
+
+  defp assert_catalog(Jidoka.Repo = repo) do
+    assert postgres_tables(repo) == [
+             "jido_persistence_records",
+             "jidoka_actor_events",
+             "jidoka_actors"
+           ]
+
+    assert postgres_columns(repo) == ActorEctoSchema.postgres_columns()
+    assert postgres_indexes(repo) == ActorEctoSchema.index_columns()
+
+    assert %{rows: [["jidoka_actors_activation", definition]]} =
+             Ecto.Adapters.SQL.query!(
+               repo,
+               """
+               SELECT conname, pg_get_constraintdef(oid)
+               FROM pg_constraint
+               WHERE conname = 'jidoka_actors_activation'
+               """,
+               []
+             )
+
+    assert definition =~ "activation"
+    assert definition =~ "eager"
+    assert definition =~ "lazy"
+
+    assert %{rows: [[202_610_041_806_08]]} =
+             Ecto.Adapters.SQL.query!(repo, "SELECT version FROM schema_migrations", [])
+  end
+
+  defp assert_catalog(Jidoka.SqliteRepo = repo) do
+    assert sqlite_tables(repo) == [
+             "jido_persistence_records",
+             "jidoka_actor_events",
+             "jidoka_actors"
+           ]
+
+    assert sqlite_indexes(repo) == ActorEctoSchema.index_columns()
+
+    assert normalize_columns(sqlite_columns(repo)) ==
+             normalize_columns(ActorEctoSchema.sqlite_columns())
+
+    assert %{rows: [[sql]]} =
+             Ecto.Adapters.SQL.query!(
+               repo,
+               "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'jidoka_actors'",
+               []
+             )
+
+    assert sql =~ "jidoka_actors_activation"
+    assert sql =~ "activation IN ('eager', 'lazy')"
+
+    assert %{rows: [[202_610_060_019_04]]} =
+             Ecto.Adapters.SQL.query!(repo, "SELECT version FROM schema_migrations", [])
+  end
+
+  defp postgres_columns(repo) do
+    %{rows: rows} =
+      Ecto.Adapters.SQL.query!(
+        repo,
+        """
+        SELECT table_name, column_name, data_type, character_maximum_length,
+               is_nullable = 'YES', column_default
+        FROM information_schema.columns
+        WHERE table_schema = current_schema()
+          AND table_name IN ('jidoka_actors', 'jidoka_actor_events', 'jido_persistence_records')
+        ORDER BY table_name, ordinal_position
+        """,
+        []
+      )
+
+    rows
+    |> Enum.group_by(&hd/1, fn [_, name, type, size, nullable, default] ->
+      {name, type, size, nullable, normalize_postgres_default(default)}
+    end)
+  end
+
+  defp postgres_tables(repo) do
+    %{rows: rows} =
+      Ecto.Adapters.SQL.query!(
+        repo,
+        """
+        SELECT table_name
+        FROM information_schema.tables
+        WHERE table_schema = current_schema()
+          AND table_type = 'BASE TABLE'
+          AND table_name <> 'schema_migrations'
+        ORDER BY table_name
+        """,
+        []
+      )
+
+    List.flatten(rows)
+  end
+
+  defp normalize_postgres_default(nil), do: nil
+  defp normalize_postgres_default("nextval(" <> _rest), do: :sequence
+  defp normalize_postgres_default("'{}'::jsonb"), do: :empty_map
+  defp normalize_postgres_default("''::text"), do: :empty_string
+  defp normalize_postgres_default("'lazy'::character varying"), do: :lazy
+  defp normalize_postgres_default(default), do: default
+
+  defp postgres_indexes(repo) do
+    %{rows: rows} =
+      Ecto.Adapters.SQL.query!(
+        repo,
+        """
+        SELECT indexname,
+               ARRAY(
+                 SELECT pg_get_indexdef(indexrelid, position, true)
+                 FROM generate_series(1, indnatts) AS position
+               )
+        FROM pg_indexes
+        JOIN pg_index ON indexrelid = indexname::regclass
+        WHERE schemaname = current_schema()
+          AND tablename IN ('jidoka_actors', 'jidoka_actor_events', 'jido_persistence_records')
+        ORDER BY indexname
+        """,
+        []
+      )
+
+    Map.new(rows, fn [name, columns] -> {name, columns} end)
+  end
+
+  defp sqlite_tables(repo) do
+    %{rows: rows} =
+      Ecto.Adapters.SQL.query!(
+        repo,
+        """
+        SELECT name FROM sqlite_master
+        WHERE type = 'table'
+          AND name NOT LIKE 'sqlite_%'
+          AND name <> 'schema_migrations'
+        ORDER BY name
+        """,
+        []
+      )
+
+    List.flatten(rows)
+  end
+
+  defp sqlite_indexes(repo) do
+    indexes =
+      ["jido_persistence_records", "jidoka_actor_events", "jidoka_actors"]
+      |> Enum.flat_map(fn table ->
+        %{rows: rows} = Ecto.Adapters.SQL.query!(repo, "PRAGMA index_list(#{table})", [])
+
+        Enum.map(rows, fn [_sequence, name, _unique, _origin, _partial] ->
+          %{rows: columns} = Ecto.Adapters.SQL.query!(repo, "PRAGMA index_info(#{name})", [])
+
+          normalized_name =
+            case name do
+              "sqlite_autoindex_jido_persistence_records_1" -> "jido_persistence_records_pkey"
+              "sqlite_autoindex_jidoka_actors_1" -> "jidoka_actors_pkey"
+              name -> name
+            end
+
+          {normalized_name, Enum.map(columns, fn [_position, _column_id, column] -> column end)}
+        end)
+      end)
+      |> Map.new()
+
+    Map.put(indexes, "jidoka_actor_events_pkey", ["id"])
+  end
+
+  defp sqlite_columns(repo) do
+    ["jido_persistence_records", "jidoka_actor_events", "jidoka_actors"]
+    |> Map.new(fn table ->
+      %{rows: rows} = Ecto.Adapters.SQL.query!(repo, "PRAGMA table_info(#{table})", [])
+
+      columns =
+        rows
+        |> Enum.map(fn [_position, name, type, not_null, default, primary_key] ->
+          {name, type, not_null == 1, default, primary_key == 1}
+        end)
+        |> Enum.sort()
+
+      {table, columns}
+    end)
+  end
+
+  defp normalize_columns(tables) do
+    Map.new(tables, fn {table, columns} -> {table, Enum.sort(columns)} end)
+  end
+end

@@ -1,30 +1,30 @@
 defmodule Jidoka.Seeds do
   @moduledoc """
-  Loads the JSON Agent definitions in `priv/jido`.
+  Loads the JSON Actor definitions in `priv/actors`.
 
   The loader validates the complete file set before it writes data. It records
-  the same `agent.created` and `agent.started` events as the public Agent API.
-  Existing Agents are not replaced.
+  the same `actor.created` and `actor.enabled` events as the public Actor API.
+  Existing Actors are not replaced.
   """
 
-  alias Jidoka.Agents
+  alias Jidoka.Actors
 
-  @doc "Imports all missing JSON Agent definitions."
+  @doc "Imports all missing JSON Actor definitions."
   @spec load(keyword()) :: :ok | {:error, term()}
   def load(opts \\ []) do
-    with {:ok, documents} <- agent_documents(opts),
+    with {:ok, documents} <- actor_documents(opts),
          :ok <- unique_ids(documents),
          :ok <- validate(documents),
-         :ok <- Agents.import_missing(documents) do
+         :ok <- Actors.import_missing(documents) do
       :ok
     else
       {:error, _reason} = error -> error
     end
   end
 
-  @doc "Reads the configured JSON Agent definitions without writing data."
-  @spec agent_documents(keyword()) :: {:ok, [map()]} | {:error, term()}
-  def agent_documents(opts \\ []) do
+  @doc "Reads the configured JSON Actor definitions without writing data."
+  @spec actor_documents(keyword()) :: {:ok, [map()]} | {:error, term()}
+  def actor_documents(opts \\ []) do
     opts
     |> paths()
     |> Enum.reduce_while({:ok, []}, fn path, {:ok, documents} ->
@@ -39,24 +39,24 @@ defmodule Jidoka.Seeds do
     end
   end
 
-  @doc "Returns one JSON Agent definition by its external ID."
-  @spec agent_document(String.t(), keyword()) :: {:ok, map()} | {:error, term()}
-  def agent_document(id, opts \\ [])
+  @doc "Returns one JSON Actor definition by its external ID."
+  @spec actor_document(String.t(), keyword()) :: {:ok, map()} | {:error, term()}
+  def actor_document(id, opts \\ [])
 
-  def agent_document(id, opts) when is_binary(id) do
-    with {:ok, documents} <- agent_documents(opts) do
+  def actor_document(id, opts) when is_binary(id) do
+    with {:ok, documents} <- actor_documents(opts) do
       case Enum.find(documents, &(&1["id"] == id)) do
-        nil -> {:error, :unknown_agent_template}
+        nil -> {:error, :unknown_actor_template}
         document -> {:ok, document}
       end
     end
   end
 
-  def agent_document(_id, _opts), do: {:error, :unknown_agent_template}
+  def actor_document(_id, _opts), do: {:error, :unknown_actor_template}
 
   defp paths(opts) do
     case Keyword.get(opts, :paths) do
-      nil -> Path.wildcard(Path.join([priv_dir(), "jido", "*.json"]))
+      nil -> Path.wildcard(Path.join([priv_dir(), "actors", "*.json"]))
       paths when is_list(paths) -> Enum.sort(paths)
     end
   end
@@ -85,14 +85,14 @@ defmodule Jidoka.Seeds do
 
     if duplicates == [],
       do: :ok,
-      else: {:error, {:duplicate_seed_agent_ids, duplicates}}
+      else: {:error, {:duplicate_seed_actor_ids, duplicates}}
   end
 
   defp validate(documents) do
     Enum.reduce_while(documents, :ok, fn document, :ok ->
-      case Agents.validate(document) do
+      case Actors.validate(document) do
         {:ok, _document} -> {:cont, :ok}
-        {:error, reason} -> {:halt, {:error, {:invalid_seed_agent, document["id"], reason}}}
+        {:error, reason} -> {:halt, {:error, {:invalid_seed_actor, document["id"], reason}}}
       end
     end)
   end

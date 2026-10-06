@@ -2,11 +2,11 @@ defmodule Jidoka.Release.Audit do
   @moduledoc """
   Produces redacted, read-only storage evidence for release qualification.
 
-  The manifest contains counts and digests. It never contains Agent documents,
+  The manifest contains counts and digests. It never contains Actor documents,
   database credentials, or checkpoint bytes.
   """
 
-  alias Jidoka.Agents.{Store, StoredAgent}
+  alias Jidoka.Actors.{Store, StoredActor}
 
   @doc "Reads the selected database and returns a redacted evidence manifest."
   @spec run() :: {:ok, map()} | {:error, term()}
@@ -22,15 +22,15 @@ defmodule Jidoka.Release.Audit do
          artifact_version: to_string(Application.spec(:jidoka, :vsn)),
          compiled_target: Jidoka.Storage.target(),
          migration_versions: versions,
-         agent_count: length(snapshot.agents),
-         enabled_agent_count: Enum.count(snapshot.agents, & &1.enabled),
+         actor_count: length(snapshot.actors),
+         enabled_actor_count: Enum.count(snapshot.actors, & &1.enabled),
          event_count: length(snapshot.events),
          checkpoint_count: length(checkpoints),
          event_continuity: true,
          schema_fingerprint: digest(schema_value(versions, snapshot.schema)),
-         agent_digest: digest(Enum.map(snapshot.agents, &StoredAgent.comparable/1)),
+         actor_digest: digest(Enum.map(snapshot.actors, &StoredActor.comparable/1)),
          event_digest: digest(snapshot.events),
-         replay_digest: digest(Enum.map(snapshot.replayed, &StoredAgent.comparable/1)),
+         replay_digest: digest(Enum.map(snapshot.replayed, &StoredActor.comparable/1)),
          checkpoint_digest: digest(Enum.map(checkpoints, &checkpoint_value/1)),
          audited_at: DateTime.utc_now() |> DateTime.to_iso8601()
        }}
@@ -70,7 +70,7 @@ defmodule Jidoka.Release.Audit do
   defp schema_value(versions, resource_schema) do
     %{
       migration_versions: versions,
-      agents: resource_schema.agents,
+      actors: resource_schema.actors,
       events: resource_schema.events,
       checkpoints: [:key, :value, :write_token]
     }

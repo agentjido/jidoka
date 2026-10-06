@@ -62,10 +62,7 @@ defmodule Jidoka.MixProject do
       # Shared source overrides for the local Jido packages
       {:jido_action, path: "../jido_action", override: true},
       {:jido_signal, path: "../jido_signal", override: true},
-      {:zoi,
-       git: "https://github.com/mikehostetler/zoi.git",
-       ref: "ad24cc0644edb60d546c90a73a798856f0528820",
-       override: true},
+      {:zoi, path: "../zoi", override: true},
 
       # Phoenix and database
       {:phoenix, "~> 1.8.15"},

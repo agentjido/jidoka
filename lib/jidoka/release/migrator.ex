@@ -7,11 +7,11 @@ defmodule Jidoka.Release.Migrator do
   """
 
   alias Jidoka.Release.Backup
-  alias Jidoka.Agents.Store
+  alias Jidoka.Actors.Store
 
   @required_queries [
-    "SELECT id, name, description, definition, initial_state, enabled, activation, version, inserted_at, updated_at FROM jidoka_agents WHERE 1 = 0",
-    "SELECT id, subject_type, subject_id, subject_version, event_type, event_version, data, metadata, inserted_at FROM jidoka_agent_events WHERE 1 = 0",
+    "SELECT id, name, description, definition, initial_state, enabled, activation, version, inserted_at, updated_at FROM jidoka_actors WHERE 1 = 0",
+    "SELECT id, subject_type, subject_id, subject_version, event_type, event_version, data, metadata, inserted_at FROM jidoka_actor_events WHERE 1 = 0",
     "SELECT key, value, write_token FROM jido_persistence_records WHERE 1 = 0"
   ]
 
@@ -174,7 +174,7 @@ defmodule Jidoka.Release.Migrator do
   defp existing_desktop_schema?(repo) do
     case Ecto.Adapters.SQL.query(
            repo,
-           "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'jidoka_agents'",
+           "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'jidoka_actors'",
            []
          ) do
       {:ok, %{rows: [[1]]}} -> true

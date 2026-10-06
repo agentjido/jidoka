@@ -43,7 +43,7 @@ storage =
 
 config :jidoka,
   storage: storage,
-  ash_domains: [Jidoka.Agents.Domain, Jidoka.Storage],
+  ash_domains: [Jidoka.Actors.Domain, Jidoka.Storage],
   ecto_repos: [storage.repo],
   generators: [timestamp_type: :utc_datetime]
 

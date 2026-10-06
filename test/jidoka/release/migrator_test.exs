@@ -67,7 +67,7 @@ defmodule Jidoka.Release.MigratorTest do
       start_repo!()
 
       assert %{rows: [["migrated"]]} =
-               query!("SELECT migration_probe FROM jidoka_agents WHERE id = 'existing-agent'")
+               query!("SELECT migration_probe FROM jidoka_actors WHERE id = 'existing-actor'")
     end
 
     test "failed migration restores original rows and checkpoint bytes", context do
@@ -89,7 +89,7 @@ defmodule Jidoka.Release.MigratorTest do
 
         Ecto.Adapters.SQL.query!(
           repo,
-          "UPDATE jidoka_agents SET name = 'changed' WHERE id = 'existing-agent'",
+          "UPDATE jidoka_actors SET name = 'changed' WHERE id = 'existing-actor'",
           []
         )
 
@@ -111,7 +111,7 @@ defmodule Jidoka.Release.MigratorTest do
       start_repo!()
 
       assert %{rows: [["Original"]]} =
-               query!("SELECT name FROM jidoka_agents WHERE id = 'existing-agent'")
+               query!("SELECT name FROM jidoka_actors WHERE id = 'existing-actor'")
 
       assert %{rows: [[^original_checkpoint]]} =
                query!("SELECT value FROM jido_persistence_records WHERE key = ?", [<<1, 0, 2>>])
@@ -157,14 +157,14 @@ defmodule Jidoka.Release.MigratorTest do
         "INSERT INTO schema_migrations (version, inserted_at) VALUES (1, '2026-10-05T00:00:00')"
       )
 
-      query!("CREATE TABLE jidoka_agents (id TEXT PRIMARY KEY, name TEXT NOT NULL)")
-      query!("CREATE TABLE jidoka_agent_events (id INTEGER PRIMARY KEY)")
+      query!("CREATE TABLE jidoka_actors (id TEXT PRIMARY KEY, name TEXT NOT NULL)")
+      query!("CREATE TABLE jidoka_actor_events (id INTEGER PRIMARY KEY)")
 
       query!(
         "CREATE TABLE jido_persistence_records (key BLOB PRIMARY KEY, value BLOB NOT NULL, write_token BLOB)"
       )
 
-      query!("INSERT INTO jidoka_agents (id, name) VALUES ('existing-agent', 'Original')")
+      query!("INSERT INTO jidoka_actors (id, name) VALUES ('existing-actor', 'Original')")
     end
 
     defp query!(statement, params \\ []) do
@@ -179,15 +179,15 @@ defmodule Jidoka.Release.MigratorTest do
           use Ecto.Migration
 
           def up do
-            alter table(:jidoka_agents) do
+            alter table(:jidoka_actors) do
               add :migration_probe, :text
             end
 
-            execute "UPDATE jidoka_agents SET migration_probe = 'migrated'"
+            execute "UPDATE jidoka_actors SET migration_probe = 'migrated'"
           end
 
           def down do
-            alter table(:jidoka_agents) do
+            alter table(:jidoka_actors) do
               remove :migration_probe
             end
           end

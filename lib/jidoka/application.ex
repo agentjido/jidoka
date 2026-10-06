@@ -27,7 +27,7 @@ defmodule Jidoka.Application do
       Jidoka.Jido,
       {Jidoka.Topology,
        jido: Jidoka.Jido, id: Jidoka.Topology.topology().name, activation: :lazy},
-      {Jidoka.Agents.Startup, startup_options()},
+      {Jidoka.Actors.Startup, startup_options()},
       JidokaWeb.Endpoint
     ]
   end
@@ -43,7 +43,7 @@ defmodule Jidoka.Application do
   defp startup_options do
     [
       load_seeds: Application.get_env(:jidoka, :load_seeds, true),
-      load_agents: Application.get_env(:jidoka, :load_agents, true)
+      reconcile_runtime: Application.get_env(:jidoka, :reconcile_runtime, true)
     ]
   end
 end

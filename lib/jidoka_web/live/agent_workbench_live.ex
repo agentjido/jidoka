@@ -33,7 +33,7 @@ defmodule JidokaWeb.AgentWorkbenchLive do
   def handle_event("create-document", %{"document" => %{"json" => json}}, socket) do
     result =
       with {:ok, document} <- decode_json_object(json, "Agent definition"),
-           do: Jidoka.create_agent(document)
+           do: Jidoka.create_actor(document)
 
     case result do
       {:ok, agent} ->
@@ -105,7 +105,7 @@ defmodule JidokaWeb.AgentWorkbenchLive do
   end
 
   defp load_agents(socket) do
-    case Jidoka.list_agents() do
+    case Jidoka.list_actors() do
       {:ok, records} ->
         agents = Enum.map(records, &present/1)
 
@@ -255,7 +255,7 @@ defmodule JidokaWeb.AgentWorkbenchLive do
   end
 
   defp default_document_json do
-    with {:ok, document} <- Seeds.agent_document("alice") do
+    with {:ok, document} <- Seeds.actor_document("alice") do
       document
       |> Map.put("id", "new-agent")
       |> Map.put("name", "New Agent")
@@ -341,5 +341,5 @@ defmodule JidokaWeb.AgentWorkbenchLive do
     }
   end
 
-  defp agent_path(id, panel), do: ~p"/agents?#{[agent: id, panel: panel]}"
+  defp agent_path(id, panel), do: ~p"/actors?#{[agent: id, panel: panel]}"
 end

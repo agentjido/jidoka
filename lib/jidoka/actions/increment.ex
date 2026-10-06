@@ -1,12 +1,12 @@
 defmodule Jidoka.Actions.Increment do
-  @moduledoc "Adds one amount to a counter Agent."
+  @moduledoc "Adds one amount to a counter Actor."
 
   use Jido.Action,
     name: "increment",
     description: "Add an integer amount to a counter.",
     schema: Zoi.object(%{amount: Zoi.integer() |> Zoi.default(1)})
 
-  @doc "Declares the Agent state fields this Action reads and writes."
+  @doc "Declares the Actor state fields this Action reads and writes."
   def state_requirements do
     %{
       "reads" => %{"count" => ["integer"]},

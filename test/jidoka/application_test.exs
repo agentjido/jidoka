@@ -1,7 +1,7 @@
 defmodule Jidoka.ApplicationTest do
   use ExUnit.Case, async: true
 
-  alias Jidoka.Agents.Startup
+  alias Jidoka.Actors.Startup
 
   test "the endpoint follows the synchronous startup gate" do
     children = Jidoka.Application.children()
@@ -29,15 +29,15 @@ defmodule Jidoka.ApplicationTest do
                  send(test_process, :seed_import)
                  {:error, :seed_failure}
                end,
-               agent_load: fn ->
-                 send(test_process, :agent_load)
+               runtime_reconcile: fn ->
+                 send(test_process, :runtime_reconcile)
                  :ok
                end
              )
 
     assert_received :schema_check
     assert_received :seed_import
-    refute_received :agent_load
+    refute_received :runtime_reconcile
   end
 
   test "a failed startup child never reports success" do
@@ -45,7 +45,7 @@ defmodule Jidoka.ApplicationTest do
              Startup.start(
                schema_check: fn -> {:error, :bad_schema} end,
                load_seeds: false,
-               load_agents: false
+               reconcile_runtime: false
              )
   end
 
@@ -55,7 +55,7 @@ defmodule Jidoka.ApplicationTest do
 
     startup =
       {Startup,
-       schema_check: fn -> {:error, :bad_schema} end, load_seeds: false, load_agents: false}
+       schema_check: fn -> {:error, :bad_schema} end, load_seeds: false, reconcile_runtime: false}
 
     endpoint_probe =
       Supervisor.child_spec(

@@ -4,10 +4,10 @@ defmodule JidokaWeb.AgentWorkbenchLiveTest do
   import Phoenix.LiveViewTest
 
   alias JidokaWeb.AgentWorkbenchLive.Components
-  alias JidokaTest.AgentDocuments
+  alias JidokaTest.ActorDocuments
 
-  test "shows the Agent workbench, Action library, and builder", %{conn: conn} do
-    {:ok, view, _html} = live(conn, ~p"/agents")
+  test "shows the Actor workbench, Action library, and builder", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/actors")
 
     assert has_element?(view, "#agent-workbench")
     assert has_element?(view, "#agent-library")
@@ -19,27 +19,27 @@ defmodule JidokaWeb.AgentWorkbenchLiveTest do
     assert has_element?(view, "#agents-empty")
   end
 
-  test "rejects an invalid Agent document", %{conn: conn} do
-    {:ok, view, _html} = live(conn, ~p"/agents")
+  test "rejects an invalid Actor document", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/actors")
 
     view
     |> form("#document-form", document: %{json: Jason.encode!(%{"id" => "Not Valid"})})
     |> render_submit()
 
-    assert render(view) =~ "Unknown Jidoka Agent document type or version"
+    assert render(view) =~ "Unknown Jidoka Actor document type or version"
   end
 
-  test "creates, inspects, and calls an Agent", %{conn: conn} do
+  test "creates, inspects, and calls an Actor", %{conn: conn} do
     id = "live-#{System.unique_integer([:positive])}"
-    {:ok, view, _html} = live(conn, ~p"/agents")
+    {:ok, view, _html} = live(conn, ~p"/actors")
 
     view
     |> form("#document-form",
-      document: %{json: Jason.encode!(AgentDocuments.greeter(id, "Live Agent"))}
+      document: %{json: Jason.encode!(ActorDocuments.greeter(id, "Live Actor"))}
     )
     |> render_submit()
 
-    assert has_element?(view, "#agent-#{id}", "Live Agent")
+    assert has_element?(view, "#agent-#{id}", "Live Actor")
     assert has_element?(view, "#stored-definition", id)
     assert has_element?(view, "#panel-derived")
     assert has_element?(view, "#panel-runtime")
@@ -48,7 +48,7 @@ defmodule JidokaWeb.AgentWorkbenchLiveTest do
     |> form("#operation-form-#{id}",
       operation: %{
         agent_id: id,
-        signal_type: "agent.greet",
+        signal_type: "actor.greet",
         input: Jason.encode!(%{"message" => "Hello from LiveView"})
       }
     )
@@ -57,11 +57,11 @@ defmodule JidokaWeb.AgentWorkbenchLiveTest do
     assert has_element?(
              view,
              "#response-#{id}",
-             "Hello from Live Agent! You said: Hello from LiveView"
+             "Hello from Live Actor! You said: Hello from LiveView"
            )
 
     view |> element("#panel-derived") |> render_click()
-    assert has_element?(view, "#derived-contract", "jidoka.agent.contract")
+    assert has_element?(view, "#derived-contract", "jidoka.actor.contract")
     assert has_element?(view, "#derived-contract", "state_requirements")
 
     view |> element("#panel-runtime") |> render_click()

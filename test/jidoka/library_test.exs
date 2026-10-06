@@ -91,7 +91,7 @@ defmodule Jidoka.LibraryTest do
     assert_raise ArgumentError, fn -> String.to_existing_atom(unknown) end
   end
 
-  test "the product Actions update string-key Agent state" do
+  test "the product Actions update string-key Actor state" do
     greeter = %{
       data: %{
         "label" => "Alice",
