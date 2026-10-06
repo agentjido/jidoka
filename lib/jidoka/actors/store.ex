@@ -88,6 +88,29 @@ defmodule Jidoka.Actors.Store do
 
   def definition_history(_id), do: {:error, :actor_not_found}
 
+  @doc "Returns the complete durable event history for one Actor."
+  @spec event_history(String.t()) :: {:ok, [map()]} | {:error, term()}
+  def event_history(id) when is_binary(id) do
+    if valid_id?(id) do
+      case read_actor_events(id) do
+        {:ok, []} ->
+          {:error, :actor_not_found}
+
+        {:ok, events} ->
+          {:ok, Enum.map(events, &public_event_value/1)}
+
+        {:error, _error} ->
+          {:error, @storage_error}
+      end
+    else
+      {:error, :actor_not_found}
+    end
+  rescue
+    _exception -> {:error, @storage_error}
+  end
+
+  def event_history(_id), do: {:error, :actor_not_found}
+
   @doc false
   @spec with_definition_command(String.t(), keyword(), (-> result)) :: result when result: term()
   def with_definition_command(id, opts, operation)
@@ -813,6 +836,13 @@ defmodule Jidoka.Actors.Store do
     |> Ash.read(domain: Domain, authorize?: false)
   end
 
+  defp read_actor_events(id) do
+    ActorEvent
+    |> Ash.Query.filter(subject_type: @subject_type, subject_id: id)
+    |> Ash.Query.sort([:subject_version, :id])
+    |> Ash.read(domain: Domain, authorize?: false)
+  end
+
   defp read_definition_event(id, definition_version) do
     case read_definition_events(id) do
       {:ok, events} ->
@@ -945,6 +975,17 @@ defmodule Jidoka.Actors.Store do
       :metadata,
       :inserted_at
     ])
+  end
+
+  defp public_event_value(event) do
+    %{
+      stream_version: event.subject_version,
+      event_type: event.event_type,
+      event_version: event.event_version,
+      data: event.data,
+      metadata: event.metadata,
+      occurred_at: event.inserted_at
+    }
   end
 
   defp resource_attributes(resource) do

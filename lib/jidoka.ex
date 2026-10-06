@@ -23,6 +23,11 @@ defmodule Jidoka do
           {:ok, [Jidoka.Actors.definition_history_entry()]} | {:error, term()}
   def actor_definition_history(identity), do: Jidoka.Actors.definition_history(identity)
 
+  @doc "Returns durable Actor events in stream order."
+  @spec actor_event_history(String.t()) ::
+          {:ok, [Jidoka.Actors.event_history_entry()]} | {:error, term()}
+  def actor_event_history(identity), do: Jidoka.Actors.event_history(identity)
+
   @doc "Restores one historical Actor definition as a new head version."
   @spec restore_actor(String.t(), pos_integer(), keyword()) ::
           {:ok, Jidoka.Actors.actor_view()} | {:error, term()}
@@ -71,6 +76,14 @@ defmodule Jidoka do
   @doc "Returns the Actions that product Actor definitions can select."
   @spec actions() :: [map()]
   def actions, do: Jidoka.Library.entries()
+
+  @doc "Runs one Action against supplied in-memory state for workbench testing."
+  @spec test_action(String.t(), map(), map()) :: {:ok, map()} | {:error, term()}
+  def test_action(id, input, state), do: Jidoka.Library.test_run(id, input, state)
+
+  @doc "Returns read-only topology, storage, and projection health."
+  @spec system_health() :: map()
+  def system_health, do: Jidoka.System.health()
 
   @doc "Returns the root topology runtime status."
   @spec status(keyword()) :: map() | {:error, term()}

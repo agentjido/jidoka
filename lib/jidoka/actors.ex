@@ -51,6 +51,14 @@ defmodule Jidoka.Actors do
           optional(:state_policy) => :preserve | :reset,
           optional(:restored_from_definition_version) => pos_integer()
         }
+  @type event_history_entry :: %{
+          required(:stream_version) => pos_integer(),
+          required(:event_type) => String.t(),
+          required(:event_version) => pos_integer(),
+          required(:data) => map(),
+          required(:metadata) => map(),
+          required(:occurred_at) => DateTime.t()
+        }
 
   @doc "Creates one disabled Actor without changing Runtime."
   @spec create(map(), keyword()) :: {:ok, actor_view()} | {:error, term()}
@@ -110,6 +118,11 @@ defmodule Jidoka.Actors do
           {:ok, [definition_history_entry()]} | {:error, term()}
   def definition_history(id) when is_binary(id), do: Store.definition_history(id)
   def definition_history(_id), do: {:error, :actor_not_found}
+
+  @doc "Returns the durable event history for one Actor in stream order."
+  @spec event_history(String.t()) :: {:ok, [event_history_entry()]} | {:error, term()}
+  def event_history(id) when is_binary(id), do: Store.event_history(id)
+  def event_history(_id), do: {:error, :actor_not_found}
 
   @doc "Restores one historical definition as a new head version."
   @spec restore(String.t(), pos_integer(), keyword()) ::

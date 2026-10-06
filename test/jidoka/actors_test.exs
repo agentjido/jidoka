@@ -172,6 +172,17 @@ defmodule Jidoka.ActorsTest do
              restored_from_definition_version: 1
            } = List.last(history)
 
+    assert {:ok, events} = Actors.event_history(id)
+
+    assert Enum.map(events, &{&1.stream_version, &1.event_type}) == [
+             {1, "actor.created"},
+             {2, "actor.revised"},
+             {3, "actor.activation_changed"},
+             {4, "actor.revised"}
+           ]
+
+    assert Enum.all?(events, &match?(%{occurred_at: %DateTime{}, data: %{}, metadata: %{}}, &1))
+
     assert {:ok, %{stored: %{stream_version: 4, definition_version: 3}}} =
              Actors.restore(
                id,
@@ -872,6 +883,7 @@ defmodule Jidoka.ActorsTest do
     assert function_exported?(Jidoka, :revise_actor, 2)
     assert function_exported?(Jidoka, :revise_actor, 3)
     assert function_exported?(Jidoka, :actor_definition_history, 1)
+    assert function_exported?(Jidoka, :actor_event_history, 1)
     assert function_exported?(Jidoka, :restore_actor, 2)
     assert function_exported?(Jidoka, :restore_actor, 3)
     assert function_exported?(Jidoka, :set_actor_activation, 2)
@@ -890,6 +902,8 @@ defmodule Jidoka.ActorsTest do
     assert function_exported?(Jidoka, :get_actor, 1)
     assert function_exported?(Jidoka, :rebuild_actor_projection, 0)
     assert function_exported?(Jidoka, :actions, 0)
+    assert function_exported?(Jidoka, :test_action, 3)
+    assert function_exported?(Jidoka, :system_health, 0)
     assert function_exported?(Jidoka, :call, 4)
     assert function_exported?(Jidoka, :status, 0)
     assert %{"actors" => actors} = status = Jidoka.status()

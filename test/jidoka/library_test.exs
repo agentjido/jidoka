@@ -119,6 +119,18 @@ defmodule Jidoka.LibraryTest do
              ResetCounter.run(%{}, %{agent_state: counter})
   end
 
+  test "the public test runner returns explicit in-memory state before and after" do
+    assert {:ok,
+            %{
+              action_id: "actions/increment/v1",
+              state_before: %{"count" => 4},
+              state_after: %{"count" => 7, "last_change" => 3}
+            }} = Library.test_run("actions/increment/v1", %{"amount" => 3}, %{"count" => 4})
+
+    assert {:error, _reason} =
+             Library.test_run("actions/increment/v1", %{"amount" => "three"}, %{"count" => 4})
+  end
+
   test "declared state requirements cover each Action execution" do
     cases = [
       {Greet, %{message: "Hi"}, %{"label" => "Alice", "greetings" => 0}},

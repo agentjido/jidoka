@@ -54,6 +54,27 @@ defmodule Jidoka.Library do
     end
   end
 
+  @doc "Runs one registered Action against supplied in-memory state."
+  @spec test_run(term(), term(), term()) :: {:ok, map()} | {:error, term()}
+  def test_run(id, input, state)
+      when is_map(input) and not is_struct(input) and is_map(state) and not is_struct(state) do
+    with {:ok, module} <- fetch(id),
+         {:ok, normalized_input} <- normalize_input(id, input, %{}),
+         {:ok, result} <- Jido.Exec.run(module, normalized_input, %{agent_state: %{data: state}}),
+         {:ok, state_after} <- action_state(result) do
+      {:ok,
+       %{
+         action_id: id,
+         state_before: state,
+         state_after: state_after
+       }}
+    end
+  rescue
+    error -> {:error, {:action_test_failed, Exception.message(error)}}
+  end
+
+  def test_run(_id, _input, _state), do: {:error, :invalid_action_test_input}
+
   defp lookup(id) do
     case Map.fetch(@actions, id) do
       {:ok, action} -> {:ok, action}
@@ -122,6 +143,9 @@ defmodule Jidoka.Library do
   end
 
   defp input_fields(module), do: schema_fields(module.schema())
+
+  defp action_state(%{data: data}) when is_map(data), do: {:ok, data}
+  defp action_state(_result), do: {:error, :invalid_action_test_result}
 
   defp schema_fields([]), do: %{}
 
