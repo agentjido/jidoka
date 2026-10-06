@@ -56,8 +56,8 @@ defmodule Jidoka.Actors.Lowerer do
          {:ok, attrs} <- object(attrs, @top_fields, "Actor document"),
          :ok <- header(attrs),
          {:ok, id} <- identity(attrs["id"]),
-         {:ok, name} <- optional_string(attrs["name"], :name, id, 200),
-         {:ok, description} <- optional_string(attrs["description"], :description, "", 500),
+         {:ok, name} <- optional_string(attrs, "name", :name, id, 200),
+         {:ok, description} <- optional_string(attrs, "description", :description, "", 500),
          {:ok, schema_document, data_schema} <- lower_state_schema(attrs["schema"]),
          {:ok, metadata} <- metadata(Map.get(attrs, "metadata", %{})),
          {:ok, routes, route_documents} <- routes(attrs["routes"]),
@@ -150,7 +150,7 @@ defmodule Jidoka.Actors.Lowerer do
          {:ok, action_id} <- required_string(route["action_id"], :action_id),
          {:ok, action_module} <- Library.fetch(action_id),
          {:ok, normalized_defaults} <- Library.normalize_defaults(action_id, defaults),
-         {:ok, priority} <- priority(route["priority"]),
+         {:ok, priority} <- priority(route),
          {:ok, route_spec} <-
            Authoring.route(
              signal_type,
@@ -240,9 +240,14 @@ defmodule Jidoka.Actors.Lowerer do
 
   defp required_string(_value, field), do: invalid("#{field} is required")
 
-  defp optional_string(nil, _field, default, _limit), do: {:ok, default}
+  defp optional_string(object, key, field, default, limit) do
+    case Map.fetch(object, key) do
+      :error -> {:ok, default}
+      {:ok, value} -> optional_string(value, field, limit)
+    end
+  end
 
-  defp optional_string(value, field, _default, limit) when is_binary(value) do
+  defp optional_string(value, field, limit) when is_binary(value) do
     value = String.trim(value)
 
     if byte_size(value) <= limit,
@@ -250,15 +255,19 @@ defmodule Jidoka.Actors.Lowerer do
       else: invalid("#{field} is too long")
   end
 
-  defp optional_string(_value, field, _default, _limit),
+  defp optional_string(_value, field, _limit),
     do: invalid("#{field} must be a string")
 
   defp metadata(value) when is_map(value) and not is_struct(value), do: {:ok, value}
   defp metadata(_value), do: invalid("Actor metadata must be an object")
 
-  defp priority(nil), do: {:ok, 0}
-  defp priority(value) when is_integer(value), do: {:ok, value}
-  defp priority(_value), do: invalid("Route priority must be an integer")
+  defp priority(route) do
+    case Map.fetch(route, "priority") do
+      :error -> {:ok, 0}
+      {:ok, value} when is_integer(value) -> {:ok, value}
+      {:ok, _value} -> invalid("Route priority must be an integer")
+    end
+  end
 
   defp lower_state_schema(%{"type" => "object"} = document) do
     document = Map.put_new(document, "additionalProperties", false)
@@ -310,23 +319,28 @@ defmodule Jidoka.Actors.Lowerer do
   end
 
   defp schema_annotations(node, path) do
-    with :ok <- schema_dialect(node["$schema"], path),
-         :ok <- optional_binary(node["$id"], "$id", path),
-         :ok <- optional_binary(node["$comment"], "$comment", path),
-         :ok <- optional_binary(node["title"], "title", path),
-         :ok <- optional_binary(node["description"], "description", path),
-         :ok <- optional_list(node["examples"], "examples", path),
-         :ok <- optional_boolean(node["deprecated"], "deprecated", path),
-         :ok <- optional_boolean(node["readOnly"], "readOnly", path),
-         :ok <- optional_boolean(node["writeOnly"], "writeOnly", path) do
+    with :ok <- schema_dialect(node, path),
+         :ok <- optional_binary(node, "$id", path),
+         :ok <- optional_binary(node, "$comment", path),
+         :ok <- optional_binary(node, "title", path),
+         :ok <- optional_binary(node, "description", path),
+         :ok <- optional_list(node, "examples", path),
+         :ok <- optional_boolean(node, "deprecated", path),
+         :ok <- optional_boolean(node, "readOnly", path),
+         :ok <- optional_boolean(node, "writeOnly", path) do
       :ok
     end
   end
 
-  defp schema_dialect(nil, _path), do: :ok
-  defp schema_dialect(@schema_dialect, _path), do: :ok
+  defp schema_dialect(node, path) do
+    case Map.fetch(node, "$schema") do
+      :error -> :ok
+      {:ok, @schema_dialect} -> :ok
+      {:ok, value} -> unsupported_schema_dialect(value, path)
+    end
+  end
 
-  defp schema_dialect(value, path) do
+  defp unsupported_schema_dialect(value, path) do
     invalid("JSON Schema dialect is not supported", %{
       path: path,
       received: value,
@@ -338,7 +352,6 @@ defmodule Jidoka.Actors.Lowerer do
     if "object" in types do
       properties = Map.get(node, "properties", %{})
       required = Map.get(node, "required", [])
-      additional = Map.get(node, "additionalProperties")
 
       with true <- is_map(properties) and not is_struct(properties),
            true <-
@@ -346,7 +359,7 @@ defmodule Jidoka.Actors.Lowerer do
            true <- is_list(required) and Enum.all?(required, &is_binary/1),
            true <- length(required) == length(Enum.uniq(required)),
            true <- Enum.all?(required, &Map.has_key?(properties, &1)),
-           true <- additional in [nil, true, false],
+           :ok <- optional_boolean(node, "additionalProperties", path),
            :ok <- validate_schema_children(properties, path ++ ["properties"]) do
         :ok
       else
@@ -360,10 +373,10 @@ defmodule Jidoka.Actors.Lowerer do
 
   defp schema_array_fields(node, types, path) do
     if "array" in types do
-      with :ok <- optional_schema(node["items"], path ++ ["items"]),
-           :ok <- optional_nonnegative_integer(node["minItems"], "minItems", path),
-           :ok <- optional_nonnegative_integer(node["maxItems"], "maxItems", path),
-           :ok <- optional_boolean(node["uniqueItems"], "uniqueItems", path) do
+      with :ok <- optional_schema(node, "items", path ++ ["items"]),
+           :ok <- optional_nonnegative_integer(node, "minItems", path),
+           :ok <- optional_nonnegative_integer(node, "maxItems", path),
+           :ok <- optional_boolean(node, "uniqueItems", path) do
         :ok
       end
     else
@@ -373,10 +386,10 @@ defmodule Jidoka.Actors.Lowerer do
 
   defp schema_string_fields(node, types, path) do
     if "string" in types do
-      with :ok <- optional_nonnegative_integer(node["minLength"], "minLength", path),
-           :ok <- optional_nonnegative_integer(node["maxLength"], "maxLength", path),
-           :ok <- schema_pattern(node["pattern"], path),
-           :ok <- schema_format(node["format"], path) do
+      with :ok <- optional_nonnegative_integer(node, "minLength", path),
+           :ok <- optional_nonnegative_integer(node, "maxLength", path),
+           :ok <- schema_pattern(node, path),
+           :ok <- schema_format(node, path) do
         :ok
       end
     else
@@ -386,11 +399,11 @@ defmodule Jidoka.Actors.Lowerer do
 
   defp schema_numeric_fields(node, types, path) do
     if Enum.any?(types, &(&1 in ["integer", "number"])) do
-      with :ok <- optional_number(node["minimum"], "minimum", path),
-           :ok <- optional_number(node["maximum"], "maximum", path),
-           :ok <- optional_number(node["exclusiveMinimum"], "exclusiveMinimum", path),
-           :ok <- optional_number(node["exclusiveMaximum"], "exclusiveMaximum", path),
-           :ok <- positive_number(node["multipleOf"], path) do
+      with :ok <- optional_number(node, "minimum", path),
+           :ok <- optional_number(node, "maximum", path),
+           :ok <- optional_number(node, "exclusiveMinimum", path),
+           :ok <- optional_number(node, "exclusiveMaximum", path),
+           :ok <- positive_number(node, "multipleOf", path) do
         :ok
       end
     else
@@ -407,65 +420,67 @@ defmodule Jidoka.Actors.Lowerer do
     end)
   end
 
-  defp optional_schema(nil, _path), do: :ok
-  defp optional_schema(schema, path), do: validate_schema_node(schema, path)
+  defp optional_schema(node, key, path) do
+    case Map.fetch(node, key) do
+      :error -> :ok
+      {:ok, schema} -> validate_schema_node(schema, path)
+    end
+  end
 
-  defp schema_pattern(nil, _path), do: :ok
+  defp schema_pattern(node, path) do
+    case Map.fetch(node, "pattern") do
+      :error -> :ok
+      {:ok, value} -> schema_pattern_value(value, path)
+    end
+  end
 
-  defp schema_pattern(value, path) when is_binary(value) do
+  defp schema_pattern_value(value, path) when is_binary(value) do
     case Regex.compile(value) do
       {:ok, _regex} -> :ok
       {:error, _reason} -> invalid("JSON Schema has an invalid pattern", %{path: path})
     end
   end
 
-  defp schema_pattern(_value, path),
+  defp schema_pattern_value(_value, path),
     do: invalid("JSON Schema pattern must be a string", %{path: path})
 
-  defp schema_format(nil, _path), do: :ok
-  defp schema_format(value, _path) when value in @schema_string_formats, do: :ok
+  defp schema_format(node, path) do
+    case Map.fetch(node, "format") do
+      :error -> :ok
+      {:ok, value} when value in @schema_string_formats -> :ok
+      {:ok, _value} -> invalid("JSON Schema has an unsupported string format", %{path: path})
+    end
+  end
 
-  defp schema_format(_value, path),
-    do: invalid("JSON Schema has an unsupported string format", %{path: path})
+  defp optional_binary(node, field, path),
+    do: optional_value(node, field, path, &is_binary/1, "string")
 
-  defp optional_binary(nil, _field, _path), do: :ok
-  defp optional_binary(value, _field, _path) when is_binary(value), do: :ok
+  defp optional_list(node, field, path),
+    do: optional_value(node, field, path, &is_list/1, "list")
 
-  defp optional_binary(_value, field, path),
-    do: invalid("JSON Schema #{field} must be a string", %{path: path})
+  defp optional_boolean(node, field, path),
+    do: optional_value(node, field, path, &is_boolean/1, "boolean")
 
-  defp optional_list(nil, _field, _path), do: :ok
-  defp optional_list(value, _field, _path) when is_list(value), do: :ok
+  defp optional_nonnegative_integer(node, field, path),
+    do: optional_value(node, field, path, &(is_integer(&1) and &1 >= 0), "nonnegative integer")
 
-  defp optional_list(_value, field, path),
-    do: invalid("JSON Schema #{field} must be a list", %{path: path})
+  defp optional_number(node, field, path),
+    do: optional_value(node, field, path, &is_number/1, "number")
 
-  defp optional_boolean(nil, _field, _path), do: :ok
-  defp optional_boolean(value, _field, _path) when is_boolean(value), do: :ok
+  defp positive_number(node, field, path),
+    do: optional_value(node, field, path, &(is_number(&1) and &1 > 0), "positive number")
 
-  defp optional_boolean(_value, field, path),
-    do: invalid("JSON Schema #{field} must be a boolean", %{path: path})
+  defp optional_value(node, field, path, predicate, expected) do
+    case Map.fetch(node, field) do
+      :error ->
+        :ok
 
-  defp optional_nonnegative_integer(nil, _field, _path), do: :ok
-
-  defp optional_nonnegative_integer(value, _field, _path)
-       when is_integer(value) and value >= 0,
-       do: :ok
-
-  defp optional_nonnegative_integer(_value, field, path),
-    do: invalid("JSON Schema #{field} must be a nonnegative integer", %{path: path})
-
-  defp optional_number(nil, _field, _path), do: :ok
-  defp optional_number(value, _field, _path) when is_number(value), do: :ok
-
-  defp optional_number(_value, field, path),
-    do: invalid("JSON Schema #{field} must be a number", %{path: path})
-
-  defp positive_number(nil, _path), do: :ok
-  defp positive_number(value, _path) when is_number(value) and value > 0, do: :ok
-
-  defp positive_number(_value, path),
-    do: invalid("JSON Schema multipleOf must be positive", %{path: path})
+      {:ok, value} ->
+        if predicate.(value),
+          do: :ok,
+          else: invalid("JSON Schema #{field} must be a #{expected}", %{path: path})
+    end
+  end
 
   defp state_compatible_operations(schema, operations) do
     Enum.reduce_while(operations, :ok, fn operation, :ok ->
@@ -481,7 +496,13 @@ defmodule Jidoka.Actors.Lowerer do
          "state_requirements" => requirements
        }) do
     with :ok <- readable_state(schema, action_id, requirements["reads"]),
-         :ok <- writable_state(schema, action_id, requirements["writes"]) do
+         :ok <-
+           writable_state(
+             schema,
+             action_id,
+             requirements["writes"],
+             requirements["write_refinements"] || %{}
+           ) do
       :ok
     end
   end
@@ -510,7 +531,7 @@ defmodule Jidoka.Actors.Lowerer do
     end)
   end
 
-  defp writable_state(schema, action_id, requirements) do
+  defp writable_state(schema, action_id, requirements, write_refinements) do
     properties = Map.get(schema, "properties", %{})
     additional? = Map.get(schema, "additionalProperties", false)
 
@@ -520,11 +541,19 @@ defmodule Jidoka.Actors.Lowerer do
       result =
         case Map.fetch(properties, field) do
           {:ok, field_schema} ->
-            with {:ok, field_types} <-
+            with :ok <-
+                   writable_schema(
+                     field_schema,
+                     action_id,
+                     field,
+                     Map.get(write_refinements, field, [])
+                   ),
+                 {:ok, field_types} <-
                    schema_types(field_schema["type"], ["properties", field]),
                  true <- Enum.all?(written_types, &type_accepted?(&1, field_types)) do
               :ok
             else
+              {:error, _reason} = error -> error
               _other -> incompatible_state(action_id, field, "write", written_types)
             end
 
@@ -546,6 +575,20 @@ defmodule Jidoka.Actors.Lowerer do
     do: "integer" in accepted_types or "number" in accepted_types
 
   defp type_accepted?(type, accepted_types), do: type in accepted_types
+
+  defp writable_schema(field_schema, action_id, field, preserved_refinements) do
+    refinements = Map.keys(field_schema) -- @schema_common_fields
+    unsupported = refinements -- preserved_refinements
+
+    if unsupported == [],
+      do: :ok,
+      else:
+        invalid("Action writes cannot prove Actor schema refinements", %{
+          action_id: action_id,
+          field: field,
+          refinements: Enum.sort(unsupported)
+        })
+  end
 
   defp incompatible_state(action_id, field, access, types) do
     invalid("Action state requirements do not match the Actor schema", %{

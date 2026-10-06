@@ -17,7 +17,8 @@ defmodule Jidoka.Actions.Greet do
         "greetings" => ["integer"],
         "last_message" => ["string"],
         "last_response" => ["string"]
-      }
+      },
+      "write_refinements" => %{"greetings" => ["minimum", "exclusiveMinimum"]}
     }
   end
 

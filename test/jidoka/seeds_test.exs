@@ -2,7 +2,7 @@ defmodule Jidoka.SeedsTest do
   use Jidoka.StorageCase, async: false
 
   alias Jidoka.{Actors, Seeds}
-  alias Jidoka.Actors.{Actor, ActorEvent}
+  alias Jidoka.Actors.{Actor, ActorEvent, Store}
   alias JidokaTest.AshData
 
   test "Alice, Bob, and Charlie are valid JSON Actor definitions" do
@@ -66,6 +66,26 @@ defmodule Jidoka.SeedsTest do
 
     assert AshData.count(Actor) == 3
     assert AshData.count(ActorEvent) == 5
+  end
+
+  test "startup import keeps an archived seed terminal" do
+    assert :ok = Seeds.load()
+    assert {:ok, _actor} = Store.disable("alice")
+    assert :ok = Store.archive("alice")
+
+    assert :ok = Seeds.load()
+    assert is_nil(AshData.actor("alice"))
+
+    assert Enum.map(AshData.events(), &{&1.subject_id, &1.event_type}) == [
+             {"alice", "actor.created"},
+             {"alice", "actor.enabled"},
+             {"alice", "actor.disabled"},
+             {"alice", "actor.archived"},
+             {"bob", "actor.created"},
+             {"bob", "actor.enabled"},
+             {"charlie", "actor.created"},
+             {"charlie", "actor.enabled"}
+           ]
   end
 
   test "duplicate Actor IDs fail before any event is written" do

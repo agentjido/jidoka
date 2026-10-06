@@ -244,7 +244,7 @@ defmodule Jidoka.ActorsTest do
     assert {:error, :actor_definition_pending} = Actors.set_activation(id, :eager, opts)
     assert {:error, :actor_definition_pending} = Actors.archive(id, opts)
 
-    assert {:error, :actor_definition_reset_conflict} =
+    assert {:error, {:actor_stream_version_required, ^id, 4}} =
              Actors.revise(id, revised, Keyword.put(opts, :state_policy, :reset))
 
     assert {:error, :actor_definition_reset_conflict} =
@@ -315,6 +315,9 @@ defmodule Jidoka.ActorsTest do
 
     assert {:error, {:actor_definition_reset_pending, %{stream_version: 5}}} =
              Actors.restore(id, 1, failed_opts)
+
+    assert {:error, {:actor_stream_version_required, ^id, 5}} =
+             Actors.restore(id, 1, Keyword.put(opts, :state_policy, :reset))
 
     assert {:ok, history} = Actors.definition_history(id)
     assert Enum.map(history, & &1.definition_version) == [1, 2, 3]
@@ -644,6 +647,46 @@ defmodule Jidoka.ActorsTest do
     assert :ok = Actors.reconcile(opts)
     assert {:ok, %{status: :dormant}} = Actors.get(id, opts)
     assert AshData.count(ActorEvent) == 2
+  end
+
+  test "opposite lifecycle commands serialize durable intent and Runtime" do
+    id = "serialized-lifecycle"
+    {_topology_id, opts} = start_runtime("serialized-lifecycle")
+    test_process = self()
+
+    assert {:ok, _actor} = Actors.create(ActorDocuments.greeter(id, "Serialized"), opts)
+
+    enable =
+      Task.async(fn ->
+        Actors.enable(
+          id,
+          Keyword.put(opts, :on_step, fn
+            :before_member_add, ^id ->
+              send(test_process, {:enable_waiting, self()})
+
+              receive do
+                :continue_enable -> :ok
+              end
+
+            _step, _actor_id ->
+              :ok
+          end)
+        )
+      end)
+
+    assert_receive {:enable_waiting, enable_process}, 1_000
+    disable = Task.async(fn -> Actors.disable(id, opts) end)
+    disable_ref = disable.ref
+    refute_receive {^disable_ref, _result}, 50
+
+    send(enable_process, :continue_enable)
+    assert {:ok, %{stored: %{enabled: true}}} = Task.await(enable, 5_000)
+
+    assert {:ok, %{stored: %{enabled: false}, runtime: %{materialized: false}}} =
+             Task.await(disable, 5_000)
+
+    assert {:ok, %{stored: %{enabled: false}, runtime: %{materialized: false}}} =
+             Actors.get(id, opts)
   end
 
   test "create and enable does not double-wrap a partial Runtime failure" do

@@ -353,7 +353,8 @@ defmodule Jidoka.Actors.Store do
       transact(fn ->
         with :ok <- @backend.lock_writer(ids),
              {:ok, existing_actors} <- existing_actors(ids),
-             :ok <- import_actors(actors, existing_actors, opts) do
+             {:ok, existing_streams} <- existing_streams(ids),
+             :ok <- import_actors(actors, existing_actors, existing_streams, opts) do
           :ok
         end
       end)
@@ -742,7 +743,23 @@ defmodule Jidoka.Actors.Store do
     end
   end
 
-  defp import_actors(actors, existing_actors, opts) do
+  defp existing_streams([]), do: {:ok, %{}}
+
+  defp existing_streams(ids) do
+    ActorEvent
+    |> Ash.Query.filter(subject_type == ^@subject_type and subject_id in ^ids)
+    |> Ash.Query.sort([:subject_id, :subject_version, :id])
+    |> Ash.read(domain: Domain, authorize?: false)
+    |> case do
+      {:ok, events} ->
+        {:ok, Map.new(events, &{&1.subject_id, &1.event_type})}
+
+      {:error, _error} = error ->
+        error
+    end
+  end
+
+  defp import_actors(actors, existing_actors, existing_streams, opts) do
     Enum.reduce_while(actors, :ok, fn actor, :ok ->
       case Map.get(existing_actors, actor.id) do
         %Actor{definition_status: :reset_pending} ->
@@ -752,9 +769,18 @@ defmodule Jidoka.Actors.Store do
           {:cont, :ok}
 
         nil ->
-          case create_and_enable_in_transaction(actor, opts) do
-            {:ok, _actor} -> {:cont, :ok}
-            {:error, reason} -> {:halt, halt({:actor_import_failed, actor.id, reason})}
+          case Map.get(existing_streams, actor.id) do
+            nil ->
+              case create_and_enable_in_transaction(actor, opts) do
+                {:ok, _actor} -> {:cont, :ok}
+                {:error, reason} -> {:halt, halt({:actor_import_failed, actor.id, reason})}
+              end
+
+            @archived ->
+              {:cont, :ok}
+
+            _event_type ->
+              {:halt, halt({:actor_import_failed, actor.id, :actor_projection_missing})}
           end
       end
     end)

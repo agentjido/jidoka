@@ -34,6 +34,9 @@ defmodule Jidoka.Actors.LowererTest do
 
     assert {:error, {:invalid_derived_actor, :invariant_mismatch}} =
              DerivedActor.validate(malformed)
+
+    assert {:error, {:invalid_derived_actor, :identity_mismatch}} =
+             DerivedActor.validate(%{actor | contract: %URI{}})
   end
 
   test "caller activation changes intent but a new document stays disabled" do
@@ -219,6 +222,39 @@ defmodule Jidoka.Actors.LowererTest do
 
     assert {:error, %Jido.Error.ValidationError{message: message}} = Lowerer.lower(document)
     assert message =~ "Action state requirements"
+  end
+
+  test "an Action cannot claim that it preserves state refinements" do
+    document =
+      "bounded-output"
+      |> ActorDocuments.greeter("Bounded output")
+      |> put_in(["schema", "properties", "greetings", "maximum"], 0)
+
+    assert {:error, %Jido.Error.ValidationError{message: message}} = Lowerer.lower(document)
+    assert message =~ "cannot prove Actor schema refinements"
+  end
+
+  test "explicit null is not treated as an omitted optional field" do
+    null_dialect =
+      "null-dialect"
+      |> ActorDocuments.greeter("Null dialect")
+      |> put_in(["schema", "$schema"], nil)
+
+    null_limit =
+      "null-limit"
+      |> ActorDocuments.greeter("Null limit")
+      |> put_in(["schema", "properties", "greetings", "maximum"], nil)
+
+    null_priority =
+      "null-priority"
+      |> ActorDocuments.greeter("Null priority")
+      |> put_in(["routes", Access.at(0), "priority"], nil)
+
+    null_name = Map.put(ActorDocuments.greeter("null-name", "Null name"), "name", nil)
+
+    for document <- [null_dialect, null_limit, null_priority, null_name] do
+      assert {:error, %Jido.Error.ValidationError{}} = Lowerer.lower(document)
+    end
   end
 
   test "an Action cannot read an optional Actor state field" do

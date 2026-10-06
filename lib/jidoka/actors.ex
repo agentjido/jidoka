@@ -171,12 +171,15 @@ defmodule Jidoka.Actors do
   def enable(id, opts \\ [])
 
   def enable(id, opts) when is_binary(id) and is_list(opts) do
-    with :ok <- keyword_options(opts, "Actor enable options"),
-         {:ok, _actor} <- Store.enable(id, command_opts(opts)) do
-      case reconcile(opts) do
-        :ok -> get(id, opts)
-        {:error, reason} -> {:error, {:actor_enabled_but_not_materialized, id, reason}}
-      end
+    with :ok <- keyword_options(opts, "Actor enable options") do
+      with_runtime_reconciliation(opts, fn ->
+        with {:ok, _actor} <- Store.enable(id, command_opts(opts)) do
+          case reconcile_locked(opts) do
+            :ok -> get(id, opts)
+            {:error, reason} -> {:error, {:actor_enabled_but_not_materialized, id, reason}}
+          end
+        end
+      end)
     end
   end
 
@@ -187,12 +190,15 @@ defmodule Jidoka.Actors do
   def disable(id, opts \\ [])
 
   def disable(id, opts) when is_binary(id) and is_list(opts) do
-    with :ok <- keyword_options(opts, "Actor disable options"),
-         {:ok, _actor} <- Store.disable(id, command_opts(opts)) do
-      case reconcile(opts) do
-        :ok -> get(id, opts)
-        {:error, reason} -> {:error, {:actor_disabled_but_still_materialized, id, reason}}
-      end
+    with :ok <- keyword_options(opts, "Actor disable options") do
+      with_runtime_reconciliation(opts, fn ->
+        with {:ok, _actor} <- Store.disable(id, command_opts(opts)) do
+          case reconcile_locked(opts) do
+            :ok -> get(id, opts)
+            {:error, reason} -> {:error, {:actor_disabled_but_still_materialized, id, reason}}
+          end
+        end
+      end)
     end
   end
 
@@ -223,12 +229,15 @@ defmodule Jidoka.Actors do
   def archive(id, opts \\ [])
 
   def archive(id, opts) when is_binary(id) and is_list(opts) do
-    with :ok <- keyword_options(opts, "Actor archive options"),
-         :ok <- Store.archive(id, command_opts(opts)) do
-      case reconcile(opts) do
-        :ok -> :ok
-        {:error, reason} -> {:error, {:actor_archived_but_still_materialized, id, reason}}
-      end
+    with :ok <- keyword_options(opts, "Actor archive options") do
+      with_runtime_reconciliation(opts, fn ->
+        with :ok <- Store.archive(id, command_opts(opts)) do
+          case reconcile_locked(opts) do
+            :ok -> :ok
+            {:error, reason} -> {:error, {:actor_archived_but_still_materialized, id, reason}}
+          end
+        end
+      end)
     end
   end
 
@@ -237,6 +246,12 @@ defmodule Jidoka.Actors do
   @doc "Reconciles the complete stored enabled set with Runtime."
   @spec reconcile(keyword()) :: :ok | {:error, term()}
   def reconcile(opts \\ []) when is_list(opts) do
+    with :ok <- keyword_options(opts, "Actor reconciliation options") do
+      with_runtime_reconciliation(opts, fn -> reconcile_locked(opts) end)
+    end
+  end
+
+  defp reconcile_locked(opts) do
     with {:ok, actors} <- Store.enabled(),
          {:ok, derived} <- derive_enabled(actors),
          do: Runtime.reconcile(derived, runtime_opts(opts))
@@ -332,12 +347,13 @@ defmodule Jidoka.Actors do
   defp matching_identity(_expected, _actual), do: {:error, :actor_identity_mismatch}
 
   defp revise_definition(
-         %StoredActor{definition_status: :reset_pending},
+         %StoredActor{definition_status: :reset_pending} = current,
          candidate,
          state_policy,
          opts
        ) do
-    with {:ok, pending} <-
+    with :ok <- required_expected_stream_version(current, opts),
+         {:ok, pending} <-
            Store.revise(candidate, revision_opts(opts, state_policy)),
          {:ok, source} <- pending_source(pending) do
       complete_reset(source, candidate, pending, opts)
@@ -382,9 +398,8 @@ defmodule Jidoka.Actors do
          state_policy,
          opts
        ) do
-    opts = Keyword.put_new(opts, :expected_stream_version, current.stream_version)
-
-    with {:ok, pending} <-
+    with :ok <- required_expected_stream_version(current, opts),
+         {:ok, pending} <-
            Store.restore(
              restored.id,
              definition_version,
@@ -513,6 +528,17 @@ defmodule Jidoka.Actors do
     end
   end
 
+  defp required_expected_stream_version(%StoredActor{} = current, opts),
+    do: required_expected_stream_version(current.id, current.stream_version, opts)
+
+  defp required_expected_stream_version(id, current, opts) do
+    case Keyword.fetch(opts, :expected_stream_version) do
+      {:ok, ^current} -> :ok
+      {:ok, expected} -> {:error, {:actor_stream_version_conflict, id, expected, current}}
+      :error -> {:error, {:actor_stream_version_required, id, current}}
+    end
+  end
+
   defp view(%StoredActor{} = actor, opts) do
     with {:ok, derived} <- Lowerer.lower(actor) do
       observation = observe(derived, opts)
@@ -619,6 +645,16 @@ defmodule Jidoka.Actors do
 
   defp runtime_opts(opts),
     do: Keyword.take(opts, [:jido, :topology_id, :timeout, :on_step, :context])
+
+  defp with_runtime_reconciliation(opts, operation) do
+    jido = Keyword.get(opts, :jido, Jidoka.Jido)
+    topology_id = Keyword.get(opts, :topology_id, Jidoka.Topology.topology().name)
+
+    :global.trans(
+      {{__MODULE__, :runtime_reconciliation, jido, topology_id}, self()},
+      operation
+    )
+  end
 
   defp command_opts(opts), do: Keyword.take(opts, [:expected_stream_version])
 

@@ -75,7 +75,7 @@ defmodule Jidoka.Actors.DerivedActor do
   defp validate_document(_document), do: invalid(:invalid_canonical_document)
 
   defp validate_identity(%__MODULE__{id: id, document: document, contract: contract})
-       when is_binary(id) and is_map(contract) do
+       when is_binary(id) and is_map(contract) and not is_struct(contract) do
     if id == document["id"] and id == contract["id"],
       do: :ok,
       else: invalid(:identity_mismatch)

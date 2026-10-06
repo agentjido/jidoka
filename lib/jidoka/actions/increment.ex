@@ -10,7 +10,8 @@ defmodule Jidoka.Actions.Increment do
   def state_requirements do
     %{
       "reads" => %{"count" => ["integer"]},
-      "writes" => %{"count" => ["integer"], "last_change" => ["integer"]}
+      "writes" => %{"count" => ["integer"], "last_change" => ["integer"]},
+      "write_refinements" => %{}
     }
   end
 
