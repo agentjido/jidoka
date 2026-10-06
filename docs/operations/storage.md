@@ -13,6 +13,12 @@ different value before the Repo starts. The default Desktop home is `~/.jido`.
 Actor definitions and events use Ash. Jido checkpoint bytes use the official
 AshJido persistence adapter against the same selected Repo.
 
+Jido owns checkpoint keys, bytes, formats, revisions, validation, replacement,
+and compare-and-swap writes. Jidoka owns Actor documents, Actor events, and the
+durable definition workflow status. Jidoka does not decode or change Jido
+checkpoint records. A storage operator must not use Actor rows to infer or
+replace checkpoint state.
+
 ## Schema authority
 
 The current schema is a clean break for an unreleased product. A valid database
@@ -22,18 +28,35 @@ has these durable tables:
 - `jidoka_actor_events`
 - `jido_persistence_records`
 
-The product does not support the old Agent-named product tables. There is no
-rename migration or data conversion. Do not start this version with an old
-database. Do not restore a backup that contains only the old Agent tables.
+The product does not support the old Agent-named product tables or an earlier
+Actor table layout. The edited base migrations are for a fresh database. There
+is no rename migration, added upgrade migration, or data conversion. Do not
+start this version with an old database. Do not restore a backup that lacks
+`stream_version`, `definition_version`, or `definition_status`. Schema checks
+fail closed with a reset-required error when an old base migration is marked as
+complete.
 
 The data has three authorities:
 
-- Stored data is the canonical Actor document, projection version, enabled
-  intent, and activation intent in the Actor tables.
+- Stored data is the canonical Actor document, stream version, definition
+  version, definition status, enabled intent, and activation intent in the
+  Actor tables.
 - Derived data is the rebuildable public contract, operations, Jido definition,
   and initial runtime state. It has no table.
 - Runtime data is the observed Jido topology membership, process state, user
   state, errors, and checkpoints. Jido owns it.
+
+The version fields are not interchangeable:
+
+- `stream_version` is the Actor event sequence and the value for
+  `expected_stream_version` checks.
+- `definition_version` is the canonical Actor document sequence.
+- The Actor document `"version"` selects its JSON format.
+- Actor event `event_version` selects the event payload format. Event
+  `subject_version` stores the stream position.
+- Jido Agent `vsn`, nested checkpoint `version`, outer persistence record
+  `format`, and persistence `revision` are Jido values. They are not Actor
+  versions.
 
 The audit reports Actor, event, and checkpoint counts and digests. It never
 reports Actor documents, credentials, or checkpoint bytes.
@@ -43,8 +66,8 @@ reports Actor documents, credentials, or checkpoint bytes.
 Use this order:
 
 1. Build the Server artifact with `MIX_TARGET=server MIX_ENV=prod`.
-2. Select a new, empty PostgreSQL database. Do not reuse a database that has the
-   old Agent tables.
+2. Select a new, empty PostgreSQL database. Do not reuse a database that has an
+   old Agent schema or an earlier Actor schema.
 3. Run `JIDOKA_TARGET=server bin/migrate`.
 4. Run `JIDOKA_TARGET=server bin/schema_check`.
 5. Start the Server release.
@@ -69,10 +92,40 @@ a separate read-only connection, and then applies the migration. It never
 overwrites an earlier backup.
 
 An existing Desktop database with old Agent tables is not valid for this
-version. Stop Jidoka and save any data that you need. Then remove the old
-`$JIDO_HOME/state/jidoka.sqlite3` file and its `-wal` and `-shm` sidecar files,
-or select a new `JIDO_HOME`. Start `bin/desktop` to create the final Actor
-schema.
+version. An earlier Actor database is also not valid when it lacks the current
+version and definition status fields. Stop Jidoka and save any data that you
+need. Then remove the old `$JIDO_HOME/state/jidoka.sqlite3` file and its `-wal`
+and `-shm` sidecar files, or select a new `JIDO_HOME`. Start `bin/desktop` to
+create the final Actor schema.
+
+## Definition reset recovery
+
+A reset revision or restore first saves the new Actor definition with
+`definition_status: :reset_pending`. The Actor is disabled and unavailable in
+this state. Jido then replaces its own inactive checkpoint. Jidoka finally
+saves `actor.definition_prepared` and changes the definition status to
+`:ready`.
+
+If the command returns `actor_definition_reset_pending`, record the returned
+Actor ID, current `stream_version`, and reason. Keep Jidoka and the checkpoint
+store available. Retry the same definition command with `state_policy: :reset`
+and the returned value as `expected_stream_version`. A retry can safely repeat
+checkpoint replacement or only finish the Actor event. Do not enable, revise
+to a different document, change activation, archive, or edit checkpoint bytes
+while the definition is pending.
+
+## Runtime hibernation
+
+Hibernate checkpoints and stops an enabled Actor but keeps it in the accepted
+topology target. Thaw or an Actor call starts it again. Hibernate and Thaw do
+not change Actor events, `stream_version`, or `definition_version`.
+
+The hibernation marker is Runtime coordination state. It is not stored in the
+Actor projection or Jido checkpoint. Normal repair and eager reconciliation do
+not wake the Actor while the same Controller is live. A Controller or
+application restart can lose the marker. Normal eager or lazy activation then
+applies. Do not use a backup or audit result as proof that an Actor is still
+hibernated.
 
 Create an additional backup while Jidoka is stopped:
 
@@ -111,4 +164,4 @@ Record these values for a qualified release:
 For Desktop, also record the canonical data root, source integrity, backup path,
 proof that the application and Repo were stopped for restore, the staged restore
 result, and the restart result.
-Do not put credentials, Agent documents, or checkpoint bytes in evidence.
+Do not put credentials, Actor documents, or checkpoint bytes in evidence.

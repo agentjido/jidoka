@@ -96,6 +96,23 @@ defmodule JidokaWeb.ActorWorkbenchLive do
     end
   end
 
+  def handle_event(
+        "hibernate-actor",
+        _params,
+        %{assigns: %{selected_actor: %{id: id}}} = socket
+      ) do
+    lifecycle_action(socket, id, :hibernate)
+  end
+
+  def handle_event("thaw-actor", _params, %{assigns: %{selected_actor: %{id: id}}} = socket) do
+    lifecycle_action(socket, id, :thaw)
+  end
+
+  def handle_event(event, _params, socket)
+      when event in ["hibernate-actor", "thaw-actor"] do
+    {:noreply, put_flash(socket, :error, "Select an Actor before changing Runtime lifecycle.")}
+  end
+
   defp created(socket, actor) do
     socket =
       socket
@@ -127,6 +144,27 @@ defmodule JidokaWeb.ActorWorkbenchLive do
       |> put_flash(:error, error_message(reason))
 
     {:noreply, socket}
+  end
+
+  defp lifecycle_action(socket, id, action) do
+    result =
+      case action do
+        :hibernate -> Jidoka.hibernate_actor(id)
+        :thaw -> Jidoka.thaw_actor(id)
+      end
+
+    socket =
+      socket
+      |> load_actors()
+      |> refresh_selected_actor()
+
+    case result do
+      {:ok, _actor} ->
+        {:noreply, put_flash(socket, :info, lifecycle_success_message(id, action))}
+
+      {:error, reason} ->
+        {:noreply, put_flash(socket, :error, lifecycle_error_message(action, reason))}
+    end
   end
 
   defp load_actors(socket) do
@@ -299,6 +337,32 @@ defmodule JidokaWeb.ActorWorkbenchLive do
   defp partial_success_message(id, reason) do
     "Actor #{id} was created and enabled, but Runtime could not materialize it: #{error_message(reason)}"
   end
+
+  defp lifecycle_success_message(id, :hibernate), do: "Actor #{id} is hibernated."
+  defp lifecycle_success_message(id, :thaw), do: "Actor #{id} is running."
+
+  defp lifecycle_error_message(:hibernate, reason),
+    do: "Actor Hibernate failed: #{error_message(reason)}"
+
+  defp lifecycle_error_message(:thaw, reason),
+    do: "Actor Thaw failed: #{error_message(reason)}"
+
+  defp hibernate_available?(%{
+         stored: %{enabled: true, definition_status: :ready},
+         runtime: %{lifecycle: lifecycle}
+       })
+       when lifecycle in [:running, :dormant],
+       do: true
+
+  defp hibernate_available?(_actor), do: false
+
+  defp thaw_available?(%{
+         stored: %{enabled: true, definition_status: :ready},
+         runtime: %{lifecycle: :hibernated}
+       }),
+       do: true
+
+  defp thaw_available?(_actor), do: false
 
   defp response_for(nil, _responses), do: nil
   defp response_for(actor, responses), do: responses[actor.id]

@@ -163,14 +163,55 @@
           </header>
 
           <div class="p-5">
-            <.json_panel
-              :if={@panel == "stored"}
-              id="stored-actor"
-              title="Stored Actor"
-              description="Canonical document, projection version, and desired runtime intent."
-              source="stored"
-              json={encode_json(@selected_actor.stored)}
-            />
+            <div :if={@panel == "stored"} id="stored-actor-panel" class="space-y-4">
+              <dl
+                id="stored-version-summary"
+                class="grid gap-3 sm:grid-cols-3"
+                aria-label="Stored Actor versions"
+              >
+                <div class="rounded-lg border border-base-300 bg-base-200/50 p-3">
+                  <dt class="text-xs font-semibold uppercase tracking-wide text-base-content/60">
+                    Stream version
+                  </dt>
+                  <dd
+                    id={"actor-stream-version-#{@selected_actor.id}"}
+                    class="mt-1 font-mono text-lg font-semibold"
+                  >
+                    {@selected_actor.stored.stream_version}
+                  </dd>
+                </div>
+                <div class="rounded-lg border border-base-300 bg-base-200/50 p-3">
+                  <dt class="text-xs font-semibold uppercase tracking-wide text-base-content/60">
+                    Definition version
+                  </dt>
+                  <dd
+                    id={"actor-definition-version-#{@selected_actor.id}"}
+                    class="mt-1 font-mono text-lg font-semibold"
+                  >
+                    {@selected_actor.stored.definition_version}
+                  </dd>
+                </div>
+                <div class="rounded-lg border border-base-300 bg-base-200/50 p-3">
+                  <dt class="text-xs font-semibold uppercase tracking-wide text-base-content/60">
+                    Definition status
+                  </dt>
+                  <dd
+                    id={"actor-definition-status-#{@selected_actor.id}"}
+                    class="mt-1 font-mono text-lg font-semibold"
+                  >
+                    {@selected_actor.stored.definition_status}
+                  </dd>
+                </div>
+              </dl>
+
+              <.json_panel
+                id="stored-actor"
+                title="Stored Actor"
+                description="Canonical document, stream and definition versions, definition readiness, and desired runtime intent."
+                source="stored"
+                json={encode_json(@selected_actor.stored)}
+              />
+            </div>
             <.json_panel
               :if={@panel == "derived"}
               id="derived-actor"
@@ -179,14 +220,55 @@
               source="derived"
               json={encode_json(@selected_actor.derived)}
             />
-            <.json_panel
-              :if={@panel == "runtime"}
-              id="runtime-actor"
-              title="Runtime observation"
-              description="Observed materialization, running state, user state, and error."
-              source="runtime"
-              json={encode_json(@selected_actor.runtime)}
-            />
+            <div :if={@panel == "runtime"} id="runtime-actor-panel" class="space-y-4">
+              <div
+                id="runtime-lifecycle-summary"
+                class="flex flex-col gap-3 rounded-lg border border-base-300 bg-base-200/50 p-4 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div>
+                  <p class="text-xs font-semibold uppercase tracking-wide text-base-content/60">
+                    Runtime lifecycle
+                  </p>
+                  <p
+                    id={"actor-runtime-lifecycle-#{@selected_actor.id}"}
+                    class="mt-1 font-mono text-lg font-semibold"
+                  >
+                    {@selected_actor.runtime.lifecycle}
+                  </p>
+                </div>
+
+                <div id="runtime-lifecycle-actions" class="flex items-center gap-2">
+                  <button
+                    :if={hibernate_available?(@selected_actor)}
+                    id={"hibernate-actor-#{@selected_actor.id}"}
+                    type="button"
+                    phx-click="hibernate-actor"
+                    phx-disable-with="Hibernating…"
+                    class="btn btn-neutral btn-sm transition-transform hover:-translate-y-0.5"
+                  >
+                    <.icon name="hero-moon" class="size-4" /> Hibernate
+                  </button>
+                  <button
+                    :if={thaw_available?(@selected_actor)}
+                    id={"thaw-actor-#{@selected_actor.id}"}
+                    type="button"
+                    phx-click="thaw-actor"
+                    phx-disable-with="Thawing…"
+                    class="btn btn-primary btn-sm transition-transform hover:-translate-y-0.5"
+                  >
+                    <.icon name="hero-play" class="size-4" /> Thaw
+                  </button>
+                </div>
+              </div>
+
+              <.json_panel
+                id="runtime-actor"
+                title="Runtime observation"
+                description="Observed lifecycle, materialization, running state, user state, and error."
+                source="runtime"
+                json={encode_json(@selected_actor.runtime)}
+              />
+            </div>
           </div>
         </section>
       </main>

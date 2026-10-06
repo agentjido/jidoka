@@ -52,9 +52,17 @@ defmodule JidokaWeb.ActorWorkbenchLiveTest do
     assert_patch(view, ~p"/actors?#{[actor: id, panel: "stored"]}")
     assert has_element?(view, "#actor-#{id}", "Live Actor")
     assert has_element?(view, "#stored-actor", id)
-    assert has_element?(view, "#stored-actor", "version")
+    assert has_element?(view, "#stored-actor", "stream_version")
+    assert has_element?(view, "#stored-actor", "definition_version")
+    assert has_element?(view, "#stored-actor", "definition_status")
+    assert has_element?(view, "#stored-actor", "ready")
+    assert has_element?(view, "#actor-stream-version-#{id}", "2")
+    assert has_element?(view, "#actor-definition-version-#{id}", "1")
+    assert has_element?(view, "#actor-definition-status-#{id}", "ready")
     assert has_element?(view, "#stored-actor", "enabled")
     assert has_element?(view, "#stored-actor", "activation")
+    refute has_element?(view, "#definition-history")
+    refute has_element?(view, "#restore-definition")
     assert has_element?(view, "#panel-derived")
     assert has_element?(view, "#panel-runtime")
 
@@ -82,11 +90,108 @@ defmodule JidokaWeb.ActorWorkbenchLiveTest do
 
     view |> element("#panel-runtime") |> render_click()
     assert_patch(view, ~p"/actors?#{[actor: id, panel: "runtime"]}")
-    assert has_element?(view, "#runtime-actor", "materialized")
+    assert has_element?(view, "#runtime-actor", "lifecycle")
     assert has_element?(view, "#runtime-actor", "running")
+    assert has_element?(view, "#runtime-actor", "materialized")
     assert has_element?(view, "#runtime-actor", "Hello from LiveView")
     refute has_element?(view, "#runtime-actor", "enabled")
     refute has_element?(view, "#runtime-actor", "activation")
+  end
+
+  test "shows reset-pending definition status without history or restore controls", %{conn: conn} do
+    id = "pending-live-#{System.unique_integer([:positive])}"
+    original = ActorDocuments.greeter(id, "Pending Live Actor")
+    revised = Map.put(original, "description", "Pending definition")
+
+    assert {:ok, %{stored: %{stream_version: 1}}} = Jidoka.create_actor(original)
+
+    assert {:error,
+            {:actor_definition_reset_pending,
+             %{actor: %{stored: %{definition_status: :reset_pending}}}}} =
+             Jidoka.revise_actor(id, revised,
+               expected_stream_version: 1,
+               state_policy: :reset,
+               on_step: fn
+                 :after_definition_prepare, ^id -> {:error, :injected_after_definition_prepare}
+                 _step, _actor_id -> :ok
+               end
+             )
+
+    {:ok, view, _html} = live(conn, ~p"/actors?#{[actor: id, panel: "stored"]}")
+
+    assert has_element?(view, "#stored-actor", "stream_version")
+    assert has_element?(view, "#stored-actor", "definition_version")
+    assert has_element?(view, "#stored-actor", "definition_status")
+    assert has_element?(view, "#stored-actor", "reset_pending")
+    assert has_element?(view, "#actor-stream-version-#{id}", "2")
+    assert has_element?(view, "#actor-definition-version-#{id}", "2")
+    assert has_element?(view, "#actor-definition-status-#{id}", "reset_pending")
+
+    view |> element("#panel-runtime") |> render_click()
+
+    refute has_element?(view, "#hibernate-actor-#{id}")
+    refute has_element?(view, "#thaw-actor-#{id}")
+    refute has_element?(view, "#definition-history")
+    refute has_element?(view, "#restore-definition")
+  end
+
+  test "hibernates and thaws the selected Actor and refetches its lifecycle", %{conn: conn} do
+    id = "lifecycle-live-#{System.unique_integer([:positive])}"
+
+    assert {:ok, _actor} =
+             Jidoka.create_and_enable_actor(ActorDocuments.greeter(id, "Lifecycle Actor"))
+
+    assert {:ok, %Jido.Agent{}} =
+             Jidoka.call(id, "actor.greet", %{"message" => "Start the Actor"})
+
+    {:ok, view, _html} = live(conn, ~p"/actors?#{[actor: id, panel: "runtime"]}")
+
+    assert has_element?(view, "#runtime-actor", "running")
+
+    assert has_element?(
+             view,
+             "#hibernate-actor-#{id}[phx-disable-with='Hibernating…']",
+             "Hibernate"
+           )
+
+    refute has_element?(view, "#thaw-actor-#{id}")
+
+    view |> element("#hibernate-actor-#{id}") |> render_click()
+
+    assert has_element?(view, "#actor-inspector", id)
+    assert has_element?(view, "#runtime-actor", "hibernated")
+    refute has_element?(view, "#hibernate-actor-#{id}")
+    assert has_element?(view, "#thaw-actor-#{id}[phx-disable-with='Thawing…']", "Thaw")
+
+    view |> element("#thaw-actor-#{id}") |> render_click()
+
+    assert has_element?(view, "#actor-inspector", id)
+    assert has_element?(view, "#runtime-actor", "running")
+    assert has_element?(view, "#hibernate-actor-#{id}", "Hibernate")
+    refute has_element?(view, "#thaw-actor-#{id}")
+  end
+
+  test "keeps the Actor selected and reports a lifecycle action failure", %{conn: conn} do
+    id = "lifecycle-failure-live-#{System.unique_integer([:positive])}"
+
+    assert {:ok, _actor} =
+             Jidoka.create_and_enable_actor(ActorDocuments.greeter(id, "Lifecycle Failure"))
+
+    {:ok, view, _html} = live(conn, ~p"/actors?#{[actor: id, panel: "runtime"]}")
+    assert has_element?(view, "#hibernate-actor-#{id}")
+
+    stop_root_topology!()
+
+    try do
+      view |> element("#hibernate-actor-#{id}") |> render_click()
+
+      assert has_element?(view, "#actor-inspector", id)
+      assert has_element?(view, "#actor-#{id}", "Lifecycle Failure")
+      assert has_element?(view, "#actor-runtime-lifecycle-#{id}", "unavailable")
+      assert has_element?(view, "#flash-error", "topology_not_running")
+    after
+      start_root_topology!()
+    end
   end
 
   test "selects the saved Actor and keeps its document after partial create success", %{
@@ -162,6 +267,8 @@ defmodule JidokaWeb.ActorWorkbenchLiveTest do
     assert has_element?(view, "#actor-inspector", "Selected Actor")
     assert has_element?(view, "#panel-stored.tab-active")
     assert has_element?(view, "#stored-actor", id)
+    refute has_element?(view, "#hibernate-actor-#{id}")
+    refute has_element?(view, "#thaw-actor-#{id}")
   end
 
   test "renders highlighted JSON and Markdown output" do
