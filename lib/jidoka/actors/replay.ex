@@ -42,8 +42,8 @@ defmodule Jidoka.Actors.Replay do
          inserted_at: inserted_at
        }) do
     with {:ok, activation} <- activation(activation),
-         {:ok, lowering} <- Lowerer.lower(document) do
-      {:ok, StoredActor.from_document(lowering.document, activation, inserted_at)}
+         {:ok, actor} <- Lowerer.lower(document, activation: activation) do
+      {:ok, StoredActor.from_document(actor.document, actor.activation, inserted_at)}
     end
   end
 

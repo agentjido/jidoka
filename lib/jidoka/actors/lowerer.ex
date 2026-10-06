@@ -12,7 +12,7 @@ defmodule Jidoka.Actors.Lowerer do
 
   alias Jido.Agent
   alias Jido.Agent.Authoring
-  alias Jidoka.Actors.Lowering
+  alias Jidoka.Actors.{DerivedActor, StoredActor}
   alias Jidoka.Library
 
   @schema_dialect "https://json-schema.org/draft/2020-12/schema"
@@ -31,9 +31,27 @@ defmodule Jidoka.Actors.Lowerer do
   }
   @schema_string_formats ~w(email uri uuid)
 
-  @doc "Validates and lowers one versioned Jidoka Actor document."
-  @spec lower(map()) :: {:ok, Lowering.t()} | {:error, term()}
-  def lower(attrs) when is_map(attrs) and not is_struct(attrs) do
+  @doc "Validates and lowers one document or stored Actor."
+  @spec lower(map() | StoredActor.t(), keyword()) ::
+          {:ok, DerivedActor.t()} | {:error, term()}
+  def lower(value, opts \\ [])
+
+  def lower(%StoredActor{} = actor, []) do
+    lower_document(StoredActor.document(actor), actor.enabled, actor.activation)
+  end
+
+  def lower(%StoredActor{}, _opts),
+    do: invalid("Stored Actor derivation does not accept options")
+
+  def lower(attrs, opts) when is_map(attrs) and not is_struct(attrs) and is_list(opts) do
+    with {:ok, activation} <- activation_option(opts) do
+      lower_document(attrs, false, activation)
+    end
+  end
+
+  def lower(value, _opts), do: invalid("Actor document must be a JSON object", %{value: value})
+
+  defp lower_document(attrs, enabled, activation) do
     with :ok <- json_value(attrs, []),
          {:ok, attrs} <- object(attrs, @top_fields, "Actor document"),
          :ok <- header(attrs),
@@ -41,8 +59,9 @@ defmodule Jidoka.Actors.Lowerer do
          {:ok, name} <- optional_string(attrs["name"], :name, id, 200),
          {:ok, description} <- optional_string(attrs["description"], :description, "", 500),
          {:ok, schema_document, data_schema} <- lower_state_schema(attrs["schema"]),
-         {:ok, metadata} <- metadata(attrs["metadata"] || %{}),
+         {:ok, metadata} <- metadata(Map.get(attrs, "metadata", %{})),
          {:ok, routes, route_documents} <- routes(attrs["routes"]),
+         {:ok, operations} <- operations(route_documents),
          :ok <- state_compatible_routes(schema_document, route_documents),
          {:ok, jido_definition} <-
            Agent.new(%{
@@ -56,7 +75,7 @@ defmodule Jidoka.Actors.Lowerer do
          {:ok, instance} <-
            Agent.instantiate(jido_definition,
              id: id,
-             state: %{data: attrs["initial_state"] || %{}}
+             state: %{data: Map.get(attrs, "initial_state", %{})}
            ),
          initial_data = instance.state.data do
       document = %{
@@ -71,20 +90,43 @@ defmodule Jidoka.Actors.Lowerer do
         "routes" => route_documents
       }
 
-      {:ok,
-       %Lowering{
-         id: id,
-         document: document,
-         jido_definition: jido_definition,
-         initial_state: instance.state
-       }}
+      contract = %{
+        "type" => "jidoka.actor.contract",
+        "version" => 1,
+        "id" => id,
+        "schema" => schema_document,
+        "operations" => operations
+      }
+
+      derived =
+        %DerivedActor{
+          id: id,
+          document: document,
+          contract: contract,
+          operations: operations,
+          jido_definition: jido_definition,
+          initial_state: instance.state,
+          enabled: enabled,
+          activation: activation,
+          invariant_hash:
+            invariant_hash(
+              id,
+              document,
+              contract,
+              operations,
+              jido_definition,
+              instance.state,
+              enabled,
+              activation
+            )
+        }
+
+      with :ok <- DerivedActor.validate(derived), do: {:ok, derived}
     end
   rescue
     error in [ArgumentError, FunctionClauseError, KeyError] ->
       invalid("Actor schema is invalid", %{reason: Exception.message(error)})
   end
-
-  def lower(value), do: invalid("Actor document must be a JSON object", %{value: value})
 
   defp header(%{"type" => "jidoka.actor", "version" => 1}), do: :ok
   defp header(_attrs), do: invalid("Unknown Jidoka Actor document type or version")
@@ -103,22 +145,27 @@ defmodule Jidoka.Actors.Lowerer do
   defp routes(_routes), do: invalid("Actor routes must be a nonempty list")
 
   defp route(route) when is_map(route) and not is_struct(route) do
+    defaults = Map.get(route, "defaults", %{})
+
     with {:ok, route} <- object(route, @route_fields, "Actor route"),
          {:ok, signal_type} <- required_string(route["signal_type"], :signal_type),
          {:ok, action_id} <- required_string(route["action_id"], :action_id),
          {:ok, action_module} <- Library.fetch(action_id),
-         {:ok, defaults} <- Library.normalize_defaults(action_id, route["defaults"] || %{}),
+         {:ok, normalized_defaults} <- Library.normalize_defaults(action_id, defaults),
          {:ok, priority} <- priority(route["priority"]),
          {:ok, route_spec} <-
            Authoring.route(
              signal_type,
-             if(defaults == %{}, do: action_module, else: {action_module, defaults}),
+             if(normalized_defaults == %{},
+               do: action_module,
+               else: {action_module, normalized_defaults}
+             ),
              priority: priority
            ) do
       document = %{
         "signal_type" => signal_type,
         "action_id" => action_id,
-        "defaults" => route["defaults"] || %{},
+        "defaults" => defaults,
         "priority" => priority
       }
 
@@ -127,6 +174,44 @@ defmodule Jidoka.Actors.Lowerer do
   end
 
   defp route(_route), do: invalid("Each Actor route must be an object")
+
+  defp operations(routes), do: Authoring.traverse(routes, &operation/1)
+
+  defp operation(%{
+         "signal_type" => signal_type,
+         "action_id" => action_id,
+         "defaults" => defaults,
+         "priority" => priority
+       }) do
+    with {:ok, description} <- Library.describe(action_id) do
+      {:ok,
+       %{
+         "kind" => "action",
+         "signal_type" => signal_type,
+         "action_id" => action_id,
+         "name" => description["name"],
+         "description" => description["description"],
+         "input_schema" => description["input_schema"],
+         "output_schema" => description["output_schema"],
+         "state_requirements" => description["state_requirements"],
+         "defaults" => defaults,
+         "priority" => priority
+       }}
+    end
+  end
+
+  defp operation(_route), do: invalid("Stored Actor route is invalid")
+
+  defp activation_option(opts) do
+    if Keyword.keyword?(opts) and Keyword.keys(opts) -- [:activation] == [] do
+      case Keyword.get(opts, :activation, :lazy) do
+        activation when activation in [:eager, :lazy] -> {:ok, activation}
+        _value -> invalid("Actor activation must be eager or lazy")
+      end
+    else
+      invalid("Actor derivation options are invalid")
+    end
+  end
 
   defp object(value, allowed, label) do
     unknown = Map.keys(value) -- allowed
@@ -515,6 +600,28 @@ defmodule Jidoka.Actors.Lowerer do
     do: invalid("Actor document contains a non-JSON value", %{path: path})
 
   defp internal_name(id), do: "actor_" <> String.replace(id, "-", "_")
+
+  defp invariant_hash(
+         id,
+         document,
+         contract,
+         operations,
+         jido_definition,
+         initial_state,
+         enabled,
+         activation
+       ) do
+    :erlang.phash2({
+      id,
+      document,
+      contract,
+      operations,
+      jido_definition,
+      initial_state,
+      enabled,
+      activation
+    })
+  end
 
   defp invalid(message, details \\ %{}) do
     {:error,

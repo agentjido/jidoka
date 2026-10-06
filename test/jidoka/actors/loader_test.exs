@@ -2,7 +2,7 @@ defmodule Jidoka.Actors.LoaderTest do
   use Jidoka.StorageCase, async: false
 
   alias Jido.Topology.Runtime
-  alias Jidoka.Actors.{Actor, Domain, Loader, Lowerer, Store, StoredActor}
+  alias Jidoka.Actors.{Actor, Domain, Loader, Lowerer, Store}
   alias JidokaTest.ActorDocuments
 
   test "loads saved definitions with explicit initial state and activation policy" do
@@ -30,7 +30,7 @@ defmodule Jidoka.Actors.LoaderTest do
     assert live_alice.state.data["greetings"] == 4
 
     assert {:ok, stored_alice} = Store.get("alice")
-    assert {:ok, derived_alice} = stored_alice |> StoredActor.document() |> Lowerer.lower()
+    assert {:ok, derived_alice} = Lowerer.lower(stored_alice)
 
     assert %{definition: %{agents: target_agents}} =
              Runtime.target(Jidoka.Jido, topology_id)
@@ -133,7 +133,7 @@ defmodule Jidoka.Actors.LoaderTest do
     child = {Jidoka.Topology, jido: Jidoka.Jido, id: topology_id, activation: :lazy}
     document = ActorDocuments.greeter("alice", "Alice")
 
-    assert {:ok, _actor} = Store.save(document)
+    assert {:ok, _actor} = save(document)
     assert {:ok, _actor} = Store.start("alice")
 
     stale_document = Map.put(document, "description", "A stale definition")
@@ -166,9 +166,9 @@ defmodule Jidoka.Actors.LoaderTest do
     child = {Jidoka.Topology, jido: Jidoka.Jido, id: topology_id, activation: :lazy}
     document = ActorDocuments.greeter("alice", "Alice")
 
-    assert {:ok, stored} = Store.save(document)
+    assert {:ok, stored} = save(document)
     assert {:ok, _actor} = Store.start("alice")
-    assert {:ok, request} = stored |> StoredActor.document() |> Lowerer.lower()
+    assert {:ok, request} = Lowerer.lower(stored)
 
     stale_state = put_in(request.initial_state, [:data, "greetings"], 9)
 
@@ -198,7 +198,7 @@ defmodule Jidoka.Actors.LoaderTest do
 
     insert_spec("alpha", "Alpha", "lazy", %{})
 
-    assert {:ok, _actor} = Store.save(ActorDocuments.greeter("broken", "Broken"))
+    assert {:ok, _actor} = save(ActorDocuments.greeter("broken", "Broken"))
     assert {:ok, _actor} = Store.start("broken")
 
     assert {:ok, record} = Ash.get(Actor, "broken", domain: Domain, authorize?: false)
@@ -226,9 +226,15 @@ defmodule Jidoka.Actors.LoaderTest do
       |> ActorDocuments.greeter(name)
       |> Map.update!("initial_state", &Map.merge(&1, initial_state))
 
-    assert {:ok, _actor} =
-             Store.save(request, activation: String.to_existing_atom(activation))
+    assert {:ok, actor} =
+             Lowerer.lower(request, activation: String.to_existing_atom(activation))
+
+    assert {:ok, _actor} = Store.save(actor)
 
     assert {:ok, _actor} = Store.start(id)
+  end
+
+  defp save(document) do
+    with {:ok, actor} <- Lowerer.lower(document), do: Store.save(actor)
   end
 end

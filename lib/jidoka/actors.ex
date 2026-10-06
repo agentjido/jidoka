@@ -35,7 +35,7 @@ defmodule Jidoka.Actors do
   @doc "Saves and starts one Actor. A tagged error states when only persistence succeeded."
   @spec create(map(), keyword()) :: {:ok, actor_view()} | {:error, term()}
   def create(attrs, opts \\ []) do
-    with {:ok, saved} <- save(attrs) do
+    with {:ok, saved} <- save(attrs, opts) do
       case start(saved.id, opts) do
         {:ok, _actor} = ok -> ok
         {:error, reason} -> {:error, {:actor_saved_but_not_materialized, saved.id, reason}}
@@ -44,11 +44,20 @@ defmodule Jidoka.Actors do
   end
 
   @doc "Validates and saves one Actor definition without changing the runtime."
-  @spec save(map()) :: {:ok, actor_view()} | {:error, term()}
-  def save(attrs) do
-    with {:ok, actor} <- Store.save(attrs),
-         do: actor_view(actor)
+  @spec save(map(), keyword()) :: {:ok, actor_view()} | {:error, term()}
+  def save(attrs, opts \\ [])
+
+  def save(attrs, opts) when is_list(opts) do
+    if Keyword.keyword?(opts) do
+      with {:ok, derived} <- Lowerer.lower(attrs, Keyword.take(opts, [:activation])),
+           {:ok, actor} <- Store.save(derived),
+           do: actor_view(actor)
+    else
+      Authoring.error("Actor save options must be a keyword list")
+    end
   end
+
+  def save(_attrs, _opts), do: Authoring.error("Actor save options must be a keyword list")
 
   @doc "Validates and returns the canonical form of one Actor document."
   @spec validate(map()) :: {:ok, map()} | {:error, term()}
@@ -201,12 +210,9 @@ defmodule Jidoka.Actors do
   end
 
   defp actor_view(%StoredActor{} = actor, opts \\ []) do
-    document = StoredActor.document(actor)
-
-    with {:ok, lowering} <- Lowerer.lower(document),
-         {:ok, operations} <- operations(lowering.document["routes"]) do
+    with {:ok, derived} <- Lowerer.lower(actor) do
       error = member_error(Keyword.get(opts, :topology_status), actor.id)
-      contract = derived_contract(lowering, operations)
+      contract = derived.contract
 
       {:ok,
        %{
@@ -220,13 +226,13 @@ defmodule Jidoka.Actors do
              Keyword.get(opts, :materialized?, false),
              error
            ),
-         document: lowering.document,
+         document: derived.document,
          contract: contract,
          schema: contract["schema"],
-         initial_state: lowering.document["initial_state"],
+         initial_state: derived.document["initial_state"],
          state: Keyword.get(opts, :state),
-         metadata: lowering.document["metadata"],
-         operations: operations,
+         metadata: derived.document["metadata"],
+         operations: derived.operations,
          enabled: actor.enabled,
          activation: actor.activation,
          error: error
@@ -235,45 +241,6 @@ defmodule Jidoka.Actors do
       {:error, reason} -> {:error, {:invalid_actor_projection, actor.id, reason}}
     end
   end
-
-  defp derived_contract(lowering, operations) do
-    %{
-      "type" => "jidoka.actor.contract",
-      "version" => 1,
-      "id" => lowering.id,
-      "schema" => lowering.document["schema"],
-      "operations" => operations
-    }
-  end
-
-  defp operations(routes) when is_list(routes), do: Authoring.traverse(routes, &operation/1)
-
-  defp operations(_routes), do: Authoring.error("Stored Actor routes are invalid")
-
-  defp operation(%{
-         "signal_type" => signal_type,
-         "action_id" => action_id,
-         "defaults" => defaults,
-         "priority" => priority
-       }) do
-    with {:ok, description} <- Library.describe(action_id) do
-      {:ok,
-       %{
-         "kind" => "action",
-         "signal_type" => signal_type,
-         "action_id" => action_id,
-         "name" => description["name"],
-         "description" => description["description"],
-         "input_schema" => description["input_schema"],
-         "output_schema" => description["output_schema"],
-         "state_requirements" => description["state_requirements"],
-         "defaults" => defaults,
-         "priority" => priority
-       }}
-    end
-  end
-
-  defp operation(_route), do: Authoring.error("Stored Actor route is invalid")
 
   defp runtime_state(pid) when is_pid(pid) do
     case Jido.AgentServer.agent(pid, 1_000) do

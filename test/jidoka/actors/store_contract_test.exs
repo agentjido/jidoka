@@ -1,7 +1,7 @@
 defmodule Jidoka.Actors.StoreContractTest do
   use Jidoka.StorageCase, async: false
 
-  alias Jidoka.Actors.{Actor, ActorEvent, Lowerer, Store, StoredActor}
+  alias Jidoka.Actors.{Actor, ActorEvent, DerivedActor, Lowerer, Store, StoredActor}
   alias JidokaTest.{ActorDocuments, AshData}
 
   test "get and list return plain Actors in identity order" do
@@ -24,11 +24,50 @@ defmodule Jidoka.Actors.StoreContractTest do
     assert :ok = Store.transaction_contract()
   end
 
+  test "save rejects a raw Actor document before storage effects" do
+    assert {:error, {:invalid_derived_actor, :expected_derived_actor}} =
+             Store.save(ActorDocuments.greeter("raw", "Raw"))
+
+    assert AshData.count(Actor) == 0
+    assert AshData.count(ActorEvent) == 0
+  end
+
+  test "save rejects a malformed hand-built DerivedActor before storage effects" do
+    assert {:ok, valid} = Lowerer.lower(ActorDocuments.greeter("valid", "Valid"))
+
+    malformed =
+      valid
+      |> Map.from_struct()
+      |> Map.put(:id, "different")
+      |> then(&struct!(DerivedActor, &1))
+
+    assert {:error, {:invalid_derived_actor, :identity_mismatch}} = Store.save(malformed)
+
+    assert AshData.count(Actor) == 0
+    assert AshData.count(ActorEvent) == 0
+  end
+
+  test "import rejects raw and malformed values before storage effects" do
+    document = ActorDocuments.greeter("raw", "Raw")
+
+    assert {:error, {:invalid_derived_actor, :expected_derived_actor}} =
+             Store.import_missing([document])
+
+    valid = derived(document)
+    malformed = %{valid | activation: :invalid}
+
+    assert {:error, {:invalid_derived_actor, :invalid_runtime_intent}} =
+             Store.import_missing([valid, malformed])
+
+    assert AshData.count(Actor) == 0
+    assert AshData.count(ActorEvent) == 0
+  end
+
   test "save rolls back when a step returns an error or raises" do
-    document = ActorDocuments.greeter("rollback", "Rollback")
+    actor = derived(ActorDocuments.greeter("rollback", "Rollback"))
 
     assert {:error, :injected_failure} =
-             Store.save(document,
+             Store.save(actor,
                on_step: fn
                  :after_event -> {:error, :injected_failure}
                  _step -> :ok
@@ -39,7 +78,7 @@ defmodule Jidoka.Actors.StoreContractTest do
     assert AshData.count(ActorEvent) == 0
 
     assert_raise RuntimeError, "injected exception", fn ->
-      Store.save(document,
+      Store.save(actor,
         on_step: fn
           :after_projection -> raise "injected exception"
           _step -> :ok
@@ -52,7 +91,7 @@ defmodule Jidoka.Actors.StoreContractTest do
   end
 
   test "start is idempotent under concurrent calls" do
-    assert {:ok, _actor} = Store.save(ActorDocuments.greeter("race", "Race"))
+    assert {:ok, _actor} = Store.save(derived(ActorDocuments.greeter("race", "Race")))
 
     results =
       1..2
@@ -69,7 +108,7 @@ defmodule Jidoka.Actors.StoreContractTest do
   end
 
   test "a failed start and import leave no partial write" do
-    assert {:ok, _actor} = Store.save(ActorDocuments.greeter("saved", "Saved"))
+    assert {:ok, _actor} = Store.save(derived(ActorDocuments.greeter("saved", "Saved")))
 
     for failure_step <- [:after_event, :after_projection] do
       assert {:error, :injected_failure} =
@@ -118,7 +157,9 @@ defmodule Jidoka.Actors.StoreContractTest do
   end
 
   test "rebuild serializes with a writer and rolls back a failed replacement" do
-    assert {:ok, _actor} = Store.save(ActorDocuments.greeter("serialize", "Serialize"))
+    assert {:ok, _actor} =
+             Store.save(derived(ActorDocuments.greeter("serialize", "Serialize")))
+
     test_process = self()
 
     writer =
@@ -171,10 +212,16 @@ defmodule Jidoka.Actors.StoreContractTest do
     assert {:ok, %StoredActor{id: ^id}} =
              id
              |> ActorDocuments.greeter(String.capitalize(id))
+             |> derived()
              |> Store.save()
 
     if enabled do
       assert {:ok, %StoredActor{id: ^id, enabled: true}} = Store.start(id)
     end
+  end
+
+  defp derived(document, opts \\ []) do
+    {:ok, actor} = Lowerer.lower(document, opts)
+    actor
   end
 end

@@ -11,7 +11,8 @@ defmodule Jidoka.Actors.ActorTest do
       |> put_in(["initial_state", "greetings"], 3)
       |> put_in(["initial_state", "last_message"], "Before boot")
 
-    assert {:ok, spec} = Store.save(request, activation: :eager)
+    assert {:ok, derived} = Lowerer.lower(request, activation: :eager)
+    assert {:ok, spec} = Store.save(derived)
 
     assert %StoredActor{
              id: "alice",
@@ -34,9 +35,11 @@ defmodule Jidoka.Actors.ActorTest do
     assert spec.definition["version"] == 1
     assert spec.definition["schema"]["type"] == "object"
 
-    assert {:ok, lowering} = spec |> StoredActor.document() |> Lowerer.lower()
+    assert {:ok, lowering} = Lowerer.lower(spec)
     assert lowering.document["initial_state"]["greetings"] == 3
     assert lowering.initial_state.data["last_message"] == "Before boot"
+    assert lowering.enabled == false
+    assert lowering.activation == :eager
     refute Map.has_key?(lowering.document, "enabled")
     refute Map.has_key?(lowering.document, "activation")
   end
@@ -47,7 +50,7 @@ defmodule Jidoka.Actors.ActorTest do
       |> ActorDocuments.greeter("Unsafe")
       |> put_in(["routes", Access.at(0), "action_id"], "actions/unknown/v1")
 
-    assert {:error, _reason} = Store.save(request)
+    assert {:error, _reason} = Lowerer.lower(request)
     refute AshData.actor("unsafe")
   end
 
@@ -57,6 +60,6 @@ defmodule Jidoka.Actors.ActorTest do
       |> ActorDocuments.greeter("Unsafe default")
       |> put_in(["routes", Access.at(0), "defaults"], %{"message" => :message})
 
-    assert {:error, _reason} = Store.save(request)
+    assert {:error, _reason} = Lowerer.lower(request)
   end
 end

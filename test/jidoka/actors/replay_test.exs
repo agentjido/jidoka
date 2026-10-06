@@ -1,14 +1,14 @@
 defmodule Jidoka.Actors.ReplayTest do
   use Jidoka.StorageCase, async: false
 
-  alias Jidoka.Actors.{Actor, ActorEvent, Store, StoredActor}
+  alias Jidoka.Actors.{Actor, ActorEvent, Lowerer, Store, StoredActor}
   alias JidokaTest.{ActorDocuments, AshData}
 
   test "save appends a definition event and updates the projection atomically" do
     document = ActorDocuments.greeter("alice", "Alice")
 
     assert {:ok, %StoredActor{id: "alice", enabled: false, version: 1}} =
-             Store.save(document)
+             save(document)
 
     assert %Actor{id: "alice", version: 1} = AshData.actor("alice")
 
@@ -28,7 +28,7 @@ defmodule Jidoka.Actors.ReplayTest do
   end
 
   test "start appends a second event and changes desired deployment state" do
-    assert {:ok, _actor} = Store.save(ActorDocuments.greeter("alice", "Alice"))
+    assert {:ok, _actor} = save(ActorDocuments.greeter("alice", "Alice"))
     assert {:ok, %StoredActor{enabled: true, version: 2}} = Store.start("alice")
 
     assert [
@@ -50,14 +50,14 @@ defmodule Jidoka.Actors.ReplayTest do
       |> ActorDocuments.greeter("Unsafe")
       |> put_in(["routes", Access.at(0), "action_id"], "actions/unknown/v1")
 
-    assert {:error, _reason} = Store.save(invalid)
+    assert {:error, _reason} = Lowerer.lower(invalid)
     assert AshData.count(Actor) == 0
     assert AshData.count(ActorEvent) == 0
   end
 
   test "replay rebuilds definitions and deployment state" do
-    assert {:ok, _alice} = Store.save(ActorDocuments.greeter("alice", "Alice"))
-    assert {:ok, _bob} = Store.save(ActorDocuments.counter("bob", "Bob"))
+    assert {:ok, _alice} = save(ActorDocuments.greeter("alice", "Alice"))
+    assert {:ok, _bob} = save(ActorDocuments.counter("bob", "Bob"))
     assert {:ok, _bob} = Store.start("bob")
 
     assert AshData.delete_actors!() == 2
@@ -72,7 +72,7 @@ defmodule Jidoka.Actors.ReplayTest do
   end
 
   test "an unsupported event leaves the existing projection unchanged" do
-    assert {:ok, alice} = Store.save(ActorDocuments.greeter("alice", "Alice"))
+    assert {:ok, alice} = save(ActorDocuments.greeter("alice", "Alice"))
 
     invalid_event =
       AshData.create_event!(%{
@@ -91,5 +91,37 @@ defmodule Jidoka.Actors.ReplayTest do
 
     assert event_id == invalid_event.id
     assert {:ok, ^alice} = Store.get("alice")
+  end
+
+  test "replay lowers created event data before it rebuilds a projection" do
+    document =
+      "broken"
+      |> ActorDocuments.greeter("Broken")
+      |> put_in(["routes", Access.at(0), "action_id"], "actions/unknown/v1")
+
+    event =
+      AshData.create_event!(%{
+        subject_type: "actor",
+        subject_id: "broken",
+        subject_version: 1,
+        event_type: "actor.created",
+        event_version: 1,
+        data: %{
+          "definition" => document,
+          "enabled" => false,
+          "activation" => "lazy"
+        },
+        metadata: %{}
+      })
+
+    assert {:error, {:invalid_actor_event, event_id, {:unknown_action, "actions/unknown/v1"}}} =
+             Store.rebuild()
+
+    assert event_id == event.id
+    refute AshData.actor("broken")
+  end
+
+  defp save(document) do
+    with {:ok, actor} <- Lowerer.lower(document), do: Store.save(actor)
   end
 end

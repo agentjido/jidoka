@@ -48,7 +48,7 @@ defmodule Jidoka.Actors.Loader do
 
   defp prepare(actors) do
     Enum.reduce_while(actors, {:ok, []}, fn actor, {:ok, prepared} ->
-      case actor |> StoredActor.document() |> Lowerer.lower() do
+      case Lowerer.lower(actor) do
         {:ok, request} -> {:cont, {:ok, [{actor, request} | prepared]}}
         {:error, reason} -> {:halt, {:error, {:invalid_actor_projection, actor.id, reason}}}
       end

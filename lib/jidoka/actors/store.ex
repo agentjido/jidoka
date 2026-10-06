@@ -8,7 +8,7 @@ defmodule Jidoka.Actors.Store do
 
   require Ash.Query
 
-  alias Jidoka.Actors.{Actor, ActorEvent, Domain, Lowerer, Lowering, Replay}
+  alias Jidoka.Actors.{Actor, ActorEvent, DerivedActor, Domain, Replay}
   alias Jidoka.Actors.StoredActor
 
   @storage Application.compile_env!(:jidoka, :storage)
@@ -72,24 +72,22 @@ defmodule Jidoka.Actors.Store do
   end
 
   @doc "Appends an Actor definition event and creates its disabled projection."
-  @spec save(map() | Lowering.t(), keyword()) :: {:ok, StoredActor.t()} | {:error, term()}
-  def save(attrs, opts \\ [])
+  @spec save(DerivedActor.t(), keyword()) :: {:ok, StoredActor.t()} | {:error, term()}
+  def save(actor, opts \\ [])
 
-  def save(attrs, opts) when is_map(attrs) and not is_struct(attrs) and is_list(opts) do
-    with {:ok, lowering} <- Lowerer.lower(attrs), do: save(lowering, opts)
+  def save(%DerivedActor{} = actor, opts) when is_list(opts) do
+    with :ok <- valid_new_derived_actor(actor) do
+      transact(fn ->
+        with :ok <- @backend.lock_writer([actor.id]),
+             {:ok, stored} <- save_in_transaction(actor, opts) do
+          stored
+        end
+      end)
+      |> stored_result()
+    end
   end
 
-  def save(%Lowering{} = lowering, opts) when is_list(opts) do
-    transact(fn ->
-      with :ok <- @backend.lock_writer([lowering.id]),
-           {:ok, actor} <- save_in_transaction(lowering, opts) do
-        actor
-      end
-    end)
-    |> stored_result()
-  end
-
-  def save(_attrs, _opts), do: {:error, :invalid_actor_document}
+  def save(_actor, _opts), do: {:error, {:invalid_derived_actor, :expected_derived_actor}}
 
   @doc "Appends a start event once and enables the Actor projection."
   @spec start(String.t(), keyword()) :: {:ok, StoredActor.t()} | {:error, term()}
@@ -124,22 +122,29 @@ defmodule Jidoka.Actors.Store do
   def start(_id, _opts), do: {:error, :actor_not_found}
 
   @doc "Creates and enables every missing Actor in one transaction."
-  @spec import_missing([Lowering.t()], keyword()) :: :ok | {:error, term()}
-  def import_missing(lowerings, opts \\ []) when is_list(lowerings) and is_list(opts) do
-    ids = lowerings |> Enum.map(& &1.id) |> Enum.sort()
+  @spec import_missing([DerivedActor.t()], keyword()) :: :ok | {:error, term()}
+  def import_missing(actors, opts \\ [])
 
-    transact(fn ->
-      with :ok <- @backend.lock_writer(ids),
-           {:ok, existing_ids} <- existing_ids(ids),
-           :ok <- import_lowerings(lowerings, existing_ids, opts) do
-        :ok
+  def import_missing(actors, opts) when is_list(actors) and is_list(opts) do
+    with :ok <- validate_new_derived_actors(actors) do
+      ids = actors |> Enum.map(& &1.id) |> Enum.sort()
+
+      transact(fn ->
+        with :ok <- @backend.lock_writer(ids),
+             {:ok, existing_ids} <- existing_ids(ids),
+             :ok <- import_actors(actors, existing_ids, opts) do
+          :ok
+        end
+      end)
+      |> case do
+        {:ok, :ok} -> :ok
+        {:error, _reason} = error -> error
       end
-    end)
-    |> case do
-      {:ok, :ok} -> :ok
-      {:error, _reason} = error -> error
     end
   end
+
+  def import_missing(_actors, _opts),
+    do: {:error, {:invalid_derived_actor, :expected_derived_actor_list}}
 
   @doc "Rebuilds the Actor projection from the complete accepted event stream."
   @spec rebuild(keyword()) ::
@@ -184,15 +189,14 @@ defmodule Jidoka.Actors.Store do
     _exception -> {:error, @storage_error}
   end
 
-  defp save_in_transaction(lowering, opts) do
-    activation = Keyword.get(opts, :activation, :lazy)
-    attrs = actor_attributes(lowering, activation)
+  defp save_in_transaction(actor, opts) do
+    attrs = actor_attributes(actor)
 
-    with {:ok, _event} <- create_event(created_event(lowering, activation)),
+    with {:ok, _event} <- create_event(created_event(actor)),
          :ok <- run_step(opts, :after_event),
-         {:ok, actor} <- create_actor(attrs),
+         {:ok, stored} <- create_actor(attrs),
          :ok <- run_step(opts, :after_projection) do
-      {:ok, actor}
+      {:ok, stored}
     end
   end
 
@@ -216,24 +220,24 @@ defmodule Jidoka.Actors.Store do
     end
   end
 
-  defp created_event(lowering, activation) do
+  defp created_event(actor) do
     %{
       subject_type: @subject_type,
-      subject_id: lowering.id,
+      subject_id: actor.id,
       subject_version: 1,
       event_type: @created,
       event_version: @event_version,
       data: %{
-        "definition" => lowering.document,
+        "definition" => actor.document,
         "enabled" => false,
-        "activation" => Atom.to_string(activation)
+        "activation" => Atom.to_string(actor.activation)
       },
       metadata: %{}
     }
   end
 
-  defp actor_attributes(lowering, activation) do
-    StoredActor.attributes_from_document(lowering.document, activation)
+  defp actor_attributes(actor) do
+    StoredActor.attributes_from_document(actor.document, actor.activation)
   end
 
   defp create_event(attrs) do
@@ -292,21 +296,21 @@ defmodule Jidoka.Actors.Store do
     end
   end
 
-  defp import_lowerings(lowerings, existing_ids, opts) do
-    Enum.reduce_while(lowerings, :ok, fn lowering, :ok ->
-      if MapSet.member?(existing_ids, lowering.id) do
+  defp import_actors(actors, existing_ids, opts) do
+    Enum.reduce_while(actors, :ok, fn actor, :ok ->
+      if MapSet.member?(existing_ids, actor.id) do
         {:cont, :ok}
       else
-        case save_and_start_in_transaction(lowering, opts) do
+        case save_and_start_in_transaction(actor, opts) do
           {:ok, _actor} -> {:cont, :ok}
-          {:error, reason} -> {:halt, halt({:actor_import_failed, lowering.id, reason})}
+          {:error, reason} -> {:halt, halt({:actor_import_failed, actor.id, reason})}
         end
       end
     end)
   end
 
-  defp save_and_start_in_transaction(lowering, opts) do
-    with {:ok, actor} <- save_in_transaction(lowering, opts) do
+  defp save_and_start_in_transaction(derived, opts) do
+    with {:ok, actor} <- save_in_transaction(derived, opts) do
       case start_in_transaction(actor, opts) do
         %Actor{} = enabled -> {:ok, enabled}
         {:error, _reason} = error -> error
@@ -418,6 +422,23 @@ defmodule Jidoka.Actors.Store do
 
   defp normalize_error(error) do
     if Ash.Error.ash_error?(error), do: @storage_error, else: error
+  end
+
+  defp validate_new_derived_actors(actors) do
+    Enum.reduce_while(actors, :ok, fn actor, :ok ->
+      case valid_new_derived_actor(actor) do
+        :ok -> {:cont, :ok}
+        {:error, _reason} = error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp valid_new_derived_actor(actor) do
+    with :ok <- DerivedActor.validate(actor) do
+      if actor.enabled,
+        do: {:error, {:invalid_derived_actor, :store_requires_disabled_actor}},
+        else: :ok
+    end
   end
 
   defp actor_attribute_keys do

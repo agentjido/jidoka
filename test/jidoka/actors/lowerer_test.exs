@@ -1,17 +1,21 @@
 defmodule Jidoka.Actors.LowererTest do
   use ExUnit.Case, async: true
 
-  alias Jidoka.Actors.Lowerer
+  alias Jidoka.Actors.{DerivedActor, Lowerer, StoredActor}
   alias JidokaTest.ActorDocuments
 
   test "an inline JSON Schema and stable Action ID lower into trusted Jido data" do
     document = ActorDocuments.greeter("alice", "Alice")
 
     assert {:ok, lowering} = Lowerer.lower(document)
+    assert %DerivedActor{} = lowering
     assert lowering.id == "alice"
+    assert lowering.enabled == false
+    assert lowering.activation == :lazy
     assert lowering.document["initial_state"]["greetings"] == 0
     assert lowering.initial_state == %{data: lowering.document["initial_state"]}
     assert [%{target: Jidoka.Actions.Greet}] = lowering.jido_definition.routes
+    assert :ok = DerivedActor.validate(lowering)
 
     assert {:ok, instance} =
              Jido.Agent.instantiate(lowering.jido_definition,
@@ -20,6 +24,29 @@ defmodule Jidoka.Actors.LowererTest do
              )
 
     assert instance.state.data["label"] == "Alice"
+  end
+
+  test "structural validation rejects altered internal runtime data" do
+    assert {:ok, actor} = Lowerer.lower(ActorDocuments.greeter("altered", "Altered"))
+
+    definition = %{actor.jido_definition | schema: Zoi.object(%{data: Zoi.any()})}
+    malformed = %{actor | jido_definition: definition}
+
+    assert {:error, {:invalid_derived_actor, :invariant_mismatch}} =
+             DerivedActor.validate(malformed)
+  end
+
+  test "caller activation changes intent but a new document stays disabled" do
+    assert {:ok, actor} =
+             "eager"
+             |> ActorDocuments.greeter("Eager")
+             |> Lowerer.lower(activation: :eager)
+
+    assert actor.enabled == false
+    assert actor.activation == :eager
+
+    assert {:error, %Jido.Error.ValidationError{}} =
+             Lowerer.lower(ActorDocuments.greeter("invalid", "Invalid"), activation: :invalid)
   end
 
   test "the canonical product document survives a JSON round trip" do
@@ -40,6 +67,36 @@ defmodule Jidoka.Actors.LowererTest do
            }
 
     assert restored.initial_state == %{data: restored.document["initial_state"]}
+  end
+
+  test "a stored Actor re-derives saved intent and identical runtime data" do
+    assert {:ok, original} =
+             "counter"
+             |> ActorDocuments.counter("Counter", %{"count" => 4})
+             |> Lowerer.lower(activation: :eager)
+
+    stored =
+      original.document
+      |> Jason.encode!()
+      |> Jason.decode!()
+      |> StoredActor.from_document(:eager, DateTime.utc_now())
+      |> Map.put(:enabled, true)
+
+    assert {:ok, restored} = Lowerer.lower(stored)
+    assert restored.enabled == true
+    assert restored.activation == :eager
+    assert restored.document === original.document
+    assert restored.jido_definition === original.jido_definition
+    assert restored.initial_state === original.initial_state
+  end
+
+  test "the public derived contract contains JSON data only" do
+    assert {:ok, actor} = Lowerer.lower(ActorDocuments.greeter("public", "Public"))
+
+    assert actor.contract["type"] == "jidoka.actor.contract"
+    assert actor.contract["operations"] === actor.operations
+    assert json_value?(actor.contract)
+    assert Jason.decode!(Jason.encode!(actor.contract)) === actor.contract
   end
 
   test "an unknown Action is rejected without creating an atom" do
@@ -114,6 +171,15 @@ defmodule Jidoka.Actors.LowererTest do
              Lowerer.lower(document)
   end
 
+  test "an explicit non-object Action default is not treated as missing" do
+    document =
+      "bad-default-shape"
+      |> ActorDocuments.counter("Bad default shape")
+      |> put_in(["routes", Access.at(0), "defaults"], nil)
+
+    assert {:error, {:invalid_action_input, :defaults, nil}} = Lowerer.lower(document)
+  end
+
   test "deployment lifecycle fields are not part of the product document" do
     document = Map.put(ActorDocuments.greeter("alice", "Alice"), "enabled", false)
 
@@ -164,4 +230,16 @@ defmodule Jidoka.Actors.LowererTest do
     assert {:error, %Jido.Error.ValidationError{message: message}} = Lowerer.lower(document)
     assert message =~ "Action state requirements"
   end
+
+  defp json_value?(value)
+       when is_nil(value) or is_boolean(value) or is_number(value) or is_binary(value),
+       do: true
+
+  defp json_value?(value) when is_list(value), do: Enum.all?(value, &json_value?/1)
+
+  defp json_value?(value) when is_map(value) and not is_struct(value) do
+    Enum.all?(value, fn {key, item} -> is_binary(key) and json_value?(item) end)
+  end
+
+  defp json_value?(_value), do: false
 end
