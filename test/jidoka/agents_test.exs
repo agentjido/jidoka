@@ -154,11 +154,75 @@ defmodule Jidoka.AgentsTest do
     assert %{target_revision: 0, agents: 0} = Runtime.status(Jidoka.Jido, topology_id)
   end
 
+  test "get survives a member exit during live state inspection" do
+    topology_id = "get-exit-test/" <> Ecto.UUID.generate()
+    opts = [jido: Jidoka.Jido, topology_id: topology_id]
+
+    start_supervised!({Jidoka.Topology, jido: Jidoka.Jido, id: topology_id, activation: :lazy})
+
+    assert {:ok, %{status: :dormant}} =
+             Agents.create(AgentDocuments.counter("counter", "Counter"), opts)
+
+    assert {:ok, %Jido.Agent{}} = Agents.call("counter", "counter.increment", %{}, opts)
+
+    member = Runtime.whereis_member(Jidoka.Jido, topology_id, "counter")
+
+    assert {:ok, %{id: "counter"}} =
+             inspect_while_member_exits(topology_id, member, fn ->
+               Agents.get("counter", opts)
+             end)
+  end
+
+  test "list survives a member exit during live state inspection" do
+    topology_id = "list-exit-test/" <> Ecto.UUID.generate()
+    opts = [jido: Jidoka.Jido, topology_id: topology_id]
+
+    start_supervised!({Jidoka.Topology, jido: Jidoka.Jido, id: topology_id, activation: :lazy})
+
+    assert {:ok, %{status: :dormant}} =
+             Agents.create(AgentDocuments.counter("counter", "Counter"), opts)
+
+    assert {:ok, %Jido.Agent{}} = Agents.call("counter", "counter.increment", %{}, opts)
+
+    member = Runtime.whereis_member(Jidoka.Jido, topology_id, "counter")
+
+    assert {:ok, [%{id: "counter"}]} =
+             inspect_while_member_exits(topology_id, member, fn -> Agents.list(opts) end)
+  end
+
   test "external Agent IDs stay validated strings" do
     assert {:error, %Jido.Error.ValidationError{}} =
              Agents.create(AgentDocuments.greeter("Not Valid", "Unsafe"),
                jido: Jidoka.Jido,
                topology_id: "unused"
              )
+  end
+
+  defp inspect_while_member_exits(topology_id, member, operation) do
+    controller = Runtime.controller(Jidoka.Jido, topology_id)
+
+    controller_runtime =
+      controller
+      |> Supervisor.which_children()
+      |> Enum.find_value(fn
+        {Jido.Topology.Controller.Runtime, pid, :worker, _modules} -> pid
+        _child -> nil
+      end)
+
+    assert is_pid(controller_runtime)
+    :ok = :sys.suspend(member)
+    assert 1 = :erlang.trace(controller_runtime, true, [:send])
+    task = Task.async(operation)
+
+    assert_receive {:trace, ^controller_runtime, :send, {:"$gen_call", _from, :agent}, ^member},
+                   1_000
+
+    monitor = Process.monitor(member)
+    Process.exit(member, :kill)
+    assert_receive {:DOWN, ^monitor, :process, ^member, :killed}, 1_000
+
+    result = Task.await(task, 5_000)
+    assert 1 = :erlang.trace(controller_runtime, false, [:send])
+    result
   end
 end

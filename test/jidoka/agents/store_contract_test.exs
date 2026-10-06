@@ -72,16 +72,17 @@ defmodule Jidoka.Agents.StoreContractTest do
   test "a failed start and import leave no partial write" do
     assert {:ok, _agent} = Store.save(AgentDocuments.greeter("saved", "Saved"))
 
-    assert {:error, :injected_failure} =
-             Store.start("saved",
-               on_step: fn
-                 :after_event -> {:error, :injected_failure}
-                 _step -> :ok
-               end
-             )
+    for failure_step <- [:after_event, :after_projection] do
+      assert {:error, :injected_failure} =
+               Store.start("saved",
+                 on_step: fn step ->
+                   if step == failure_step, do: {:error, :injected_failure}, else: :ok
+                 end
+               )
 
-    assert %Agent{enabled: false, version: 1} = AshData.agent("saved")
-    assert AshData.count(AgentEvent) == 1
+      assert %Agent{enabled: false, version: 1} = AshData.agent("saved")
+      assert AshData.count(AgentEvent) == 1
+    end
 
     assert {:ok, alpha} = Lowerer.lower(AgentDocuments.greeter("alpha", "Alpha"))
     assert {:ok, bravo} = Lowerer.lower(AgentDocuments.greeter("bravo", "Bravo"))

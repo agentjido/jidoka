@@ -16,7 +16,12 @@ defmodule Jidoka.Agents.LoaderTest do
 
     assert :ignore = Loader.start(jido: Jidoka.Jido, topology_id: topology_id)
 
-    assert %{agents: 2, active_members: 1, dormant_members: 1} =
+    assert %{
+             agents: 2,
+             active_members: 1,
+             dormant_members: 1,
+             target_revision: revision
+           } =
              Runtime.status(Jidoka.Jido, topology_id)
 
     alice = Runtime.whereis_member(Jidoka.Jido, topology_id, "alice")
@@ -49,6 +54,18 @@ defmodule Jidoka.Agents.LoaderTest do
     assert normalized_live === derived_alice.jido_definition
 
     refute Runtime.whereis_member(Jidoka.Jido, topology_id, "bob")
+
+    assert :ok = Loader.load(jido: Jidoka.Jido, topology_id: topology_id)
+
+    assert %{
+             agents: 2,
+             active_members: 1,
+             dormant_members: 1,
+             target_revision: ^revision
+           } =
+             Runtime.status(Jidoka.Jido, topology_id)
+
+    assert Runtime.whereis_member(Jidoka.Jido, topology_id, "alice") === alice
 
     stop_supervised!({Runtime, topology_id})
     start_supervised!(child)
@@ -175,9 +192,11 @@ defmodule Jidoka.Agents.LoaderTest do
              Runtime.target(Jidoka.Jido, topology_id)
   end
 
-  test "validates every stored projection before it changes the runtime target" do
+  test "validates every stored projection before it adds an earlier valid member" do
     topology_id = "loader-invalid-projection/" <> Ecto.UUID.generate()
     child = {Jidoka.Topology, jido: Jidoka.Jido, id: topology_id, activation: :lazy}
+
+    insert_spec("alpha", "Alpha", "lazy", %{})
 
     assert {:ok, _agent} = Store.save(AgentDocuments.greeter("broken", "Broken"))
     assert {:ok, _agent} = Store.start("broken")
@@ -198,6 +217,7 @@ defmodule Jidoka.Agents.LoaderTest do
              Loader.load(jido: Jidoka.Jido, topology_id: topology_id)
 
     assert %{agents: 0, target_revision: 0} = Runtime.status(Jidoka.Jido, topology_id)
+    refute Runtime.whereis_member(Jidoka.Jido, topology_id, "alpha")
   end
 
   defp insert_spec(id, name, activation, initial_state) do
