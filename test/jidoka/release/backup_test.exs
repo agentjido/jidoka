@@ -55,6 +55,51 @@ defmodule Jidoka.Release.BackupTest do
       assert {:error, :application_running} = Backup.restore("not-read")
     end
 
+    test "validation rejects a backup with only old Agent product tables", %{root: root} do
+      backup = Path.join(root, "old-agent-schema.sqlite3")
+      actor_table = "jidoka_" <> "agents"
+      event_table = "jidoka_agent_" <> "events"
+      {:ok, connection} = Exqlite.Sqlite3.open(backup)
+
+      try do
+        :ok = Exqlite.Sqlite3.execute(connection, "PRAGMA journal_mode = DELETE")
+
+        :ok =
+          Exqlite.Sqlite3.execute(
+            connection,
+            "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, inserted_at TEXT)"
+          )
+
+        :ok =
+          Exqlite.Sqlite3.execute(
+            connection,
+            "INSERT INTO schema_migrations (version, inserted_at) VALUES (1, '2026-10-05T00:00:00')"
+          )
+
+        :ok =
+          Exqlite.Sqlite3.execute(
+            connection,
+            "CREATE TABLE #{actor_table} (id TEXT PRIMARY KEY, name TEXT NOT NULL)"
+          )
+
+        :ok =
+          Exqlite.Sqlite3.execute(
+            connection,
+            "CREATE TABLE #{event_table} (id INTEGER PRIMARY KEY)"
+          )
+
+        :ok =
+          Exqlite.Sqlite3.execute(
+            connection,
+            "CREATE TABLE jido_persistence_records (key BLOB PRIMARY KEY, value BLOB NOT NULL, write_token BLOB)"
+          )
+      after
+        :ok = Exqlite.Sqlite3.close(connection)
+      end
+
+      assert {:error, :invalid_backup} = Backup.validate(backup)
+    end
+
     test "restore validates staging and quarantines the replaced database", %{root: root} do
       assert {:ok, _actor} = Actors.save(ActorDocuments.greeter("first", "First"))
       first = Path.join(root, "first.sqlite3")

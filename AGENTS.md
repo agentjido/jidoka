@@ -2,44 +2,45 @@ This is a web application written using the Phoenix web framework.
 
 ## Architecture
 
-- This spike integrates the supervised Topology runtime from
-  [agentjido/jido#396](https://github.com/agentjido/jido/pull/396) through the
-  local `../jido` path dependency.
-- During the process-architecture spike, make OTP ownership, startup, failure,
-  and readiness explicit before adding ports and adapters.
-- Keep the public Jidoka API transport-neutral. Add a port only for a real
+- Actor is the Jidoka product term. Agent is the Jido runtime term. A stored
+  Actor definition becomes a `%Jido.Agent{}` value only at the Derived and
+  Runtime boundary.
+- Keep the public `Jidoka` API transport-neutral. Add a port only for a real
   external boundary or when more than one implementation exists.
+- `Jidoka.Actors` owns Actor document validation, desired runtime intent,
+  persistence, replay, derivation, and the joined public Actor view.
+- `Jidoka.Actors.Store` is the only boundary to Actor Ash Resources. Do not let
+  Ash Resources or Ash errors leave this boundary.
+- Keep Stored, Derived, and Runtime data separate. Stored data is durable
+  authority. Derived data is rebuildable. Runtime data is a current Jido
+  observation and must not be stored in an Actor projection.
+- `Jidoka.Runtime` is the only application module that can call
+  `Jido.Topology.Runtime` or `Jido.AgentServer`. It accepts only trusted
+  `Jidoka.Actors.DerivedActor` values.
 - Jido is the required runtime engine for Jidoka. Do not hide it behind a
-  speculative runtime port.
-- Start exactly one application Jido instance: `Jidoka.Jido`.
-- Start exactly one application topology child after it:
-  `{Jidoka.Topology, jido: Jidoka.Jido, id: "jidoka", activation: :lazy}`.
-- The generated Topology runtime owns the idle Controller, on-demand member
-  activation, readiness, repair, and shutdown.
-- Start the root topology without a director or member Agents. Do not define
-  product Agents in compiled Jidoka code.
-- All future Agents must run as members of the root topology or one of its
-  child topologies. Do not start an independent AgentServer.
-- Use the plain `Jidoka` module as the public application API. It is not a
-  process. HTTP, socket, DASP, jobs, and other entry points call this API.
-- Agent membership and definitions must come from data supplied to the
-  Topology runtime. Do not add a parallel process that starts Agents outside
-  the Topology runtime.
-- Use `Jido.Persistence.Ecto` with `Jidoka.Repo` for Agent checkpoints and
-  Topology targets. Do not create a second application persistence format for
-  data already owned by Jido core.
-- Keep external Agent identities as strings and validate them against loaded
-  data. Never create an atom from external input.
-- Agent Actions are normal Jido Actions. They are application behavior behind
+  speculative runtime port or add a second runtime abstraction.
+- Start exactly one application Jido instance, `Jidoka.Jido`, and one root
+  topology child. The topology owns member activation, readiness, repair, and
+  shutdown.
+- Do not start a Controller, Bus, or member AgentServer as a separate
+  application child. Do not define product Actors in compiled topology code.
+- Use the compile-selected Ash store for Actor definitions and events. Server
+  uses PostgreSQL. Desktop uses SQLite. A running artifact cannot change its
+  store.
+- Use `AshJido.Persistence.Adapter` against the same selected Repo for Jido
+  checkpoint bytes. Do not add a second format for data that Jido owns.
+- The current schema is a clean break. Do not add aliases, old table support,
+  rename migrations, or old Agent-table write fixtures.
+- Keep external Actor identities as strings. Never create an atom from external
+  input.
+- Actor Actions are normal Jido Actions. They are application behavior behind
   the public API, not ports or adapters by default.
 - Keep Phoenix, database, network, and provider translation at the application
-  edge. Do not put process ownership or topology policy in those modules.
-- Web controllers, LiveViews, jobs, and other entry points must not manipulate
-  an AgentServer directly.
-- Do not start a Controller, Bus, or member AgentServer as a separate
-  application child. The Topology runtime owns those processes.
-- Tests must prove the public Jidoka API and the process ownership, identity,
-  isolation, readiness, and failure behavior of the topology.
+  edge. Web controllers, LiveViews, jobs, and other entry points must not use
+  Store, Ash, Jido topology, or AgentServer directly.
+- Tests must prove the public Jidoka API, both storage targets, the three Actor
+  views, and the process ownership, identity, readiness, and failure behavior
+  of the topology.
 
 ## Project guidelines
 

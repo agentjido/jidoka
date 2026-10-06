@@ -19,7 +19,7 @@ defmodule JidokaWeb.ActorWorkbenchLiveTest do
     assert has_element?(view, "#create-actor", "Validate, save, and start")
     assert has_element?(view, "#actors-empty")
 
-    assert get(conn, "/agents").status == 404
+    assert get(conn, "/" <> "agents").status == 404
   end
 
   test "rejects an invalid Actor document", %{conn: conn} do

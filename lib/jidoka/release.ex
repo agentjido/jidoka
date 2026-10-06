@@ -58,7 +58,7 @@ defmodule Jidoka.Release do
     end
   end
 
-  @doc "Prints a redacted, read-only cutover evidence manifest."
+  @doc "Prints a redacted, read-only storage evidence manifest."
   def audit do
     case Ecto.Migrator.with_repo(Jidoka.Storage.repo(), fn _repo -> Audit.run() end) do
       {:ok, {:ok, manifest}, _apps} ->

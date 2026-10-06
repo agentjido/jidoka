@@ -1,8 +1,8 @@
 # Jidoka
 
-Jidoka is an agent server built on Jido. It starts one Jido instance and one
-empty, lazy root topology. Agent definitions enter that topology as stored data.
-No Alice, Bob, or Charlie Agent is compiled into the topology.
+Jidoka is an Actor server built on Jido. It starts one Jido instance and one
+empty, lazy root topology. Stored Actor definitions become Jido Agents in that
+topology. No product Actor is compiled into the topology.
 
 ## Run the sample
 
@@ -27,23 +27,24 @@ JIDOKA_DATABASE=jidoka_dev_example mix phx.server
 ## Public server API
 
 `Jidoka` is the transport-neutral API. It can create, list, inspect, and call
-Agents. It also returns the available Action descriptions and topology status.
+Actors. It also returns the available Action descriptions and topology status.
 The LiveView is one client of this API. Future HTTP, socket, and DASP endpoints
 must use the same API.
 
-Saving and starting are separate operations. `save_agent/1` validates and
+Saving and starting are separate operations. `save_actor/1` validates and
 stores a disabled definition. A restart does not materialize it.
-`start_agent/1` enables it and materializes enabled definitions in Jido.
-`create_agent/1` is a convenience operation that does both. If save succeeds
-and start fails, its tagged error states that the definition is still stored.
+`start_actor/1` enables it and materializes enabled definitions in Jido.
+`create_actor/1` is a convenience operation that does both. If save succeeds
+and start fails, its tagged error states that the Actor is stored and enabled,
+but is not materialized.
 
-An Agent creation request is one versioned JSON document. The document contains
+An Actor creation request is one versioned JSON document. The document contains
 an inline JSON Schema, initial state, and routes. Each route selects one Action
 with a stable string ID. `Jidoka.Library` maps that ID to an approved
 Elixir Action module. An unknown Action ID makes the request fail. The Action
-owns its input schema and execution. The Agent document owns its state schema.
+owns its input schema and execution. The Actor document owns its state schema.
 Each approved Action also declares the state fields that it reads and writes.
-Jidoka rejects a route when those requirements do not match the Agent state
+Jidoka rejects a route when those requirements do not match the Actor state
 schema. This check prevents a valid document from failing only after its first
 runtime call.
 
@@ -56,28 +57,38 @@ Action IDs are a durable product contract:
 - Do not create atoms or module names from request or stored text.
 
 The inline schema and initial state remain plain JSON data. Jidoka validates
-them and creates a neutral Jido Agent value. Jido does not know the product
+them and derives a trusted Jido Agent value. Jido does not know the product
 document format. Deployment settings, such as enabled state and eager or lazy
-activation, are stored with the Jidoka record. They are not part of version 1
+activation, are stored with the Actor record. They are not part of version 1
 of the portable product document.
 
-## Persistence and cutover
+## Stored, Derived, and Runtime authority
 
-Jidoka stores each accepted product change as an append-only Agent event. An
-`agent.created` event stores the accepted definition. A later `agent.started`
-event stores deployment intent. `jidoka_agents` is the rebuildable current
-projection of those events. Jido
-owns the topology target, the live Agent process, and committed runtime
-checkpoints. Runtime Signals and checkpoints do not enter the definition event
-stream. The initial state is not updated after each call.
+Each public Actor view has three sections:
 
-On startup, the `Jidoka.Agents` domain lowers each enabled product document into
-Jido runtime data again. A lazy Agent stays dormant until the first call. Jido
-then restores its latest committed checkpoint.
+- `stored` is the durable authority. It contains the canonical Actor document,
+  projection version, enabled intent, and activation intent.
+- `derived` is rebuildable. It contains the public contract and operations that
+  Jidoka derives from the stored document.
+- `runtime` is observed. It contains current materialization, process state,
+  user state, and runtime error data from Jido.
 
-The JSON Agent definitions in `priv/jido` are startup seeds. Jidoka validates
+Jidoka stores accepted product changes as append-only Actor events. An
+`actor.created` event stores the accepted definition. A later `actor.enabled`
+event stores desired runtime intent. `jidoka_actors` is the rebuildable current
+projection of `jidoka_actor_events`. Jido owns the topology target, live Agent
+processes, and committed runtime checkpoints. Runtime Signals and checkpoints
+do not enter the Actor event stream. Calls do not change the stored initial
+state.
+
+On startup, `Jidoka.Startup` checks the schema, imports missing seeds, and asks
+`Jidoka.Actors` to reconcile all enabled Actors through `Jidoka.Runtime`. A lazy
+Actor stays dormant until the first call. Jido then restores its latest
+committed checkpoint.
+
+The JSON Actor definitions in `priv/actors` are startup seeds. Jidoka validates
 the complete seed set before it writes data. Missing seeds create the same
-`agent.created` and `agent.started` events as the public API. Existing Agent
+`actor.created` and `actor.enabled` events as the public API. Existing Actor
 projections are not replaced. The LiveView presets also read these documents.
 There is no separate Elixir template registry.
 
@@ -89,20 +100,24 @@ Jidoka builds one fixed store into each artifact:
 - `MIX_TARGET=desktop` uses AshSqlite and `Jidoka.SqliteRepo`.
 
 The Desktop database is `$JIDO_HOME/state/jidoka.sqlite3`; the default home is
-`~/.jido`. A request or Agent cannot select or change the store. There is no
+`~/.jido`. A request or Actor cannot select or change the store. There is no
 Desktop-to-Server synchronization in this release.
 
-Jidoka Agent definitions and events use Ash resources. Jido runtime checkpoint
+Jidoka Actor definitions and events use Ash resources. Jido runtime checkpoint
 bytes use the official `AshJido.Persistence.Adapter` against the same selected
 Repo. The existing `jido_persistence_records` table and its byte format do not
 change.
 
+This schema is a clean break for an unreleased product. It does not open a
+database that has the old Agent-named product tables. Use a fresh Server
+database or reset the Desktop data before you start this version. No rename or
+upgrade migration exists.
+
 Server migration is an explicit release operation. Desktop must start through
 the packaged `bin/desktop` launcher, which prepares the data path and runs
 migrations before application startup. The Desktop Repo uses one connection.
-See
-[the storage operations guide](docs/operations/storage.md) for migration,
-backup, restore, audit, cutover, and rollback steps.
+See [the storage operations guide](docs/operations/storage.md) for fresh setup,
+reset, backup, restore, schema check, and audit steps.
 
 ## Jido AI compatibility
 

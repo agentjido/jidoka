@@ -10,50 +10,51 @@ store.
 
 Set `JIDOKA_TARGET` to the target name when you run a release. Jidoka rejects a
 different value before the Repo starts. The default Desktop home is `~/.jido`.
-Agent definitions and events use Ash. Jido checkpoint bytes use the official
+Actor definitions and events use Ash. Jido checkpoint bytes use the official
 AshJido persistence adapter against the same selected Repo.
 
-## Server install and upgrade
+## Schema authority
 
-The first Ash release uses the existing PostgreSQL migration and tables. Do not
-generate or apply new product-table DDL for the first cutover.
+The current schema is a clean break for an unreleased product. A valid database
+has these durable tables:
+
+- `jidoka_actors`
+- `jidoka_actor_events`
+- `jido_persistence_records`
+
+The product does not support the old Agent-named product tables. There is no
+rename migration or data conversion. Do not start this version with an old
+database. Do not restore a backup that contains only the old Agent tables.
+
+The data has three authorities:
+
+- Stored data is the canonical Actor document, projection version, enabled
+  intent, and activation intent in the Actor tables.
+- Derived data is the rebuildable public contract, operations, Jido definition,
+  and initial runtime state. It has no table.
+- Runtime data is the observed Jido topology membership, process state, user
+  state, errors, and checkpoints. Jido owns it.
+
+The audit reports Actor, event, and checkpoint counts and digests. It never
+reports Actor documents, credentials, or checkpoint bytes.
+
+## Server fresh install
 
 Use this order:
 
 1. Build the Server artifact with `MIX_TARGET=server MIX_ENV=prod`.
-2. Stop traffic and all old Ecto writers.
-3. Create a `pg_dump` backup. Restore it into a separate PostgreSQL database and
-   verify that the restored database starts.
-4. Run `JIDOKA_TARGET=server bin/migrate`.
-5. Run `JIDOKA_TARGET=server bin/schema_check`.
-6. Start one new node outside traffic.
+2. Select a new, empty PostgreSQL database. Do not reuse a database that has the
+   old Agent tables.
+3. Run `JIDOKA_TARGET=server bin/migrate`.
+4. Run `JIDOKA_TARGET=server bin/schema_check`.
+5. Start the Server release.
+6. Create and start one Actor through the public API.
 7. Run `JIDOKA_TARGET=server bin/audit`. Save the redacted JSON output.
-8. Compare the migration ledger, row counts, event continuity, replay digest,
-   and checkpoint digest with the rehearsal evidence.
-9. Open limited normal traffic. Verify one legitimate create and start.
-10. Observe at least 30 minutes and 100 Agent storage operations before full
-    traffic opens.
 
-The audit is read-only. It emits counts and digests. It does not emit database
-credentials, Agent documents, or checkpoint bytes.
-
-### Server no-go conditions
-
-Do not open or expand traffic when any item below occurs:
-
-- An old Ecto writer is still running.
-- The backup restore test failed.
-- The catalog or migration ledger changed outside the approved migration.
-- An event gap, replay difference, or checkpoint digest difference exists.
-- An Ash, SQL transaction, uniqueness, deadlock, checkpoint compare-and-swap,
-  topology reconciliation, or duplicate start-event error occurs.
-- Save, start, get, or list p95 time is more than two times the rehearsal
-  baseline or exceeds the public request timeout.
-
-Code-only rollback is safe before the first Ash write. After the first Ash write,
-use code-only rollback only when the exact backward-write fixture passed. If it
-did not pass, restore the tested PostgreSQL backup and state that writes after
-the recovery point are lost.
+For local development, use a new `JIDOKA_DATABASE` value. If you choose to
+reuse a name, stop Jidoka, save any data that you need, drop the database, create
+it again, and run the base migration. The application does not convert old
+rows.
 
 ## Desktop start, backup, and restore
 
@@ -66,6 +67,12 @@ When a Desktop migration is pending, the migration service checks the source,
 checks free space, creates a new `VACUUM INTO` backup, validates the backup with
 a separate read-only connection, and then applies the migration. It never
 overwrites an earlier backup.
+
+An existing Desktop database with old Agent tables is not valid for this
+version. Stop Jidoka and save any data that you need. Then remove the old
+`$JIDO_HOME/state/jidoka.sqlite3` file and its `-wal` and `-shm` sidecar files,
+or select a new `JIDO_HOME`. Start `bin/desktop` to create the final Actor
+schema.
 
 Create an additional backup while Jidoka is stopped:
 
@@ -95,14 +102,11 @@ Record these values for a qualified release:
 
 - Artifact version and SHA-256 digest.
 - Compiled target.
-- Traffic-stop time and proof that old writers stopped.
 - Backup identity, digest, and isolated restore result.
 - Migration versions and schema fingerprint.
-- Agent, event, and checkpoint counts.
-- Agent, event, replay, and exact checkpoint-field digests.
-- Readiness and enabled-Agent count.
-- Limited-traffic start time, end time, operation count, errors, and p95 times.
-- Traffic-open time or the no-go reason.
+- Actor, event, and checkpoint counts.
+- Actor, event, replay, and exact checkpoint-field digests.
+- Runtime readiness and enabled-Actor count.
 
 For Desktop, also record the canonical data root, source integrity, backup path,
 proof that the application and Repo were stopped for restore, the staged restore
