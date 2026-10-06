@@ -6,6 +6,21 @@ defmodule Jidoka.Actions.Greet do
     description: "Record one greeting and prepare a reply.",
     schema: Zoi.object(%{message: Zoi.string()})
 
+  @doc "Declares the Agent state fields this Action reads and writes."
+  def state_requirements do
+    %{
+      "reads" => %{
+        "label" => ["string"],
+        "greetings" => ["integer"]
+      },
+      "writes" => %{
+        "greetings" => ["integer"],
+        "last_message" => ["string"],
+        "last_response" => ["string"]
+      }
+    }
+  end
+
   @impl true
   def run(%{message: message}, context) do
     state = context.agent_state

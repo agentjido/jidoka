@@ -6,6 +6,14 @@ defmodule Jidoka.Actions.ResetCounter do
     description: "Reset a counter to zero.",
     schema: Zoi.object(%{})
 
+  @doc "Declares the Agent state fields this Action reads and writes."
+  def state_requirements do
+    %{
+      "reads" => %{"count" => ["integer"]},
+      "writes" => %{"count" => ["integer"], "last_change" => ["integer"]}
+    }
+  end
+
   @impl true
   def run(_params, context) do
     state = context.agent_state

@@ -113,10 +113,16 @@ defmodule Jidoka.Agents.Loader do
   end
 
   defp matching_member(entry, agent, request) do
-    if entry.definition === request.jido_definition and
-         entry.initial_state === request.initial_state,
-       do: :ok,
-       else: {:error, {:agent_definition_conflict, agent.id}}
+    cond do
+      entry.definition !== request.jido_definition ->
+        {:error, {:agent_definition_conflict, agent.id}}
+
+      entry.initial_state !== request.initial_state ->
+        {:error, {:agent_initial_state_conflict, agent.id}}
+
+      true ->
+        :ok
+    end
   end
 
   defp activate_eager(prepared, jido, topology_id, timeout, on_step) do

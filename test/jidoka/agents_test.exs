@@ -18,6 +18,10 @@ defmodule Jidoka.AgentsTest do
               name: "Alice",
               source: :data_defined,
               status: :saved,
+              contract: %{
+                "type" => "jidoka.agent.contract",
+                "id" => "alice"
+              },
               schema: %{"type" => "object"},
               initial_state: %{"greetings" => 0},
               operations: [
@@ -108,6 +112,10 @@ defmodule Jidoka.AgentsTest do
     assert {:ok, %Jido.Agent{state: %{data: %{"count" => 6}}}} =
              Agents.call("counter", "counter.increment", %{}, opts)
 
+    assert {:ok, %{state: %{"count" => 6}}} = Agents.get("counter", opts)
+
+    assert {:ok, [%{id: "counter", state: %{"count" => 6}}]} = Agents.list(opts)
+
     assert AshData.agent("counter").initial_state["count"] == 4
 
     server = Runtime.whereis_member(Jidoka.Jido, topology_id, "counter")
@@ -123,6 +131,8 @@ defmodule Jidoka.AgentsTest do
 
     assert {:ok, %Jido.Agent{state: %{data: %{"count" => 8}}}} =
              Agents.call("counter", "counter.increment", %{}, opts)
+
+    assert {:ok, %{state: %{"count" => 8}}} = Agents.get("counter", opts)
 
     assert AshData.agent("counter").initial_state["count"] == 4
   end

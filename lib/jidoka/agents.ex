@@ -21,6 +21,7 @@ defmodule Jidoka.Agents do
           required(:source) => :data_defined,
           required(:status) => agent_status(),
           required(:document) => map(),
+          required(:contract) => map(),
           required(:schema) => map(),
           required(:initial_state) => map(),
           required(:state) => map() | nil,
@@ -189,18 +190,23 @@ defmodule Jidoka.Agents do
   defp route(_document, _signal_type), do: Authoring.error("Stored Agent routes are invalid")
 
   defp view(agent, jido, topology_id, status, members) do
+    member = Runtime.whereis_member(jido, topology_id, agent.id)
+
     agent_view(agent,
-      running?: is_pid(Runtime.whereis_member(jido, topology_id, agent.id)),
+      running?: is_pid(member),
       materialized?: Enum.any?(members, &(&1.key == agent.id)),
-      topology_status: status
+      topology_status: status,
+      state: runtime_state(member)
     )
   end
 
   defp agent_view(%StoredAgent{} = agent, opts \\ []) do
     document = StoredAgent.document(agent)
 
-    with {:ok, operations} <- operations(document["routes"]) do
+    with {:ok, lowering} <- Lowerer.lower(document),
+         {:ok, operations} <- operations(lowering.document["routes"]) do
       error = member_error(Keyword.get(opts, :topology_status), agent.id)
+      contract = derived_contract(lowering, operations)
 
       {:ok,
        %{
@@ -214,17 +220,30 @@ defmodule Jidoka.Agents do
              Keyword.get(opts, :materialized?, false),
              error
            ),
-         document: document,
-         schema: document["schema"],
-         initial_state: agent.initial_state,
-         state: nil,
-         metadata: document["metadata"],
+         document: lowering.document,
+         contract: contract,
+         schema: contract["schema"],
+         initial_state: lowering.document["initial_state"],
+         state: Keyword.get(opts, :state),
+         metadata: lowering.document["metadata"],
          operations: operations,
          enabled: agent.enabled,
          activation: agent.activation,
          error: error
        }}
+    else
+      {:error, reason} -> {:error, {:invalid_agent_projection, agent.id, reason}}
     end
+  end
+
+  defp derived_contract(lowering, operations) do
+    %{
+      "type" => "jidoka.agent.contract",
+      "version" => 1,
+      "id" => lowering.id,
+      "schema" => lowering.document["schema"],
+      "operations" => operations
+    }
   end
 
   defp operations(routes) when is_list(routes), do: Authoring.traverse(routes, &operation/1)
@@ -247,6 +266,7 @@ defmodule Jidoka.Agents do
          "description" => description["description"],
          "input_schema" => description["input_schema"],
          "output_schema" => description["output_schema"],
+         "state_requirements" => description["state_requirements"],
          "defaults" => defaults,
          "priority" => priority
        }}
@@ -254,6 +274,17 @@ defmodule Jidoka.Agents do
   end
 
   defp operation(_route), do: Authoring.error("Stored Agent route is invalid")
+
+  defp runtime_state(pid) when is_pid(pid) do
+    case Jido.AgentServer.agent(pid, 1_000) do
+      %Jido.Agent{state: %{data: state}} when is_map(state) and not is_struct(state) -> state
+      _other -> nil
+    end
+  catch
+    :exit, _reason -> nil
+  end
+
+  defp runtime_state(_pid), do: nil
 
   defp lower_documents(documents) do
     Enum.reduce_while(documents, {:ok, []}, fn document, {:ok, lowerings} ->

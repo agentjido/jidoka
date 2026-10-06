@@ -42,6 +42,10 @@ an inline JSON Schema, initial state, and routes. Each route selects one Action
 with a stable string ID. `Jidoka.Library` maps that ID to an approved
 Elixir Action module. An unknown Action ID makes the request fail. The Action
 owns its input schema and execution. The Agent document owns its state schema.
+Each approved Action also declares the state fields that it reads and writes.
+Jidoka rejects a route when those requirements do not match the Agent state
+schema. This check prevents a valid document from failing only after its first
+runtime call.
 
 Action IDs are a durable product contract:
 

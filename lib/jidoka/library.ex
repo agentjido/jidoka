@@ -32,6 +32,12 @@ defmodule Jidoka.Library do
     lookup(id)
   end
 
+  @doc "Returns the state fields that one registered Action reads and writes."
+  @spec state_requirements(term()) :: {:ok, map()} | {:error, {:unknown_action, term()}}
+  def state_requirements(id) do
+    with {:ok, module} <- fetch(id), do: {:ok, module.state_requirements()}
+  end
+
   @doc "Maps supplied JSON default keys to the Action schema's trusted keys."
   @spec normalize_defaults(term(), term()) :: {:ok, map()} | {:error, term()}
   def normalize_defaults(id, defaults) do
@@ -58,6 +64,7 @@ defmodule Jidoka.Library do
   defp describe_entry(id, module) do
     module.to_json()
     |> Map.put("id", id)
+    |> Map.put("state_requirements", module.state_requirements())
   end
 
   defp normalize_values(module, values, field)

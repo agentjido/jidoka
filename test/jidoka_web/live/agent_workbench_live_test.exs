@@ -62,9 +62,11 @@ defmodule JidokaWeb.AgentWorkbenchLiveTest do
 
     view |> element("#panel-derived") |> render_click()
     assert has_element?(view, "#derived-contract", "jidoka.agent.contract")
+    assert has_element?(view, "#derived-contract", "state_requirements")
 
     view |> element("#panel-runtime") |> render_click()
     assert has_element?(view, "#runtime-member", "running")
+    assert has_element?(view, "#runtime-member", "Hello from LiveView")
   end
 
   test "renders highlighted JSON and Markdown output" do
@@ -79,6 +81,8 @@ defmodule JidokaWeb.AgentWorkbenchLiveTest do
 
     assert json_html =~ "light-dark("
     assert json_html =~ "&quot;answer&quot;"
+    refute json_html =~ "mockup-code"
+    refute json_html =~ "data-prefix"
 
     markdown_html =
       render_component(&Components.markdown/1,

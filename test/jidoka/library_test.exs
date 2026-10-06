@@ -20,9 +20,14 @@ defmodule Jidoka.LibraryTest do
   test "entries are JSON-safe Action descriptions" do
     entries = Library.entries()
     greet = Enum.find(entries, &(&1["id"] == "actions/greet/v1"))
+    requirements = Greet.state_requirements()
 
     assert Jason.decode!(Jason.encode!(entries)) == entries
-    assert greet == Map.put(Greet.to_json(), "id", "actions/greet/v1")
+
+    assert greet ==
+             Greet.to_json()
+             |> Map.put("id", "actions/greet/v1")
+             |> Map.put("state_requirements", requirements)
 
     assert %{
              "id" => "actions/greet/v1",
@@ -33,10 +38,13 @@ defmodule Jidoka.LibraryTest do
                "type" => "object",
                "properties" => %{"message" => %{"type" => "string"}}
              },
-             "output_schema" => nil
+             "output_schema" => nil,
+             "state_requirements" => ^requirements
            } = greet
 
     refute Enum.any?(entries, &Map.has_key?(&1, "state_schema"))
+
+    assert {:ok, ^requirements} = Library.state_requirements("actions/greet/v1")
   end
 
   test "defaults map only supplied JSON keys without requiring complete input" do
@@ -110,4 +118,45 @@ defmodule Jidoka.LibraryTest do
     assert {:ok, %{data: %{"count" => 0, "last_change" => -4}}} =
              ResetCounter.run(%{}, %{agent_state: counter})
   end
+
+  test "declared state requirements cover each Action execution" do
+    cases = [
+      {Greet, %{message: "Hi"}, %{"label" => "Alice", "greetings" => 0}},
+      {Increment, %{amount: 3}, %{"count" => 4}},
+      {ResetCounter, %{}, %{"count" => 4}}
+    ]
+
+    for {module, input, initial_data} <- cases do
+      requirements = module.state_requirements()
+      assert Enum.sort(Map.keys(initial_data)) == Enum.sort(Map.keys(requirements["reads"]))
+
+      assert {:ok, %{data: next_data}} =
+               module.run(input, %{agent_state: %{data: initial_data}})
+
+      changed_fields =
+        initial_data
+        |> Map.keys()
+        |> Kernel.++(Map.keys(next_data))
+        |> Enum.uniq()
+        |> Enum.filter(&(initial_data[&1] !== next_data[&1]))
+
+      assert Enum.all?(changed_fields, &Map.has_key?(requirements["writes"], &1))
+
+      for {field, types} <- requirements["writes"] do
+        assert Map.has_key?(next_data, field)
+        assert json_type?(next_data[field], types)
+      end
+    end
+  end
+
+  defp json_type?(value, types) when is_integer(value),
+    do: "integer" in types or "number" in types
+
+  defp json_type?(value, types) when is_float(value), do: "number" in types
+  defp json_type?(value, types) when is_binary(value), do: "string" in types
+  defp json_type?(value, types) when is_boolean(value), do: "boolean" in types
+  defp json_type?(nil, types), do: "null" in types
+  defp json_type?(value, types) when is_list(value), do: "array" in types
+  defp json_type?(value, types) when is_map(value), do: "object" in types
+  defp json_type?(_value, _types), do: false
 end

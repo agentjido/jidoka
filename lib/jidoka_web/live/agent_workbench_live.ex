@@ -194,13 +194,7 @@ defmodule JidokaWeb.AgentWorkbenchLive do
       status: record.status,
       operations: record.operations,
       definition: record.document,
-      derived: %{
-        "type" => "jidoka.agent.contract",
-        "version" => 1,
-        "id" => record.id,
-        "schema" => record.schema,
-        "operations" => record.operations
-      },
+      derived: record.contract,
       runtime: %{
         "status" => Atom.to_string(record.status),
         "enabled" => record.enabled,

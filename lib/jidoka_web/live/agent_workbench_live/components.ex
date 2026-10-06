@@ -57,8 +57,13 @@ defmodule JidokaWeb.AgentWorkbenchLive.Components do
         </div>
         <.source_badge source={@source} />
       </header>
-      <div class="mockup-code overflow-x-auto bg-base-200 text-base-content">
-        <pre data-prefix=""><code translate="no" tabindex="0">{@highlighted_json}</code></pre>
+      <div class="overflow-hidden rounded-box bg-base-200 text-base-content">
+        <div class="flex gap-2 px-5 pb-4 pt-5" aria-hidden="true">
+          <span class="size-3 rounded-full bg-base-content/30"></span>
+          <span class="size-3 rounded-full bg-base-content/30"></span>
+          <span class="size-3 rounded-full bg-base-content/30"></span>
+        </div>
+        <pre class="overflow-x-auto px-5 pb-5 text-sm"><code translate="no" tabindex="0">{@highlighted_json}</code></pre>
       </div>
     </section>
     """

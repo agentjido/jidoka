@@ -2,7 +2,7 @@ defmodule Jidoka.Agents.LoaderTest do
   use Jidoka.StorageCase, async: false
 
   alias Jido.Topology.Runtime
-  alias Jidoka.Agents.{Loader, Lowerer, Store}
+  alias Jidoka.Agents.{Agent, Domain, Loader, Lowerer, Store, StoredAgent}
   alias JidokaTest.AgentDocuments
 
   test "loads saved definitions with explicit initial state and activation policy" do
@@ -21,7 +21,33 @@ defmodule Jidoka.Agents.LoaderTest do
 
     alice = Runtime.whereis_member(Jidoka.Jido, topology_id, "alice")
     assert is_pid(alice)
-    assert Jido.AgentServer.agent(alice).state.data["greetings"] == 4
+    live_alice = Jido.AgentServer.agent(alice)
+    assert live_alice.state.data["greetings"] == 4
+
+    assert {:ok, stored_alice} = Store.get("alice")
+    assert {:ok, derived_alice} = stored_alice |> StoredAgent.document() |> Lowerer.lower()
+
+    assert %{definition: %{agents: target_agents}} =
+             Runtime.target(Jidoka.Jido, topology_id)
+
+    target_alice = Enum.find(target_agents, &(&1.key == "alice"))
+    assert target_alice.definition === derived_alice.jido_definition
+    assert target_alice.initial_state === derived_alice.initial_state
+
+    assert %{
+             id: ^topology_id,
+             key: "agent/alice"
+           } = live_alice.metadata["jido.topology"]
+
+    normalized_live = %{
+      live_alice
+      | id: nil,
+        state: nil,
+        metadata: Map.delete(live_alice.metadata, "jido.topology")
+    }
+
+    assert normalized_live === derived_alice.jido_definition
+
     refute Runtime.whereis_member(Jidoka.Jido, topology_id, "bob")
 
     stop_supervised!({Runtime, topology_id})
@@ -83,6 +109,95 @@ defmodule Jidoka.Agents.LoaderTest do
 
     assert :ok = Loader.load(jido: Jidoka.Jido, topology_id: topology_id)
     assert %{agents: 1, active_members: 1} = Runtime.status(Jidoka.Jido, topology_id)
+  end
+
+  test "rejects a runtime member built from a stale derived definition" do
+    topology_id = "loader-definition-conflict/" <> Ecto.UUID.generate()
+    child = {Jidoka.Topology, jido: Jidoka.Jido, id: topology_id, activation: :lazy}
+    document = AgentDocuments.greeter("alice", "Alice")
+
+    assert {:ok, _agent} = Store.save(document)
+    assert {:ok, _agent} = Store.start("alice")
+
+    stale_document = Map.put(document, "description", "A stale definition")
+    assert {:ok, stale} = Lowerer.lower(stale_document)
+
+    start_supervised!(child)
+
+    assert :ok =
+             Runtime.add_agent(
+               Jidoka.Jido,
+               topology_id,
+               "alice",
+               stale.jido_definition,
+               initial_state: stale.initial_state
+             )
+
+    assert :ok = Runtime.await_ready(Jidoka.Jido, topology_id)
+
+    assert {:error, {:agent_definition_conflict, "alice"}} =
+             Loader.load(jido: Jidoka.Jido, topology_id: topology_id)
+
+    assert %{definition: %{agents: [%{definition: definition}]}} =
+             Runtime.target(Jidoka.Jido, topology_id)
+
+    assert definition === stale.jido_definition
+  end
+
+  test "rejects a runtime member built with different initial state" do
+    topology_id = "loader-state-conflict/" <> Ecto.UUID.generate()
+    child = {Jidoka.Topology, jido: Jidoka.Jido, id: topology_id, activation: :lazy}
+    document = AgentDocuments.greeter("alice", "Alice")
+
+    assert {:ok, stored} = Store.save(document)
+    assert {:ok, _agent} = Store.start("alice")
+    assert {:ok, request} = stored |> StoredAgent.document() |> Lowerer.lower()
+
+    stale_state = put_in(request.initial_state, [:data, "greetings"], 9)
+
+    start_supervised!(child)
+
+    assert :ok =
+             Runtime.add_agent(
+               Jidoka.Jido,
+               topology_id,
+               "alice",
+               request.jido_definition,
+               initial_state: stale_state
+             )
+
+    assert :ok = Runtime.await_ready(Jidoka.Jido, topology_id)
+
+    assert {:error, {:agent_initial_state_conflict, "alice"}} =
+             Loader.load(jido: Jidoka.Jido, topology_id: topology_id)
+
+    assert %{definition: %{agents: [%{initial_state: ^stale_state}]}} =
+             Runtime.target(Jidoka.Jido, topology_id)
+  end
+
+  test "validates every stored projection before it changes the runtime target" do
+    topology_id = "loader-invalid-projection/" <> Ecto.UUID.generate()
+    child = {Jidoka.Topology, jido: Jidoka.Jido, id: topology_id, activation: :lazy}
+
+    assert {:ok, _agent} = Store.save(AgentDocuments.greeter("broken", "Broken"))
+    assert {:ok, _agent} = Store.start("broken")
+
+    assert {:ok, record} = Ash.get(Agent, "broken", domain: Domain, authorize?: false)
+
+    invalid_definition =
+      put_in(record.definition, ["routes", Access.at(0), "action_id"], "actions/missing/v1")
+
+    assert {:ok, _record} =
+             record
+             |> Ash.Changeset.for_update(:update, %{definition: invalid_definition})
+             |> Ash.update(domain: Domain, authorize?: false)
+
+    start_supervised!(child)
+
+    assert {:error, {:invalid_agent_projection, "broken", _reason}} =
+             Loader.load(jido: Jidoka.Jido, topology_id: topology_id)
+
+    assert %{agents: 0, target_revision: 0} = Runtime.status(Jidoka.Jido, topology_id)
   end
 
   defp insert_spec(id, name, activation, initial_state) do

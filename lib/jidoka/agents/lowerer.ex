@@ -15,6 +15,7 @@ defmodule Jidoka.Agents.Lowerer do
   alias Jidoka.Agents.Lowering
   alias Jidoka.Library
 
+  @schema_dialect "https://json-schema.org/draft/2020-12/schema"
   @top_fields ~w(type version id name description schema initial_state metadata routes)
   @route_fields ~w(signal_type action_id defaults priority)
   @schema_types ~w(string integer number boolean null array object)
@@ -33,7 +34,8 @@ defmodule Jidoka.Agents.Lowerer do
   @doc "Validates and lowers one versioned Jidoka Agent document."
   @spec lower(map()) :: {:ok, Lowering.t()} | {:error, term()}
   def lower(attrs) when is_map(attrs) and not is_struct(attrs) do
-    with {:ok, attrs} <- object(attrs, @top_fields, "Agent document"),
+    with :ok <- json_value(attrs, []),
+         {:ok, attrs} <- object(attrs, @top_fields, "Agent document"),
          :ok <- header(attrs),
          {:ok, id} <- identity(attrs["id"]),
          {:ok, name} <- optional_string(attrs["name"], :name, id, 200),
@@ -41,6 +43,7 @@ defmodule Jidoka.Agents.Lowerer do
          {:ok, schema_document, data_schema} <- lower_state_schema(attrs["schema"]),
          {:ok, metadata} <- metadata(attrs["metadata"] || %{}),
          {:ok, routes, route_documents} <- routes(attrs["routes"]),
+         :ok <- state_compatible_routes(schema_document, route_documents),
          {:ok, jido_definition} <-
            Agent.new(%{
              module: Agent,
@@ -224,7 +227,7 @@ defmodule Jidoka.Agents.Lowerer do
   end
 
   defp schema_annotations(node, path) do
-    with :ok <- optional_binary(node["$schema"], "$schema", path),
+    with :ok <- schema_dialect(node["$schema"], path),
          :ok <- optional_binary(node["$id"], "$id", path),
          :ok <- optional_binary(node["$comment"], "$comment", path),
          :ok <- optional_binary(node["title"], "title", path),
@@ -235,6 +238,17 @@ defmodule Jidoka.Agents.Lowerer do
          :ok <- optional_boolean(node["writeOnly"], "writeOnly", path) do
       :ok
     end
+  end
+
+  defp schema_dialect(nil, _path), do: :ok
+  defp schema_dialect(@schema_dialect, _path), do: :ok
+
+  defp schema_dialect(value, path) do
+    invalid("JSON Schema dialect is not supported", %{
+      path: path,
+      received: value,
+      supported: @schema_dialect
+    })
   end
 
   defp schema_object_fields(node, types, path) do
@@ -369,6 +383,136 @@ defmodule Jidoka.Agents.Lowerer do
 
   defp positive_number(_value, path),
     do: invalid("JSON Schema multipleOf must be positive", %{path: path})
+
+  defp state_compatible_routes(schema, routes) do
+    Enum.reduce_while(routes, :ok, fn route, :ok ->
+      case state_compatible_route(schema, route) do
+        :ok -> {:cont, :ok}
+        {:error, _reason} = error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp state_compatible_route(schema, %{"action_id" => action_id}) do
+    with {:ok, requirements} <- Library.state_requirements(action_id),
+         :ok <- readable_state(schema, action_id, requirements["reads"]),
+         :ok <- writable_state(schema, action_id, requirements["writes"]) do
+      :ok
+    end
+  end
+
+  defp readable_state(schema, action_id, requirements) do
+    properties = Map.get(schema, "properties", %{})
+    required = Map.get(schema, "required", [])
+
+    requirements
+    |> Enum.sort()
+    |> Enum.reduce_while(:ok, fn {field, accepted_types}, :ok ->
+      result =
+        with {:ok, field_schema} <- Map.fetch(properties, field),
+             true <- field in required,
+             {:ok, field_types} <- schema_types(field_schema["type"], ["properties", field]),
+             true <- Enum.all?(field_types, &type_accepted?(&1, accepted_types)) do
+          :ok
+        else
+          _other -> incompatible_state(action_id, field, "read", accepted_types)
+        end
+
+      case result do
+        :ok -> {:cont, :ok}
+        {:error, _reason} = error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp writable_state(schema, action_id, requirements) do
+    properties = Map.get(schema, "properties", %{})
+    additional? = Map.get(schema, "additionalProperties", false)
+
+    requirements
+    |> Enum.sort()
+    |> Enum.reduce_while(:ok, fn {field, written_types}, :ok ->
+      result =
+        case Map.fetch(properties, field) do
+          {:ok, field_schema} ->
+            with {:ok, field_types} <-
+                   schema_types(field_schema["type"], ["properties", field]),
+                 true <- Enum.all?(written_types, &type_accepted?(&1, field_types)) do
+              :ok
+            else
+              _other -> incompatible_state(action_id, field, "write", written_types)
+            end
+
+          :error when additional? ->
+            :ok
+
+          :error ->
+            incompatible_state(action_id, field, "write", written_types)
+        end
+
+      case result do
+        :ok -> {:cont, :ok}
+        {:error, _reason} = error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp type_accepted?("integer", accepted_types),
+    do: "integer" in accepted_types or "number" in accepted_types
+
+  defp type_accepted?(type, accepted_types), do: type in accepted_types
+
+  defp incompatible_state(action_id, field, access, types) do
+    invalid("Action state requirements do not match the Agent schema", %{
+      action_id: action_id,
+      field: field,
+      access: access,
+      types: types
+    })
+  end
+
+  defp json_value(value, _path)
+       when is_nil(value) or is_boolean(value) or is_integer(value) or is_float(value),
+       do: :ok
+
+  defp json_value(value, path) when is_binary(value) do
+    if String.valid?(value),
+      do: :ok,
+      else: invalid("Agent document contains invalid UTF-8", %{path: path})
+  end
+
+  defp json_value(value, path) when is_list(value) do
+    value
+    |> Enum.with_index()
+    |> Enum.reduce_while(:ok, fn {item, index}, :ok ->
+      case json_value(item, path ++ [index]) do
+        :ok -> {:cont, :ok}
+        {:error, _reason} = error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp json_value(value, path) when is_map(value) and not is_struct(value) do
+    Enum.reduce_while(value, :ok, fn
+      {key, item}, :ok when is_binary(key) ->
+        case json_value(key, path) do
+          :ok ->
+            case json_value(item, path ++ [key]) do
+              :ok -> {:cont, :ok}
+              {:error, _reason} = error -> {:halt, error}
+            end
+
+          {:error, _reason} = error ->
+            {:halt, error}
+        end
+
+      {key, _item}, :ok ->
+        {:halt, invalid("Agent document keys must be strings", %{path: path, key: key})}
+    end)
+  end
+
+  defp json_value(_value, path),
+    do: invalid("Agent document contains a non-JSON value", %{path: path})
 
   defp internal_name(id), do: "agent_" <> String.replace(id, "-", "_")
 

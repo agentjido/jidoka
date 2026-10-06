@@ -94,14 +94,14 @@ defmodule Jidoka.Agents.LowererTest do
     assert message =~ "declare a supported type"
   end
 
-  test "a document can select any registered Action" do
+  test "an Action must be compatible with the Agent state schema" do
     document =
       "wrong-action"
       |> AgentDocuments.greeter("Wrong action")
       |> put_in(["routes", Access.at(0), "action_id"], "actions/increment/v1")
 
-    assert {:ok, lowering} = Lowerer.lower(document)
-    assert [%{target: Jidoka.Actions.Increment}] = lowering.jido_definition.routes
+    assert {:error, %Jido.Error.ValidationError{message: message}} = Lowerer.lower(document)
+    assert message =~ "Action state requirements"
   end
 
   test "invalid Action defaults fail during lowering" do
@@ -120,5 +120,48 @@ defmodule Jidoka.Agents.LowererTest do
     assert {:error, %Jido.Error.ValidationError{message: message}} = Lowerer.lower(document)
 
     assert message =~ "unknown fields"
+  end
+
+  test "every value in the portable document must be JSON data" do
+    invalid_documents = [
+      put_in(AgentDocuments.greeter("tuple", "Tuple"), ["metadata", "bad"], {:not, "json"}),
+      put_in(AgentDocuments.greeter("atom-key", "Atom key"), ["metadata"], %{kind: "bad"}),
+      put_in(AgentDocuments.greeter("struct", "Struct"), ["metadata", "bad"], %URI{})
+    ]
+
+    for document <- invalid_documents do
+      assert {:error, %Jido.Error.ValidationError{message: message}} = Lowerer.lower(document)
+      assert message =~ "Agent document"
+    end
+  end
+
+  test "version 1 accepts only its supported JSON Schema dialect" do
+    document =
+      "wrong-dialect"
+      |> AgentDocuments.greeter("Wrong dialect")
+      |> put_in(["schema", "$schema"], "https://json-schema.org/draft/1900-01/schema")
+
+    assert {:error, %Jido.Error.ValidationError{message: message}} = Lowerer.lower(document)
+    assert message =~ "dialect is not supported"
+  end
+
+  test "an Action cannot write a value rejected by the Agent state schema" do
+    document =
+      "wrong-output"
+      |> AgentDocuments.greeter("Wrong output")
+      |> put_in(["schema", "properties", "last_response", "type"], "integer")
+
+    assert {:error, %Jido.Error.ValidationError{message: message}} = Lowerer.lower(document)
+    assert message =~ "Action state requirements"
+  end
+
+  test "an Action cannot read an optional Agent state field" do
+    document =
+      "optional-input"
+      |> AgentDocuments.greeter("Optional input")
+      |> update_in(["schema", "required"], &List.delete(&1, "label"))
+
+    assert {:error, %Jido.Error.ValidationError{message: message}} = Lowerer.lower(document)
+    assert message =~ "Action state requirements"
   end
 end
