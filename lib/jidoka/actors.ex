@@ -13,7 +13,7 @@ defmodule Jidoka.Actors do
   alias Jidoka.Library
   alias Jidoka.Runtime
 
-  @type actor_status :: :saved | :pending | :dormant | :running | :unavailable
+  @type actor_status :: :saved | :pending | :dormant | :hibernated | :running | :unavailable
   @type stored_view :: %{
           required(:document) => map(),
           required(:stream_version) => pos_integer(),
@@ -27,6 +27,7 @@ defmodule Jidoka.Actors do
           required(:operations) => [map()]
         }
   @type runtime_view :: %{
+          required(:lifecycle) => :absent | :dormant | :hibernated | :running | :unavailable,
           required(:materialized) => boolean(),
           required(:running) => boolean(),
           required(:state) => map() | nil,
@@ -191,6 +192,26 @@ defmodule Jidoka.Actors do
 
   def disable(_id, _opts), do: {:error, :actor_not_found}
 
+  @doc "Hibernates one enabled Actor without changing its stored intent."
+  @spec hibernate(String.t(), keyword()) :: {:ok, actor_view()} | {:error, term()}
+  def hibernate(id, opts \\ [])
+
+  def hibernate(id, opts) when is_binary(id) and is_list(opts) do
+    lifecycle_command(id, opts, :hibernate)
+  end
+
+  def hibernate(_id, _opts), do: {:error, :actor_not_found}
+
+  @doc "Thaws one enabled Actor without changing its stored intent."
+  @spec thaw(String.t(), keyword()) :: {:ok, actor_view()} | {:error, term()}
+  def thaw(id, opts \\ [])
+
+  def thaw(id, opts) when is_binary(id) and is_list(opts) do
+    lifecycle_command(id, opts, :thaw)
+  end
+
+  def thaw(_id, _opts), do: {:error, :actor_not_found}
+
   @doc "Archives one disabled Actor and removes its active projection."
   @spec archive(String.t(), keyword()) :: :ok | {:error, term()}
   def archive(id, opts \\ [])
@@ -266,6 +287,26 @@ defmodule Jidoka.Actors do
 
   def call(_id, _signal_type, _input, _opts),
     do: Authoring.error("Actor call requires string identity, string signal type, and map input")
+
+  defp lifecycle_command(id, opts, command) do
+    with :ok <- keyword_options(opts, "Actor Runtime lifecycle options"),
+         {:ok, actor} <- Store.get(id),
+         :ok <- lifecycle_available(actor),
+         {:ok, derived} <- Lowerer.lower(actor),
+         :ok <- execute_lifecycle(command, derived, runtime_opts(opts)),
+         do: get(id, opts)
+  end
+
+  defp execute_lifecycle(:hibernate, derived, opts), do: Runtime.hibernate(derived, opts)
+  defp execute_lifecycle(:thaw, derived, opts), do: Runtime.thaw(derived, opts)
+
+  defp lifecycle_available(%StoredActor{definition_status: :reset_pending}),
+    do: {:error, :actor_definition_pending}
+
+  defp lifecycle_available(%StoredActor{enabled: false}),
+    do: {:error, :actor_must_be_enabled}
+
+  defp lifecycle_available(%StoredActor{enabled: true, definition_status: :ready}), do: :ok
 
   defp route(%{"routes" => routes}, signal_type) when is_list(routes) do
     case Enum.find(routes, &(&1["signal_type"] == signal_type)) do
@@ -472,8 +513,17 @@ defmodule Jidoka.Actors do
 
   defp observe(%DerivedActor{} = derived, opts) do
     case Runtime.observe(derived, runtime_opts(opts)) do
-      observation when is_map(observation) -> observation
-      {:error, reason} -> %{materialized: false, running: false, state: nil, error: reason}
+      observation when is_map(observation) ->
+        observation
+
+      {:error, reason} ->
+        %{
+          lifecycle: :unavailable,
+          materialized: false,
+          running: false,
+          state: nil,
+          error: reason
+        }
     end
   end
 
@@ -499,6 +549,7 @@ defmodule Jidoka.Actors do
         operations: DerivedActor.operations(derived)
       },
       runtime: %{
+        lifecycle: observation.lifecycle,
         materialized: observation.materialized,
         running: observation.running,
         state: observation.state,
@@ -515,12 +566,13 @@ defmodule Jidoka.Actors do
 
   defp joined_runtime_error(_stored, observation), do: observation.error
 
+  defp actor_status(true, %{lifecycle: :hibernated}, _error), do: :hibernated
   defp actor_status(_enabled, _observation, error) when not is_nil(error), do: :unavailable
-  defp actor_status(false, %{materialized: false}, nil), do: :saved
-  defp actor_status(false, %{materialized: true}, nil), do: :unavailable
-  defp actor_status(true, %{materialized: false}, nil), do: :pending
-  defp actor_status(true, %{materialized: true, running: false}, nil), do: :dormant
-  defp actor_status(true, %{materialized: true, running: true}, nil), do: :running
+  defp actor_status(false, %{lifecycle: :absent}, nil), do: :saved
+  defp actor_status(true, %{lifecycle: :absent}, nil), do: :pending
+  defp actor_status(true, %{lifecycle: :dormant}, nil), do: :dormant
+  defp actor_status(true, %{lifecycle: :running}, nil), do: :running
+  defp actor_status(_enabled, _observation, nil), do: :unavailable
 
   defp lower_documents(documents) do
     Authoring.traverse(documents, fn document ->

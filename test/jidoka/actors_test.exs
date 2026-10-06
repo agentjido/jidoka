@@ -734,6 +734,10 @@ defmodule Jidoka.ActorsTest do
     assert function_exported?(Jidoka, :enable_actor, 2)
     assert function_exported?(Jidoka, :disable_actor, 1)
     assert function_exported?(Jidoka, :disable_actor, 2)
+    assert function_exported?(Jidoka, :hibernate_actor, 1)
+    assert function_exported?(Jidoka, :hibernate_actor, 2)
+    assert function_exported?(Jidoka, :thaw_actor, 1)
+    assert function_exported?(Jidoka, :thaw_actor, 2)
     assert function_exported?(Jidoka, :archive_actor, 1)
     assert function_exported?(Jidoka, :archive_actor, 2)
     assert function_exported?(Jidoka, :list_actors, 0)
@@ -788,6 +792,13 @@ defmodule Jidoka.ActorsTest do
            ]
 
     assert Enum.sort(Map.keys(actor.derived)) == [:contract, :operations]
-    assert Enum.sort(Map.keys(actor.runtime)) == [:error, :materialized, :running, :state]
+
+    assert Enum.sort(Map.keys(actor.runtime)) == [
+             :error,
+             :lifecycle,
+             :materialized,
+             :running,
+             :state
+           ]
   end
 end

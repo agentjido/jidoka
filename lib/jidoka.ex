@@ -45,6 +45,16 @@ defmodule Jidoka do
           {:ok, Jidoka.Actors.actor_view()} | {:error, term()}
   def disable_actor(identity, opts \\ []), do: Jidoka.Actors.disable(identity, opts)
 
+  @doc "Hibernates one enabled Actor without changing stored intent."
+  @spec hibernate_actor(String.t(), keyword()) ::
+          {:ok, Jidoka.Actors.actor_view()} | {:error, term()}
+  def hibernate_actor(identity, opts \\ []), do: Jidoka.Actors.hibernate(identity, opts)
+
+  @doc "Thaws one enabled Actor without changing stored intent."
+  @spec thaw_actor(String.t(), keyword()) ::
+          {:ok, Jidoka.Actors.actor_view()} | {:error, term()}
+  def thaw_actor(identity, opts \\ []), do: Jidoka.Actors.thaw(identity, opts)
+
   @doc "Archives one disabled Actor."
   @spec archive_actor(String.t(), keyword()) :: :ok | {:error, term()}
   def archive_actor(identity, opts \\ []), do: Jidoka.Actors.archive(identity, opts)
