@@ -88,9 +88,15 @@ The Desktop database is `$JIDO_HOME/state/jidoka.sqlite3`; the default home is
 `~/.jido`. A request or Agent cannot select or change the store. There is no
 Desktop-to-Server synchronization in this release.
 
+Jidoka Agent definitions and events use Ash resources. Jido runtime checkpoint
+bytes use the official `AshJido.Persistence.Adapter` against the same selected
+Repo. The existing `jido_persistence_records` table and its byte format do not
+change.
+
 Server migration is an explicit release operation. Desktop must start through
-the packaged `bin/desktop` launcher so one data-root lock covers preparation,
-migration, and the application lifetime. See
+the packaged `bin/desktop` launcher, which prepares the data path and runs
+migrations before application startup. The Desktop Repo uses one connection.
+See
 [the storage operations guide](docs/operations/storage.md) for migration,
 backup, restore, audit, cutover, and rollback steps.
 

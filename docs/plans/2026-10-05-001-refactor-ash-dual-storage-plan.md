@@ -7,6 +7,7 @@ artifact_readiness: implementation-ready
 product_contract_source: ce-plan-bootstrap
 execution: code
 deepened: 2026-10-05
+implemented: 2026-10-06
 ---
 
 # Migrate Jidoka to Ash Dual Storage - Plan
@@ -18,6 +19,30 @@ deepened: 2026-10-05
 - **Execution profile:** Deep data-layer refactor with an in-place PostgreSQL cutover and a new SQLite installation path.
 - **Stop conditions:** Stop if the first Server build would apply PostgreSQL DDL to `jidoka_agents` or `jidoka_agent_events`. Stop if the Server catalog does not match the approved legacy schema. Stop if an Ash Resource, Ash error, or Repo call must enter the public transport boundary. Stop if a test proves that one artifact can open both database types.
 - **Tail ownership:** The implementation owns code, migrations, release commands, tests, operator notes, and the first maintenance cutover. It does not own Desktop-to-Server synchronization.
+
+---
+
+## Final Implementation Amendment
+
+This amendment replaces earlier plan text where the two conflict.
+
+- Jido checkpoint bytes use `AshJido.Persistence.Adapter` from `ash_jido`
+  3.0.0-beta.1. `Jidoka.Storage.JidoStore` maps the official adapter to the
+  existing `jido_persistence_records` table.
+- The PostgreSQL migration, table shape, checkpoint bytes, and write-token
+  behavior do not change. The frozen Ecto path remains only in upgrade tests.
+- `Jidoka.Storage` owns target, Repo, path, release, and AshJido store settings.
+  It has one child module: `Jidoka.Storage.JidoStore`.
+- Release-only work uses `Jidoka.Release.Migrator`, `Jidoka.Release.Backup`, and
+  `Jidoka.Release.Audit`. Schema checks are part of the migrator.
+- The Desktop OS lock and its launcher protocol are removed. SQLite uses one
+  Repo connection. Restore requires the application and Repo to be stopped.
+- `Jidoka.Agents.Replay` is the pure event replay module. The Agent event and
+  projection model does not change.
+- Migration drift checks include `Jidoka.Agents.Domain` and `Jidoka.Storage`.
+
+This amendment supersedes R22 and KTD10 lock requirements. It also supersedes
+references to `Jido.Persistence.Ecto` as the runtime checkpoint adapter.
 
 ---
 
@@ -462,8 +487,8 @@ Do not set one shared `MIX_BUILD_PATH`; `MIX_TARGET` must keep the build outputs
 | Format | `mix format --check-formatted` | No formatting changes. |
 | Server compile | `MIX_TARGET=server MIX_ENV=test mix compile --warnings-as-errors` | AshPostgres Resource and Repo compile. |
 | Desktop compile | `MIX_TARGET=desktop MIX_ENV=test mix compile --warnings-as-errors` | AshSqlite Resource and Repo compile. |
-| Server migration drift | `MIX_TARGET=server mix ash_postgres.generate_migrations --check --domains Jidoka.Agents.Domain --snapshot-path priv/repo/resource_snapshots --migration-path priv/repo/migrations` | No uncommitted migration or snapshot drift. |
-| Desktop migration drift | `MIX_TARGET=desktop mix ash_sqlite.generate_migrations --check --domains Jidoka.Agents.Domain --snapshot-path priv/sqlite_repo/resource_snapshots --migration-path priv/sqlite_repo/migrations` | No uncommitted migration or snapshot drift. |
+| Server migration drift | `MIX_TARGET=server mix ash_postgres.generate_migrations --check --domains Jidoka.Agents.Domain,Jidoka.Storage --snapshot-path priv/repo/resource_snapshots --migration-path priv/repo/migrations` | No uncommitted migration or snapshot drift. |
+| Desktop migration drift | `MIX_TARGET=desktop mix ash_sqlite.generate_migrations --check --domains Jidoka.Agents.Domain,Jidoka.Storage --snapshot-path priv/sqlite_repo/resource_snapshots --migration-path priv/sqlite_repo/migrations` | No uncommitted migration or snapshot drift. |
 | Server tests | `MIX_TARGET=server MIX_ENV=test mix test` | Shared, PostgreSQL, upgrade, and release tests pass. |
 | Desktop tests | `MIX_TARGET=desktop MIX_ENV=test mix test` | Shared, SQLite, lifecycle, backup, and release tests pass. |
 | Server release | `MIX_TARGET=server MIX_ENV=prod mix release jidoka_server` | Server artifact builds with one selected Repo. |
@@ -516,14 +541,14 @@ Otherwise restore the tested backup and state the loss of writes after its recov
 - All R-IDs have an implementation and a passing verification gate.
 - Both named releases compile from the same source with different fixed Ash data layers.
 - Server uses `Jidoka.Repo` with AshPostgres. Desktop uses `Jidoka.SqliteRepo` with AshSqlite.
-- The selected Repo also serves `Jido.Persistence.Ecto` without changing its record schema or byte contract.
+- The selected Repo serves `AshJido.Persistence.Adapter` without changing the checkpoint table or byte contract.
 - The first Server cutover keeps the existing migration ledger and applies no Jidoka product-table DDL.
 - The first Server node passes the read-only audit before traffic and the backward-write fixture before code-only rollback is permitted after an Ash write.
 - Both targets preserve atomic Agent event and projection operations.
 - Both targets return the same public Agent views and documented error categories.
 - The endpoint cannot report ready before schema validation, seed import, and Agent loading complete.
 - Server and Desktop migration, traffic-gate, backup, recovery, rollback, and evidence procedures are tested and documented.
-- One Desktop OS lock is held without a gap from preparation through application stop.
+- Desktop uses one SQLite Repo connection. Restore requires the application and Repo to be stopped.
 - Desktop-to-Server synchronization and live backend switching are absent.
 - Obsolete Ecto persistence code, temporary comparison code, and abandoned approaches are removed.
 
@@ -536,7 +561,7 @@ Otherwise restore the tested backup and state the loss of writes after its recov
 | U3 | All Agent reads use the closed Store and expose no Ash type. |
 | U4 | All Agent writes, imports, and rebuilds pass atomicity and concurrency tests on both stores. |
 | U5 | Public edges use `Jidoka`, and readiness waits for successful durable-state loading. |
-| U6 | Release migration, schema check, continuous lock, validated backup, staged restore, audit, and cutover operations work without Mix. |
+| U6 | Release migration, schema check, validated backup, stopped-Repo staged restore, audit, and cutover operations work without Mix. |
 | U7 | The full two-target matrix, PostgreSQL preservation fixture, and backward-write fixture pass. |
 | U8 | The final design has no obsolete runtime Ecto path or undocumented no-go, traffic, observation, or rollback step. |
 

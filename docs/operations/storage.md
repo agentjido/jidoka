@@ -10,6 +10,8 @@ store.
 
 Set `JIDOKA_TARGET` to the target name when you run a release. Jidoka rejects a
 different value before the Repo starts. The default Desktop home is `~/.jido`.
+Agent definitions and events use Ash. Jido checkpoint bytes use the official
+AshJido persistence adapter against the same selected Repo.
 
 ## Server install and upgrade
 
@@ -56,9 +58,9 @@ the recovery point are lost.
 ## Desktop start, backup, and restore
 
 Start the packaged Desktop release through `bin/desktop`. The launcher creates
-one lock at `$JIDO_HOME/state/.jidoka-desktop.lock`, keeps the same token through
-migration, and transfers ownership to the application VM. A second launcher
-cannot open the data root.
+the data directory, runs the packaged migrations, and then starts the
+application. The SQLite Repo uses `pool_size: 1`. Run only one Desktop
+application against a data directory.
 
 When a Desktop migration is pending, the migration service checks the source,
 checks free space, creates a new `VACUUM INTO` backup, validates the backup with
@@ -71,13 +73,14 @@ Create an additional backup while Jidoka is stopped:
 JIDOKA_TARGET=desktop bin/backup
 ```
 
-Restore while Jidoka is stopped:
+Restore only after the Jidoka application and Repo are stopped:
 
 ```sh
 bin/restore /absolute/path/to/jidoka-backup.sqlite3
 ```
 
-Restore first copies the backup to a staging file and validates it. It moves the
+The restore command refuses an application or Repo that is running in its VM.
+It first copies the backup to a staging file and validates it. It moves the
 current database, WAL, and shared-memory files to a quarantine directory. It
 then installs and validates the staged database. If installation validation
 fails, it restores the quarantined database set.
@@ -101,6 +104,7 @@ Record these values for a qualified release:
 - Limited-traffic start time, end time, operation count, errors, and p95 times.
 - Traffic-open time or the no-go reason.
 
-For Desktop, also record the canonical data root, lock identity, source integrity,
-backup path, staged restore result, restart result, and second-launch rejection.
+For Desktop, also record the canonical data root, source integrity, backup path,
+proof that the application and Repo were stopped for restore, the staged restore
+result, and the restart result.
 Do not put credentials, Agent documents, or checkpoint bytes in evidence.
