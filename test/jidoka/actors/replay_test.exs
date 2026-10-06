@@ -211,7 +211,7 @@ defmodule Jidoka.Actors.ReplayTest do
              Store.revise(lowered, expected_stream_version: 2, state_policy: :reset)
 
     assert {:error, :actor_definition_pending} = Store.enable("alice")
-    assert {:error, :actor_definition_pending} = Store.revise(lowered)
+    assert {:error, :actor_definition_reset_conflict} = Store.revise(lowered)
     assert {:error, :actor_definition_pending} = Store.set_activation("alice", :lazy)
     assert {:error, :actor_definition_pending} = Store.archive("alice")
 
@@ -295,6 +295,35 @@ defmodule Jidoka.Actors.ReplayTest do
       })
 
     assert {:error, {:invalid_actor_event, event_id, :invalid_actor_revised_event}} =
+             Store.rebuild()
+
+    assert event_id == event.id
+  end
+
+  test "replay rejects malformed restore provenance" do
+    document = ActorDocuments.greeter("alice", "Alice")
+    revised = Map.put(document, "name", "Alice revised")
+
+    assert {:ok, _actor} = create(document)
+
+    event =
+      AshData.create_event!(%{
+        subject_type: "actor",
+        subject_id: "alice",
+        subject_version: 2,
+        event_type: "actor.revised",
+        event_version: 1,
+        data: %{
+          "definition" => revised,
+          "definition_version" => 2,
+          "definition_status" => "ready",
+          "state_policy" => "preserve",
+          "restored_from_definition_version" => 2
+        },
+        metadata: %{}
+      })
+
+    assert {:error, {:invalid_actor_event, event_id, :invalid_actor_definition_provenance}} =
              Store.rebuild()
 
     assert event_id == event.id
