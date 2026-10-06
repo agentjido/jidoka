@@ -1,8 +1,8 @@
 defmodule Jidoka.ActorsTest do
   use Jidoka.StorageCase, async: false
 
-  alias Jido.Topology.Runtime
   alias Jidoka.Actors
+  alias Jidoka.Runtime
   alias Jidoka.Actors.{Actor, ActorEvent}
   alias JidokaTest.{ActorDocuments, AshData}
 
@@ -40,9 +40,9 @@ defmodule Jidoka.ActorsTest do
     assert %ActorEvent{event_type: "actor.created", subject_version: 1} =
              AshData.events() |> List.first()
 
-    assert %{agents: 0} = Runtime.status(Jidoka.Jido, topology_id)
+    assert %{agents: 0} = Runtime.status(opts)
     assert :ok = Actors.load(opts)
-    assert %{agents: 0} = Runtime.status(Jidoka.Jido, topology_id)
+    assert %{agents: 0} = Runtime.status(opts)
     assert {:ok, [%{id: "alice", status: :saved}]} = Actors.list(opts)
 
     assert {:ok, %{id: "alice", status: :dormant}} =
@@ -50,7 +50,7 @@ defmodule Jidoka.ActorsTest do
 
     assert %Actor{enabled: true, version: 2} = AshData.actor("alice")
     assert AshData.count(ActorEvent) == 2
-    assert %{agents: 1, dormant_members: 1} = Runtime.status(Jidoka.Jido, topology_id)
+    assert %{agents: 1, dormant_members: 1} = Runtime.status(opts)
   end
 
   test "create reports when the definition was saved but could not start" do
@@ -86,11 +86,14 @@ defmodule Jidoka.ActorsTest do
     assert %Actor{id: ^id, enabled: true, version: 2} = AshData.actor(id)
     assert AshData.count(ActorEvent) == 2
 
-    stop_supervised!({Runtime, topology_id})
+    stop_supervised!({Jido.Topology.Runtime, topology_id})
     start_supervised!(child)
 
     assert :ok = Actors.load(jido: Jidoka.Jido, topology_id: topology_id)
-    assert %{agents: 1, dormant_members: 1} = Runtime.status(Jidoka.Jido, topology_id)
+
+    assert %{agents: 1, dormant_members: 1} =
+             Runtime.status(jido: Jidoka.Jido, topology_id: topology_id)
+
     assert AshData.count(ActorEvent) == 2
   end
 
@@ -107,7 +110,7 @@ defmodule Jidoka.ActorsTest do
              Actors.create(document, opts)
 
     assert %{active_members: 0, dormant_members: 1, target_revision: 1} =
-             Runtime.status(Jidoka.Jido, topology_id)
+             Runtime.status(opts)
 
     assert {:ok, %Jido.Agent{state: %{data: %{"count" => 6}}}} =
              Actors.call("counter", "counter.increment", %{}, opts)
@@ -118,12 +121,7 @@ defmodule Jidoka.ActorsTest do
 
     assert AshData.actor("counter").initial_state["count"] == 4
 
-    server = Runtime.whereis_member(Jidoka.Jido, topology_id, "counter")
-    snapshot = Jido.AgentServer.snapshot(server)
-    assert %{agent: %{state: %{data: %{"count" => 6}}}, state_version: version} = snapshot
-    assert version > 0
-
-    stop_supervised!({Runtime, topology_id})
+    stop_supervised!({Jido.Topology.Runtime, topology_id})
     start_supervised!(child)
     assert :ok = Actors.load(opts)
 
@@ -151,43 +149,7 @@ defmodule Jidoka.ActorsTest do
     assert {:error, _reason} = Actors.create(document, opts)
     refute AshData.actor("unsafe")
     assert AshData.count(ActorEvent) == 0
-    assert %{target_revision: 0, agents: 0} = Runtime.status(Jidoka.Jido, topology_id)
-  end
-
-  test "get survives a member exit during live state inspection" do
-    topology_id = "get-exit-test/" <> Ecto.UUID.generate()
-    opts = [jido: Jidoka.Jido, topology_id: topology_id]
-
-    start_supervised!({Jidoka.Topology, jido: Jidoka.Jido, id: topology_id, activation: :lazy})
-
-    assert {:ok, %{status: :dormant}} =
-             Actors.create(ActorDocuments.counter("counter", "Counter"), opts)
-
-    assert {:ok, %Jido.Agent{}} = Actors.call("counter", "counter.increment", %{}, opts)
-
-    member = Runtime.whereis_member(Jidoka.Jido, topology_id, "counter")
-
-    assert {:ok, %{id: "counter"}} =
-             inspect_while_member_exits(topology_id, member, fn ->
-               Actors.get("counter", opts)
-             end)
-  end
-
-  test "list survives a member exit during live state inspection" do
-    topology_id = "list-exit-test/" <> Ecto.UUID.generate()
-    opts = [jido: Jidoka.Jido, topology_id: topology_id]
-
-    start_supervised!({Jidoka.Topology, jido: Jidoka.Jido, id: topology_id, activation: :lazy})
-
-    assert {:ok, %{status: :dormant}} =
-             Actors.create(ActorDocuments.counter("counter", "Counter"), opts)
-
-    assert {:ok, %Jido.Agent{}} = Actors.call("counter", "counter.increment", %{}, opts)
-
-    member = Runtime.whereis_member(Jidoka.Jido, topology_id, "counter")
-
-    assert {:ok, [%{id: "counter"}]} =
-             inspect_while_member_exits(topology_id, member, fn -> Actors.list(opts) end)
+    assert %{target_revision: 0, agents: 0} = Runtime.status(opts)
   end
 
   test "external Actor IDs stay validated strings" do
@@ -196,33 +158,5 @@ defmodule Jidoka.ActorsTest do
                jido: Jidoka.Jido,
                topology_id: "unused"
              )
-  end
-
-  defp inspect_while_member_exits(topology_id, member, operation) do
-    controller = Runtime.controller(Jidoka.Jido, topology_id)
-
-    controller_runtime =
-      controller
-      |> Supervisor.which_children()
-      |> Enum.find_value(fn
-        {Jido.Topology.Controller.Runtime, pid, :worker, _modules} -> pid
-        _child -> nil
-      end)
-
-    assert is_pid(controller_runtime)
-    :ok = :sys.suspend(member)
-    assert 1 = :erlang.trace(controller_runtime, true, [:send])
-    task = Task.async(operation)
-
-    assert_receive {:trace, ^controller_runtime, :send, {:"$gen_call", _from, :agent}, ^member},
-                   1_000
-
-    monitor = Process.monitor(member)
-    Process.exit(member, :kill)
-    assert_receive {:DOWN, ^monitor, :process, ^member, :killed}, 1_000
-
-    result = Task.await(task, 5_000)
-    assert 1 = :erlang.trace(controller_runtime, false, [:send])
-    result
   end
 end

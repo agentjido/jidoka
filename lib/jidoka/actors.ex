@@ -9,9 +9,9 @@ defmodule Jidoka.Actors do
 
   alias Jido.Agent.Authoring
   alias Jido.Signal
-  alias Jido.Topology.Runtime
   alias Jidoka.Library
-  alias Jidoka.Actors.{Loader, Lowerer, Store, StoredActor}
+  alias Jidoka.Runtime
+  alias Jidoka.Actors.{Lowerer, Store, StoredActor}
 
   @type actor_status :: :saved | :dormant | :running | :unavailable
   @type actor_view :: %{
@@ -85,16 +85,8 @@ defmodule Jidoka.Actors do
   def start(id, opts \\ [])
 
   def start(id, opts) when is_binary(id) and is_list(opts) do
-    {jido, topology_id} = context(opts)
-
     with {:ok, _actor} <- Store.start(id),
-         :ok <-
-           Loader.load(
-             jido: jido,
-             topology_id: topology_id,
-             timeout: Keyword.get(opts, :timeout, 60_000),
-             on_step: Keyword.get(opts, :on_step)
-           ) do
+         :ok <- load(opts) do
       get(id, opts)
     end
   end
@@ -103,7 +95,11 @@ defmodule Jidoka.Actors do
 
   @doc "Loads enabled Actor definitions into one running topology."
   @spec load(keyword()) :: :ok | {:error, term()}
-  def load(opts \\ []) when is_list(opts), do: Loader.load(opts)
+  def load(opts \\ []) when is_list(opts) do
+    with {:ok, actors} <- Store.enabled(),
+         {:ok, derived} <- derive_enabled(actors),
+         do: Runtime.reconcile(derived, runtime_opts(opts))
+  end
 
   @doc "Rebuilds the current Actor projection from Actor events."
   @spec rebuild_projection() ::
@@ -113,18 +109,12 @@ defmodule Jidoka.Actors do
   @doc "Lists the stored Actors and their current runtime status."
   @spec list(keyword()) :: {:ok, [actor_view()]} | {:error, term()}
   def list(opts \\ []) do
-    {jido, topology_id} = context(opts)
-
-    with status when is_map(status) <- Runtime.status(jido, topology_id),
-         %{definition: %{agents: members}} <- Runtime.target(jido, topology_id),
-         {:ok, actors} <- Store.list(),
-         {:ok, views} <-
-           Authoring.traverse(actors, &view(&1, jido, topology_id, status, members)) do
+    with {:ok, actors} <- Store.list(),
+         {:ok, views} <- Authoring.traverse(actors, &view(&1, opts)) do
       {:ok, views}
     else
       {:error, :actor_storage_error} = error -> error
-      {:error, reason} -> topology_error(reason)
-      _other -> topology_error(:topology_unavailable)
+      {:error, _reason} = error -> error
     end
   end
 
@@ -133,18 +123,13 @@ defmodule Jidoka.Actors do
   def get(id, opts \\ [])
 
   def get(id, opts) when is_binary(id) do
-    {jido, topology_id} = context(opts)
-
     with {:ok, actor} <- Store.get(id),
-         status when is_map(status) <- Runtime.status(jido, topology_id),
-         %{definition: %{agents: members}} <- Runtime.target(jido, topology_id),
-         {:ok, view} <- view(actor, jido, topology_id, status, members) do
+         {:ok, view} <- view(actor, opts) do
       {:ok, view}
     else
       {:error, :actor_not_found} -> {:error, :actor_not_found}
       {:error, :actor_storage_error} = error -> error
-      {:error, reason} -> topology_error(reason)
-      _other -> topology_error(:topology_unavailable)
+      {:error, _reason} = error -> error
     end
   end
 
@@ -152,14 +137,13 @@ defmodule Jidoka.Actors do
 
   @doc "Validates Action input and sends one Signal to a running Actor."
   @spec call(String.t(), String.t(), map(), keyword()) ::
-          Jido.AgentServer.signal_result() | {:error, term()}
+          term() | {:error, term()}
   def call(id, signal_type, input, opts \\ [])
 
   def call(id, signal_type, input, opts)
       when is_binary(id) and is_binary(signal_type) and is_map(input) and is_list(opts) do
-    {jido, topology_id} = context(opts)
-
     with {:ok, %StoredActor{enabled: true} = actor} <- Store.get(id),
+         {:ok, derived} <- Lowerer.lower(actor),
          {:ok, route} <- route(StoredActor.document(actor), signal_type),
          {:ok, input} <-
            Library.normalize_input(
@@ -168,7 +152,7 @@ defmodule Jidoka.Actors do
              route["defaults"] || %{}
            ),
          {:ok, signal} <- Signal.new(signal_type, input, source: "/jidoka") do
-      Runtime.call(jido, topology_id, id, signal, runtime_opts(opts))
+      Runtime.call(derived, signal, runtime_opts(opts))
     else
       {:ok, %StoredActor{}} -> {:error, :actor_not_found}
       {:error, _reason} = error -> error
@@ -181,9 +165,7 @@ defmodule Jidoka.Actors do
   @doc "Returns the public status of the root Actor topology."
   @spec status(keyword()) :: map() | {:error, term()}
   def status(opts \\ []) do
-    {jido, topology_id} = context(opts)
-
-    case Runtime.status(jido, topology_id) do
+    case Runtime.status(runtime_opts(opts)) do
       status when is_map(status) -> public_status(status)
       {:error, reason} -> topology_error(reason)
     end
@@ -198,20 +180,23 @@ defmodule Jidoka.Actors do
 
   defp route(_document, _signal_type), do: Authoring.error("Stored Actor routes are invalid")
 
-  defp view(actor, jido, topology_id, status, members) do
-    member = Runtime.whereis_member(jido, topology_id, actor.id)
-
-    actor_view(actor,
-      running?: is_pid(member),
-      materialized?: Enum.any?(members, &(&1.key == actor.id)),
-      topology_status: status,
-      state: runtime_state(member)
-    )
+  defp view(actor, opts) do
+    with {:ok, derived} <- Lowerer.lower(actor),
+         observation when is_map(observation) <- Runtime.observe(derived, runtime_opts(opts)) do
+      actor_view(actor,
+        running?: observation.running,
+        materialized?: observation.materialized,
+        state: observation.state,
+        error: observation_error(observation.error)
+      )
+    else
+      {:error, reason} -> {:error, {:invalid_actor_projection, actor.id, reason}}
+    end
   end
 
   defp actor_view(%StoredActor{} = actor, opts \\ []) do
     with {:ok, derived} <- Lowerer.lower(actor) do
-      error = member_error(Keyword.get(opts, :topology_status), actor.id)
+      error = Keyword.get(opts, :error)
       contract = derived.contract
 
       {:ok,
@@ -241,17 +226,6 @@ defmodule Jidoka.Actors do
       {:error, reason} -> {:error, {:invalid_actor_projection, actor.id, reason}}
     end
   end
-
-  defp runtime_state(pid) when is_pid(pid) do
-    case Jido.AgentServer.agent(pid, 1_000) do
-      %Jido.Agent{state: %{data: state}} when is_map(state) and not is_struct(state) -> state
-      _other -> nil
-    end
-  catch
-    :exit, _reason -> nil
-  end
-
-  defp runtime_state(_pid), do: nil
 
   defp lower_documents(documents) do
     Enum.reduce_while(documents, {:ok, []}, fn document, {:ok, lowerings} ->
@@ -286,6 +260,19 @@ defmodule Jidoka.Actors do
   defp document_id(document) when is_map(document), do: document["id"]
   defp document_id(_document), do: nil
 
+  defp derive_enabled(actors) do
+    Enum.reduce_while(actors, {:ok, []}, fn actor, {:ok, derived} ->
+      case Lowerer.lower(actor) do
+        {:ok, value} -> {:cont, {:ok, [value | derived]}}
+        {:error, reason} -> {:halt, {:error, {:invalid_actor_projection, actor.id, reason}}}
+      end
+    end)
+    |> case do
+      {:ok, derived} -> {:ok, Enum.reverse(derived)}
+      {:error, _reason} = error -> error
+    end
+  end
+
   defp actor_status(_running?, _materialized?, error) when not is_nil(error),
     do: :unavailable
 
@@ -293,14 +280,8 @@ defmodule Jidoka.Actors do
   defp actor_status(false, true, nil), do: :dormant
   defp actor_status(false, false, nil), do: :saved
 
-  defp context(opts) do
-    {
-      Keyword.get(opts, :jido, Jidoka.Jido),
-      Keyword.get(opts, :topology_id, Jidoka.Topology.topology().name)
-    }
-  end
-
-  defp runtime_opts(opts), do: Keyword.take(opts, [:timeout, :context])
+  defp runtime_opts(opts),
+    do: Keyword.take(opts, [:jido, :topology_id, :timeout, :on_step, :context])
 
   defp public_status(status) do
     %{
@@ -323,22 +304,8 @@ defmodule Jidoka.Actors do
 
   defp member_error(_status), do: nil
 
-  defp member_error(nil, _id), do: nil
-
-  defp member_error(%{restore_error: reason}, _id) when not is_nil(reason),
-    do: %{"code" => error_code(reason)}
-
-  defp member_error(%{errors: errors}, id) when is_map(errors) do
-    case Map.fetch(errors, "agent/" <> id) do
-      {:ok, reason} -> %{"code" => error_code(reason)}
-      :error -> nil
-    end
-  end
-
-  defp member_error(_status, _id), do: nil
-
-  defp topology_error({:topology_unavailable, reason}),
-    do: {:error, %{"code" => "topology_unavailable", "reason" => error_code(reason)}}
+  defp observation_error(nil), do: nil
+  defp observation_error(reason), do: %{"code" => error_code(reason)}
 
   defp topology_error(reason),
     do: {:error, %{"code" => "topology_unavailable", "reason" => error_code(reason)}}

@@ -33,7 +33,7 @@ defmodule Jidoka do
 
   @doc "Sends one Signal to a topology member."
   @spec call(String.t(), String.t(), map(), keyword()) ::
-          Jido.AgentServer.signal_result() | {:error, term()}
+          term() | {:error, term()}
   def call(identity, signal_type, input, opts \\ []),
     do: Jidoka.Actors.call(identity, signal_type, input, opts)
 
