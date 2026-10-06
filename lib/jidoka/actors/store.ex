@@ -656,7 +656,7 @@ defmodule Jidoka.Actors.Store do
       Actor
       |> Ash.Changeset.for_create(
         :create,
-        Map.take(Map.from_struct(actor), actor_attribute_keys())
+        StoredActor.canonical(actor)
       )
       |> Ash.Changeset.force_change_attribute(:inserted_at, actor.inserted_at)
       |> Ash.Changeset.force_change_attribute(:updated_at, actor.updated_at)
@@ -1062,21 +1062,6 @@ defmodule Jidoka.Actors.Store do
         do: {:error, {:invalid_derived_actor, :store_requires_disabled_actor}},
         else: :ok
     end
-  end
-
-  defp actor_attribute_keys do
-    [
-      :id,
-      :name,
-      :description,
-      :definition,
-      :initial_state,
-      :enabled,
-      :activation,
-      :stream_version,
-      :definition_version,
-      :definition_status
-    ]
   end
 
   defp valid_id?(id), do: byte_size(id) <= 64 and Regex.match?(~r/^[a-z][a-z0-9_-]*$/, id)

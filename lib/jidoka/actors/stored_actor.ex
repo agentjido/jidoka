@@ -78,14 +78,10 @@ defmodule Jidoka.Actors.StoredActor do
   end
 
   @doc false
-  @spec comparable(t()) :: map()
-  def comparable(%__MODULE__{} = actor), do: Map.from_struct(actor)
-
-  @doc false
   @spec canonical(t()) :: map()
   def canonical(%__MODULE__{} = actor) do
     actor
-    |> comparable()
+    |> Map.from_struct()
     |> Map.drop([:inserted_at, :updated_at])
   end
 

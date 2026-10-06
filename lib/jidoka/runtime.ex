@@ -57,41 +57,26 @@ defmodule Jidoka.Runtime do
 
   @doc "Hibernates one enabled Actor only when its accepted target entry is exact."
   @spec hibernate(DerivedActor.t(), keyword()) :: :ok | {:error, term()}
-  def hibernate(actor, opts) do
-    with :ok <- DerivedActor.validate(actor),
-         :ok <- enabled_for_lifecycle(actor),
-         {:ok, config} <- config(opts),
-         {:ok, target} <- target(config),
-         :ok <- exact_target_member(target, actor),
-         do:
-           runtime_result(fn ->
-             JidoRuntime.hibernate(
-               config.jido,
-               config.topology_id,
-               actor.id,
-               timeout: config.timeout
-             )
-           end)
-  end
+  def hibernate(actor, opts), do: lifecycle(actor, opts, :hibernate)
 
   @doc "Thaws one enabled Actor only when its accepted target entry is exact."
   @spec thaw(DerivedActor.t(), keyword()) :: :ok | {:error, term()}
-  def thaw(actor, opts) do
+  def thaw(actor, opts), do: lifecycle(actor, opts, :thaw)
+
+  defp lifecycle(actor, opts, operation) do
     with :ok <- DerivedActor.validate(actor),
          :ok <- enabled_for_lifecycle(actor),
          {:ok, config} <- config(opts),
          {:ok, target} <- target(config),
          :ok <- exact_target_member(target, actor),
-         do:
-           runtime_result(fn ->
-             JidoRuntime.thaw(
-               config.jido,
-               config.topology_id,
-               actor.id,
-               timeout: config.timeout
-             )
-           end)
+         do: runtime_result(fn -> lifecycle_operation(operation, actor.id, config) end)
   end
+
+  defp lifecycle_operation(:hibernate, id, config),
+    do: JidoRuntime.hibernate(config.jido, config.topology_id, id, timeout: config.timeout)
+
+  defp lifecycle_operation(:thaw, id, config),
+    do: JidoRuntime.thaw(config.jido, config.topology_id, id, timeout: config.timeout)
 
   @doc "Validates or resets one inactive Actor checkpoint for a candidate definition."
   @spec prepare_definition(
@@ -591,7 +576,7 @@ defmodule Jidoka.Runtime do
       "actors" => status.agents,
       "active_members" => status.active_members,
       "dormant_members" => status.dormant_members,
-      "hibernated_members" => Map.get(status, :hibernated_members, 0),
+      "hibernated_members" => status.hibernated_members,
       "target_revision" => status.target_revision,
       "last_error" => public_status_error(status)
     }
