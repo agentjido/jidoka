@@ -245,6 +245,9 @@ defmodule Jidoka.ActorsTest do
     assert {:error, :actor_definition_pending} = Actors.archive(id, opts)
 
     assert {:error, :actor_definition_reset_conflict} =
+             Actors.revise(id, revised, Keyword.put(opts, :state_policy, :reset))
+
+    assert {:error, :actor_definition_reset_conflict} =
              Actors.revise(
                id,
                Map.put(revised, "description", "Different"),
@@ -279,6 +282,70 @@ defmodule Jidoka.ActorsTest do
              Actors.call(id, "counter.increment", %{}, opts)
 
     assert Jido.Topology.Runtime.whereis_member(Jidoka.Jido, topology_id, id)
+  end
+
+  test "historical reset restore clears saved state and retries without duplicate history" do
+    id = "historical-reset-restore"
+    {_topology_id, opts} = start_runtime("historical-reset-restore")
+    original = ActorDocuments.counter(id, "Original", %{"count" => 4})
+    revised = Map.put(original, "name", "Revised")
+
+    assert {:ok, _actor} = Actors.create_and_enable(original, opts)
+
+    assert {:ok, %Jido.Agent{state: %{data: %{"count" => 6}}}} =
+             Actors.call(id, "counter.increment", %{}, opts)
+
+    assert {:ok, %{stored: %{stream_version: 3}}} = Actors.disable(id, opts)
+
+    assert {:ok, %{stored: %{stream_version: 4, definition_version: 2}}} =
+             Actors.revise(
+               id,
+               revised,
+               Keyword.merge(opts, expected_stream_version: 3, state_policy: :preserve)
+             )
+
+    failed_opts =
+      opts
+      |> Keyword.put(:expected_stream_version, 4)
+      |> Keyword.put(:state_policy, :reset)
+      |> Keyword.put(:on_step, fn
+        :after_definition_prepare, ^id -> {:error, :injected_after_definition_prepare}
+        _step, _actor_id -> :ok
+      end)
+
+    assert {:error, {:actor_definition_reset_pending, %{stream_version: 5}}} =
+             Actors.restore(id, 1, failed_opts)
+
+    assert {:ok, history} = Actors.definition_history(id)
+    assert Enum.map(history, & &1.definition_version) == [1, 2, 3]
+
+    assert %{
+             state_policy: :reset,
+             restored_from_definition_version: 1
+           } = List.last(history)
+
+    assert {:ok,
+            %{
+              stored: %{
+                stream_version: 6,
+                definition_version: 3,
+                definition_status: :ready,
+                document: ^original
+              }
+            }} =
+             Actors.restore(
+               id,
+               1,
+               Keyword.merge(opts, expected_stream_version: 5, state_policy: :reset)
+             )
+
+    assert {:ok, history} = Actors.definition_history(id)
+    assert Enum.map(history, & &1.definition_version) == [1, 2, 3]
+
+    assert {:ok, %{stored: %{stream_version: 7}}} = Actors.enable(id, opts)
+
+    assert {:ok, %Jido.Agent{state: %{data: %{"count" => 6}}}} =
+             Actors.call(id, "counter.increment", %{}, opts)
   end
 
   test "migrate policy is rejected before a definition write" do
@@ -352,11 +419,12 @@ defmodule Jidoka.ActorsTest do
     assert %Actor{stream_version: 1, definition_version: 1} = AshData.actor(unavailable_id)
   end
 
-  test "concurrent exact reset retries converge on one preparation event" do
+  test "concurrent exact reset retries serialize before checkpoint preparation" do
     id = "concurrent-reset-retry"
     {_topology_id, opts} = start_runtime("concurrent-reset-retry")
     original = ActorDocuments.counter(id, "Original")
     revised = Map.put(original, "name", "Revised")
+    test_process = self()
 
     assert {:ok, _actor} = Actors.create(original, opts)
 
@@ -374,29 +442,64 @@ defmodule Jidoka.ActorsTest do
 
     retry_opts = Keyword.merge(opts, expected_stream_version: 2, state_policy: :reset)
 
-    results =
-      1..2
-      |> Task.async_stream(fn _index -> Actors.revise(id, revised, retry_opts) end,
-        max_concurrency: 2,
-        ordered: false,
-        timeout: 30_000
-      )
-      |> Enum.map(fn {:ok, result} -> result end)
+    first =
+      Task.async(fn ->
+        Actors.revise(
+          id,
+          revised,
+          Keyword.put(retry_opts, :on_step, fn
+            :before_definition_prepare, ^id ->
+              send(test_process, {:first_retry_preparing, self()})
 
-    assert Enum.all?(
-             results,
-             &match?(
-               {:ok,
-                %{
-                  stored: %{
-                    stream_version: 3,
-                    definition_version: 2,
-                    definition_status: :ready
-                  }
-                }},
-               &1
-             )
-           )
+              receive do
+                :continue_first_retry -> :ok
+              end
+
+            _step, _actor_id ->
+              :ok
+          end)
+        )
+      end)
+
+    assert_receive {:first_retry_preparing, first_pid}, 5_000
+    assert first.pid == first_pid
+
+    second =
+      Task.async(fn ->
+        send(test_process, :second_retry_started)
+
+        Actors.revise(
+          id,
+          revised,
+          Keyword.put(retry_opts, :on_step, fn
+            :before_definition_prepare, ^id ->
+              send(test_process, :second_retry_preparing)
+              :ok
+
+            _step, _actor_id ->
+              :ok
+          end)
+        )
+      end)
+
+    assert_receive :second_retry_started, 5_000
+    refute_receive :second_retry_preparing, 100
+
+    send(first.pid, :continue_first_retry)
+
+    assert {:ok,
+            %{
+              stored: %{
+                stream_version: 3,
+                definition_version: 2,
+                definition_status: :ready
+              }
+            }} = Task.await(first, 30_000)
+
+    assert {:error, {:actor_stream_version_conflict, ^id, 2, 3}} =
+             Task.await(second, 30_000)
+
+    refute_receive :second_retry_preparing, 0
 
     assert Enum.map(AshData.events(), & &1.event_type) == [
              "actor.created",

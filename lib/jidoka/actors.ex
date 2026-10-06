@@ -92,11 +92,14 @@ defmodule Jidoka.Actors do
 
   def revise(id, attrs, opts) when is_binary(id) and is_map(attrs) and is_list(opts) do
     with :ok <- definition_options(opts, "Actor revision options"),
-         {:ok, state_policy} <- state_policy(opts),
-         {:ok, current} <- Store.get(id),
-         {:ok, derived} <- Lowerer.lower(attrs, activation: current.activation),
-         :ok <- matching_identity(id, derived.id),
-         do: revise_definition(current, derived, state_policy, opts)
+         {:ok, state_policy} <- state_policy(opts) do
+      with_definition_command(id, state_policy, opts, fn ->
+        with {:ok, current} <- Store.get(id),
+             {:ok, derived} <- Lowerer.lower(attrs, activation: current.activation),
+             :ok <- matching_identity(id, derived.id),
+             do: revise_definition(current, derived, state_policy, opts)
+      end)
+    end
   end
 
   def revise(_id, _attrs, _opts),
@@ -117,12 +120,15 @@ defmodule Jidoka.Actors do
       when is_binary(id) and is_integer(definition_version) and definition_version > 0 and
              is_list(opts) do
     with :ok <- definition_options(opts, "Actor restore options"),
-         {:ok, state_policy} <- state_policy(opts),
-         {:ok, {current, document}} <-
-           Store.restore_source(id, definition_version, command_opts(opts)),
-         {:ok, restored} <- Lowerer.lower(document, activation: current.activation),
-         :ok <- matching_identity(id, restored.id),
-         do: restore_definition(current, definition_version, restored, state_policy, opts)
+         {:ok, state_policy} <- state_policy(opts) do
+      with_definition_command(id, state_policy, opts, fn ->
+        with {:ok, {current, document}} <-
+               Store.restore_source(id, definition_version, command_opts(opts)),
+             {:ok, restored} <- Lowerer.lower(document, activation: current.activation),
+             :ok <- matching_identity(id, restored.id),
+             do: restore_definition(current, definition_version, restored, state_policy, opts)
+      end)
+    end
   end
 
   def restore(_id, _definition_version, _opts),
@@ -299,6 +305,11 @@ defmodule Jidoka.Actors do
 
   defp execute_lifecycle(:hibernate, derived, opts), do: Runtime.hibernate(derived, opts)
   defp execute_lifecycle(:thaw, derived, opts), do: Runtime.thaw(derived, opts)
+
+  defp with_definition_command(id, :reset, opts, operation),
+    do: Store.with_definition_command(id, opts, operation)
+
+  defp with_definition_command(_id, :preserve, _opts, operation), do: operation.()
 
   defp lifecycle_available(%StoredActor{definition_status: :reset_pending}),
     do: {:error, :actor_definition_pending}

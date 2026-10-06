@@ -88,6 +88,23 @@ defmodule Jidoka.Actors.Store do
 
   def definition_history(_id), do: {:error, :actor_not_found}
 
+  @doc false
+  @spec with_definition_command(String.t(), keyword(), (-> result)) :: result when result: term()
+  def with_definition_command(id, opts, operation)
+      when is_binary(id) and is_list(opts) and is_function(operation, 0) do
+    if valid_id?(id) do
+      :global.trans({{__MODULE__, :definition_command, id}, self()}, operation)
+    else
+      {:error, :actor_not_found}
+    end
+  rescue
+    _exception -> {:error, @storage_error}
+  catch
+    _kind, _reason -> {:error, @storage_error}
+  end
+
+  def with_definition_command(_id, _opts, _operation), do: {:error, @storage_error}
+
   defp read_actors(query) do
     query
     |> Ash.read(domain: Domain, authorize?: false)
@@ -495,7 +512,8 @@ defmodule Jidoka.Actors.Store do
   defp pending_revision_retry(current, revised, state_policy, opts) do
     current_document = current |> StoredActor.from_record() |> StoredActor.document()
 
-    with {:ok, event} <- read_definition_event(current.id, current.definition_version),
+    with {:ok, _expected_stream_version} <- Keyword.fetch(opts, :expected_stream_version),
+         {:ok, event} <- read_definition_event(current.id, current.definition_version),
          true <-
            state_policy == :reset and current_document == revised.document and
              event.data["state_policy"] == "reset" and
@@ -503,6 +521,7 @@ defmodule Jidoka.Actors.Store do
                Keyword.get(opts, :restored_from_definition_version) do
       {:ok, current}
     else
+      :error -> halt(:actor_definition_reset_conflict)
       false -> halt(:actor_definition_reset_conflict)
       {:error, _reason} = error -> error
     end
