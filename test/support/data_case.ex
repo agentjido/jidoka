@@ -6,12 +6,8 @@ defmodule Jidoka.DataCase do
   You may define functions here to be used as helpers in
   your tests.
 
-  Finally, if the test case interacts with the database,
-  we enable the SQL sandbox, so changes done to the database
-  are reverted at the end of every test. If you are using
-  PostgreSQL, you can even run database tests asynchronously
-  by setting `use Jidoka.DataCase, async: true`, although
-  this option is not recommended for other databases.
+  PostgreSQL tests use the SQL sandbox. Desktop tests use one isolated
+  SQLite file and reset its tables between synchronous tests.
   """
 
   use ExUnit.CaseTemplate
@@ -39,6 +35,12 @@ defmodule Jidoka.DataCase do
   """
   def setup_sandbox(tags) do
     repo = Jidoka.Data.repo()
+
+    target = :jidoka |> Application.fetch_env!(:storage) |> Map.fetch!(:target)
+
+    if target == :desktop and tags[:async] do
+      raise "Desktop database tests must use async: false"
+    end
 
     for application <- [:ash, :ecto_sql, adapter_application(), :jido] do
       {:ok, _started} = Application.ensure_all_started(application)

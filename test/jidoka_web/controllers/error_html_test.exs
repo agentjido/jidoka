@@ -1,5 +1,5 @@
 defmodule JidokaWeb.ErrorHTMLTest do
-  use JidokaWeb.ConnCase, async: true
+  use JidokaWeb.ConnCase, async: false
 
   # Bring render_to_string/4 for testing custom views
   import Phoenix.Template, only: [render_to_string: 4]

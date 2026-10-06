@@ -2,6 +2,7 @@ import Config
 
 config :jidoka, load_seeds: false
 config :jidoka, load_agents: false
+config :ash, :disable_async?, true
 
 # Configure the selected database.
 #

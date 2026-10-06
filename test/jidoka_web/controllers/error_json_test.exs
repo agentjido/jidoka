@@ -1,5 +1,5 @@
 defmodule JidokaWeb.ErrorJSONTest do
-  use JidokaWeb.ConnCase, async: true
+  use JidokaWeb.ConnCase, async: false
 
   test "renders 404" do
     assert JidokaWeb.ErrorJSON.render("404.json", %{}) == %{errors: %{detail: "Not Found"}}
