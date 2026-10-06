@@ -100,6 +100,76 @@ defmodule Jidoka.Data.SqliteLifecycleTest do
       assert :ok = SqliteBackup.validate(context.database)
     end
 
+    test "live WAL backup includes committed agent and checkpoint values", context do
+      start_repo!(context.database)
+      unload_packaged_migration()
+      assert [202_610_060_019_04] = migrate!()
+
+      assert %{rows: [["wal"]]} = sql!("PRAGMA journal_mode = WAL")
+      assert %{rows: [[0]]} = sql!("PRAGMA wal_autocheckpoint = 0")
+
+      assert %{rows: [[0, _log_frames, _checkpointed_frames]]} =
+               sql!("PRAGMA wal_checkpoint(TRUNCATE)")
+
+      checkpoint_key = <<0, 20, 0, 21>>
+      checkpoint_value = <<255, 10, 0, 11>>
+      agent_id = "live-wal-agent"
+
+      LifecycleRepo.insert!(%Agent{
+        id: agent_id,
+        name: "Live WAL Agent",
+        description: "committed while the Repo remains open",
+        definition: %{"schema" => %{}, "routes" => []},
+        initial_state: %{"source" => "wal"},
+        enabled: false,
+        activation: :lazy,
+        version: 1,
+        inserted_at: DateTime.utc_now(),
+        updated_at: DateTime.utc_now()
+      })
+
+      assert :ok = JidoEcto.put(checkpoint_key, checkpoint_value, repo: LifecycleRepo)
+      assert Process.whereis(LifecycleRepo)
+
+      wal = context.database <> "-wal"
+      assert File.exists?(wal)
+      assert File.stat!(wal).size > 32
+
+      main_only = Path.join(context.root, "main-file-only.sqlite3")
+      File.cp!(context.database, main_only)
+
+      assert nil ==
+               sqlite_scalar(main_only, "SELECT name FROM jidoka_agents WHERE id = ?", [agent_id])
+
+      assert nil ==
+               sqlite_scalar(
+                 main_only,
+                 "SELECT value FROM jido_persistence_records WHERE key = ?",
+                 [
+                   {:blob, checkpoint_key}
+                 ]
+               )
+
+      assert {:ok, _manifest} =
+               SqliteBackup.create(
+                 repo: LifecycleRepo,
+                 database: context.database,
+                 destination: context.backup
+               )
+
+      assert "Live WAL Agent" ==
+               sqlite_scalar(context.backup, "SELECT name FROM jidoka_agents WHERE id = ?", [
+                 agent_id
+               ])
+
+      assert checkpoint_value ==
+               sqlite_scalar(
+                 context.backup,
+                 "SELECT value FROM jido_persistence_records WHERE key = ?",
+                 [{:blob, checkpoint_key}]
+               )
+    end
+
     defp start_repo!(database) do
       config = [
         database: database,
@@ -126,6 +196,25 @@ defmodule Jidoka.Data.SqliteLifecycleTest do
         :up,
         all: true
       )
+    end
+
+    defp sql!(statement), do: Ecto.Adapters.SQL.query!(LifecycleRepo, statement, [])
+
+    defp sqlite_scalar(database, statement, params) do
+      {:ok, connection} = Exqlite.Sqlite3.open(database, mode: :readonly)
+      {:ok, prepared} = Exqlite.Sqlite3.prepare(connection, statement)
+
+      try do
+        :ok = Exqlite.Sqlite3.bind(prepared, params)
+
+        case Exqlite.Sqlite3.step(connection, prepared) do
+          {:row, [value]} -> value
+          :done -> nil
+        end
+      after
+        :ok = Exqlite.Sqlite3.release(connection, prepared)
+        :ok = Exqlite.Sqlite3.close(connection)
+      end
     end
 
     defp unload_packaged_migration do

@@ -65,7 +65,7 @@ defmodule Jidoka.Data.Migrator do
         {:error, reason}
 
       {:ok, {:error, reason, backup}, _apps} ->
-        restore_after_failure(backup, reason, opts)
+        restore_after_failure(repo, backup, reason, opts)
 
       {:error, _reason} ->
         {:error, {:migration_failed, :repo_start}}
@@ -152,8 +152,9 @@ defmodule Jidoka.Data.Migrator do
     end
   end
 
-  defp restore_after_failure(backup, reason, opts) do
+  defp restore_after_failure(repo, backup, reason, opts) do
     restore_opts = [
+      repo: repo,
       lock?: false,
       database: Keyword.get(opts, :database, DesktopLock.database_path()),
       root: Keyword.get(opts, :root, DesktopLock.data_root())

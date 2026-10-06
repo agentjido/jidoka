@@ -9,9 +9,73 @@ lock_dir="$data_root/state/.jidoka-desktop.lock"
 owner_file="$lock_dir/owner"
 token="$$-$(date -u +%Y%m%dT%H%M%SZ)"
 
+read_owner_pid() {
+  [ -f "$owner_file" ] || return 1
+
+  pid_line=""
+  token_line=""
+  acquired_at_line=""
+  extra_line=""
+
+  {
+    IFS= read -r pid_line || return 1
+    IFS= read -r token_line || return 1
+    IFS= read -r acquired_at_line || return 1
+
+    if IFS= read -r extra_line; then
+      return 1
+    fi
+  } < "$owner_file"
+
+  case "$pid_line" in
+    pid=*) owner_pid=${pid_line#pid=} ;;
+    *) return 1 ;;
+  esac
+
+  case "$owner_pid" in
+    ""|0*|*[!0-9]*) return 1 ;;
+  esac
+
+  case "$token_line" in
+    token=?*) ;;
+    *) return 1 ;;
+  esac
+
+  case "$acquired_at_line" in
+    acquired_at=?*) ;;
+    *) return 1 ;;
+  esac
+
+  printf '%s\n' "$owner_pid"
+}
+
+recover_stale_lock() {
+  stale_owner_pid="$(read_owner_pid)" || return 1
+
+  if kill -0 "$stale_owner_pid" 2>/dev/null; then
+    return 1
+  fi
+
+  ps_output=""
+
+  if ps_output="$(ps -p "$stale_owner_pid" -o pid= 2>/dev/null)"; then
+    return 1
+  else
+    ps_status=$?
+  fi
+
+  [ "$ps_status" -eq 1 ] || return 1
+  [ -z "$ps_output" ] || return 1
+
+  rm "$owner_file" || return 1
+  rmdir "$lock_dir" || return 1
+}
+
 if ! mkdir "$lock_dir" 2>/dev/null; then
-  echo "Jidoka Desktop data root is already locked: $data_root" >&2
-  exit 1
+  if ! recover_stale_lock || ! mkdir "$lock_dir" 2>/dev/null; then
+    echo "Jidoka Desktop data root is already locked: $data_root" >&2
+    exit 1
+  fi
 fi
 
 cleanup() {
