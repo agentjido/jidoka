@@ -35,12 +35,19 @@ defmodule Jidoka.SeedsTest do
     assert AshData.count(Actor) == 3
     assert AshData.count(ActorEvent) == 6
 
-    assert Enum.all?(AshData.actors(), &(&1.enabled and &1.version == 2))
+    assert Enum.all?(
+             AshData.actors(),
+             &(&1.enabled and &1.stream_version == 2 and &1.definition_version == 1)
+           )
 
     assert AshData.delete_actors!() == 3
 
     assert {:ok, %{actors: 3, events: 6}} = Actors.rebuild_projection()
-    assert Enum.all?(AshData.actors(), &(&1.enabled and &1.version == 2))
+
+    assert Enum.all?(
+             AshData.actors(),
+             &(&1.enabled and &1.stream_version == 2 and &1.definition_version == 1)
+           )
   end
 
   test "startup import preserves an existing Actor projection" do
@@ -49,7 +56,12 @@ defmodule Jidoka.SeedsTest do
 
     assert :ok = Seeds.load()
 
-    assert %Actor{enabled: false, activation: :lazy, version: 1} =
+    assert %Actor{
+             enabled: false,
+             activation: :lazy,
+             stream_version: 1,
+             definition_version: 1
+           } =
              AshData.actor("alice")
 
     assert AshData.count(Actor) == 3

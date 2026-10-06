@@ -28,9 +28,9 @@ defmodule Jidoka.Release.Audit do
          checkpoint_count: length(checkpoints),
          event_continuity: true,
          schema_fingerprint: digest(schema_value(versions, snapshot.schema)),
-         actor_digest: digest(Enum.map(snapshot.actors, &StoredActor.comparable/1)),
+         actor_digest: digest(Enum.map(snapshot.actors, &StoredActor.canonical/1)),
          event_digest: digest(snapshot.events),
-         replay_digest: digest(Enum.map(snapshot.replayed, &StoredActor.comparable/1)),
+         replay_digest: digest(Enum.map(snapshot.replayed, &StoredActor.canonical/1)),
          checkpoint_digest: digest(Enum.map(checkpoints, &checkpoint_value/1)),
          audited_at: DateTime.utc_now() |> DateTime.to_iso8601()
        }}

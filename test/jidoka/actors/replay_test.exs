@@ -7,10 +7,23 @@ defmodule Jidoka.Actors.ReplayTest do
   test "create appends a definition event and updates the projection atomically" do
     document = ActorDocuments.greeter("alice", "Alice")
 
-    assert {:ok, %StoredActor{id: "alice", enabled: false, version: 1}} =
-             create(document)
+    assert {:ok, %StoredActor{id: "alice", enabled: false} = stored} = create(document)
 
-    assert %Actor{id: "alice", version: 1} = AshData.actor("alice")
+    assert Map.take(stored, [:stream_version, :definition_version, :definition_status]) == %{
+             stream_version: 1,
+             definition_version: 1,
+             definition_status: :ready
+           }
+
+    assert Map.take(AshData.actor("alice"), [
+             :stream_version,
+             :definition_version,
+             :definition_status
+           ]) == %{
+             stream_version: 1,
+             definition_version: 1,
+             definition_status: :ready
+           }
 
     assert %ActorEvent{
              subject_type: "actor",
@@ -20,6 +33,8 @@ defmodule Jidoka.Actors.ReplayTest do
              event_version: 1,
              data: %{
                "definition" => ^document,
+               "definition_version" => 1,
+               "definition_status" => "ready",
                "enabled" => false,
                "activation" => "lazy"
              },
@@ -29,7 +44,9 @@ defmodule Jidoka.Actors.ReplayTest do
 
   test "enable appends a second event and changes desired deployment state" do
     assert {:ok, _actor} = create(ActorDocuments.greeter("alice", "Alice"))
-    assert {:ok, %StoredActor{enabled: true, version: 2}} = Store.enable("alice")
+
+    assert {:ok, %StoredActor{enabled: true, stream_version: 2, definition_version: 1}} =
+             Store.enable("alice")
 
     assert [
              %ActorEvent{event_type: "actor.created", subject_version: 1},
@@ -40,7 +57,9 @@ defmodule Jidoka.Actors.ReplayTest do
              }
            ] = AshData.events()
 
-    assert {:ok, %StoredActor{enabled: true, version: 2}} = Store.enable("alice")
+    assert {:ok, %StoredActor{enabled: true, stream_version: 2, definition_version: 1}} =
+             Store.enable("alice")
+
     assert AshData.count(ActorEvent) == 2
   end
 
@@ -50,9 +69,15 @@ defmodule Jidoka.Actors.ReplayTest do
 
     assert {:ok, _actor} = create(original)
     assert {:ok, lowered} = Lowerer.lower(revised, activation: :eager)
-    assert {:ok, %StoredActor{version: 2}} = Store.revise(lowered)
-    assert {:ok, %StoredActor{enabled: true, version: 3}} = Store.enable("alice")
-    assert {:ok, %StoredActor{enabled: false, version: 4}} = Store.disable("alice")
+
+    assert {:ok, %StoredActor{stream_version: 2, definition_version: 2}} =
+             Store.revise(lowered)
+
+    assert {:ok, %StoredActor{enabled: true, stream_version: 3, definition_version: 2}} =
+             Store.enable("alice")
+
+    assert {:ok, %StoredActor{enabled: false, stream_version: 4, definition_version: 2}} =
+             Store.disable("alice")
 
     assert AshData.delete_actors!() == 1
     assert {:ok, %{actors: 1, events: 4}} = Store.rebuild()
@@ -60,9 +85,11 @@ defmodule Jidoka.Actors.ReplayTest do
     assert {:ok,
             %StoredActor{
               description: "Revised description",
-              activation: :eager,
+              activation: :lazy,
               enabled: false,
-              version: 4
+              stream_version: 4,
+              definition_version: 2,
+              definition_status: :ready
             }} = Store.get("alice")
   end
 
@@ -96,8 +123,13 @@ defmodule Jidoka.Actors.ReplayTest do
     assert {:ok, %{actors: 2, events: 3}} = Store.rebuild()
 
     assert [
-             %Actor{id: "alice", enabled: false, version: 1},
-             %Actor{id: "bob", enabled: true, version: 2}
+             %Actor{
+               id: "alice",
+               enabled: false,
+               stream_version: 1,
+               definition_version: 1
+             },
+             %Actor{id: "bob", enabled: true, stream_version: 2, definition_version: 1}
            ] = AshData.actors()
   end
 
@@ -138,6 +170,8 @@ defmodule Jidoka.Actors.ReplayTest do
         event_version: 1,
         data: %{
           "definition" => document,
+          "definition_version" => 1,
+          "definition_status" => "ready",
           "enabled" => false,
           "activation" => "lazy"
         },
@@ -149,6 +183,121 @@ defmodule Jidoka.Actors.ReplayTest do
 
     assert event_id == event.id
     refute AshData.actor("broken")
+  end
+
+  test "activation and reset preparation change only their owned versions" do
+    original = ActorDocuments.greeter("alice", "Alice")
+    revised = Map.put(original, "description", "Reset definition")
+
+    assert {:ok, _actor} = create(original)
+
+    assert {:ok,
+            %StoredActor{
+              activation: :eager,
+              stream_version: 2,
+              definition_version: 1,
+              definition_status: :ready
+            }} = Store.set_activation("alice", :eager, expected_stream_version: 1)
+
+    assert {:ok, lowered} = Lowerer.lower(revised)
+
+    assert {:ok,
+            %StoredActor{
+              activation: :eager,
+              stream_version: 3,
+              definition_version: 2,
+              definition_status: :reset_pending
+            }} =
+             Store.revise(lowered, expected_stream_version: 2, state_policy: :reset)
+
+    assert {:error, :actor_definition_pending} = Store.enable("alice")
+    assert {:error, :actor_definition_pending} = Store.revise(lowered)
+    assert {:error, :actor_definition_pending} = Store.set_activation("alice", :lazy)
+    assert {:error, :actor_definition_pending} = Store.archive("alice")
+
+    assert {:ok, %StoredActor{stream_version: 3, definition_status: :reset_pending}} =
+             Store.disable("alice")
+
+    assert AshData.delete_actors!() == 1
+    assert {:ok, %{actors: 1, events: 3}} = Store.rebuild()
+
+    assert {:ok,
+            %StoredActor{
+              stream_version: 3,
+              definition_version: 2,
+              definition_status: :reset_pending
+            }} = Store.get("alice")
+
+    assert {:error, :actor_definition_version_conflict} =
+             Store.definition_prepared("alice", 1, expected_stream_version: 3)
+
+    assert {:ok,
+            %StoredActor{
+              stream_version: 4,
+              definition_version: 2,
+              definition_status: :ready
+            }} =
+             Store.definition_prepared("alice", 2, expected_stream_version: 3)
+
+    assert [
+             %ActorEvent{event_type: "actor.created", subject_version: 1},
+             %ActorEvent{event_type: "actor.activation_changed", subject_version: 2},
+             %ActorEvent{
+               event_type: "actor.revised",
+               subject_version: 3,
+               data: %{
+                 "definition_version" => 2,
+                 "definition_status" => "reset_pending",
+                 "state_policy" => "reset"
+               }
+             },
+             %ActorEvent{
+               event_type: "actor.definition_prepared",
+               subject_version: 4,
+               data: %{"definition_version" => 2, "definition_status" => "ready"}
+             }
+           ] = AshData.events()
+
+    revised_event = AshData.events() |> Enum.at(2)
+    refute Map.has_key?(revised_event.data, "activation")
+
+    assert AshData.delete_actors!() == 1
+    assert {:ok, %{actors: 1, events: 4}} = Store.rebuild()
+
+    assert {:ok,
+            %StoredActor{
+              stream_version: 4,
+              definition_version: 2,
+              definition_status: :ready
+            }} = Store.get("alice")
+  end
+
+  test "replay rejects skipped definition versions" do
+    document = ActorDocuments.greeter("alice", "Alice")
+    revised = Map.put(document, "name", "Alice revised")
+
+    assert {:ok, _actor} = create(document)
+
+    event =
+      AshData.create_event!(%{
+        subject_type: "actor",
+        subject_id: "alice",
+        subject_version: 2,
+        event_type: "actor.revised",
+        event_version: 1,
+        data: %{
+          "definition" => revised,
+          "definition_version" => 3,
+          "definition_status" => "ready",
+          "state_policy" => "preserve"
+        },
+        metadata: %{}
+      })
+
+    assert {:error, {:invalid_actor_event, event_id, :invalid_actor_revised_event}} =
+             Store.rebuild()
+
+    assert event_id == event.id
   end
 
   defp create(document) do

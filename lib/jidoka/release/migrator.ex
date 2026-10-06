@@ -9,11 +9,13 @@ defmodule Jidoka.Release.Migrator do
   alias Jidoka.Release.Backup
   alias Jidoka.Actors.Store
 
+  @actor_query "SELECT id, name, description, definition, initial_state, enabled, activation, stream_version, definition_version, definition_status, inserted_at, updated_at FROM jidoka_actors WHERE 1 = 0"
   @required_queries [
-    "SELECT id, name, description, definition, initial_state, enabled, activation, version, inserted_at, updated_at FROM jidoka_actors WHERE 1 = 0",
+    @actor_query,
     "SELECT id, subject_type, subject_id, subject_version, event_type, event_version, data, metadata, inserted_at FROM jidoka_actor_events WHERE 1 = 0",
     "SELECT key, value, write_token FROM jido_persistence_records WHERE 1 = 0"
   ]
+  @legacy_actor_query "SELECT id, version FROM jidoka_actors WHERE 1 = 0"
 
   defmodule Error do
     @moduledoc false
@@ -221,10 +223,23 @@ defmodule Jidoka.Release.Migrator do
   defp check_queries(repo, query) do
     Enum.reduce_while(@required_queries, :ok, fn statement, :ok ->
       case query.(repo, statement, []) do
-        {:ok, _result} -> {:cont, :ok}
-        {:error, _reason} -> {:halt, {:error, {:schema_check_failed, :required_tables}}}
+        {:ok, _result} ->
+          {:cont, :ok}
+
+        {:error, _reason} when statement == @actor_query ->
+          {:halt, missing_actor_schema(repo, query)}
+
+        {:error, _reason} ->
+          {:halt, {:error, {:schema_check_failed, :required_tables}}}
       end
     end)
+  end
+
+  defp missing_actor_schema(repo, query) do
+    case query.(repo, @legacy_actor_query, []) do
+      {:ok, _result} -> {:error, {:schema_check_failed, :reset_required}}
+      {:error, _reason} -> {:error, {:schema_check_failed, :required_tables}}
+    end
   end
 
   defp check_integrity(repo, query) do

@@ -19,4 +19,20 @@ defmodule Jidoka.Release.SchemaCheckTest do
                query: fn _repo, _statement, _params -> {:error, :missing} end
              )
   end
+
+  test "a completed old Actor schema requires a database reset" do
+    query = fn _repo, statement, [] ->
+      cond do
+        String.contains?(statement, "stream_version") -> {:error, :missing_new_columns}
+        String.contains?(statement, "SELECT id, version") -> {:ok, %{rows: []}}
+        true -> {:ok, %{rows: []}}
+      end
+    end
+
+    assert {:error, {:schema_check_failed, :reset_required}} =
+             Migrator.check_schema(
+               migrations: fn -> [{:up, 1, "completed_base"}] end,
+               query: query
+             )
+  end
 end

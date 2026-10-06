@@ -7,6 +7,8 @@ defmodule Jidoka.Actors.ActorEvent do
   @enabled_type "actor.enabled"
   @disabled_type "actor.disabled"
   @archived_type "actor.archived"
+  @activation_changed_type "actor.activation_changed"
+  @definition_prepared_type "actor.definition_prepared"
   @event_version 1
 
   use Jidoka.Resource, domain: Jidoka.Actors.Domain
@@ -100,6 +102,12 @@ defmodule Jidoka.Actors.ActorEvent do
 
   @doc false
   def archived_type, do: @archived_type
+
+  @doc false
+  def activation_changed_type, do: @activation_changed_type
+
+  @doc false
+  def definition_prepared_type, do: @definition_prepared_type
 
   @doc false
   def event_version, do: @event_version

@@ -13,7 +13,31 @@ defmodule Jidoka.SqliteRepo.Migrations.CreateJidokaActorPersistence do
     create table(:jidoka_actors, primary_key: false) do
       add :updated_at, :utc_datetime_usec, null: false
       add :inserted_at, :utc_datetime_usec, null: false
-      add :version, :integer, null: false, default: 1
+
+      add :stream_version, :integer,
+        null: false,
+        default: 1,
+        check: %{
+          name: "jidoka_actors_stream_version_positive",
+          expr: "stream_version > 0"
+        }
+
+      add :definition_version, :integer,
+        null: false,
+        default: 1,
+        check: %{
+          name: "jidoka_actors_definition_version_positive",
+          expr: "definition_version > 0"
+        }
+
+      add :definition_status, :varchar,
+        null: false,
+        default: "ready",
+        size: 255,
+        check: %{
+          name: "jidoka_actors_definition_status",
+          expr: "definition_status IN ('ready', 'reset_pending')"
+        }
 
       add :activation, :varchar,
         null: false,
@@ -24,7 +48,14 @@ defmodule Jidoka.SqliteRepo.Migrations.CreateJidokaActorPersistence do
           expr: "activation IN ('eager', 'lazy')"
         }
 
-      add :enabled, :boolean, null: false, default: false
+      add :enabled, :boolean,
+        null: false,
+        default: false,
+        check: %{
+          name: "jidoka_actors_pending_disabled",
+          expr: "definition_status <> 'reset_pending' OR enabled = false"
+        }
+
       add :initial_state, :map, null: false, default: %{}
       add :definition, :map, null: false
       add :description, :text, null: false, default: ""

@@ -9,7 +9,9 @@ defmodule JidokaTest.ActorEctoSchema do
     {:initial_state, :map, false, %{}},
     {:enabled, :boolean, false, false},
     {:activation, {:parameterized, Ecto.Enum}, false, :lazy},
-    {:version, :integer, false, 1},
+    {:stream_version, :integer, false, 1},
+    {:definition_version, :integer, false, 1},
+    {:definition_status, {:parameterized, Ecto.Enum}, false, :ready},
     {:inserted_at, :utc_datetime_usec, false, nil},
     {:updated_at, :utc_datetime_usec, false, nil}
   ]
@@ -55,7 +57,9 @@ defmodule JidokaTest.ActorEctoSchema do
         {"initial_state", "jsonb", nil, false, :empty_map},
         {"enabled", "boolean", nil, false, "false"},
         {"activation", "character varying", 255, false, :lazy},
-        {"version", "integer", nil, false, "1"},
+        {"stream_version", "integer", nil, false, "1"},
+        {"definition_version", "integer", nil, false, "1"},
+        {"definition_status", "character varying", 255, false, :ready},
         {"inserted_at", "timestamp without time zone", nil, false, nil},
         {"updated_at", "timestamp without time zone", nil, false, nil}
       ]
@@ -103,7 +107,9 @@ defmodule JidokaTest.ActorEctoSchema do
         {"initial_state", "TEXT", true, "'{}'", false},
         {"enabled", "INTEGER", true, "false", false},
         {"activation", "VARCHAR", true, "'lazy'", false},
-        {"version", "INTEGER", true, "1", false},
+        {"stream_version", "INTEGER", true, "1", false},
+        {"definition_version", "INTEGER", true, "1", false},
+        {"definition_status", "VARCHAR", true, "'ready'", false},
         {"inserted_at", "TEXT", true, nil, false},
         {"updated_at", "TEXT", true, nil, false}
       ]

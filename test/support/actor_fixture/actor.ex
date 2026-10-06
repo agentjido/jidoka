@@ -13,7 +13,9 @@ defmodule JidokaTest.ActorFixture.Actor do
     field :initial_state, :map, default: %{}
     field :enabled, :boolean, default: false
     field :activation, Ecto.Enum, values: [:eager, :lazy], default: :lazy
-    field :version, :integer, default: 1
+    field :stream_version, :integer, default: 1
+    field :definition_version, :integer, default: 1
+    field :definition_status, Ecto.Enum, values: [:ready, :reset_pending], default: :ready
 
     timestamps(type: :utc_datetime_usec)
   end
@@ -28,7 +30,9 @@ defmodule JidokaTest.ActorFixture.Actor do
       :initial_state,
       :enabled,
       :activation,
-      :version
+      :stream_version,
+      :definition_version,
+      :definition_status
     ])
     |> validate_required([
       :id,
@@ -37,14 +41,16 @@ defmodule JidokaTest.ActorFixture.Actor do
       :initial_state,
       :enabled,
       :activation,
-      :version
+      :stream_version,
+      :definition_version,
+      :definition_status
     ])
     |> unique_constraint(:id)
   end
 
   def enable_changeset(actor) do
     actor
-    |> change(enabled: true, version: actor.version + 1)
-    |> validate_number(:version, greater_than: 1)
+    |> change(enabled: true, stream_version: actor.stream_version + 1)
+    |> validate_number(:stream_version, greater_than: 1)
   end
 end

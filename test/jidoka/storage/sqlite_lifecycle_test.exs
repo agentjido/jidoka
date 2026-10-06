@@ -72,7 +72,9 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
         initial_state: %{},
         enabled: false,
         activation: :lazy,
-        version: 1,
+        stream_version: 1,
+        definition_version: 1,
+        definition_status: :ready,
         inserted_at: DateTime.utc_now(),
         updated_at: DateTime.utc_now()
       })
@@ -127,7 +129,9 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
         initial_state: %{"source" => "wal"},
         enabled: false,
         activation: :lazy,
-        version: 1,
+        stream_version: 1,
+        definition_version: 1,
+        definition_status: :ready,
         inserted_at: DateTime.utc_now(),
         updated_at: DateTime.utc_now()
       })

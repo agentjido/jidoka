@@ -55,10 +55,11 @@ defmodule Jidoka.Storage.SchemaContractTest do
     assert definition == Map.drop(document, ["id", "name", "description", "initial_state"])
     assert initial_state == document["initial_state"]
 
-    assert {:ok, %EctoActor{enabled: true, version: 2}} =
+    assert {:ok, %EctoActor{enabled: true, stream_version: 2, definition_version: 1}} =
              ecto_actor |> EctoActor.enable_changeset() |> repo.update()
 
-    assert {:ok, %Actor{enabled: true, version: 2}} = Ash.get(Actor, ash_id, domain: Domain)
+    assert {:ok, %Actor{enabled: true, stream_version: 2, definition_version: 1}} =
+             Ash.get(Actor, ash_id, domain: Domain)
 
     assert {:ok, %ActorEvent{id: event_id}} =
              ActorEvent
@@ -110,6 +111,36 @@ defmodule Jidoka.Storage.SchemaContractTest do
     assert {:ok, ^next_value} = JidoEcto.get(key, repo: repo)
   end
 
+  test "the selected database rejects invalid Actor version and readiness values", %{repo: repo} do
+    document = ActorDocuments.greeter("database-constraints", "Database constraints")
+
+    assert {:ok, %EctoActor{}} =
+             document
+             |> resource_attributes(:lazy)
+             |> EctoActor.create_changeset()
+             |> repo.insert()
+
+    assert_constraint_error(
+      repo,
+      "UPDATE jidoka_actors SET stream_version = 0 WHERE id = 'database-constraints'"
+    )
+
+    assert_constraint_error(
+      repo,
+      "UPDATE jidoka_actors SET definition_version = 0 WHERE id = 'database-constraints'"
+    )
+
+    assert_constraint_error(
+      repo,
+      "UPDATE jidoka_actors SET definition_status = 'unknown' WHERE id = 'database-constraints'"
+    )
+
+    assert_constraint_error(
+      repo,
+      "UPDATE jidoka_actors SET definition_status = 'reset_pending', enabled = true WHERE id = 'database-constraints'"
+    )
+  end
+
   defp ecto_columns(resource) do
     Enum.map(resource.__schema__(:fields), fn field ->
       type = resource.__schema__(:type, field)
@@ -123,6 +154,14 @@ defmodule Jidoka.Storage.SchemaContractTest do
 
   defp normalized_ecto_type(type), do: type
 
+  defp assert_constraint_error(repo, statement) do
+    assert {:error, :constraint_rejected} =
+             repo.transaction(fn ->
+               assert {:error, _reason} = Ecto.Adapters.SQL.query(repo, statement, [])
+               repo.rollback(:constraint_rejected)
+             end)
+  end
+
   defp resource_attributes(document, activation) do
     %{
       id: document["id"],
@@ -132,7 +171,9 @@ defmodule Jidoka.Storage.SchemaContractTest do
       initial_state: document["initial_state"],
       enabled: false,
       activation: activation,
-      version: 1
+      stream_version: 1,
+      definition_version: 1,
+      definition_status: :ready
     }
   end
 
@@ -146,20 +187,28 @@ defmodule Jidoka.Storage.SchemaContractTest do
     assert postgres_columns(repo) == ActorEctoSchema.postgres_columns()
     assert postgres_indexes(repo) == ActorEctoSchema.index_columns()
 
-    assert %{rows: [["jidoka_actors_activation", definition]]} =
+    assert %{rows: rows} =
              Ecto.Adapters.SQL.query!(
                repo,
                """
                SELECT conname, pg_get_constraintdef(oid)
                FROM pg_constraint
-               WHERE conname = 'jidoka_actors_activation'
+               WHERE conname LIKE 'jidoka_actors_%'
+                 AND contype = 'c'
+               ORDER BY conname
                """,
                []
              )
 
-    assert definition =~ "activation"
-    assert definition =~ "eager"
-    assert definition =~ "lazy"
+    constraints = Map.new(rows, fn [name, definition] -> {name, definition} end)
+    assert constraints["jidoka_actors_activation"] =~ "activation"
+    assert constraints["jidoka_actors_stream_version_positive"] =~ "stream_version > 0"
+
+    assert constraints["jidoka_actors_definition_version_positive"] =~
+             "definition_version > 0"
+
+    assert constraints["jidoka_actors_definition_status"] =~ "reset_pending"
+    assert constraints["jidoka_actors_pending_disabled"] =~ "enabled"
 
     assert %{rows: [[202_610_041_806_08]]} =
              Ecto.Adapters.SQL.query!(repo, "SELECT version FROM schema_migrations", [])
@@ -186,6 +235,14 @@ defmodule Jidoka.Storage.SchemaContractTest do
 
     assert sql =~ "jidoka_actors_activation"
     assert sql =~ "activation IN ('eager', 'lazy')"
+    assert sql =~ "jidoka_actors_stream_version_positive"
+    assert sql =~ "stream_version > 0"
+    assert sql =~ "jidoka_actors_definition_version_positive"
+    assert sql =~ "definition_version > 0"
+    assert sql =~ "jidoka_actors_definition_status"
+    assert sql =~ "definition_status IN ('ready', 'reset_pending')"
+    assert sql =~ "jidoka_actors_pending_disabled"
+    assert sql =~ "definition_status <> 'reset_pending' OR enabled = false"
 
     assert %{rows: [[202_610_060_019_04]]} =
              Ecto.Adapters.SQL.query!(repo, "SELECT version FROM schema_migrations", [])
@@ -235,6 +292,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
   defp normalize_postgres_default("'{}'::jsonb"), do: :empty_map
   defp normalize_postgres_default("''::text"), do: :empty_string
   defp normalize_postgres_default("'lazy'::character varying"), do: :lazy
+  defp normalize_postgres_default("'ready'::character varying"), do: :ready
   defp normalize_postgres_default(default), do: default
 
   defp postgres_indexes(repo) do

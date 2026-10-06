@@ -3,7 +3,7 @@ defmodule Jidoka.ActorsTest do
 
   alias Jidoka.Actors
   alias Jidoka.Runtime
-  alias Jidoka.Actors.{Actor, ActorEvent, Lowerer, StoredActor}
+  alias Jidoka.Actors.{Actor, ActorEvent, Lowerer, Store, StoredActor}
   alias JidokaTest.{ActorDocuments, AshData}
 
   test "create returns the final nested view and does not change Runtime" do
@@ -21,7 +21,9 @@ defmodule Jidoka.ActorsTest do
              status: :saved,
              stored: %{
                document: ^document,
-               version: 1,
+               stream_version: 1,
+               definition_version: 1,
+               definition_status: :ready,
                enabled: false,
                activation: :lazy
              },
@@ -42,7 +44,12 @@ defmodule Jidoka.ActorsTest do
              runtime: %{materialized: false, running: false, state: nil, error: nil}
            } = actor
 
-    assert %Actor{enabled: false, version: 1} = AshData.actor("alice")
+    assert %Actor{
+             enabled: false,
+             stream_version: 1,
+             definition_version: 1,
+             definition_status: :ready
+           } = AshData.actor("alice")
 
     assert %ActorEvent{event_type: "actor.created", subject_version: 1} =
              AshData.events() |> List.first()
@@ -69,7 +76,8 @@ defmodule Jidoka.ActorsTest do
               }
             }} = Actors.create(ActorDocuments.greeter(id, "Saved"), opts)
 
-    assert %Actor{id: ^id, enabled: false, version: 1} = AshData.actor(id)
+    assert %Actor{id: ^id, enabled: false, stream_version: 1, definition_version: 1} =
+             AshData.actor(id)
   end
 
   test "revise replaces one disabled definition and rejects an enabled Actor" do
@@ -78,14 +86,20 @@ defmodule Jidoka.ActorsTest do
     original = ActorDocuments.greeter(id, "Original")
     revised = original |> Map.put("name", "Revised") |> Map.put("description", "New definition")
 
-    assert {:ok, %{stored: %{version: 1}}} = Actors.create(original, opts)
+    assert {:ok, %{stored: %{stream_version: 1, definition_version: 1}}} =
+             Actors.create(original, opts)
 
     assert {:ok,
             %{
               name: "Revised",
               description: "New definition",
               status: :saved,
-              stored: %{version: 2, enabled: false, document: ^revised}
+              stored: %{
+                stream_version: 2,
+                definition_version: 2,
+                enabled: false,
+                document: ^revised
+              }
             }} = Actors.revise(id, revised, opts)
 
     assert [
@@ -93,11 +107,13 @@ defmodule Jidoka.ActorsTest do
              %ActorEvent{event_type: "actor.revised", subject_version: 2}
            ] = AshData.events()
 
-    assert {:ok, %{status: :dormant, stored: %{version: 3}}} = Actors.enable(id, opts)
+    assert {:ok, %{status: :dormant, stored: %{stream_version: 3, definition_version: 2}}} =
+             Actors.enable(id, opts)
+
     assert {:error, :actor_must_be_disabled} = Actors.revise(id, original, opts)
 
-    assert {:error, {:actor_version_conflict, ^id, 1, 3}} =
-             Actors.disable(id, Keyword.put(opts, :expected_version, 1))
+    assert {:error, {:actor_stream_version_conflict, ^id, 1, 3}} =
+             Actors.disable(id, Keyword.put(opts, :expected_stream_version, 1))
   end
 
   test "disable removes the runtime member and enable restores its checkpoint" do
@@ -113,11 +129,15 @@ defmodule Jidoka.ActorsTest do
     assert {:ok,
             %{
               status: :saved,
-              stored: %{enabled: false, version: 3},
+              stored: %{enabled: false, stream_version: 3, definition_version: 1},
               runtime: %{materialized: false, running: false, state: nil, error: nil}
             }} = Actors.disable(id, opts)
 
-    assert {:ok, %{status: :dormant, stored: %{enabled: true, version: 4}}} =
+    assert {:ok,
+            %{
+              status: :dormant,
+              stored: %{enabled: true, stream_version: 4, definition_version: 1}
+            }} =
              Actors.enable(id, opts)
 
     assert {:ok, %Jido.Agent{state: %{data: %{"count" => 8}}}} =
@@ -191,7 +211,7 @@ defmodule Jidoka.ActorsTest do
             %{
               id: ^id,
               status: :pending,
-              stored: %{enabled: true, version: 2},
+              stored: %{enabled: true, stream_version: 2, definition_version: 1},
               runtime: %{materialized: false, running: false, state: nil, error: nil}
             }} = Actors.get(id, opts)
 
@@ -210,7 +230,9 @@ defmodule Jidoka.ActorsTest do
              {:runtime_unavailable, :topology_not_running}}} =
              Actors.create_and_enable(ActorDocuments.greeter(id, "Saved"), opts)
 
-    assert %Actor{id: ^id, enabled: true, version: 2} = AshData.actor(id)
+    assert %Actor{id: ^id, enabled: true, stream_version: 2, definition_version: 1} =
+             AshData.actor(id)
+
     assert AshData.count(ActorEvent) == 2
   end
 
@@ -293,6 +315,24 @@ defmodule Jidoka.ActorsTest do
              Actors.call(id, "actor.greet", %{"message" => "Hello"}, opts)
 
     assert %{"actors" => 0, "target_revision" => 0} = Runtime.status(opts)
+  end
+
+  test "calls fail closed while definition preparation is pending" do
+    id = "definition-pending-call"
+    {_topology_id, opts} = start_runtime("definition-pending-call")
+    original = ActorDocuments.greeter(id, "Original")
+    revised = Map.put(original, "name", "Revised")
+
+    assert {:ok, _actor} = Actors.create(original, opts)
+    assert {:ok, lowered} = Lowerer.lower(revised)
+
+    assert {:ok, %StoredActor{definition_status: :reset_pending}} =
+             Store.revise(lowered, state_policy: :reset)
+
+    assert {:ok, %{stored: %{definition_status: :reset_pending}}} = Actors.get(id, opts)
+
+    assert {:error, :actor_definition_pending} =
+             Actors.call(id, "actor.greet", %{"message" => "Hello"}, opts)
   end
 
   test "a lazy call restores its checkpoint and stored initial state does not change" do
@@ -407,7 +447,15 @@ defmodule Jidoka.ActorsTest do
     assert Enum.sort(Map.keys(actor)) ==
              Enum.sort([:id, :name, :description, :source, :status, :stored, :derived, :runtime])
 
-    assert Enum.sort(Map.keys(actor.stored)) == [:activation, :document, :enabled, :version]
+    assert Enum.sort(Map.keys(actor.stored)) == [
+             :activation,
+             :definition_status,
+             :definition_version,
+             :document,
+             :enabled,
+             :stream_version
+           ]
+
     assert Enum.sort(Map.keys(actor.derived)) == [:contract, :operations]
     assert Enum.sort(Map.keys(actor.runtime)) == [:error, :materialized, :running, :state]
   end

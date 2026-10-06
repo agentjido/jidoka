@@ -83,7 +83,30 @@
       "default": "1",
       "size": null,
       "type": "integer",
-      "source": "version",
+      "source": "stream_version",
+      "references": null,
+      "allow_nil?": false,
+      "primary_key?": false,
+      "generated?": false
+    },
+    {
+      "default": "1",
+      "size": null,
+      "type": "integer",
+      "source": "definition_version",
+      "references": null,
+      "allow_nil?": false,
+      "primary_key?": false,
+      "generated?": false
+    },
+    {
+      "default": "\"ready\"",
+      "size": 255,
+      "type": [
+        "varchar",
+        255
+      ],
+      "source": "definition_status",
       "references": null,
       "allow_nil?": false,
       "primary_key?": false,
@@ -111,7 +134,7 @@
     }
   ],
   "table": "jidoka_actors",
-  "hash": "9BD9CDF3FBC102B3CA2383741227B012528716268505F60DEC3AD59FA4F9A691",
+  "hash": "EEE7DDC505B9E5C1D88A7E4BAD71856ACB6A549038669407DE03369FB8D28E3E",
   "repo": "Elixir.Jidoka.SqliteRepo",
   "strict?": false,
   "custom_indexes": [

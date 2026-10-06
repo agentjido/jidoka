@@ -102,9 +102,15 @@ defmodule Jidoka.Actors.StoreContractTest do
       )
       |> Enum.map(fn {:ok, result} -> result end)
 
-    assert Enum.all?(results, &match?({:ok, %StoredActor{enabled: true, version: 2}}, &1))
+    assert Enum.all?(
+             results,
+             &match?({:ok, %StoredActor{enabled: true, stream_version: 2}}, &1)
+           )
+
     assert AshData.count(ActorEvent) == 2
-    assert %Actor{enabled: true, version: 2} = AshData.actor("race")
+
+    assert %Actor{enabled: true, stream_version: 2, definition_version: 1} =
+             AshData.actor("race")
   end
 
   test "a failed enable and import leave no partial write" do
@@ -118,7 +124,9 @@ defmodule Jidoka.Actors.StoreContractTest do
                  end
                )
 
-      assert %Actor{enabled: false, version: 1} = AshData.actor("saved")
+      assert %Actor{enabled: false, stream_version: 1, definition_version: 1} =
+               AshData.actor("saved")
+
       assert AshData.count(ActorEvent) == 1
     end
 
@@ -144,7 +152,8 @@ defmodule Jidoka.Actors.StoreContractTest do
     revised_document = Map.put(original, "name", "Revised")
     revised = derived(revised_document)
 
-    assert {:ok, %StoredActor{version: 1}} = Store.create(derived(original))
+    assert {:ok, %StoredActor{stream_version: 1, definition_version: 1}} =
+             Store.create(derived(original))
 
     assert {:error, :injected_failure} =
              Store.revise(revised,
@@ -154,11 +163,16 @@ defmodule Jidoka.Actors.StoreContractTest do
                end
              )
 
-    assert {:ok, %StoredActor{name: "Original", version: 1}} = Store.get(id)
+    assert {:ok, %StoredActor{name: "Original", stream_version: 1, definition_version: 1}} =
+             Store.get(id)
+
     assert AshData.count(ActorEvent) == 1
 
-    assert {:ok, %StoredActor{name: "Revised", version: 2}} = Store.revise(revised)
-    assert {:ok, %StoredActor{enabled: true, version: 3}} = Store.enable(id)
+    assert {:ok, %StoredActor{name: "Revised", stream_version: 2, definition_version: 2}} =
+             Store.revise(revised)
+
+    assert {:ok, %StoredActor{enabled: true, stream_version: 3, definition_version: 2}} =
+             Store.enable(id)
 
     assert {:error, :injected_failure} =
              Store.disable(id,
@@ -168,10 +182,13 @@ defmodule Jidoka.Actors.StoreContractTest do
                end
              )
 
-    assert {:ok, %StoredActor{enabled: true, version: 3}} = Store.get(id)
+    assert {:ok, %StoredActor{enabled: true, stream_version: 3, definition_version: 2}} =
+             Store.get(id)
+
     assert AshData.count(ActorEvent) == 3
 
-    assert {:ok, %StoredActor{enabled: false, version: 4}} = Store.disable(id)
+    assert {:ok, %StoredActor{enabled: false, stream_version: 4, definition_version: 2}} =
+             Store.disable(id)
 
     assert {:error, :injected_failure} =
              Store.archive(id,
@@ -181,7 +198,7 @@ defmodule Jidoka.Actors.StoreContractTest do
                end
              )
 
-    assert {:ok, %StoredActor{version: 4}} = Store.get(id)
+    assert {:ok, %StoredActor{stream_version: 4, definition_version: 2}} = Store.get(id)
     assert AshData.count(ActorEvent) == 4
     assert :ok = Store.archive(id)
     assert {:error, :actor_not_found} = Store.get(id)
@@ -243,7 +260,9 @@ defmodule Jidoka.Actors.StoreContractTest do
     refute_receive {:rebuild_finished, _result}, 50
     send(writer.pid, :continue_writer)
 
-    assert {:ok, %StoredActor{enabled: true, version: 2}} = Task.await(writer, 30_000)
+    assert {:ok, %StoredActor{enabled: true, stream_version: 2}} =
+             Task.await(writer, 30_000)
+
     assert {:ok, %{actors: 1, events: 2}} = Task.await(rebuild, 30_000)
 
     assert {:error, :injected_failure} =
@@ -254,8 +273,54 @@ defmodule Jidoka.Actors.StoreContractTest do
                end
              )
 
-    assert {:ok, %StoredActor{enabled: true, version: 2}} = Store.get("serialize")
+    assert {:ok, %StoredActor{enabled: true, stream_version: 2}} = Store.get("serialize")
     assert AshData.count(ActorEvent) == 2
+  end
+
+  test "audit reads the projection and events from one maintenance snapshot" do
+    assert {:ok, _actor} =
+             Store.create(derived(ActorDocuments.greeter("audit-lock", "Audit lock")))
+
+    test_process = self()
+
+    writer =
+      Task.async(fn ->
+        Store.enable("audit-lock",
+          on_step: fn
+            :after_event ->
+              send(test_process, :audit_writer_holds_lock)
+
+              receive do
+                :continue_audit_writer -> :ok
+              after
+                5_000 -> {:error, :barrier_timeout}
+              end
+
+            _step ->
+              :ok
+          end
+        )
+      end)
+
+    assert_receive :audit_writer_holds_lock, 5_000
+
+    audit =
+      Task.async(fn ->
+        result = Store.audit_snapshot()
+        send(test_process, {:audit_finished, result})
+        result
+      end)
+
+    refute_receive {:audit_finished, _result}, 50
+    send(writer.pid, :continue_audit_writer)
+
+    assert {:ok, %StoredActor{enabled: true, stream_version: 2}} =
+             Task.await(writer, 30_000)
+
+    assert {:ok, snapshot} = Task.await(audit, 30_000)
+    assert [%StoredActor{enabled: true, stream_version: 2}] = snapshot.actors
+    assert [%StoredActor{enabled: true, stream_version: 2}] = snapshot.replayed
+    assert Enum.map(snapshot.events, & &1.subject_version) == [1, 2]
   end
 
   defp insert_actor(id, enabled) do

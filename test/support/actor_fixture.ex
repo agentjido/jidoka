@@ -21,7 +21,9 @@ defmodule JidokaTest.ActorFixture do
             initial_state: eager_document["initial_state"],
             enabled: true,
             activation: :eager,
-            version: 2,
+            stream_version: 2,
+            definition_version: 1,
+            definition_status: :ready,
             inserted_at: timestamp,
             updated_at: timestamp
           })
@@ -35,7 +37,9 @@ defmodule JidokaTest.ActorFixture do
             initial_state: lazy_document["initial_state"],
             enabled: false,
             activation: :lazy,
-            version: 1,
+            stream_version: 1,
+            definition_version: 1,
+            definition_status: :ready,
             inserted_at: timestamp,
             updated_at: timestamp
           })
@@ -68,7 +72,7 @@ defmodule JidokaTest.ActorFixture do
       ActorEvent.changeset(%{
         subject_type: "actor",
         subject_id: id,
-        subject_version: enabled.version,
+        subject_version: enabled.stream_version,
         event_type: "actor.enabled",
         event_version: 1,
         data: %{"enabled" => true},
@@ -116,7 +120,11 @@ defmodule JidokaTest.ActorFixture do
   defp insert_event!(repo, document, subject_version, event_type, timestamp, extra_data) do
     data =
       if event_type == "actor.created" do
-        Map.merge(extra_data, %{"definition" => document})
+        Map.merge(extra_data, %{
+          "definition" => document,
+          "definition_version" => 1,
+          "definition_status" => "ready"
+        })
       else
         extra_data
       end

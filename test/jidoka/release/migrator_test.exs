@@ -117,6 +117,16 @@ defmodule Jidoka.Release.MigratorTest do
                query!("SELECT value FROM jido_persistence_records WHERE key = ?", [<<1, 0, 2>>])
     end
 
+    test "a completed legacy base migration reports reset required", _context do
+      start_repo!()
+
+      assert {:error, {:schema_check_failed, :reset_required}} =
+               Migrator.check_schema(
+                 repo: LifecycleRepo,
+                 migrations: fn -> [{:up, 1, "legacy_base"}] end
+               )
+    end
+
     defp run_migrator(context, runner) do
       Migrator.run(
         repo: LifecycleRepo,
@@ -157,7 +167,10 @@ defmodule Jidoka.Release.MigratorTest do
         "INSERT INTO schema_migrations (version, inserted_at) VALUES (1, '2026-10-05T00:00:00')"
       )
 
-      query!("CREATE TABLE jidoka_actors (id TEXT PRIMARY KEY, name TEXT NOT NULL)")
+      query!(
+        "CREATE TABLE jidoka_actors (id TEXT PRIMARY KEY, name TEXT NOT NULL, version INTEGER NOT NULL DEFAULT 1)"
+      )
+
       query!("CREATE TABLE jidoka_actor_events (id INTEGER PRIMARY KEY)")
 
       query!(

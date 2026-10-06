@@ -11,14 +11,18 @@ defmodule Jidoka.Actors.Actor do
       id: {:varchar, 255},
       name: {:varchar, 255},
       activation: {:varchar, 255},
-      version: :integer
+      stream_version: :integer,
+      definition_version: :integer,
+      definition_status: {:varchar, 255}
     )
 
     migration_defaults(
       description: ~s(""),
       enabled: "false",
       activation: ~s("lazy"),
-      version: "1",
+      stream_version: "1",
+      definition_version: "1",
+      definition_status: ~s("ready"),
       inserted_at: "nil",
       updated_at: "nil"
     )
@@ -31,6 +35,22 @@ defmodule Jidoka.Actors.Actor do
       check_constraint(:activation, "jidoka_actors_activation",
         check: "activation IN ('eager', 'lazy')"
       )
+
+      check_constraint(:stream_version, "jidoka_actors_stream_version_positive",
+        check: "stream_version > 0"
+      )
+
+      check_constraint(:definition_version, "jidoka_actors_definition_version_positive",
+        check: "definition_version > 0"
+      )
+
+      check_constraint(:definition_status, "jidoka_actors_definition_status",
+        check: "definition_status IN ('ready', 'reset_pending')"
+      )
+
+      check_constraint(:definition_status, "jidoka_actors_pending_disabled",
+        check: "definition_status <> 'reset_pending' OR enabled = false"
+      )
     end
   end
 
@@ -42,14 +62,18 @@ defmodule Jidoka.Actors.Actor do
       id: {:varchar, 255},
       name: {:varchar, 255},
       activation: {:varchar, 255},
-      version: :integer
+      stream_version: :integer,
+      definition_version: :integer,
+      definition_status: {:varchar, 255}
     )
 
     migration_defaults(
       description: ~s(""),
       enabled: "false",
       activation: ~s("lazy"),
-      version: "1",
+      stream_version: "1",
+      definition_version: "1",
+      definition_status: ~s("ready"),
       inserted_at: "nil",
       updated_at: "nil"
     )
@@ -71,12 +95,24 @@ defmodule Jidoka.Actors.Actor do
         :initial_state,
         :enabled,
         :activation,
-        :version
+        :stream_version,
+        :definition_version,
+        :definition_status
       ])
     end
 
     update :update do
-      accept([:name, :description, :definition, :initial_state, :enabled, :activation, :version])
+      accept([
+        :name,
+        :description,
+        :definition,
+        :initial_state,
+        :enabled,
+        :activation,
+        :stream_version,
+        :definition_version,
+        :definition_status
+      ])
     end
   end
 
@@ -108,10 +144,22 @@ defmodule Jidoka.Actors.Actor do
       constraints(one_of: [:eager, :lazy])
     end
 
-    attribute :version, :integer do
+    attribute :stream_version, :integer do
       allow_nil?(false)
       default(1)
       constraints(min: 1)
+    end
+
+    attribute :definition_version, :integer do
+      allow_nil?(false)
+      default(1)
+      constraints(min: 1)
+    end
+
+    attribute :definition_status, :atom do
+      allow_nil?(false)
+      default(:ready)
+      constraints(one_of: [:ready, :reset_pending])
     end
 
     create_timestamp(:inserted_at)

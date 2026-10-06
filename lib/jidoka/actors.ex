@@ -16,7 +16,9 @@ defmodule Jidoka.Actors do
   @type actor_status :: :saved | :pending | :dormant | :running | :unavailable
   @type stored_view :: %{
           required(:document) => map(),
-          required(:version) => pos_integer(),
+          required(:stream_version) => pos_integer(),
+          required(:definition_version) => pos_integer(),
+          required(:definition_status) => :ready | :reset_pending,
           required(:enabled) => boolean(),
           required(:activation) => :eager | :lazy
         }
@@ -64,8 +66,12 @@ defmodule Jidoka.Actors do
 
   def create_and_enable(attrs, opts) when is_list(opts) do
     with :ok <- keyword_options(opts, "Actor create and enable options"),
-         {:ok, created} <- create(attrs, Keyword.delete(opts, :expected_version)),
-         do: enable(created.id, Keyword.put(opts, :expected_version, created.stored.version))
+         {:ok, created} <- create(attrs, Keyword.delete(opts, :expected_stream_version)),
+         do:
+           enable(
+             created.id,
+             Keyword.put(opts, :expected_stream_version, created.stored.stream_version)
+           )
   end
 
   def create_and_enable(_attrs, _opts),
@@ -78,8 +84,7 @@ defmodule Jidoka.Actors do
   def revise(id, attrs, opts) when is_binary(id) and is_map(attrs) and is_list(opts) do
     with :ok <- keyword_options(opts, "Actor revision options"),
          {:ok, current} <- Store.get(id),
-         {:ok, derived} <-
-           Lowerer.lower(attrs, activation: Keyword.get(opts, :activation, current.activation)),
+         {:ok, derived} <- Lowerer.lower(attrs, activation: current.activation),
          :ok <- matching_identity(id, derived.id),
          {:ok, actor} <- Store.revise(derived, command_opts(opts)) do
       view(actor, opts)
@@ -192,7 +197,7 @@ defmodule Jidoka.Actors do
 
   def call(id, signal_type, input, opts)
       when is_binary(id) and is_binary(signal_type) and is_map(input) and is_list(opts) do
-    with {:ok, %StoredActor{enabled: true} = actor} <- Store.get(id),
+    with {:ok, %StoredActor{definition_status: :ready, enabled: true} = actor} <- Store.get(id),
          {:ok, derived} <- Lowerer.lower(actor),
          {:ok, route} <- route(StoredActor.document(actor), signal_type),
          {:ok, input} <-
@@ -200,8 +205,14 @@ defmodule Jidoka.Actors do
          {:ok, signal} <- Signal.new(signal_type, input, source: "/jidoka") do
       Runtime.call(derived, signal, runtime_opts(opts))
     else
-      {:ok, %StoredActor{}} -> {:error, :actor_not_found}
-      {:error, _reason} = error -> error
+      {:ok, %StoredActor{definition_status: :reset_pending}} ->
+        {:error, :actor_definition_pending}
+
+      {:ok, %StoredActor{}} ->
+        {:error, :actor_not_found}
+
+      {:error, _reason} = error ->
+        error
     end
   end
 
@@ -247,7 +258,9 @@ defmodule Jidoka.Actors do
       status: actor_status(stored.enabled, observation, runtime_error),
       stored: %{
         document: derived.document,
-        version: stored.version,
+        stream_version: stored.stream_version,
+        definition_version: stored.definition_version,
+        definition_status: stored.definition_status,
         enabled: stored.enabled,
         activation: stored.activation
       },
@@ -314,7 +327,7 @@ defmodule Jidoka.Actors do
   defp runtime_opts(opts),
     do: Keyword.take(opts, [:jido, :topology_id, :timeout, :on_step, :context])
 
-  defp command_opts(opts), do: Keyword.take(opts, [:expected_version])
+  defp command_opts(opts), do: Keyword.take(opts, [:expected_stream_version])
 
   defp keyword_options(opts, subject) do
     if Keyword.keyword?(opts), do: :ok, else: Authoring.error("#{subject} must be a keyword list")

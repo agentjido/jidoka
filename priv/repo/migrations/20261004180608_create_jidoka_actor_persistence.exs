@@ -32,13 +32,31 @@ defmodule Jidoka.Repo.Migrations.CreateJidokaActorPersistence do
       add :initial_state, :map, null: false, default: %{}
       add :enabled, :boolean, null: false, default: false
       add :activation, :string, null: false, default: "lazy"
-      add :version, :integer, null: false, default: 1
+      add :stream_version, :integer, null: false, default: 1
+      add :definition_version, :integer, null: false, default: 1
+      add :definition_status, :string, null: false, default: "ready"
 
       timestamps(type: :utc_datetime_usec)
     end
 
     create constraint(:jidoka_actors, :jidoka_actors_activation,
              check: "activation IN ('eager', 'lazy')"
+           )
+
+    create constraint(:jidoka_actors, :jidoka_actors_stream_version_positive,
+             check: "stream_version > 0"
+           )
+
+    create constraint(:jidoka_actors, :jidoka_actors_definition_version_positive,
+             check: "definition_version > 0"
+           )
+
+    create constraint(:jidoka_actors, :jidoka_actors_definition_status,
+             check: "definition_status IN ('ready', 'reset_pending')"
+           )
+
+    create constraint(:jidoka_actors, :jidoka_actors_pending_disabled,
+             check: "definition_status <> 'reset_pending' OR enabled = false"
            )
 
     create index(:jidoka_actors, [:enabled, :activation])

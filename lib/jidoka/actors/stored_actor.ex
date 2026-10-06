@@ -14,7 +14,9 @@ defmodule Jidoka.Actors.StoredActor do
     :initial_state,
     :enabled,
     :activation,
-    :version,
+    :stream_version,
+    :definition_version,
+    :definition_status,
     :inserted_at,
     :updated_at
   ]
@@ -28,7 +30,9 @@ defmodule Jidoka.Actors.StoredActor do
           initial_state: map(),
           enabled: boolean(),
           activation: :eager | :lazy,
-          version: pos_integer(),
+          stream_version: pos_integer(),
+          definition_version: pos_integer(),
+          definition_status: :ready | :reset_pending,
           inserted_at: DateTime.t(),
           updated_at: DateTime.t()
         }
@@ -50,7 +54,9 @@ defmodule Jidoka.Actors.StoredActor do
       initial_state: document["initial_state"],
       enabled: false,
       activation: activation,
-      version: 1
+      stream_version: 1,
+      definition_version: 1,
+      definition_status: :ready
     }
   end
 
@@ -76,10 +82,34 @@ defmodule Jidoka.Actors.StoredActor do
   def comparable(%__MODULE__{} = actor), do: Map.from_struct(actor)
 
   @doc false
-  @spec revised_attributes(map(), :eager | :lazy, pos_integer()) :: map()
-  def revised_attributes(document, activation, version) do
+  @spec canonical(t()) :: map()
+  def canonical(%__MODULE__{} = actor) do
+    actor
+    |> comparable()
+    |> Map.drop([:inserted_at, :updated_at])
+  end
+
+  @doc false
+  @spec revised_attributes(
+          map(),
+          :eager | :lazy,
+          pos_integer(),
+          pos_integer(),
+          :ready | :reset_pending
+        ) :: map()
+  def revised_attributes(
+        document,
+        activation,
+        stream_version,
+        definition_version,
+        definition_status
+      ) do
     document
     |> attributes_from_document(activation)
-    |> Map.put(:version, version)
+    |> Map.merge(%{
+      stream_version: stream_version,
+      definition_version: definition_version,
+      definition_status: definition_status
+    })
   end
 end

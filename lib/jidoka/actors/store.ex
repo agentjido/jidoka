@@ -23,6 +23,8 @@ defmodule Jidoka.Actors.Store do
   @enabled ActorEvent.enabled_type()
   @disabled ActorEvent.disabled_type()
   @archived ActorEvent.archived_type()
+  @activation_changed ActorEvent.activation_changed_type()
+  @definition_prepared ActorEvent.definition_prepared_type()
   @event_version ActorEvent.event_version()
   @storage_error :actor_storage_error
   @transaction_error_key {__MODULE__, :transaction_error}
@@ -101,7 +103,7 @@ defmodule Jidoka.Actors.Store do
       transact(fn ->
         with :ok <- @backend.lock_writer([actor.id]),
              {:ok, current} <- read_for_update(actor.id),
-             :ok <- expected_version(current, opts),
+             :ok <- expected_stream_version(current, opts),
              {:ok, revised} <- revise_in_transaction(current, actor, opts) do
           revised
         end
@@ -121,7 +123,8 @@ defmodule Jidoka.Actors.Store do
       transact(fn ->
         with :ok <- @backend.lock_writer([id]),
              {:ok, actor} <- read_for_update(id),
-             :ok <- expected_version(actor, opts) do
+             :ok <- expected_stream_version(actor, opts),
+             :ok <- definition_ready(actor) do
           if actor.enabled do
             actor
           else
@@ -153,7 +156,7 @@ defmodule Jidoka.Actors.Store do
     transact(fn ->
       with :ok <- @backend.lock_writer([id]),
            {:ok, actor} <- read_for_update(id),
-           :ok <- expected_version(actor, opts) do
+           :ok <- expected_stream_version(actor, opts) do
         if actor.enabled do
           disable_in_transaction(actor, opts)
         else
@@ -165,6 +168,53 @@ defmodule Jidoka.Actors.Store do
   end
 
   def disable(_id, _opts), do: {:error, :actor_not_found}
+
+  @doc false
+  @spec set_activation(String.t(), :eager | :lazy, keyword()) ::
+          {:ok, StoredActor.t()} | {:error, term()}
+  def set_activation(id, activation, opts \\ [])
+
+  def set_activation(id, activation, opts)
+      when is_binary(id) and activation in [:eager, :lazy] and is_list(opts) do
+    transact(fn ->
+      with :ok <- @backend.lock_writer([id]),
+           {:ok, actor} <- read_for_update(id),
+           :ok <- expected_stream_version(actor, opts),
+           :ok <- definition_ready(actor),
+           :ok <- actor_disabled(actor) do
+        if actor.activation == activation do
+          actor
+        else
+          activation_changed_in_transaction(actor, activation, opts)
+        end
+      end
+    end)
+    |> stored_result()
+  end
+
+  def set_activation(_id, _activation, _opts), do: {:error, :invalid_actor_activation}
+
+  @doc false
+  @spec definition_prepared(String.t(), pos_integer(), keyword()) ::
+          {:ok, StoredActor.t()} | {:error, term()}
+  def definition_prepared(id, definition_version, opts \\ [])
+
+  def definition_prepared(id, definition_version, opts)
+      when is_binary(id) and is_integer(definition_version) and definition_version > 0 and
+             is_list(opts) do
+    transact(fn ->
+      with :ok <- @backend.lock_writer([id]),
+           {:ok, actor} <- read_for_update(id),
+           :ok <- expected_stream_version(actor, opts),
+           :ok <- pending_definition(actor, definition_version) do
+        definition_prepared_in_transaction(actor, opts)
+      end
+    end)
+    |> stored_result()
+  end
+
+  def definition_prepared(_id, _definition_version, _opts),
+    do: {:error, :invalid_actor_definition_version}
 
   @doc "Appends an Actor archived event and removes its disabled projection."
   @spec archive(String.t(), keyword()) :: :ok | {:error, term()}
@@ -178,7 +228,8 @@ defmodule Jidoka.Actors.Store do
             already_archived(id, opts)
 
           {:ok, actor} ->
-            with :ok <- expected_version(actor, opts),
+            with :ok <- expected_stream_version(actor, opts),
+                 :ok <- definition_ready(actor),
                  do: archive_in_transaction(actor, opts)
 
           {:error, _reason} = error ->
@@ -244,20 +295,23 @@ defmodule Jidoka.Actors.Store do
   @doc false
   @spec audit_snapshot() :: {:ok, map()} | {:error, term()}
   def audit_snapshot do
-    with {:ok, actors} <- list(),
-         {:ok, events} <- read_events(),
-         {:ok, replayed} <- Replay.replay(events) do
-      {:ok,
-       %{
-         actors: actors,
-         events: Enum.map(events, &event_value/1),
-         replayed: replayed,
-         schema: %{
-           actors: resource_attributes(Actor),
-           events: resource_attributes(ActorEvent)
-         }
-       }}
-    end
+    transact(fn ->
+      with :ok <- @backend.lock_rebuild(),
+           {:ok, actors} <- read_audit_actors(),
+           {:ok, events} <- read_audit_events(),
+           {:ok, replayed} <- replay(events),
+           :ok <- matching_projection(actors, replayed) do
+        %{
+          actors: actors,
+          events: Enum.map(events, &event_value/1),
+          replayed: replayed,
+          schema: %{
+            actors: resource_attributes(Actor),
+            events: resource_attributes(ActorEvent)
+          }
+        }
+      end
+    end)
   rescue
     _exception -> {:error, @storage_error}
   end
@@ -277,89 +331,152 @@ defmodule Jidoka.Actors.Store do
     current_document = current |> StoredActor.from_record() |> StoredActor.document()
 
     cond do
+      current.definition_status != :ready ->
+        halt(:actor_definition_pending)
+
       current.enabled ->
         halt(:actor_must_be_disabled)
 
-      current_document == revised.document and current.activation == revised.activation ->
+      current_document == revised.document ->
         {:ok, current}
 
       true ->
-        revised_version = current.version + 1
+        stream_version = current.stream_version + 1
+        definition_version = current.definition_version + 1
 
-        attrs =
-          StoredActor.revised_attributes(revised.document, revised.activation, revised_version)
+        with {:ok, state_policy, definition_status} <- definition_transition(opts) do
+          attrs =
+            StoredActor.revised_attributes(
+              revised.document,
+              current.activation,
+              stream_version,
+              definition_version,
+              definition_status
+            )
 
-        with {:ok, _event} <-
-               create_event(%{
-                 subject_type: @subject_type,
-                 subject_id: current.id,
-                 subject_version: revised_version,
-                 event_type: @revised,
-                 event_version: @event_version,
-                 data: %{
-                   "definition" => revised.document,
-                   "activation" => Atom.to_string(revised.activation)
-                 },
-                 metadata: %{}
-               }),
-             :ok <- run_step(opts, :after_event),
-             {:ok, actor} <- update_actor(current, Map.drop(attrs, [:id])),
-             :ok <- run_step(opts, :after_projection) do
-          {:ok, actor}
+          with {:ok, _event} <-
+                 create_event(%{
+                   subject_type: @subject_type,
+                   subject_id: current.id,
+                   subject_version: stream_version,
+                   event_type: @revised,
+                   event_version: @event_version,
+                   data:
+                     revised_event_data(
+                       revised.document,
+                       definition_version,
+                       definition_status,
+                       state_policy,
+                       opts
+                     ),
+                   metadata: %{}
+                 }),
+               :ok <- run_step(opts, :after_event),
+               {:ok, actor} <- update_actor(current, Map.drop(attrs, [:id])),
+               :ok <- run_step(opts, :after_projection) do
+            {:ok, actor}
+          end
         end
     end
   end
 
   defp enable_in_transaction(actor, opts) do
-    enabled_version = actor.version + 1
+    stream_version = actor.stream_version + 1
 
     with {:ok, _event} <-
            create_event(%{
              subject_type: @subject_type,
              subject_id: actor.id,
-             subject_version: enabled_version,
+             subject_version: stream_version,
              event_type: @enabled,
              event_version: @event_version,
              data: %{"enabled" => true},
              metadata: %{}
            }),
          :ok <- run_step(opts, :after_event),
-         {:ok, enabled} <- update_actor(actor, %{enabled: true, version: enabled_version}),
+         {:ok, enabled} <-
+           update_actor(actor, %{enabled: true, stream_version: stream_version}),
          :ok <- run_step(opts, :after_projection) do
       enabled
     end
   end
 
   defp disable_in_transaction(actor, opts) do
-    disabled_version = actor.version + 1
+    stream_version = actor.stream_version + 1
 
     with {:ok, _event} <-
            create_event(%{
              subject_type: @subject_type,
              subject_id: actor.id,
-             subject_version: disabled_version,
+             subject_version: stream_version,
              event_type: @disabled,
              event_version: @event_version,
              data: %{"enabled" => false},
              metadata: %{}
            }),
          :ok <- run_step(opts, :after_event),
-         {:ok, disabled} <- update_actor(actor, %{enabled: false, version: disabled_version}),
+         {:ok, disabled} <-
+           update_actor(actor, %{enabled: false, stream_version: stream_version}),
          :ok <- run_step(opts, :after_projection) do
       disabled
+    end
+  end
+
+  defp activation_changed_in_transaction(actor, activation, opts) do
+    stream_version = actor.stream_version + 1
+
+    with {:ok, _event} <-
+           create_event(%{
+             subject_type: @subject_type,
+             subject_id: actor.id,
+             subject_version: stream_version,
+             event_type: @activation_changed,
+             event_version: @event_version,
+             data: %{"activation" => Atom.to_string(activation)},
+             metadata: %{}
+           }),
+         :ok <- run_step(opts, :after_event),
+         {:ok, changed} <-
+           update_actor(actor, %{activation: activation, stream_version: stream_version}),
+         :ok <- run_step(opts, :after_projection) do
+      changed
+    end
+  end
+
+  defp definition_prepared_in_transaction(actor, opts) do
+    stream_version = actor.stream_version + 1
+
+    with {:ok, _event} <-
+           create_event(%{
+             subject_type: @subject_type,
+             subject_id: actor.id,
+             subject_version: stream_version,
+             event_type: @definition_prepared,
+             event_version: @event_version,
+             data: %{
+               "definition_version" => actor.definition_version,
+               "definition_status" => "ready"
+             },
+             metadata: %{}
+           }),
+         :ok <- run_step(opts, :after_event),
+         {:ok, prepared} <-
+           update_actor(actor, %{definition_status: :ready, stream_version: stream_version}),
+         :ok <- run_step(opts, :after_projection) do
+      prepared
     end
   end
 
   defp archive_in_transaction(%Actor{enabled: true}, _opts), do: halt(:actor_must_be_disabled)
 
   defp archive_in_transaction(actor, opts) do
-    archived_version = actor.version + 1
+    stream_version = actor.stream_version + 1
 
     with {:ok, _event} <-
            create_event(%{
              subject_type: @subject_type,
              subject_id: actor.id,
-             subject_version: archived_version,
+             subject_version: stream_version,
              event_type: @archived,
              event_version: @event_version,
              data: %{"archived" => true},
@@ -381,6 +498,8 @@ defmodule Jidoka.Actors.Store do
       event_version: @event_version,
       data: %{
         "definition" => actor.document,
+        "definition_version" => 1,
+        "definition_status" => "ready",
         "enabled" => false,
         "activation" => Atom.to_string(actor.activation)
       },
@@ -452,7 +571,7 @@ defmodule Jidoka.Actors.Store do
   end
 
   defp expected_archived_version(event, opts) do
-    case Keyword.fetch(opts, :expected_version) do
+    case Keyword.fetch(opts, :expected_stream_version) do
       :error ->
         :ok
 
@@ -460,7 +579,7 @@ defmodule Jidoka.Actors.Store do
         :ok
 
       {:ok, expected} ->
-        halt({:actor_version_conflict, event.subject_id, expected, event.subject_version})
+        halt({:actor_stream_version_conflict, event.subject_id, expected, event.subject_version})
     end
   end
 
@@ -505,11 +624,32 @@ defmodule Jidoka.Actors.Store do
     |> Ash.read(domain: Domain, authorize?: false)
   end
 
+  defp read_audit_actors do
+    case Actor |> Ash.Query.sort(:id) |> read_actors() do
+      {:ok, actors} -> {:ok, actors}
+      {:error, reason} -> halt(reason)
+    end
+  end
+
+  defp read_audit_events do
+    case read_events() do
+      {:ok, events} -> {:ok, events}
+      {:error, reason} -> halt(normalize_error(reason))
+    end
+  end
+
   defp replay(events) do
     case Replay.replay(events) do
       {:ok, actors} -> {:ok, actors}
       {:error, reason} -> halt(reason)
     end
+  end
+
+  defp matching_projection(actors, replayed) do
+    live = Enum.map(actors, &StoredActor.canonical/1)
+    rebuilt = Enum.map(replayed, &StoredActor.canonical/1)
+
+    if live == rebuilt, do: :ok, else: halt(:actor_projection_mismatch)
   end
 
   defp event_value(event) do
@@ -595,18 +735,63 @@ defmodule Jidoka.Actors.Store do
     end
   end
 
-  defp expected_version(actor, opts) do
-    case Keyword.fetch(opts, :expected_version) do
+  defp expected_stream_version(actor, opts) do
+    case Keyword.fetch(opts, :expected_stream_version) do
       :error ->
         :ok
 
-      {:ok, expected} when expected == actor.version ->
+      {:ok, expected} when expected == actor.stream_version ->
         :ok
 
       {:ok, expected} ->
-        halt({:actor_version_conflict, actor.id, expected, actor.version})
+        halt({:actor_stream_version_conflict, actor.id, expected, actor.stream_version})
     end
   end
+
+  defp definition_ready(%{definition_status: :ready}), do: :ok
+  defp definition_ready(_actor), do: halt(:actor_definition_pending)
+
+  defp actor_disabled(%{enabled: false}), do: :ok
+  defp actor_disabled(_actor), do: halt(:actor_must_be_disabled)
+
+  defp pending_definition(
+         %{
+           enabled: false,
+           definition_status: :reset_pending,
+           definition_version: definition_version
+         },
+         definition_version
+       ),
+       do: :ok
+
+  defp pending_definition(%{definition_status: :reset_pending}, _version),
+    do: halt(:actor_definition_version_conflict)
+
+  defp pending_definition(_actor, _version), do: halt(:actor_definition_not_pending)
+
+  defp definition_transition(opts) do
+    case Keyword.get(opts, :state_policy, :preserve) do
+      :preserve -> {:ok, :preserve, :ready}
+      :reset -> {:ok, :reset, :reset_pending}
+      policy -> halt({:unsupported_actor_state_policy, policy})
+    end
+  end
+
+  defp revised_event_data(document, definition_version, definition_status, state_policy, opts) do
+    %{
+      "definition" => document,
+      "definition_version" => definition_version,
+      "definition_status" => Atom.to_string(definition_status),
+      "state_policy" => Atom.to_string(state_policy)
+    }
+    |> maybe_put_event_value(
+      "restored_from_definition_version",
+      Keyword.get(opts, :restored_from_definition_version)
+    )
+  end
+
+  defp maybe_put_event_value(data, _key, nil), do: data
+  defp maybe_put_event_value(data, key, value), do: Map.put(data, key, value)
 
   defp stored_result({:ok, %Actor{} = resource}),
     do: {:ok, StoredActor.from_record(resource)}
@@ -635,7 +820,18 @@ defmodule Jidoka.Actors.Store do
   end
 
   defp actor_attribute_keys do
-    [:id, :name, :description, :definition, :initial_state, :enabled, :activation, :version]
+    [
+      :id,
+      :name,
+      :description,
+      :definition,
+      :initial_state,
+      :enabled,
+      :activation,
+      :stream_version,
+      :definition_version,
+      :definition_status
+    ]
   end
 
   defp valid_id?(id), do: byte_size(id) <= 64 and Regex.match?(~r/^[a-z][a-z0-9_-]*$/, id)
