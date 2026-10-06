@@ -147,6 +147,9 @@ defmodule Jidoka.Release.Backup do
             :ok ->
               {:cont, {:ok, [{target, path} | moved]}}
 
+            {:error, :enoent} when path != database ->
+              {:cont, {:ok, moved}}
+
             {:error, reason} ->
               restore_quarantine(moved)
               {:halt, {:error, {:quarantine_failed, reason}}}
