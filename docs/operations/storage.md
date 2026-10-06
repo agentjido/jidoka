@@ -84,7 +84,10 @@ rows.
 Start the packaged Desktop release through `bin/desktop`. The launcher creates
 the data directory, runs the packaged migrations, and then starts the
 application. The SQLite Repo uses `pool_size: 1`. Run only one Desktop
-application against a data directory.
+application against a data directory. The launcher holds one data-root lock
+through migration and the full application lifetime. Desktop migration and
+restore commands use the same lock and fail before database access when another
+process owns it.
 
 When a Desktop migration is pending, the migration service checks the source,
 checks free space, creates a new `VACUUM INTO` backup, validates the backup with
@@ -140,10 +143,11 @@ bin/restore /absolute/path/to/jidoka-backup.sqlite3
 ```
 
 The restore command refuses an application or Repo that is running in its VM.
-It first copies the backup to a staging file and validates it. It moves the
-current database, WAL, and shared-memory files to a quarantine directory. It
-then installs and validates the staged database. If installation validation
-fails, it restores the quarantined database set.
+It also refuses a data root that another process has locked. It first copies the
+backup to a staging file and validates its current migration, columns, indexes,
+and constraints. It moves the current database, WAL, and shared-memory files to
+a quarantine directory. It then installs and validates the staged database. If
+installation validation fails, it restores the quarantined database set.
 
 A Desktop backup contains the SQLite database only. It does not contain logs,
 external files, credentials, or another backup set. Keep a copy outside

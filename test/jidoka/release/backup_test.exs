@@ -100,6 +100,48 @@ defmodule Jidoka.Release.BackupTest do
       assert {:error, :invalid_backup} = Backup.validate(backup)
     end
 
+    test "validation rejects an old Actor schema with current table names", %{root: root} do
+      backup = Path.join(root, "old-actor-schema.sqlite3")
+      {:ok, connection} = Exqlite.Sqlite3.open(backup)
+
+      try do
+        :ok =
+          Exqlite.Sqlite3.execute(
+            connection,
+            "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, inserted_at TEXT)"
+          )
+
+        :ok =
+          Exqlite.Sqlite3.execute(
+            connection,
+            "INSERT INTO schema_migrations (version, inserted_at) VALUES (1, '2026-10-05T00:00:00')"
+          )
+
+        :ok =
+          Exqlite.Sqlite3.execute(
+            connection,
+            "CREATE TABLE jidoka_actors (id TEXT PRIMARY KEY, name TEXT NOT NULL)"
+          )
+
+        :ok =
+          Exqlite.Sqlite3.execute(
+            connection,
+            "CREATE TABLE jidoka_actor_events (id INTEGER PRIMARY KEY)"
+          )
+
+        :ok =
+          Exqlite.Sqlite3.execute(
+            connection,
+            "CREATE TABLE jido_persistence_records (key BLOB PRIMARY KEY, value BLOB NOT NULL, write_token BLOB)"
+          )
+      after
+        :ok = Exqlite.Sqlite3.close(connection)
+      end
+
+      assert {:error, :invalid_backup} = Backup.validate(backup)
+      assert :ok = Backup.validate(backup, validation: :migration_source)
+    end
+
     test "restore validates staging and quarantines the replaced database", %{root: root} do
       assert {:ok, _actor} = Actors.create(ActorDocuments.greeter("first", "First"))
       first = Path.join(root, "first.sqlite3")
@@ -124,7 +166,8 @@ defmodule Jidoka.Release.BackupTest do
       assert {:ok, result} =
                Backup.restore(first,
                  repo: Jidoka.NonRunningRepo,
-                 database: current
+                 database: current,
+                 data_root: root
                )
 
       assert :ok = Backup.validate(current)
@@ -139,7 +182,8 @@ defmodule Jidoka.Release.BackupTest do
       assert {:error, :invalid_backup} =
                Backup.restore(corrupt,
                  repo: Jidoka.NonRunningRepo,
-                 database: current
+                 database: current,
+                 data_root: root
                )
 
       assert Backup.manifest(current).sha256 == before_digest

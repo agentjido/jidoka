@@ -6,7 +6,7 @@ defmodule Jidoka.Release.Backup do
   a validated staging file and keeps the replaced database set in quarantine.
   """
 
-  @required_tables ["jido_persistence_records", "jidoka_actor_events", "jidoka_actors"]
+  alias Jidoka.Release.{DataLock, Schema}
 
   @doc "Creates and validates a new backup without replacing an older backup."
   @spec create(keyword()) :: {:ok, map()} | {:error, term()}
@@ -23,7 +23,7 @@ defmodule Jidoka.Release.Backup do
            :ok <- source_integrity(repo),
            :ok <- ensure_space(database, destination, opts),
            {:ok, _result} <- vacuum_into(repo, temporary),
-           :ok <- validate(temporary),
+           :ok <- validate(temporary, validation_opts(opts)),
            :ok <- File.chmod(temporary, 0o600),
            :ok <- File.rename(temporary, destination) do
         {:ok, manifest(destination)}
@@ -39,22 +39,17 @@ defmodule Jidoka.Release.Backup do
   end
 
   @doc "Validates a backup through a separate read-only SQLite connection."
-  @spec validate(Path.t()) :: :ok | {:error, term()}
-  def validate(path) when is_binary(path) do
+  @spec validate(Path.t(), keyword()) :: :ok | {:error, term()}
+  def validate(path, opts \\ []) when is_binary(path) and is_list(opts) do
+    validation = Keyword.get(opts, :validation, :current)
+
     with true <- File.regular?(path) || {:error, :backup_missing},
          {:ok, connection} <- Exqlite.Sqlite3.open(path, mode: :readonly) do
       try do
         result =
           with {:ok, "ok"} <- scalar(connection, "PRAGMA integrity_check"),
-               {:ok, table_count} <-
-                 scalar(
-                   connection,
-                   "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name IN ('jido_persistence_records', 'jidoka_actor_events', 'jidoka_actors')"
-                 ),
-               true <- table_count == length(@required_tables),
-               {:ok, migration_count} <-
-                 scalar(connection, "SELECT count(*) FROM schema_migrations"),
-               true <- migration_count > 0 do
+               {:ok, catalog} <- Schema.sqlite_catalog(&rows(connection, &1)),
+               :ok <- Schema.validate(catalog, :desktop, validation) do
             :ok
           end
 
@@ -78,6 +73,7 @@ defmodule Jidoka.Release.Backup do
   @spec restore(Path.t(), keyword()) :: {:ok, map()} | {:error, term()}
   def restore(source, opts \\ []) when is_binary(source) do
     repo = Keyword.get(opts, :repo, Jidoka.Storage.repo())
+    database = Keyword.get(opts, :database, Jidoka.Storage.database_path())
 
     cond do
       repo == Jidoka.Storage.repo() and Process.whereis(Jidoka.Supervisor) ->
@@ -87,7 +83,7 @@ defmodule Jidoka.Release.Backup do
         {:error, :repo_running}
 
       true ->
-        restore_stopped(source, opts)
+        DataLock.with_lock(database, opts, fn -> restore_stopped(source, opts) end)
     end
   end
 
@@ -115,13 +111,15 @@ defmodule Jidoka.Release.Backup do
       )
 
     try do
-      with :ok <- validate(source),
+      validation_opts = validation_opts(opts)
+
+      with :ok <- validate(source, validation_opts),
            :ok <- File.mkdir_p(state),
            :ok <- File.cp(source, staging),
            :ok <- File.chmod(staging, 0o600),
-           :ok <- validate(staging),
+           :ok <- validate(staging, validation_opts),
            {:ok, moved} <- quarantine_database(database, quarantine),
-           :ok <- install_staging(staging, database, quarantine, moved) do
+           :ok <- install_staging(staging, database, quarantine, moved, validation_opts) do
         {:ok, %{database: database, quarantine: quarantine, source_sha256: file_digest(source)}}
       else
         {:error, _reason} = error -> error
@@ -159,10 +157,10 @@ defmodule Jidoka.Release.Backup do
     end
   end
 
-  defp install_staging(staging, database, quarantine, moved) do
+  defp install_staging(staging, database, quarantine, moved, validation_opts) do
     case File.rename(staging, database) do
       :ok ->
-        case validate(database) do
+        case validate(database, validation_opts) do
           :ok ->
             :ok
 
@@ -242,6 +240,26 @@ defmodule Jidoka.Release.Backup do
       end
     end
   end
+
+  defp rows(connection, sql) do
+    with {:ok, statement} <- Exqlite.Sqlite3.prepare(connection, sql) do
+      try do
+        collect_rows(connection, statement, [])
+      after
+        Exqlite.Sqlite3.release(connection, statement)
+      end
+    end
+  end
+
+  defp collect_rows(connection, statement, rows) do
+    case Exqlite.Sqlite3.step(connection, statement) do
+      {:row, row} -> collect_rows(connection, statement, [row | rows])
+      :done -> {:ok, Enum.reverse(rows)}
+      _other -> {:error, :invalid_result}
+    end
+  end
+
+  defp validation_opts(opts), do: Keyword.take(opts, [:validation])
 
   defp default_destination(database) do
     root = database |> Path.dirname() |> Path.dirname()

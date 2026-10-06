@@ -1,0 +1,51 @@
+#!/bin/sh
+
+jidoka_lock_cleanup() {
+  if [ -n "${JIDOKA_DATA_LOCK_PATH:-}" ] && [ -f "$JIDOKA_DATA_LOCK_PATH/pid" ]; then
+    lock_owner=$(sed -n '1p' "$JIDOKA_DATA_LOCK_PATH/pid")
+
+    if [ "$lock_owner" = "${JIDOKA_DATA_LOCK_OWNER:-}" ]; then
+      rm "$JIDOKA_DATA_LOCK_PATH/pid"
+      rmdir "$JIDOKA_DATA_LOCK_PATH" 2>/dev/null || true
+    fi
+  fi
+}
+
+jidoka_lock_acquire() {
+  data_root=$1
+  lock_path="$data_root/.jidoka.lock"
+
+  if ! mkdir "$lock_path" 2>/dev/null; then
+    if [ ! -f "$lock_path/pid" ]; then
+      echo "Jidoka data root is locked" >&2
+      return 1
+    fi
+
+    lock_owner=$(sed -n '1p' "$lock_path/pid")
+
+    case "$lock_owner" in
+      ''|*[!0-9]*)
+        echo "Jidoka data root has an invalid lock" >&2
+        return 1
+        ;;
+    esac
+
+    if kill -0 "$lock_owner" 2>/dev/null; then
+      echo "Jidoka data root is already in use by process $lock_owner" >&2
+      return 1
+    fi
+
+    rm "$lock_path/pid"
+    rmdir "$lock_path"
+
+    if ! mkdir "$lock_path" 2>/dev/null; then
+      echo "Jidoka data root lock changed during acquisition" >&2
+      return 1
+    fi
+  fi
+
+  printf '%s\n' "$$" >"$lock_path/pid"
+  export JIDOKA_DATA_LOCK_PATH="$lock_path"
+  export JIDOKA_DATA_LOCK_OWNER="$$"
+  trap jidoka_lock_cleanup EXIT HUP INT TERM
+}

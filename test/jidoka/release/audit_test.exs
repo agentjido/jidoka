@@ -29,7 +29,13 @@ defmodule Jidoka.Release.AuditTest do
     assert manifest.checkpoint_count == 1
     assert manifest.actor_digest == manifest.replay_digest
 
-    for field <- [:actor_digest, :event_digest, :replay_digest, :checkpoint_digest] do
+    for field <- [
+          :schema_fingerprint,
+          :actor_digest,
+          :event_digest,
+          :replay_digest,
+          :checkpoint_digest
+        ] do
       assert manifest[field] =~ ~r/^[a-f0-9]{64}$/
     end
 

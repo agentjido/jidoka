@@ -2,9 +2,86 @@ defmodule Jidoka.Release.SchemaCheckTest do
   use Jidoka.StorageCase, async: false
 
   alias Jidoka.Release.Migrator
+  alias Jidoka.Release.Schema
 
   test "the selected migrated schema passes the startup check" do
     assert :ok = Migrator.schema_check()
+
+    assert {:ok, catalog} =
+             Schema.catalog(Repo, &Ecto.Adapters.SQL.query/3, Jidoka.Storage.target())
+
+    assert :ok = Schema.validate(catalog, Jidoka.Storage.target(), :current)
+
+    missing_index =
+      update_in(catalog.indexes, fn indexes ->
+        Enum.reject(indexes, &(&1.name == "jidoka_actor_events_subject_version_index"))
+      end)
+
+    assert {:error, :required_indexes} =
+             Schema.validate(missing_index, Jidoka.Storage.target(), :current)
+
+    wrong_column_type =
+      put_in(
+        catalog,
+        [:column_details, "jidoka_actors", "stream_version", :type],
+        "text"
+      )
+
+    assert {:error, :column_contracts} =
+             Schema.validate(wrong_column_type, Jidoka.Storage.target(), :current)
+
+    nullable_column =
+      put_in(
+        catalog,
+        [:column_details, "jidoka_actors", "definition", :nullable],
+        true
+      )
+
+    assert {:error, :column_contracts} =
+             Schema.validate(nullable_column, Jidoka.Storage.target(), :current)
+
+    wrong_default =
+      put_in(
+        catalog,
+        [:column_details, "jidoka_actors", "definition_status", :default],
+        "'pending'"
+      )
+
+    assert {:error, :column_contracts} =
+             Schema.validate(wrong_default, Jidoka.Storage.target(), :current)
+
+    wrong_primary_key = put_in(catalog, [:primary_keys, "jidoka_actors"], ["name"])
+
+    assert {:error, :primary_keys} =
+             Schema.validate(wrong_primary_key, Jidoka.Storage.target(), :current)
+
+    wrong_index =
+      update_in(catalog.indexes, fn indexes ->
+        Enum.map(indexes, fn
+          %{name: "jidoka_actor_events_subject_version_index"} = index ->
+            %{index | definition: "CREATE UNIQUE INDEX ON jidoka_actor_events (event_type)"}
+
+          index ->
+            index
+        end)
+      end)
+
+    assert {:error, :required_indexes} =
+             Schema.validate(wrong_index, Jidoka.Storage.target(), :current)
+
+    wrong_constraint =
+      update_in(catalog.constraints, fn constraints ->
+        Enum.map(constraints, fn
+          %{name: "jidoka_actors_stream_version_positive"} = constraint ->
+            %{constraint | definition: "CHECK (stream_version >= 0)"}
+
+          constraint ->
+            constraint
+        end)
+      end)
+
+    assert {:error, :required_constraints} =
+             Schema.validate(wrong_constraint, Jidoka.Storage.target(), :current)
   end
 
   test "pending migrations and missing tables stop startup" do

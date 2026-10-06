@@ -50,7 +50,7 @@ defmodule Jidoka.Release.MigratorTest do
     test "pending migration creates and validates a backup before it changes data", context do
       runner = fn repo, path ->
         assert File.regular?(context.backup)
-        assert :ok = Backup.validate(context.backup)
+        assert :ok = Backup.validate(context.backup, validation: :migration_source)
         Ecto.Migrator.run(repo, path, :up, all: true)
       end
 
@@ -62,7 +62,7 @@ defmodule Jidoka.Release.MigratorTest do
               }} = run_migrator(context, runner)
 
       assert backup == context.backup
-      assert :ok = Backup.validate(backup)
+      assert :ok = Backup.validate(backup, validation: :migration_source)
 
       start_repo!()
 
@@ -85,7 +85,7 @@ defmodule Jidoka.Release.MigratorTest do
 
       runner = fn repo, _path ->
         assert File.regular?(context.backup)
-        assert :ok = Backup.validate(context.backup)
+        assert :ok = Backup.validate(context.backup, validation: :migration_source)
 
         Ecto.Adapters.SQL.query!(
           repo,

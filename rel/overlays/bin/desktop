@@ -5,11 +5,14 @@ script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
 release_root=$(CDPATH= cd -- "$script_dir/.." && pwd -P)
 data_root=${JIDO_HOME:-"${HOME}/.jido"}
 
+. "$script_dir/jidoka_lock"
+
 mkdir -p "$data_root/state"
 data_root=$(CDPATH= cd -- "$data_root" && pwd -P)
 
 export JIDO_HOME="$data_root"
 export JIDOKA_TARGET=desktop
+jidoka_lock_acquire "$data_root"
 
 "$release_root/bin/jidoka_desktop" eval 'Jidoka.Release.migrate()'
-exec "$release_root/bin/jidoka_desktop" start
+"$release_root/bin/jidoka_desktop" start

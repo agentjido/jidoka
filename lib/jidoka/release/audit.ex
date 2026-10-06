@@ -7,6 +7,7 @@ defmodule Jidoka.Release.Audit do
   """
 
   alias Jidoka.Actors.{Store, StoredActor}
+  alias Jidoka.Release.Schema
 
   @doc "Reads the selected database and returns a redacted evidence manifest."
   @spec run() :: {:ok, map()} | {:error, term()}
@@ -16,6 +17,9 @@ defmodule Jidoka.Release.Audit do
     with {:ok, snapshot} <- Store.audit_snapshot(),
          :ok <- event_continuity(snapshot.events),
          {:ok, versions} <- migration_versions(repo),
+         {:ok, catalog} <-
+           Schema.catalog(repo, &Ecto.Adapters.SQL.query/3, Jidoka.Storage.target()),
+         :ok <- Schema.validate(catalog, Jidoka.Storage.target(), :current),
          {:ok, checkpoints} <- Jidoka.Storage.checkpoint_records() do
       {:ok,
        %{
@@ -27,7 +31,7 @@ defmodule Jidoka.Release.Audit do
          event_count: length(snapshot.events),
          checkpoint_count: length(checkpoints),
          event_continuity: true,
-         schema_fingerprint: digest(schema_value(versions, snapshot.schema)),
+         schema_fingerprint: digest(schema_value(versions, snapshot.schema, catalog)),
          actor_digest: digest(Enum.map(snapshot.actors, &StoredActor.canonical/1)),
          event_digest: digest(snapshot.events),
          replay_digest: digest(Enum.map(snapshot.replayed, &StoredActor.canonical/1)),
@@ -67,12 +71,13 @@ defmodule Jidoka.Release.Audit do
     %{key: record.key, value: record.value, write_token: record.write_token}
   end
 
-  defp schema_value(versions, resource_schema) do
+  defp schema_value(versions, resource_schema, catalog) do
     %{
       migration_versions: versions,
       actors: resource_schema.actors,
       events: resource_schema.events,
-      checkpoints: [:key, :value, :write_token]
+      checkpoints: [:key, :value, :write_token],
+      live_catalog: catalog
     }
   end
 

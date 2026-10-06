@@ -6,7 +6,7 @@ defmodule Jidoka.Release.Migrator do
   before it changes an existing schema.
   """
 
-  alias Jidoka.Release.Backup
+  alias Jidoka.Release.{Backup, Schema}
   alias Jidoka.Actors.Store
 
   @actor_query "SELECT id, name, description, definition, initial_state, enabled, activation, stream_version, definition_version, definition_status, inserted_at, updated_at FROM jidoka_actors WHERE 1 = 0"
@@ -70,6 +70,7 @@ defmodule Jidoka.Release.Migrator do
     with :ok <- Store.transaction_contract(),
          :ok <- check_migrations(migrations.()),
          :ok <- check_queries(repo, query),
+         :ok <- Schema.check(repo, query, Jidoka.Storage.target()),
          :ok <- check_integrity(repo, query) do
       :ok
     end
@@ -147,7 +148,11 @@ defmodule Jidoka.Release.Migrator do
   defp prepare_backup(repo, _pending, opts) do
     if desktop?() and existing_desktop_schema?(repo) do
       backup_opts =
-        [repo: repo, database: Keyword.get(opts, :database, Jidoka.Storage.database_path())]
+        [
+          repo: repo,
+          database: Keyword.get(opts, :database, Jidoka.Storage.database_path()),
+          validation: :migration_source
+        ]
         |> maybe_put(:destination, Keyword.get(opts, :backup_destination))
         |> maybe_put(:available_bytes, Keyword.get(opts, :available_bytes))
 
@@ -187,7 +192,9 @@ defmodule Jidoka.Release.Migrator do
   defp restore_after_failure(repo, backup, reason, opts) do
     restore_opts = [
       repo: repo,
-      database: Keyword.get(opts, :database, Jidoka.Storage.database_path())
+      database: Keyword.get(opts, :database, Jidoka.Storage.database_path()),
+      data_root: Keyword.get(opts, :root),
+      validation: :migration_source
     ]
 
     case Backup.restore(backup.path, restore_opts) do
