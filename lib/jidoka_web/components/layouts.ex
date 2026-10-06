@@ -37,7 +37,7 @@ defmodule JidokaWeb.Layouts do
     ~H"""
     <header class="navbar border-b border-base-300 bg-base-100 px-4 sm:px-6 lg:px-8">
       <div class="mx-auto flex w-full max-w-screen-2xl items-center justify-between">
-        <a href={~p"/actors"} class="btn btn-ghost h-auto gap-3 px-2">
+        <.link navigate={~p"/actors"} class="btn btn-ghost h-auto gap-3 px-2">
           <span class="avatar avatar-placeholder">
             <span class="w-9 rounded-box bg-neutral text-neutral-content">
               <span class="text-sm font-bold">J</span>
@@ -47,10 +47,16 @@ defmodule JidokaWeb.Layouts do
             <span class="block text-left text-sm font-semibold">Jidoka</span>
             <span class="block text-left text-xs font-normal uppercase opacity-50">Actor server</span>
           </span>
-        </a>
+        </.link>
         <ul class="menu menu-horizontal items-center gap-1 p-0">
           <li>
-            <a href={~p"/actors"} class="btn btn-ghost btn-sm">Actors</a>
+            <.link navigate={~p"/actors"} class="btn btn-ghost btn-sm">Actors</.link>
+          </li>
+          <li>
+            <.link navigate={~p"/actions"} class="btn btn-ghost btn-sm">Actions</.link>
+          </li>
+          <li>
+            <.link navigate={~p"/system"} class="btn btn-ghost btn-sm">System</.link>
           </li>
           <li>
             <.theme_toggle />

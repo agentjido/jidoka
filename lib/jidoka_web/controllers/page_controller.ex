@@ -2,6 +2,6 @@ defmodule JidokaWeb.PageController do
   use JidokaWeb, :controller
 
   def home(conn, _params) do
-    render(conn, :home)
+    redirect(conn, to: ~p"/actors")
   end
 end

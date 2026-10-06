@@ -1,0 +1,271 @@
+<Layouts.app flash={@flash}>
+  <div id="action-workbench" class="space-y-4">
+    <header class="rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm">
+      <p class="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-primary">
+        Action workbench
+      </p>
+      <h1 class="text-2xl font-semibold tracking-tight">Inspect and test Actions</h1>
+      <p class="mt-1 max-w-2xl text-sm text-base-content/60">
+        Actions are trusted, in-memory behavior units. Actor definitions select them by stable ID.
+      </p>
+    </header>
+
+    <div class="grid min-h-[42rem] gap-4 xl:grid-cols-[17rem_minmax(0,1fr)_23rem]">
+      <aside id="action-library" class="rounded-xl border border-base-300 bg-base-100 shadow-sm">
+        <div class="border-b border-base-300 p-4">
+          <h2 class="font-semibold">Actions</h2>
+          <p class="text-xs text-base-content/60">{length(@actions)} registered contracts</p>
+        </div>
+        <nav
+          id="actions"
+          phx-update="stream"
+          aria-label="Registered Actions"
+          class="space-y-1 p-2"
+        >
+          <.link
+            :for={{dom_id, action} <- @streams.actions}
+            id={dom_id}
+            patch={action_path(action)}
+            class={[
+              "block rounded-lg px-3 py-2.5 transition hover:bg-base-200",
+              @selected_action && @selected_action["id"] == action["id"] &&
+                "bg-base-200 ring-1 ring-base-300"
+            ]}
+          >
+            <span class="block text-sm font-semibold">{action["name"]}</span>
+            <span class="block break-all font-mono text-[0.68rem] opacity-55">{action["id"]}</span>
+          </.link>
+        </nav>
+      </aside>
+
+      <main
+        :if={@selected_action}
+        id="action-inspector"
+        class="min-w-0 space-y-5 rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm"
+      >
+        <header class="border-b border-base-300 pb-4">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="badge badge-info badge-sm">Action</span>
+            <h2 class="text-xl font-semibold">{@selected_action["name"]}</h2>
+          </div>
+          <p class="mt-1 break-all font-mono text-xs text-base-content/50">
+            {@selected_action["id"]}
+          </p>
+          <p class="mt-3 text-sm text-base-content/65">{@selected_action["description"]}</p>
+        </header>
+
+        <section id="action-contract" class="space-y-3">
+          <div>
+            <h3 class="font-semibold">Input contract</h3>
+            <p class="text-sm text-base-content/55">
+              Validated parameters accepted by this Action.
+            </p>
+          </div>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <article
+              :for={{field, schema} <- schema_properties(@selected_action)}
+              id={"action-input-#{field}"}
+              class="rounded-lg border border-base-300 bg-base-200/40 p-3"
+            >
+              <div class="flex items-center justify-between gap-2">
+                <h4 class="font-mono text-sm font-semibold">{field}</h4>
+                <span class="badge badge-ghost badge-sm">{schema["type"]}</span>
+              </div>
+              <p :if={Map.has_key?(schema, "default")} class="mt-2 text-xs text-base-content/55">
+                Default: <span class="font-mono">{inspect(schema["default"])}</span>
+              </p>
+            </article>
+            <.empty_state :if={schema_properties(@selected_action) == []}>
+              This Action has no input fields.
+            </.empty_state>
+          </div>
+          <div
+            id="action-output-schema"
+            class="rounded-lg border border-base-300 bg-base-200/40 p-3"
+          >
+            <p class="text-xs font-semibold uppercase tracking-wide text-base-content/55">
+              Output schema
+            </p>
+            <p class="mt-1 font-mono text-xs">
+              {if(@selected_action["output_schema"],
+                do: encode_json(@selected_action["output_schema"]),
+                else: "No declared output schema"
+              )}
+            </p>
+          </div>
+        </section>
+
+        <section id="action-state-contract" class="space-y-3">
+          <div>
+            <h3 class="font-semibold">State contract</h3>
+            <p class="text-sm text-base-content/55">
+              Required reads, writes, and write refinements.
+            </p>
+          </div>
+          <div class="grid gap-3 lg:grid-cols-3">
+            <div class="rounded-xl border border-base-300 p-4">
+              <p class="text-xs font-semibold uppercase tracking-wide text-base-content/55">
+                Reads
+              </p>
+              <ul id="action-state-reads" class="mt-3 space-y-2">
+                <li
+                  :for={{field, types} <- requirements(@selected_action, "reads")}
+                  class="flex items-center justify-between gap-2 text-sm"
+                >
+                  <span class="font-mono">{field}</span>
+                  <span class="text-xs text-base-content/55">{Enum.join(types, " | ")}</span>
+                </li>
+              </ul>
+            </div>
+            <div class="rounded-xl border border-base-300 p-4">
+              <p class="text-xs font-semibold uppercase tracking-wide text-base-content/55">
+                Writes
+              </p>
+              <ul id="action-state-writes" class="mt-3 space-y-2">
+                <li
+                  :for={{field, types} <- requirements(@selected_action, "writes")}
+                  class="flex items-center justify-between gap-2 text-sm"
+                >
+                  <span class="font-mono">{field}</span>
+                  <span class="text-xs text-base-content/55">{Enum.join(types, " | ")}</span>
+                </li>
+              </ul>
+            </div>
+            <div class="rounded-xl border border-base-300 p-4">
+              <p class="text-xs font-semibold uppercase tracking-wide text-base-content/55">
+                Write refinements
+              </p>
+              <ul id="action-write-refinements" class="mt-3 space-y-2">
+                <li :for={{field, rules} <- refinements(@selected_action)} class="text-sm">
+                  <span class="font-mono">{field}</span>
+                  <span class="mt-1 block text-xs text-base-content/55">{Enum.join(rules, ", ")}</span>
+                </li>
+                <li :if={refinements(@selected_action) == []} class="text-sm text-base-content/50">
+                  No added refinements
+                </li>
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <section id="action-usage" class="rounded-xl border border-base-300">
+          <header class="flex items-center justify-between border-b border-base-300 p-4">
+            <div>
+              <h3 class="font-semibold">Used by Actors</h3>
+              <p class="text-sm text-base-content/55">
+                Stored definitions that route Signals here.
+              </p>
+            </div>
+            <span class="badge badge-ghost">{length(@usage)}</span>
+          </header>
+          <div id="action-usage-items" phx-update="stream" class="divide-y divide-base-300">
+            <.empty_state :if={@usage == []} id="action-usage-empty">
+              No Actor uses this Action.
+            </.empty_state>
+            <.link
+              :for={{dom_id, actor} <- @streams.usage}
+              id={dom_id}
+              navigate={~p"/actors/#{actor.id}/derived"}
+              class="flex items-center justify-between gap-3 p-4 transition hover:bg-base-200/60"
+            >
+              <div>
+                <p class="text-sm font-semibold">{actor.name}</p>
+                <p class="font-mono text-xs text-base-content/50">
+                  {Enum.join(actor.routes, ", ")}
+                </p>
+              </div>
+              <.status_badge status={actor.status} />
+            </.link>
+          </div>
+        </section>
+
+        <details id="raw-action-contract" class="group rounded-xl border border-base-300">
+          <summary class="flex cursor-pointer list-none items-center justify-between p-4">
+            <div>
+              <h3 class="font-semibold">Raw Action contract</h3>
+              <p class="text-sm text-base-content/55">JSON-safe library description.</p>
+            </div>
+            <.icon name="hero-chevron-down" class="size-4 transition group-open:rotate-180" />
+          </summary>
+          <div class="border-t border-base-300 p-4">
+            <.json_panel
+              id="action-contract-json"
+              title="Action contract"
+              description="Registered executable contract."
+              source="derived"
+              json={encode_json(@selected_action)}
+            />
+          </div>
+        </details>
+      </main>
+
+      <aside :if={@selected_action} class="space-y-4">
+        <section
+          id="action-test-runner"
+          class="rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm"
+        >
+          <header>
+            <p class="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+              In-memory runner
+            </p>
+            <h2 class="mt-1 text-lg font-semibold">Test this Action</h2>
+            <p class="mt-1 text-xs leading-5 text-base-content/55">
+              This test does not route a Signal and does not change an Actor or Runtime process.
+            </p>
+          </header>
+          <.form
+            for={@runner_form}
+            id="action-runner-form"
+            phx-submit="run-action"
+            class="mt-4 space-y-3"
+          >
+            <.input
+              field={@runner_form[:input]}
+              type="textarea"
+              label="Action input"
+              rows="7"
+              spellcheck="false"
+              class="textarea textarea-bordered w-full font-mono text-xs"
+            />
+            <.input
+              field={@runner_form[:state]}
+              type="textarea"
+              label="State before"
+              rows="9"
+              spellcheck="false"
+              class="textarea textarea-bordered w-full font-mono text-xs"
+            />
+            <button id="run-action" type="submit" class="btn btn-neutral w-full">
+              <.icon name="hero-play" class="size-4" /> Run in memory
+            </button>
+          </.form>
+        </section>
+
+        <section
+          :if={@run_result}
+          id="action-run-result"
+          class="space-y-3 rounded-xl border border-success/30 bg-success/5 p-4 shadow-sm"
+        >
+          <header>
+            <p class="text-xs font-semibold uppercase tracking-wide text-success">Completed</p>
+            <h2 class="mt-1 font-semibold">State transition</h2>
+          </header>
+          <.json_panel
+            id="action-state-before"
+            title="State before"
+            description="Supplied in-memory state."
+            source="runtime"
+            json={encode_json(@run_result.state_before)}
+          />
+          <.json_panel
+            id="action-state-after"
+            title="State after"
+            description="State returned by the Action."
+            source="runtime"
+            json={encode_json(@run_result.state_after)}
+          />
+        </section>
+      </aside>
+    </div>
+  </div>
+</Layouts.app>

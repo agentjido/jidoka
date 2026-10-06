@@ -14,10 +14,16 @@ defmodule JidokaWeb.ActorWorkbenchLive do
       |> assign(:actions, Jidoka.actions())
       |> assign(:document_form, document_form())
       |> assign(:operation_form, operation_form(nil, nil))
+      |> assign(:revision_form, revision_form(nil))
+      |> assign(:activation_form, activation_form(nil))
+      |> assign(:restore_form, restore_form(nil))
       |> assign(:panel, "stored")
       |> assign(:selected_id, "new")
       |> assign(:selected_actor, nil)
       |> assign(:selected_operation, nil)
+      |> assign(:definition_history, [])
+      |> assign(:event_history, [])
+      |> assign(:comparison, nil)
       |> assign(:responses, %{})
       |> load_actors()
 
@@ -50,6 +56,93 @@ defmodule JidokaWeb.ActorWorkbenchLive do
     end
   end
 
+  def handle_event("enable-actor", _params, socket) do
+    actor_command(socket, "Actor enabled.", fn actor ->
+      Jidoka.enable_actor(actor.id, expected_stream_version: actor.stored.stream_version)
+    end)
+  end
+
+  def handle_event("disable-actor", _params, socket) do
+    actor_command(socket, "Actor disabled.", fn actor ->
+      Jidoka.disable_actor(actor.id, expected_stream_version: actor.stored.stream_version)
+    end)
+  end
+
+  def handle_event("set-activation", %{"intent" => %{"activation" => value}}, socket) do
+    with {:ok, activation} <- activation(value) do
+      actor_command(socket, "Activation intent updated.", fn actor ->
+        Jidoka.set_actor_activation(actor.id, activation,
+          expected_stream_version: actor.stored.stream_version
+        )
+      end)
+    else
+      {:error, reason} -> {:noreply, put_flash(socket, :error, error_message(reason))}
+    end
+  end
+
+  def handle_event(
+        "revise-actor",
+        %{"revision" => %{"json" => json, "state_policy" => policy}},
+        socket
+      ) do
+    with {:ok, document} <- decode_json_object(json, "Actor definition"),
+         {:ok, state_policy} <- state_policy(policy) do
+      actor_command(socket, "Actor definition revised.", fn actor ->
+        Jidoka.revise_actor(actor.id, document,
+          expected_stream_version: actor.stored.stream_version,
+          state_policy: state_policy
+        )
+      end)
+    else
+      {:error, reason} ->
+        {:noreply,
+         socket
+         |> assign(:revision_form, revision_form(json, policy))
+         |> put_flash(:error, error_message(reason))}
+    end
+  end
+
+  def handle_event("compare-definition", %{"version" => version}, socket) do
+    with {version, ""} <- Integer.parse(version),
+         entry when not is_nil(entry) <-
+           Enum.find(socket.assigns.definition_history, &(&1.definition_version == version)),
+         %{stored: %{document: current, definition_version: current_version}} <-
+           socket.assigns.selected_actor do
+      comparison = %{
+        selected_version: version,
+        current_version: current_version,
+        selected_document: entry.document,
+        current_document: current,
+        changed_fields: changed_fields(entry.document, current)
+      }
+
+      {:noreply,
+       socket
+       |> assign(:comparison, comparison)
+       |> assign(:restore_form, restore_form(version))}
+    else
+      _other -> {:noreply, put_flash(socket, :error, "Select a valid definition version.")}
+    end
+  end
+
+  def handle_event(
+        "restore-definition",
+        %{"restore" => %{"definition_version" => version, "state_policy" => policy}},
+        socket
+      ) do
+    with {version, ""} <- Integer.parse(version),
+         {:ok, state_policy} <- state_policy(policy) do
+      actor_command(socket, "Historical definition restored as a new head.", fn actor ->
+        Jidoka.restore_actor(actor.id, version,
+          expected_stream_version: actor.stored.stream_version,
+          state_policy: state_policy
+        )
+      end)
+    else
+      _other -> {:noreply, put_flash(socket, :error, "Select a valid restore request.")}
+    end
+  end
+
   def handle_event("select-operation", %{"operation" => %{"signal_type" => signal_type}}, socket) do
     operation = find_operation(socket.assigns.selected_actor, signal_type)
 
@@ -73,6 +166,7 @@ defmodule JidokaWeb.ActorWorkbenchLive do
     result =
       with {:ok, input} <- decode_json_object(input, "Operation input"),
            %{} <- find_operation(socket.assigns.selected_actor, signal_type),
+           true <- actor_id == socket.assigns.selected_id,
            do: Jidoka.call(actor_id, signal_type, input)
 
     case result do
@@ -109,8 +203,8 @@ defmodule JidokaWeb.ActorWorkbenchLive do
   end
 
   def handle_event(event, _params, socket)
-      when event in ["hibernate-actor", "thaw-actor"] do
-    {:noreply, put_flash(socket, :error, "Select an Actor before changing Runtime lifecycle.")}
+      when event in ["enable-actor", "disable-actor", "hibernate-actor", "thaw-actor"] do
+    {:noreply, put_flash(socket, :error, "Select an Actor before you run this command.")}
   end
 
   defp created(socket, actor) do
@@ -136,6 +230,34 @@ defmodule JidokaWeb.ActorWorkbenchLive do
     {:noreply, socket}
   end
 
+  defp actor_command(%{assigns: %{selected_actor: nil}} = socket, _message, _command) do
+    {:noreply, put_flash(socket, :error, "Select an Actor before you run this command.")}
+  end
+
+  defp actor_command(socket, message, command) do
+    actor = socket.assigns.selected_actor
+
+    case command.(actor) do
+      {:ok, _actor} ->
+        {:noreply,
+         socket
+         |> reload_selected_actor(actor.id)
+         |> put_flash(:info, message)}
+
+      {:error, reason} ->
+        {:noreply,
+         socket
+         |> reload_selected_actor(actor.id)
+         |> put_flash(:error, error_message(reason))}
+
+      :ok ->
+        {:noreply,
+         socket
+         |> reload_selected_actor(actor.id)
+         |> put_flash(:info, message)}
+    end
+  end
+
   defp invoke_failed(socket, reason) do
     socket =
       socket
@@ -153,10 +275,7 @@ defmodule JidokaWeb.ActorWorkbenchLive do
         :thaw -> Jidoka.thaw_actor(id)
       end
 
-    socket =
-      socket
-      |> load_actors()
-      |> refresh_selected_actor()
+    socket = reload_selected_actor(socket, id)
 
     case result do
       {:ok, _actor} ->
@@ -172,68 +291,74 @@ defmodule JidokaWeb.ActorWorkbenchLive do
       {:ok, actors} ->
         socket
         |> assign(:actors, actors)
-        |> load_topology()
+        |> stream(:actors, actors, reset: true, dom_id: &actor_dom_id/1)
 
       {:error, reason} ->
         socket
         |> assign(:actors, [])
-        |> load_topology()
+        |> stream(:actors, [], reset: true, dom_id: &actor_dom_id/1)
         |> put_flash(:error, error_message(reason))
-    end
-  end
-
-  defp load_topology(socket) do
-    case Jidoka.status() do
-      %{"status" => _status} = status ->
-        assign(socket, :topology, topology_view(status))
-
-      {:error, reason} ->
-        socket
-        |> assign(:topology, unavailable_topology())
-        |> put_flash(:error, error_message(reason))
-
-      _other ->
-        assign(socket, :topology, unavailable_topology())
     end
   end
 
   defp select_actor(socket, requested_id, requested_panel) do
     panel = if requested_panel in @panels, do: requested_panel, else: "stored"
 
-    id =
-      cond do
-        requested_id == "new" ->
-          "new"
-
-        is_binary(requested_id) and actor_for(socket.assigns.actors, requested_id) ->
-          requested_id
-
-        socket.assigns.actors == [] ->
-          "new"
-
-        true ->
-          hd(socket.assigns.actors).id
-      end
-
-    case actor_for(socket.assigns.actors, id) do
+    case actor_for(socket.assigns.actors, requested_id) do
       nil ->
         socket
         |> assign(:selected_id, "new")
         |> assign(:selected_actor, nil)
         |> assign(:selected_operation, nil)
         |> assign(:operation_form, operation_form(nil, nil))
+        |> assign(:revision_form, revision_form(nil))
+        |> assign(:activation_form, activation_form(nil))
+        |> assign(:restore_form, restore_form(nil))
+        |> assign(:definition_history, [])
+        |> assign(:event_history, [])
+        |> assign(:comparison, nil)
         |> assign(:panel, panel)
+        |> stream(:definition_history, [], reset: true, dom_id: &definition_history_dom_id/1)
+        |> stream(:event_history, [], reset: true, dom_id: &event_history_dom_id/1)
 
       actor ->
         operation = List.first(actor.derived.operations)
 
         socket
-        |> assign(:selected_id, id)
+        |> assign(:selected_id, actor.id)
         |> assign(:selected_actor, actor)
         |> assign(:selected_operation, operation)
-        |> assign(:operation_form, operation_form(id, operation))
+        |> assign(:operation_form, operation_form(actor.id, operation))
+        |> assign(:revision_form, revision_form(actor))
+        |> assign(:activation_form, activation_form(actor))
+        |> assign(:restore_form, restore_form(nil))
+        |> assign(:comparison, nil)
         |> assign(:panel, panel)
+        |> load_history(actor.id)
     end
+  end
+
+  defp load_history(socket, id) do
+    definition_history = history_value(Jidoka.actor_definition_history(id))
+    event_history = history_value(Jidoka.actor_event_history(id))
+
+    socket
+    |> assign(:definition_history, definition_history)
+    |> assign(:event_history, event_history)
+    |> stream(:definition_history, definition_history,
+      reset: true,
+      dom_id: &definition_history_dom_id/1
+    )
+    |> stream(:event_history, event_history, reset: true, dom_id: &event_history_dom_id/1)
+  end
+
+  defp history_value({:ok, history}), do: history
+  defp history_value({:error, _reason}), do: []
+
+  defp reload_selected_actor(socket, id) do
+    socket
+    |> load_actors()
+    |> select_actor(id, socket.assigns.panel)
   end
 
   defp refresh_selected_actor(%{assigns: %{selected_id: "new"}} = socket), do: socket
@@ -245,7 +370,8 @@ defmodule JidokaWeb.ActorWorkbenchLive do
     end
   end
 
-  defp actor_for(actors, id), do: Enum.find(actors, &(&1.id == id))
+  defp actor_for(actors, id) when is_binary(id), do: Enum.find(actors, &(&1.id == id))
+  defp actor_for(_actors, _id), do: nil
 
   defp find_operation(nil, _signal_type), do: nil
 
@@ -260,6 +386,32 @@ defmodule JidokaWeb.ActorWorkbenchLive do
       "input" => operation |> default_input() |> encode_json()
     }
     |> to_form(as: :operation)
+  end
+
+  defp revision_form(nil), do: revision_form("{}", "preserve")
+
+  defp revision_form(actor) when is_map(actor) do
+    revision_form(encode_json(actor.stored.document), "preserve")
+  end
+
+  defp revision_form(json, policy) do
+    to_form(%{"json" => json, "state_policy" => policy}, as: :revision)
+  end
+
+  defp activation_form(nil), do: to_form(%{"activation" => "lazy"}, as: :intent)
+
+  defp activation_form(actor) do
+    to_form(%{"activation" => Atom.to_string(actor.stored.activation)}, as: :intent)
+  end
+
+  defp restore_form(version) do
+    to_form(
+      %{
+        "definition_version" => if(version, do: Integer.to_string(version), else: ""),
+        "state_policy" => "preserve"
+      },
+      as: :restore
+    )
   end
 
   defp default_input(%{"input_schema" => %{"properties" => properties}})
@@ -291,6 +443,14 @@ defmodule JidokaWeb.ActorWorkbenchLive do
         {:error, "#{label} is not valid JSON: #{Exception.message(error)}"}
     end
   end
+
+  defp activation("eager"), do: {:ok, :eager}
+  defp activation("lazy"), do: {:ok, :lazy}
+  defp activation(_value), do: {:error, :invalid_actor_activation}
+
+  defp state_policy("preserve"), do: {:ok, :preserve}
+  defp state_policy("reset"), do: {:ok, :reset}
+  defp state_policy(_value), do: {:error, :invalid_actor_state_policy}
 
   defp document_form(json \\ nil) do
     to_form(%{"json" => json || default_document_json()}, as: :document)
@@ -332,7 +492,7 @@ defmodule JidokaWeb.ActorWorkbenchLive do
 
   defp error_message(error) when is_exception(error), do: Exception.message(error)
   defp error_message(reason) when is_binary(reason), do: reason
-  defp error_message(reason), do: "Actor operation failed: #{inspect(reason)}"
+  defp error_message(reason), do: "Actor command failed: #{inspect(reason)}"
 
   defp partial_success_message(id, reason) do
     "Actor #{id} was created and enabled, but Runtime could not materialize it: #{error_message(reason)}"
@@ -346,6 +506,19 @@ defmodule JidokaWeb.ActorWorkbenchLive do
 
   defp lifecycle_error_message(:thaw, reason),
     do: "Actor Thaw failed: #{error_message(reason)}"
+
+  defp enable_available?(%{stored: %{enabled: false, definition_status: :ready}}), do: true
+  defp enable_available?(_actor), do: false
+
+  defp disable_available?(%{stored: %{enabled: true}}), do: true
+  defp disable_available?(_actor), do: false
+
+  defp definition_commands_available?(%{
+         stored: %{enabled: false, definition_status: :ready}
+       }),
+       do: true
+
+  defp definition_commands_available?(_actor), do: false
 
   defp hibernate_available?(%{
          stored: %{enabled: true, definition_status: :ready},
@@ -377,41 +550,42 @@ defmodule JidokaWeb.ActorWorkbenchLive do
   defp target_id(operation), do: operation["action_id"] || "unbound"
 
   defp target_name(operation, actions) do
-    case Enum.find(actions, &(&1["id"] == target_id(operation))) do
+    case action_for(operation, actions) do
       %{"name" => name} -> name
       _other -> operation["name"] || target_id(operation)
     end
   end
 
-  defp topology_readiness(topology), do: topology["readiness"] || %{}
-
-  defp topology_view(status) do
-    %{
-      "id" => "jidoka",
-      "revision" => status["target_revision"],
-      "activation" => status["activation"],
-      "readiness" => %{
-        "status" => status["status"],
-        "ready" => status["ready"],
-        "active_members" => status["active_members"],
-        "dormant_members" => status["dormant_members"]
-      }
-    }
+  defp action_for(operation, actions) do
+    Enum.find(actions, &(&1["id"] == target_id(operation)))
   end
 
-  defp unavailable_topology do
-    %{
-      "id" => "jidoka",
-      "revision" => 0,
-      "activation" => "unknown",
-      "readiness" => %{
-        "status" => "unavailable",
-        "ready" => false,
-        "active_members" => 0,
-        "dormant_members" => 0
-      }
-    }
+  defp changed_fields(left, right) do
+    left
+    |> Map.keys()
+    |> Kernel.++(Map.keys(right))
+    |> Enum.uniq()
+    |> Enum.filter(&(left[&1] !== right[&1]))
+    |> Enum.sort()
   end
 
-  defp actor_path(id, panel), do: ~p"/actors?#{[actor: id, panel: panel]}"
+  defp definition_history_dom_id(entry), do: "definition-version-#{entry.definition_version}"
+  defp event_history_dom_id(entry), do: "actor-event-#{entry.stream_version}"
+  defp actor_dom_id(actor), do: "actor-#{actor.id}"
+
+  defp event_label("actor.created"), do: "Created"
+  defp event_label("actor.revised"), do: "Definition revised"
+  defp event_label("actor.enabled"), do: "Enabled"
+  defp event_label("actor.disabled"), do: "Disabled"
+  defp event_label("actor.archived"), do: "Archived"
+  defp event_label("actor.activation_changed"), do: "Activation changed"
+  defp event_label("actor.definition_prepared"), do: "Definition prepared"
+  defp event_label(event_type), do: event_type
+
+  defp event_time(%DateTime{} = value), do: Calendar.strftime(value, "%Y-%m-%d %H:%M:%S UTC")
+  defp event_time(value), do: to_string(value)
+
+  defp actor_path("new", _panel), do: ~p"/actors/new"
+  defp actor_path(id, "stored"), do: ~p"/actors/#{id}"
+  defp actor_path(id, panel), do: ~p"/actors/#{id}/#{panel}"
 end

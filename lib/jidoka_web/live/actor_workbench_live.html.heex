@@ -1,107 +1,81 @@
 <Layouts.app flash={@flash}>
   <div id="actor-workbench" class="space-y-4">
-    <header class="card border border-base-300 bg-base-100 shadow-sm">
-      <div class="card-body gap-4 p-5 lg:flex-row lg:items-center lg:justify-between">
+    <header class="rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm">
+      <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <div class="mb-1 flex items-center gap-2">
-            <span class="status status-success"></span>
-            <span class="text-xs font-semibold uppercase tracking-wider text-base-content/60">
-              Jidoka workbench
-            </span>
-          </div>
-          <h1 class="card-title text-2xl">Define, inspect, and run Actors</h1>
-          <p class="text-sm text-base-content/60">
-            Stored intent, derived contracts, and runtime state in one view.
+          <p class="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-primary">
+            Actor workbench
+          </p>
+          <h1 class="text-2xl font-semibold tracking-tight">Define and operate Actors</h1>
+          <p class="mt-1 max-w-2xl text-sm text-base-content/60">
+            Keep durable intent, derived contracts, and observed Runtime state separate.
           </p>
         </div>
-
-        <div
-          id="topology-summary"
-          class="stats stats-horizontal border border-base-300 shadow-none"
-        >
-          <div class="stat px-4 py-3">
-            <div class="stat-title text-xs">Topology</div>
-            <div class="stat-value font-mono text-sm">{@topology["id"]}</div>
-          </div>
-          <div class="stat px-4 py-3">
-            <div class="stat-title text-xs">Status</div>
-            <div class="stat-value text-sm">{topology_readiness(@topology)["status"]}</div>
-          </div>
-          <div class="stat px-4 py-3">
-            <div class="stat-title text-xs">Active</div>
-            <div class="stat-value text-sm">
-              {topology_readiness(@topology)["active_members"]}
-            </div>
-          </div>
-          <div class="stat px-4 py-3">
-            <div class="stat-title text-xs">Dormant</div>
-            <div class="stat-value text-sm">
-              {topology_readiness(@topology)["dormant_members"]}
-            </div>
-          </div>
-        </div>
+        <.link navigate={~p"/system"} class="btn btn-ghost btn-sm gap-2">
+          <.icon name="hero-squares-2x2" class="size-4" /> View System health
+        </.link>
       </div>
     </header>
 
-    <div class="grid min-h-[40rem] gap-4 xl:grid-cols-[16rem_minmax(0,1fr)_21rem]">
-      <aside id="actor-library" class="card min-h-0 border border-base-300 bg-base-100 shadow-sm">
-        <div class="card-body min-h-0 gap-0 p-0">
-          <div class="flex items-center justify-between border-b border-base-300 p-4">
-            <div>
-              <h2 class="font-semibold">Actor library</h2>
-              <p class="text-xs text-base-content/60">{length(@actors)} stored</p>
-            </div>
-            <.link
-              id="new-actor"
-              patch={actor_path("new", "stored")}
-              class="btn btn-square btn-neutral btn-sm"
-              aria-label="Create an Actor"
-            >
-              <.icon name="hero-plus" class="size-4" />
-            </.link>
+    <div class="grid min-h-[42rem] gap-4 xl:grid-cols-[17rem_minmax(0,1fr)_22rem]">
+      <aside
+        id="actor-library"
+        class="min-h-0 rounded-xl border border-base-300 bg-base-100 shadow-sm"
+      >
+        <div class="flex items-center justify-between border-b border-base-300 p-4">
+          <div>
+            <h2 class="font-semibold">Actors</h2>
+            <p class="text-xs text-base-content/60">{length(@actors)} stored definitions</p>
           </div>
+          <.link
+            id="new-actor"
+            patch={actor_path("new", "stored")}
+            class="btn btn-square btn-neutral btn-sm"
+            aria-label="Create an Actor"
+          >
+            <.icon name="hero-plus" class="size-4" />
+          </.link>
+        </div>
 
-          <nav id="actors" aria-label="Stored Actors" class="min-h-0 flex-1 overflow-y-auto p-2">
+        <nav aria-label="Stored Actors" class="min-h-0 p-2">
+          <div id="actors" phx-update="stream" class="space-y-1">
             <.empty_state :if={@actors == []} id="actors-empty" icon="hero-circle-stack">
               No stored Actors
             </.empty_state>
-
-            <ul :if={@actors != []} class="menu menu-sm w-full gap-1 p-0">
-              <li :for={actor <- @actors}>
-                <.link
-                  id={"actor-#{actor.id}"}
-                  patch={actor_path(actor.id, @panel)}
-                  class={[@selected_id == actor.id && "menu-active"]}
-                >
-                  <div class="avatar avatar-placeholder">
-                    <div class="w-8 rounded bg-base-300 text-base-content">
-                      <span class="text-xs font-bold">{String.first(actor.name)}</span>
-                    </div>
-                  </div>
-                  <span class="min-w-0 flex-1">
-                    <span class="flex items-center justify-between gap-2">
-                      <span class="truncate font-semibold">{actor.name}</span>
-                      <.status_dot status={actor.status} />
-                    </span>
-                    <span class="block truncate font-mono text-xs opacity-60">{actor.id}</span>
-                  </span>
-                </.link>
-              </li>
-            </ul>
-          </nav>
-        </div>
+            <.link
+              :for={{dom_id, actor} <- @streams.actors}
+              id={dom_id}
+              patch={actor_path(actor.id, @panel)}
+              class={[
+                "group flex items-center gap-3 rounded-lg px-3 py-2.5 transition hover:bg-base-200",
+                @selected_id == actor.id && "bg-base-200 ring-1 ring-base-300"
+              ]}
+            >
+              <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-base-300 text-xs font-bold">
+                {String.first(actor.name)}
+              </span>
+              <span class="min-w-0 flex-1">
+                <span class="flex items-center justify-between gap-2">
+                  <span class="truncate text-sm font-semibold">{actor.name}</span>
+                  <.status_dot status={actor.status} />
+                </span>
+                <span class="block truncate font-mono text-[0.68rem] opacity-55">{actor.id}</span>
+              </span>
+            </.link>
+          </div>
+        </nav>
       </aside>
 
-      <main class="card min-w-0 border border-base-300 bg-base-100 shadow-sm">
-        <section :if={is_nil(@selected_actor)} id="actor-builder" class="card-body gap-5 p-5">
+      <main class="min-w-0 rounded-xl border border-base-300 bg-base-100 shadow-sm">
+        <section :if={is_nil(@selected_actor)} id="actor-builder" class="space-y-5 p-5">
           <header class="border-b border-base-300 pb-4">
-            <div>
-              <div class="badge badge-primary badge-outline mb-2">Actor builder</div>
-              <h2 class="card-title text-xl">Add a stored Actor</h2>
-              <p class="text-sm text-base-content/60">
-                Submit one Jidoka Actor JSON document.
-              </p>
-            </div>
+            <p class="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+              New Actor
+            </p>
+            <h2 class="mt-1 text-xl font-semibold">Add a stored Actor definition</h2>
+            <p class="mt-1 text-sm text-base-content/60">
+              Jidoka validates the document and its Action IDs before it saves and enables the Actor.
+            </p>
           </header>
 
           <.form for={@document_form} id="actor-document-form" phx-submit="create-actor">
@@ -114,23 +88,20 @@
               class="textarea textarea-bordered min-h-[34rem] w-full font-mono text-xs"
               error_class="textarea textarea-error w-full"
             />
-            <div class="mt-3 flex items-center justify-between gap-3">
-              <p class="text-xs text-base-content/60">
-                Jidoka validates the schema and each Action ID before it creates and enables the Actor.
-              </p>
-              <button id="create-actor" type="submit" class="btn btn-primary btn-sm">
+            <div class="mt-3 flex justify-end">
+              <button id="create-actor" type="submit" class="btn btn-primary btn-sm gap-2">
                 <.icon name="hero-code-bracket" class="size-4" /> Validate, create, and enable
               </button>
             </div>
           </.form>
         </section>
 
-        <section :if={@selected_actor} id="actor-inspector" class="card-body gap-0 p-0">
-          <header class="space-y-4 border-b border-base-300 p-5 pb-0">
+        <section :if={@selected_actor} id="actor-inspector">
+          <header class="space-y-4 border-b border-base-300 px-5 pt-5">
             <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-2">
-                  <h2 class="card-title text-xl">{@selected_actor.name}</h2>
+                  <h2 class="text-xl font-semibold">{@selected_actor.name}</h2>
                   <.status_badge status={@selected_actor.status} />
                 </div>
                 <p class="font-mono text-xs text-base-content/50">{@selected_actor.id}</p>
@@ -143,7 +114,7 @@
               </div>
             </div>
 
-            <nav role="tablist" class="tabs tabs-border" aria-label="Actor data sources">
+            <nav role="tablist" class="tabs tabs-border" aria-label="Actor views">
               <.link
                 :for={
                   {panel, label, icon} <- [
@@ -163,14 +134,81 @@
           </header>
 
           <div class="p-5">
-            <div :if={@panel == "stored"} id="stored-actor-panel" class="space-y-4">
-              <dl
-                id="stored-version-summary"
-                class="grid gap-3 sm:grid-cols-3"
-                aria-label="Stored Actor versions"
+            <div :if={@panel == "stored"} id="stored-actor-panel" class="space-y-5">
+              <section
+                id="desired-intent"
+                class="rounded-xl border border-secondary/30 bg-secondary/5 p-4"
               >
+                <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                  <div>
+                    <div class="flex items-center gap-2">
+                      <.source_badge source="stored" />
+                      <h3 class="font-semibold">Desired intent</h3>
+                    </div>
+                    <dl class="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+                      <div>
+                        <dt class="text-xs text-base-content/55">Availability</dt>
+                        <dd id="actor-enabled-intent" class="font-semibold">
+                          {if(@selected_actor.stored.enabled, do: "Enabled", else: "Disabled")}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt class="text-xs text-base-content/55">Activation</dt>
+                        <dd id="actor-activation-intent" class="font-semibold capitalize">
+                          {@selected_actor.stored.activation}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt class="text-xs text-base-content/55">Definition</dt>
+                        <dd class="font-semibold">{@selected_actor.stored.definition_status}</dd>
+                      </div>
+                    </dl>
+                  </div>
+
+                  <div id="actor-command-controls" class="flex flex-wrap items-end gap-2">
+                    <button
+                      :if={enable_available?(@selected_actor)}
+                      id={"enable-actor-#{@selected_actor.id}"}
+                      type="button"
+                      phx-click="enable-actor"
+                      phx-disable-with="Enabling…"
+                      class="btn btn-primary btn-sm"
+                    >
+                      Enable
+                    </button>
+                    <button
+                      :if={disable_available?(@selected_actor)}
+                      id={"disable-actor-#{@selected_actor.id}"}
+                      type="button"
+                      phx-click="disable-actor"
+                      phx-disable-with="Disabling…"
+                      class="btn btn-neutral btn-sm"
+                    >
+                      Disable
+                    </button>
+                    <.form
+                      :if={definition_commands_available?(@selected_actor)}
+                      for={@activation_form}
+                      id="actor-activation-form"
+                      phx-submit="set-activation"
+                      class="flex items-end gap-2"
+                    >
+                      <.input
+                        field={@activation_form[:activation]}
+                        type="select"
+                        label="Activation"
+                        options={[{"Lazy", "lazy"}, {"Eager", "eager"}]}
+                        class="select select-bordered select-sm"
+                      />
+                      <button type="submit" class="btn btn-ghost btn-sm">Save intent</button>
+                    </.form>
+                  </div>
+                </div>
+              </section>
+
+              <dl id="stored-version-summary" class="grid gap-3 sm:grid-cols-3">
                 <div class="rounded-lg border border-base-300 bg-base-200/50 p-3">
-                  <dt class="text-xs font-semibold uppercase tracking-wide text-base-content/60">
+                  <dt class="text-xs font-semibold uppercase tracking-wide text-base-content/55">
                     Stream version
                   </dt>
                   <dd
@@ -181,7 +219,7 @@
                   </dd>
                 </div>
                 <div class="rounded-lg border border-base-300 bg-base-200/50 p-3">
-                  <dt class="text-xs font-semibold uppercase tracking-wide text-base-content/60">
+                  <dt class="text-xs font-semibold uppercase tracking-wide text-base-content/55">
                     Definition version
                   </dt>
                   <dd
@@ -192,7 +230,7 @@
                   </dd>
                 </div>
                 <div class="rounded-lg border border-base-300 bg-base-200/50 p-3">
-                  <dt class="text-xs font-semibold uppercase tracking-wide text-base-content/60">
+                  <dt class="text-xs font-semibold uppercase tracking-wide text-base-content/55">
                     Definition status
                   </dt>
                   <dd
@@ -204,70 +242,410 @@
                 </div>
               </dl>
 
-              <.json_panel
-                id="stored-actor"
-                title="Stored Actor"
-                description="Canonical document, stream and definition versions, definition readiness, and desired runtime intent."
-                source="stored"
-                json={encode_json(@selected_actor.stored)}
-              />
-            </div>
-            <.json_panel
-              :if={@panel == "derived"}
-              id="derived-actor"
-              title="Derived Actor"
-              description="Public contract and operations derived from the stored document."
-              source="derived"
-              json={encode_json(@selected_actor.derived)}
-            />
-            <div :if={@panel == "runtime"} id="runtime-actor-panel" class="space-y-4">
-              <div
-                id="runtime-lifecycle-summary"
-                class="flex flex-col gap-3 rounded-lg border border-base-300 bg-base-200/50 p-4 sm:flex-row sm:items-center sm:justify-between"
+              <details
+                id="revise-actor"
+                class="group rounded-xl border border-base-300 bg-base-100"
               >
-                <div>
-                  <p class="text-xs font-semibold uppercase tracking-wide text-base-content/60">
-                    Runtime lifecycle
-                  </p>
-                  <p
-                    id={"actor-runtime-lifecycle-#{@selected_actor.id}"}
-                    class="mt-1 font-mono text-lg font-semibold"
-                  >
-                    {@selected_actor.runtime.lifecycle}
-                  </p>
-                </div>
+                <summary class="flex cursor-pointer list-none items-center justify-between p-4">
+                  <div>
+                    <h3 class="font-semibold">Create a definition revision</h3>
+                    <p class="text-sm text-base-content/55">The Actor must be disabled.</p>
+                  </div>
+                  <.icon name="hero-chevron-down" class="size-4 transition group-open:rotate-180" />
+                </summary>
+                <.form
+                  for={@revision_form}
+                  id="actor-revision-form"
+                  phx-submit="revise-actor"
+                  class="space-y-3 border-t border-base-300 p-4"
+                >
+                  <.input
+                    field={@revision_form[:json]}
+                    type="textarea"
+                    label="Candidate definition"
+                    rows="16"
+                    spellcheck="false"
+                    disabled={!definition_commands_available?(@selected_actor)}
+                    class="textarea textarea-bordered w-full font-mono text-xs"
+                  />
+                  <.input
+                    field={@revision_form[:state_policy]}
+                    type="select"
+                    label="Saved state policy"
+                    options={[
+                      {"Preserve compatible state", "preserve"},
+                      {"Reset to initial state", "reset"}
+                    ]}
+                    disabled={!definition_commands_available?(@selected_actor)}
+                    class="select select-bordered w-full"
+                  />
+                  <div class="flex justify-end">
+                    <button
+                      id="submit-actor-revision"
+                      type="submit"
+                      disabled={!definition_commands_available?(@selected_actor)}
+                      class="btn btn-primary btn-sm"
+                    >
+                      Save revision
+                    </button>
+                  </div>
+                </.form>
+              </details>
 
-                <div id="runtime-lifecycle-actions" class="flex items-center gap-2">
-                  <button
-                    :if={hibernate_available?(@selected_actor)}
-                    id={"hibernate-actor-#{@selected_actor.id}"}
-                    type="button"
-                    phx-click="hibernate-actor"
-                    phx-disable-with="Hibernating…"
-                    class="btn btn-neutral btn-sm transition-transform hover:-translate-y-0.5"
+              <section id="definition-history" class="rounded-xl border border-base-300">
+                <header class="flex items-center justify-between border-b border-base-300 p-4">
+                  <div>
+                    <h3 class="font-semibold">Definition history</h3>
+                    <p class="text-sm text-base-content/55">
+                      Accepted definitions in version order.
+                    </p>
+                  </div>
+                  <span class="badge badge-ghost">{length(@definition_history)} versions</span>
+                </header>
+                <div
+                  id="definition-history-items"
+                  phx-update="stream"
+                  class="divide-y divide-base-300"
+                >
+                  <article
+                    :for={{dom_id, entry} <- @streams.definition_history}
+                    id={dom_id}
+                    class="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
                   >
-                    <.icon name="hero-moon" class="size-4" /> Hibernate
-                  </button>
-                  <button
-                    :if={thaw_available?(@selected_actor)}
-                    id={"thaw-actor-#{@selected_actor.id}"}
-                    type="button"
-                    phx-click="thaw-actor"
-                    phx-disable-with="Thawing…"
-                    class="btn btn-primary btn-sm transition-transform hover:-translate-y-0.5"
-                  >
-                    <.icon name="hero-play" class="size-4" /> Thaw
-                  </button>
+                    <div>
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span class="font-mono text-sm font-semibold">Definition v{entry.definition_version}</span>
+                        <span class="badge badge-ghost badge-sm">Stream {entry.stream_version}</span>
+                        <span :if={entry[:state_policy]} class="badge badge-outline badge-sm">
+                          {entry[:state_policy]}
+                        </span>
+                      </div>
+                      <p class="mt-1 text-xs text-base-content/55">
+                        {event_time(entry.created_at)}
+                      </p>
+                      <p
+                        :if={entry[:restored_from_definition_version]}
+                        class="mt-1 text-xs text-primary"
+                      >
+                        Restored from definition v{entry.restored_from_definition_version}
+                      </p>
+                    </div>
+                    <button
+                      id={"compare-definition-#{entry.definition_version}"}
+                      type="button"
+                      phx-click="compare-definition"
+                      phx-value-version={entry.definition_version}
+                      class="btn btn-ghost btn-sm"
+                    >
+                      Compare
+                    </button>
+                  </article>
                 </div>
-              </div>
+              </section>
 
-              <.json_panel
-                id="runtime-actor"
-                title="Runtime observation"
-                description="Observed lifecycle, materialization, running state, user state, and error."
-                source="runtime"
-                json={encode_json(@selected_actor.runtime)}
-              />
+              <section
+                :if={@comparison}
+                id="definition-comparison"
+                class="space-y-4 rounded-xl border border-info/30 bg-info/5 p-4"
+              >
+                <header class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <h3 class="font-semibold">
+                      Definition v{@comparison.selected_version} compared with v{@comparison.current_version}
+                    </h3>
+                    <p class="text-sm text-base-content/55">
+                      Changed fields: {if(@comparison.changed_fields == [],
+                        do: "None",
+                        else: Enum.join(@comparison.changed_fields, ", ")
+                      )}
+                    </p>
+                  </div>
+                  <.form
+                    :if={
+                      @comparison.selected_version != @comparison.current_version and
+                        definition_commands_available?(@selected_actor)
+                    }
+                    for={@restore_form}
+                    id="restore-definition-form"
+                    phx-submit="restore-definition"
+                    class="flex items-end gap-2"
+                  >
+                    <.input field={@restore_form[:definition_version]} type="hidden" />
+                    <.input
+                      field={@restore_form[:state_policy]}
+                      type="select"
+                      label="Restore state"
+                      options={[{"Preserve", "preserve"}, {"Reset", "reset"}]}
+                      class="select select-bordered select-sm"
+                    />
+                    <button id="restore-definition" type="submit" class="btn btn-primary btn-sm">
+                      Restore as new head
+                    </button>
+                  </.form>
+                </header>
+                <div class="grid gap-3 lg:grid-cols-2">
+                  <.json_panel
+                    id="compared-definition"
+                    title={"Definition v#{@comparison.selected_version}"}
+                    description="Selected historical definition."
+                    source="stored"
+                    json={encode_json(@comparison.selected_document)}
+                  />
+                  <.json_panel
+                    id="current-definition"
+                    title={"Definition v#{@comparison.current_version}"}
+                    description="Current head definition."
+                    source="stored"
+                    json={encode_json(@comparison.current_document)}
+                  />
+                </div>
+              </section>
+
+              <section id="actor-event-history" class="rounded-xl border border-base-300">
+                <header class="border-b border-base-300 p-4">
+                  <h3 class="font-semibold">Actor event history</h3>
+                  <p class="text-sm text-base-content/55">
+                    Durable definition and intent events. Runtime Hibernate and Thaw do not appear here.
+                  </p>
+                </header>
+                <div
+                  id="actor-event-history-items"
+                  phx-update="stream"
+                  class="divide-y divide-base-300"
+                >
+                  <article
+                    :for={{dom_id, event} <- @streams.event_history}
+                    id={dom_id}
+                    class="flex items-start gap-3 p-4"
+                  >
+                    <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-base-200 font-mono text-xs font-semibold">
+                      {event.stream_version}
+                    </span>
+                    <div class="min-w-0">
+                      <p class="font-semibold">{event_label(event.event_type)}</p>
+                      <p class="break-all font-mono text-xs text-base-content/55">
+                        {event.event_type}
+                      </p>
+                      <p class="mt-1 text-xs text-base-content/45">
+                        {event_time(event.occurred_at)}
+                      </p>
+                    </div>
+                  </article>
+                </div>
+              </section>
+
+              <details id="stored-actor" class="group rounded-xl border border-base-300">
+                <summary class="flex cursor-pointer list-none items-center justify-between p-4">
+                  <div>
+                    <h3 class="font-semibold">Raw Stored view</h3>
+                    <p class="text-sm text-base-content/55">
+                      Canonical document, versions, and intent.
+                    </p>
+                  </div>
+                  <.icon name="hero-chevron-down" class="size-4 transition group-open:rotate-180" />
+                </summary>
+                <div class="border-t border-base-300 p-4">
+                  <.json_panel
+                    id="stored-actor-json"
+                    title="Stored Actor"
+                    description="Transport-neutral Stored view."
+                    source="stored"
+                    json={encode_json(@selected_actor.stored)}
+                  />
+                </div>
+              </details>
+            </div>
+
+            <div :if={@panel == "derived"} id="derived-actor-panel" class="space-y-5">
+              <section class="rounded-xl border border-info/30 bg-info/5 p-4">
+                <div class="flex items-center gap-2">
+                  <.source_badge source="derived" />
+                  <h3 class="font-semibold">Derived contract</h3>
+                </div>
+                <dl class="mt-3 grid gap-3 sm:grid-cols-3">
+                  <div>
+                    <dt class="text-xs text-base-content/55">Contract</dt>
+                    <dd class="font-mono text-sm">{@selected_actor.derived.contract["type"]}</dd>
+                  </div>
+                  <div>
+                    <dt class="text-xs text-base-content/55">Version</dt>
+                    <dd class="font-mono text-sm">
+                      {@selected_actor.derived.contract["version"]}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt class="text-xs text-base-content/55">Operations</dt>
+                    <dd class="font-mono text-sm">
+                      {length(@selected_actor.derived.operations)}
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+
+              <section id="derived-operations" class="space-y-3">
+                <header>
+                  <h3 class="font-semibold">Derived operations</h3>
+                  <p class="text-sm text-base-content/55">
+                    Each operation is one approved Signal route to a registered Action.
+                  </p>
+                </header>
+                <article
+                  :for={operation <- @selected_actor.derived.operations}
+                  id={"derived-operation-#{operation["signal_type"]}"}
+                  class="rounded-xl border border-base-300 bg-base-100 p-4"
+                >
+                  <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div class="min-w-0">
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span class="badge badge-info badge-sm">{operation_kind(operation)}</span>
+                        <h4 class="break-all font-mono text-sm font-semibold">
+                          {operation["signal_type"]}
+                        </h4>
+                      </div>
+                      <p class="mt-2 text-sm text-base-content/60">
+                        Target:
+                        <span class="font-semibold">{target_name(operation, @actions)}</span>
+                      </p>
+                      <p class="break-all font-mono text-xs text-base-content/45">
+                        {target_id(operation)}
+                      </p>
+                    </div>
+                    <span class="badge badge-ghost">Priority {operation["priority"]}</span>
+                  </div>
+                  <div class="mt-4 grid gap-3 lg:grid-cols-3">
+                    <div class="rounded-lg bg-base-200/70 p-3">
+                      <p class="text-xs font-semibold uppercase tracking-wide text-base-content/55">
+                        Input schema
+                      </p>
+                      <p class="mt-1 font-mono text-xs">
+                        {encode_json(operation["input_schema"])}
+                      </p>
+                    </div>
+                    <div class="rounded-lg bg-base-200/70 p-3">
+                      <p class="text-xs font-semibold uppercase tracking-wide text-base-content/55">
+                        Defaults
+                      </p>
+                      <p class="mt-1 font-mono text-xs">
+                        {encode_json(operation["defaults"] || %{})}
+                      </p>
+                    </div>
+                    <div class="rounded-lg bg-base-200/70 p-3">
+                      <p class="text-xs font-semibold uppercase tracking-wide text-base-content/55">
+                        State contract
+                      </p>
+                      <%= if action = action_for(operation, @actions) do %>
+                        <p class="mt-1 text-xs">
+                          Reads {map_size(action["state_requirements"]["reads"])} fields · Writes {map_size(
+                            action["state_requirements"]["writes"]
+                          )} fields
+                        </p>
+                      <% else %>
+                        <p class="mt-1 text-xs">Unavailable</p>
+                      <% end %>
+                    </div>
+                  </div>
+                </article>
+              </section>
+
+              <details id="derived-actor" class="group rounded-xl border border-base-300">
+                <summary class="flex cursor-pointer list-none items-center justify-between p-4">
+                  <div>
+                    <h3 class="font-semibold">Raw Derived view</h3>
+                    <p class="text-sm text-base-content/55">
+                      Public contract and operation data.
+                    </p>
+                  </div>
+                  <.icon name="hero-chevron-down" class="size-4 transition group-open:rotate-180" />
+                </summary>
+                <div class="border-t border-base-300 p-4">
+                  <.json_panel
+                    id="derived-actor-json"
+                    title="Derived Actor"
+                    description="Rebuildable contract data."
+                    source="derived"
+                    json={encode_json(@selected_actor.derived)}
+                  />
+                </div>
+              </details>
+            </div>
+
+            <div :if={@panel == "runtime"} id="runtime-actor-panel" class="space-y-5">
+              <section
+                id="observed-runtime"
+                class="rounded-xl border border-success/30 bg-success/5 p-4"
+              >
+                <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <div class="flex items-center gap-2">
+                      <.source_badge source="runtime" />
+                      <h3 class="font-semibold">Observed Runtime state</h3>
+                    </div>
+                    <dl class="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+                      <div>
+                        <dt class="text-xs text-base-content/55">Lifecycle</dt>
+                        <dd
+                          id={"actor-runtime-lifecycle-#{@selected_actor.id}"}
+                          class="font-semibold capitalize"
+                        >
+                          {@selected_actor.runtime.lifecycle}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt class="text-xs text-base-content/55">Materialized</dt>
+                        <dd class="font-semibold">{@selected_actor.runtime.materialized}</dd>
+                      </div>
+                      <div>
+                        <dt class="text-xs text-base-content/55">Running</dt>
+                        <dd class="font-semibold">{@selected_actor.runtime.running}</dd>
+                      </div>
+                    </dl>
+                  </div>
+                  <div id="runtime-lifecycle-actions" class="flex items-center gap-2">
+                    <button
+                      :if={hibernate_available?(@selected_actor)}
+                      id={"hibernate-actor-#{@selected_actor.id}"}
+                      type="button"
+                      phx-click="hibernate-actor"
+                      phx-disable-with="Hibernating…"
+                      class="btn btn-neutral btn-sm"
+                    >
+                      <.icon name="hero-moon" class="size-4" /> Hibernate
+                    </button>
+                    <button
+                      :if={thaw_available?(@selected_actor)}
+                      id={"thaw-actor-#{@selected_actor.id}"}
+                      type="button"
+                      phx-click="thaw-actor"
+                      phx-disable-with="Thawing…"
+                      class="btn btn-primary btn-sm"
+                    >
+                      <.icon name="hero-play" class="size-4" /> Thaw
+                    </button>
+                  </div>
+                </div>
+                <p class="mt-3 text-xs text-base-content/55">
+                  Hibernate and Thaw are volatile Runtime commands. They do not change Stored intent or Actor event history.
+                </p>
+              </section>
+
+              <details id="runtime-actor" open class="group rounded-xl border border-base-300">
+                <summary class="flex cursor-pointer list-none items-center justify-between p-4">
+                  <div>
+                    <h3 class="font-semibold">Runtime observation</h3>
+                    <p class="text-sm text-base-content/55">Live state, lifecycle, and errors.</p>
+                  </div>
+                  <.icon name="hero-chevron-down" class="size-4 transition group-open:rotate-180" />
+                </summary>
+                <div class="border-t border-base-300 p-4">
+                  <.json_panel
+                    id="runtime-actor-json"
+                    title="Runtime Actor"
+                    description="Current observation from Jido."
+                    source="runtime"
+                    json={encode_json(@selected_actor.runtime)}
+                  />
+                </div>
+              </details>
             </div>
           </div>
         </section>
@@ -276,135 +654,96 @@
       <aside class="space-y-4">
         <section
           id="actor-operation-runner"
-          class="card border border-base-300 bg-base-100 shadow-sm"
+          class="rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm"
         >
-          <div class="card-body gap-4 p-4">
-            <header class="flex items-start justify-between gap-3">
-              <div>
-                <div class="badge badge-outline mb-2">Operation runner</div>
-                <h2 class="card-title text-lg">Send one Signal</h2>
-              </div>
-              <span :if={@selected_operation} class="badge badge-ghost badge-sm">
-                {operation_kind(@selected_operation)}
-              </span>
-            </header>
+          <header>
+            <p class="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+              Signal console
+            </p>
+            <h2 class="mt-1 text-lg font-semibold">Run an Actor operation</h2>
+            <p class="mt-1 text-xs text-base-content/55">
+              This console can invoke only routes declared by the selected Actor.
+            </p>
+          </header>
 
-            <.empty_state :if={is_nil(@selected_actor)}>
-              Select an Actor to inspect its operations.
-            </.empty_state>
+          <.empty_state :if={is_nil(@selected_actor)}>
+            Select an Actor to inspect its operations.
+          </.empty_state>
 
-            <.empty_state :if={@selected_actor && @selected_actor.derived.operations == []}>
-              This Actor declares no operations.
-            </.empty_state>
+          <.empty_state :if={@selected_actor && @selected_actor.derived.operations == []}>
+            This Actor declares no operations.
+          </.empty_state>
 
-            <div :if={@selected_operation} class="space-y-4">
-              <.form for={@operation_form} id="operation-picker" phx-change="select-operation">
-                <fieldset class="fieldset">
-                  <legend class="fieldset-legend">Route</legend>
-                  <select
-                    id="operation-signal-type"
-                    name="operation[signal_type]"
-                    class="select select-bordered w-full font-mono text-xs"
+          <div :if={@selected_operation} class="mt-4 space-y-4">
+            <.form for={@operation_form} id="operation-picker" phx-change="select-operation">
+              <fieldset class="fieldset">
+                <legend class="fieldset-legend">Signal route</legend>
+                <select
+                  id="operation-signal-type"
+                  name="operation[signal_type]"
+                  class="select select-bordered w-full font-mono text-xs"
+                >
+                  <option
+                    :for={operation <- @selected_actor.derived.operations}
+                    value={operation["signal_type"]}
+                    selected={operation["signal_type"] == @selected_operation["signal_type"]}
                   >
-                    <option
-                      :for={operation <- @selected_actor.derived.operations}
-                      value={operation["signal_type"]}
-                      selected={operation["signal_type"] == @selected_operation["signal_type"]}
-                    >
-                      {operation_label(operation)}
-                    </option>
-                  </select>
-                </fieldset>
-              </.form>
+                    {operation_label(operation)}
+                  </option>
+                </select>
+              </fieldset>
+            </.form>
 
-              <div class="stats stats-vertical w-full border border-base-300 shadow-none">
-                <div class="stat px-4 py-3">
-                  <div class="stat-title text-xs">Approved target</div>
-                  <div class="stat-value text-sm">
-                    {target_name(@selected_operation, @actions)}
-                  </div>
-                  <div class="stat-desc break-all font-mono">
-                    {target_id(@selected_operation)}
-                  </div>
-                </div>
-              </div>
+            <div class="rounded-lg bg-base-200/70 p-3">
+              <p class="text-xs text-base-content/55">Approved target</p>
+              <p class="mt-1 text-sm font-semibold">
+                {target_name(@selected_operation, @actions)}
+              </p>
+              <p class="break-all font-mono text-xs text-base-content/50">
+                {target_id(@selected_operation)}
+              </p>
+            </div>
 
-              <.form
-                for={@operation_form}
-                id={"actor-operation-form-#{@selected_actor.id}"}
-                phx-submit="invoke"
-              >
-                <.input field={@operation_form[:actor_id]} type="hidden" />
-                <.input field={@operation_form[:signal_type]} type="hidden" />
-                <.input
-                  field={@operation_form[:input]}
-                  type="textarea"
-                  label="Input JSON"
-                  rows="6"
-                  spellcheck="false"
-                  class="textarea textarea-bordered w-full font-mono text-xs"
-                  error_class="textarea textarea-error w-full"
-                />
-                <button id="run-operation" type="submit" class="btn btn-neutral mt-2 w-full">
-                  <.icon name="hero-play" class="size-4" /> Run operation
-                </button>
-              </.form>
+            <.form
+              for={@operation_form}
+              id={"actor-operation-form-#{@selected_actor.id}"}
+              phx-submit="invoke"
+            >
+              <.input field={@operation_form[:actor_id]} type="hidden" />
+              <.input field={@operation_form[:signal_type]} type="hidden" />
+              <.input
+                field={@operation_form[:input]}
+                type="textarea"
+                label="Input JSON"
+                rows="7"
+                spellcheck="false"
+                class="textarea textarea-bordered w-full font-mono text-xs"
+              />
+              <button id="run-operation" type="submit" class="btn btn-neutral mt-2 w-full">
+                <.icon name="hero-paper-airplane" class="size-4" /> Send Signal
+              </button>
+            </.form>
 
-              <div
-                :if={response = response_for(@selected_actor, @responses)}
-                id={"actor-response-#{@selected_actor.id}"}
-                class="w-full"
-              >
-                <.markdown content={response} />
-              </div>
+            <div
+              :if={response = response_for(@selected_actor, @responses)}
+              id={"actor-response-#{@selected_actor.id}"}
+            >
+              <.markdown content={response} />
             </div>
           </div>
         </section>
 
         <section
-          id="action-library"
-          class="card border border-base-300 bg-base-100 shadow-sm"
+          id="actor-boundary-note"
+          class="rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm"
         >
-          <div class="card-body gap-3 p-4">
-            <header>
-              <div class="badge badge-outline mb-2">Action library</div>
-              <h2 class="card-title text-lg">Available Actions</h2>
-              <p class="text-xs text-base-content/60">
-                Stored documents use these stable identifiers.
-              </p>
-            </header>
-
-            <ul class="list rounded-box bg-base-200">
-              <li :for={action <- @actions} class="list-row px-3 py-2">
-                <div>
-                  <div class="text-xs font-semibold">{action["name"]}</div>
-                  <div class="break-all font-mono text-xs opacity-60">{action["id"]}</div>
-                </div>
-              </li>
-            </ul>
-          </div>
-        </section>
-
-        <section class="card border border-base-300 bg-base-100 shadow-sm">
-          <div class="card-body gap-2 p-4">
-            <h2 class="card-title text-sm">Data origin</h2>
-            <table class="table table-xs">
-              <tbody>
-                <tr>
-                  <th>Document and intent</th>
-                  <td><.source_badge source="stored" /></td>
-                </tr>
-                <tr>
-                  <th>Contract and operations</th>
-                  <td><.source_badge source="derived" /></td>
-                </tr>
-                <tr>
-                  <th>Observation</th>
-                  <td><.source_badge source="runtime" /></td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
+          <h2 class="text-sm font-semibold">Workbench boundary</h2>
+          <p class="mt-2 text-xs leading-5 text-base-content/60">
+            Actors run declared operations through Signal routes. Use the Action workbench for direct, in-memory Action tests.
+          </p>
+          <.link navigate={~p"/actions"} class="btn btn-ghost btn-sm mt-3 w-full">
+            Open Action workbench
+          </.link>
         </section>
       </aside>
     </div>

@@ -19,6 +19,12 @@ defmodule JidokaWeb.Router do
 
     get "/", PageController, :home
     live "/actors", ActorWorkbenchLive, :index
+    live "/actors/new", ActorWorkbenchLive, :new
+    live "/actors/:actor", ActorWorkbenchLive, :show
+    live "/actors/:actor/:panel", ActorWorkbenchLive, :show
+    live "/actions", ActionWorkbenchLive, :index
+    live "/actions/:action", ActionWorkbenchLive, :show
+    live "/system", SystemWorkbenchLive, :index
   end
 
   # Other scopes may use custom stacks.
