@@ -78,18 +78,20 @@ defmodule Jidoka.Actors.Replay do
            subject_version: event_stream_version,
            event_type: @revised,
            event_version: @event_version,
-           data: %{
-             "definition" => %{"id" => subject_id} = document,
-             "definition_version" => event_definition_version,
-             "definition_status" => definition_status,
-             "state_policy" => state_policy
-           },
+           data:
+             %{
+               "definition" => %{"id" => subject_id} = document,
+               "definition_version" => event_definition_version,
+               "definition_status" => definition_status,
+               "state_policy" => state_policy
+             } = data,
            inserted_at: inserted_at
          }
        )
        when subject_id == actor.id and event_stream_version == stream_version + 1 and
               event_definition_version == definition_version + 1 do
-    with {:ok, definition_status} <- definition_transition(definition_status, state_policy),
+    with :ok <- revision_provenance(data, event_definition_version),
+         {:ok, definition_status} <- definition_transition(definition_status, state_policy),
          {:ok, revised} <- Lowerer.lower(document, activation: actor.activation) do
       stored = StoredActor.from_document(revised.document, actor.activation, actor.inserted_at)
 
@@ -244,6 +246,21 @@ defmodule Jidoka.Actors.Replay do
 
   defp definition_transition(_status, _policy),
     do: {:error, :invalid_actor_definition_transition}
+
+  defp revision_provenance(data, definition_version) do
+    case Map.get(data, "restored_from_definition_version") do
+      nil ->
+        :ok
+
+      restored_from
+      when is_integer(restored_from) and restored_from > 0 and
+             restored_from < definition_version ->
+        :ok
+
+      _invalid ->
+        {:error, :invalid_actor_definition_provenance}
+    end
+  end
 
   defp activation("eager"), do: {:ok, :eager}
   defp activation("lazy"), do: {:ok, :lazy}

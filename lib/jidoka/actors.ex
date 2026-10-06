@@ -42,6 +42,14 @@ defmodule Jidoka.Actors do
           required(:derived) => derived_view(),
           required(:runtime) => runtime_view()
         }
+  @type definition_history_entry :: %{
+          required(:definition_version) => pos_integer(),
+          required(:stream_version) => pos_integer(),
+          required(:document) => map(),
+          required(:created_at) => DateTime.t(),
+          optional(:state_policy) => :preserve | :reset,
+          optional(:restored_from_definition_version) => pos_integer()
+        }
 
   @doc "Creates one disabled Actor without changing Runtime."
   @spec create(map(), keyword()) :: {:ok, actor_view()} | {:error, term()}
@@ -82,17 +90,57 @@ defmodule Jidoka.Actors do
   def revise(id, attrs, opts \\ [])
 
   def revise(id, attrs, opts) when is_binary(id) and is_map(attrs) and is_list(opts) do
-    with :ok <- keyword_options(opts, "Actor revision options"),
+    with :ok <- definition_options(opts, "Actor revision options"),
+         {:ok, state_policy} <- state_policy(opts),
          {:ok, current} <- Store.get(id),
          {:ok, derived} <- Lowerer.lower(attrs, activation: current.activation),
          :ok <- matching_identity(id, derived.id),
-         {:ok, actor} <- Store.revise(derived, command_opts(opts)) do
-      view(actor, opts)
-    end
+         do: revise_definition(current, derived, state_policy, opts)
   end
 
   def revise(_id, _attrs, _opts),
     do: Authoring.error("Actor revision requires a string identity and map document")
+
+  @doc "Returns accepted canonical definition versions in ascending order."
+  @spec definition_history(String.t()) ::
+          {:ok, [definition_history_entry()]} | {:error, term()}
+  def definition_history(id) when is_binary(id), do: Store.definition_history(id)
+  def definition_history(_id), do: {:error, :actor_not_found}
+
+  @doc "Restores one historical definition as a new head version."
+  @spec restore(String.t(), pos_integer(), keyword()) ::
+          {:ok, actor_view()} | {:error, term()}
+  def restore(id, definition_version, opts \\ [])
+
+  def restore(id, definition_version, opts)
+      when is_binary(id) and is_integer(definition_version) and definition_version > 0 and
+             is_list(opts) do
+    with :ok <- definition_options(opts, "Actor restore options"),
+         {:ok, state_policy} <- state_policy(opts),
+         {:ok, {current, document}} <-
+           Store.restore_source(id, definition_version, command_opts(opts)),
+         {:ok, restored} <- Lowerer.lower(document, activation: current.activation),
+         :ok <- matching_identity(id, restored.id),
+         do: restore_definition(current, definition_version, restored, state_policy, opts)
+  end
+
+  def restore(_id, _definition_version, _opts),
+    do: {:error, :invalid_actor_definition_version}
+
+  @doc "Changes activation for one disabled Actor with a ready definition."
+  @spec set_activation(String.t(), :eager | :lazy, keyword()) ::
+          {:ok, actor_view()} | {:error, term()}
+  def set_activation(id, activation, opts \\ [])
+
+  def set_activation(id, activation, opts)
+      when is_binary(id) and activation in [:eager, :lazy] and is_list(opts) do
+    with :ok <- keyword_options(opts, "Actor activation options"),
+         {:ok, actor} <- Store.set_activation(id, activation, command_opts(opts)) do
+      view(actor, opts)
+    end
+  end
+
+  def set_activation(_id, _activation, _opts), do: {:error, :invalid_actor_activation}
 
   @doc "Validates and returns the canonical form of one Actor document."
   @spec validate(map()) :: {:ok, map()} | {:error, term()}
@@ -231,6 +279,188 @@ defmodule Jidoka.Actors do
   defp matching_identity(id, id), do: :ok
   defp matching_identity(_expected, _actual), do: {:error, :actor_identity_mismatch}
 
+  defp revise_definition(
+         %StoredActor{definition_status: :reset_pending},
+         candidate,
+         state_policy,
+         opts
+       ) do
+    with {:ok, pending} <-
+           Store.revise(candidate, revision_opts(opts, state_policy)),
+         {:ok, source} <- pending_source(pending) do
+      complete_reset(source, candidate, pending, opts)
+    end
+  end
+
+  defp revise_definition(%StoredActor{} = current, candidate, state_policy, opts) do
+    current_document = StoredActor.document(current)
+
+    with :ok <- expected_stream_version(current, opts),
+         :ok <- actor_disabled(current) do
+      opts = Keyword.put_new(opts, :expected_stream_version, current.stream_version)
+
+      cond do
+        current_document == candidate.document ->
+          with {:ok, actor} <-
+                 Store.revise(candidate, revision_opts(opts, state_policy)) do
+            view(actor, opts)
+          end
+
+        state_policy == :preserve ->
+          with {:ok, source} <- Lowerer.lower(current),
+               :ok <- Runtime.prepare_definition(source, candidate, :preserve, runtime_opts(opts)),
+               {:ok, actor} <-
+                 Store.revise(candidate, revision_opts(opts, :preserve)) do
+            view(actor, opts)
+          end
+
+        state_policy == :reset ->
+          with {:ok, source} <- Lowerer.lower(current),
+               {:ok, pending} <- Store.revise(candidate, revision_opts(opts, :reset)) do
+            complete_reset(source, candidate, pending, opts)
+          end
+      end
+    end
+  end
+
+  defp restore_definition(
+         %StoredActor{definition_status: :reset_pending} = current,
+         definition_version,
+         restored,
+         state_policy,
+         opts
+       ) do
+    opts = Keyword.put_new(opts, :expected_stream_version, current.stream_version)
+
+    with {:ok, pending} <-
+           Store.restore(
+             restored.id,
+             definition_version,
+             restored,
+             restore_opts(opts, state_policy, definition_version)
+           ),
+         {:ok, source} <- pending_source(pending) do
+      complete_reset(source, restored, pending, opts)
+    end
+  end
+
+  defp restore_definition(current, definition_version, restored, state_policy, opts) do
+    with :ok <- actor_disabled(current) do
+      opts = Keyword.put_new(opts, :expected_stream_version, current.stream_version)
+
+      cond do
+        definition_version == current.definition_version ->
+          with {:ok, actor} <-
+                 Store.restore(
+                   restored.id,
+                   definition_version,
+                   restored,
+                   restore_opts(opts, state_policy, definition_version)
+                 ) do
+            view(actor, opts)
+          end
+
+        state_policy == :preserve ->
+          with {:ok, source} <- Lowerer.lower(current),
+               :ok <- Runtime.prepare_definition(source, restored, :preserve, runtime_opts(opts)),
+               {:ok, actor} <-
+                 Store.restore(
+                   restored.id,
+                   definition_version,
+                   restored,
+                   restore_opts(opts, :preserve, definition_version)
+                 ) do
+            view(actor, opts)
+          end
+
+        state_policy == :reset ->
+          with {:ok, source} <- Lowerer.lower(current),
+               {:ok, pending} <-
+                 Store.restore(
+                   restored.id,
+                   definition_version,
+                   restored,
+                   restore_opts(opts, :reset, definition_version)
+                 ) do
+            complete_reset(source, restored, pending, opts)
+          end
+      end
+    end
+  end
+
+  defp complete_reset(source, candidate, pending, opts) do
+    with :ok <- Runtime.prepare_definition(source, candidate, :reset, runtime_opts(opts)),
+         {:ok, prepared} <- complete_pending_definition(pending, opts) do
+      view(prepared, opts)
+    else
+      {:error, reason} -> reset_pending_error(pending.id, reason, opts)
+    end
+  end
+
+  defp complete_pending_definition(pending, opts) do
+    completion_opts =
+      opts
+      |> command_opts()
+      |> Keyword.put(:expected_stream_version, pending.stream_version)
+
+    case Store.definition_prepared(pending.id, pending.definition_version, completion_opts) do
+      {:ok, prepared} ->
+        {:ok, prepared}
+
+      {:error, reason} ->
+        case Store.get(pending.id) do
+          {:ok,
+           %StoredActor{
+             definition_version: definition_version,
+             definition_status: :ready
+           } = prepared}
+          when definition_version == pending.definition_version ->
+            {:ok, prepared}
+
+          _other ->
+            {:error, reason}
+        end
+    end
+  end
+
+  defp pending_source(%StoredActor{definition_version: definition_version} = pending)
+       when definition_version > 1 do
+    with {:ok, history} <- Store.definition_history(pending.id),
+         %{document: document} <-
+           Enum.find(history, &(&1.definition_version == definition_version - 1)),
+         {:ok, source} <- Lowerer.lower(document, activation: pending.activation) do
+      {:ok, source}
+    else
+      nil -> {:error, :actor_definition_source_missing}
+      {:error, _reason} = error -> error
+    end
+  end
+
+  defp reset_pending_error(id, reason, opts) do
+    with {:ok, pending} <- Store.get(id),
+         {:ok, actor} <- view(pending, opts) do
+      {:error,
+       {:actor_definition_reset_pending,
+        %{actor: actor, stream_version: pending.stream_version, reason: reason}}}
+    end
+  end
+
+  defp actor_disabled(%StoredActor{enabled: false}), do: :ok
+  defp actor_disabled(%StoredActor{}), do: {:error, :actor_must_be_disabled}
+
+  defp expected_stream_version(current, opts) do
+    case Keyword.fetch(opts, :expected_stream_version) do
+      :error ->
+        :ok
+
+      {:ok, expected} when expected == current.stream_version ->
+        :ok
+
+      {:ok, expected} ->
+        {:error, {:actor_stream_version_conflict, current.id, expected, current.stream_version}}
+    end
+  end
+
   defp view(%StoredActor{} = actor, opts) do
     with {:ok, derived} <- Lowerer.lower(actor) do
       observation = observe(derived, opts)
@@ -328,6 +558,35 @@ defmodule Jidoka.Actors do
     do: Keyword.take(opts, [:jido, :topology_id, :timeout, :on_step, :context])
 
   defp command_opts(opts), do: Keyword.take(opts, [:expected_stream_version])
+
+  defp revision_opts(opts, state_policy) do
+    opts
+    |> command_opts()
+    |> Keyword.put(:state_policy, state_policy)
+  end
+
+  defp restore_opts(opts, state_policy, definition_version) do
+    opts
+    |> revision_opts(state_policy)
+    |> Keyword.put(:restored_from_definition_version, definition_version)
+  end
+
+  defp state_policy(opts) do
+    case Keyword.get(opts, :state_policy, :preserve) do
+      policy when policy in [:preserve, :reset] -> {:ok, policy}
+      policy -> {:error, {:unsupported_actor_state_policy, policy}}
+    end
+  end
+
+  defp definition_options(opts, subject) do
+    with :ok <- keyword_options(opts, subject) do
+      if Keyword.has_key?(opts, :activation) do
+        Authoring.error("#{subject} cannot change Actor activation")
+      else
+        :ok
+      end
+    end
+  end
 
   defp keyword_options(opts, subject) do
     if Keyword.keyword?(opts), do: :ok, else: Authoring.error("#{subject} must be a keyword list")

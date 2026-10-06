@@ -282,6 +282,23 @@ defmodule Jidoka.RuntimeTest do
     assert {:runtime_unavailable, :topology_not_running} = observation.error
   end
 
+  test "prepares an inactive definition through the topology boundary" do
+    {_topology_id, opts} = start_runtime("prepare-definition")
+    source = disabled_actor("alice")
+
+    {:ok, candidate} =
+      "alice"
+      |> ActorDocuments.greeter("Revised")
+      |> Map.put("description", "Revised definition")
+      |> Lowerer.lower()
+
+    assert :ok = Runtime.prepare_definition(source, candidate, :preserve, opts)
+    assert :ok = Runtime.prepare_definition(source, candidate, :reset, opts)
+
+    assert {:error, {:unsupported_actor_state_policy, :migrate}} =
+             Runtime.prepare_definition(source, candidate, :migrate, opts)
+  end
+
   defp start_runtime(label) do
     topology_id = label <> "/" <> Ecto.UUID.generate()
     start_topology(topology_id)

@@ -54,6 +54,36 @@ defmodule Jidoka.Runtime do
          do: dispatch(actor, signal, config)
   end
 
+  @doc "Validates or resets one inactive Actor checkpoint for a candidate definition."
+  @spec prepare_definition(
+          DerivedActor.t(),
+          DerivedActor.t(),
+          :preserve | :reset,
+          keyword()
+        ) :: :ok | {:error, term()}
+  def prepare_definition(source, candidate, policy, opts) do
+    with :ok <- DerivedActor.validate(source),
+         :ok <- DerivedActor.validate(candidate),
+         :ok <- definition_identity(source, candidate),
+         :ok <- definition_policy(policy),
+         {:ok, config} <- config(opts),
+         :ok <- run_step(config, :before_definition_prepare, candidate.id),
+         :ok <-
+           runtime_result(fn ->
+             JidoRuntime.prepare_agent_definition(
+               config.jido,
+               config.topology_id,
+               candidate.id,
+               source.jido_definition,
+               candidate.jido_definition,
+               policy,
+               initial_state: candidate.initial_state,
+               timeout: config.timeout
+             )
+           end),
+         do: run_step(config, :after_definition_prepare, candidate.id)
+  end
+
   @doc "Returns the JSON-safe public root topology status."
   @spec status(keyword()) :: map() | {:error, term()}
   def status(opts) do
@@ -404,6 +434,16 @@ defmodule Jidoka.Runtime do
 
   defp trusted_signal(%Signal{}), do: :ok
   defp trusted_signal(_signal), do: unavailable(:invalid_signal)
+
+  defp definition_identity(%DerivedActor{id: id}, %DerivedActor{id: id}), do: :ok
+
+  defp definition_identity(_source, _candidate),
+    do: {:error, :actor_identity_mismatch}
+
+  defp definition_policy(policy) when policy in [:preserve, :reset], do: :ok
+
+  defp definition_policy(policy),
+    do: {:error, {:unsupported_actor_state_policy, policy}}
 
   defp target(config) do
     case runtime_result(fn -> JidoRuntime.target(config.jido, config.topology_id) end) do

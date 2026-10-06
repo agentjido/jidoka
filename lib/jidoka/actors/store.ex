@@ -65,6 +65,29 @@ defmodule Jidoka.Actors.Store do
     |> read_actors()
   end
 
+  @doc "Returns the accepted definition history for one Actor."
+  @spec definition_history(String.t()) :: {:ok, [map()]} | {:error, term()}
+  def definition_history(id) when is_binary(id) do
+    if valid_id?(id) do
+      case read_definition_events(id) do
+        {:ok, []} ->
+          {:error, :actor_not_found}
+
+        {:ok, events} ->
+          definition_history_values(events)
+
+        {:error, _error} ->
+          {:error, @storage_error}
+      end
+    else
+      {:error, :actor_not_found}
+    end
+  rescue
+    _exception -> {:error, @storage_error}
+  end
+
+  def definition_history(_id), do: {:error, :actor_not_found}
+
   defp read_actors(query) do
     query
     |> Ash.read(domain: Domain, authorize?: false)
@@ -113,6 +136,63 @@ defmodule Jidoka.Actors.Store do
   end
 
   def revise(_actor, _opts), do: {:error, {:invalid_derived_actor, :expected_derived_actor}}
+
+  @doc "Restores one accepted definition as a new append-only head."
+  @spec restore(String.t(), pos_integer(), DerivedActor.t(), keyword()) ::
+          {:ok, StoredActor.t()} | {:error, term()}
+  def restore(id, definition_version, actor, opts \\ [])
+
+  def restore(id, definition_version, %DerivedActor{} = actor, opts)
+      when is_binary(id) and is_integer(definition_version) and definition_version > 0 and
+             is_list(opts) do
+    with :ok <- valid_new_derived_actor(actor),
+         :ok <- matching_actor_id(id, actor.id) do
+      transact(fn ->
+        with :ok <- @backend.lock_writer([id]),
+             {:ok, current} <- read_for_update(id),
+             :ok <- expected_stream_version(current, opts),
+             {:ok, restored} <-
+               restore_in_transaction(current, definition_version, actor, opts) do
+          restored
+        end
+      end)
+      |> stored_result()
+    end
+  end
+
+  def restore(_id, _definition_version, _actor, _opts),
+    do: {:error, :invalid_actor_definition_version}
+
+  @doc false
+  @spec restore_source(String.t(), pos_integer(), keyword()) ::
+          {:ok, {StoredActor.t(), map()}} | {:error, term()}
+  def restore_source(id, definition_version, opts \\ [])
+
+  def restore_source(id, definition_version, opts)
+      when is_binary(id) and is_integer(definition_version) and definition_version > 0 and
+             is_list(opts) do
+    transact(fn ->
+      with :ok <- @backend.lock_writer([id]),
+           {:ok, current} <- read_for_update(id),
+           :ok <- expected_stream_version(current, opts),
+           {:ok, source} <- read_definition_event(id, definition_version) do
+        {current, source.data["definition"]}
+      end
+    end)
+    |> case do
+      {:ok, {%Actor{} = current, document}} when is_map(document) ->
+        {:ok, {StoredActor.from_record(current), document}}
+
+      {:error, _reason} = error ->
+        error
+
+      _other ->
+        {:error, @storage_error}
+    end
+  end
+
+  def restore_source(_id, _definition_version, _opts),
+    do: {:error, :invalid_actor_definition_version}
 
   @doc "Appends an Actor enabled event once and enables the Actor projection."
   @spec enable(String.t(), keyword()) :: {:ok, StoredActor.t()} | {:error, term()}
@@ -255,8 +335,8 @@ defmodule Jidoka.Actors.Store do
 
       transact(fn ->
         with :ok <- @backend.lock_writer(ids),
-             {:ok, existing_ids} <- existing_ids(ids),
-             :ok <- import_actors(actors, existing_ids, opts) do
+             {:ok, existing_actors} <- existing_actors(ids),
+             :ok <- import_actors(actors, existing_actors, opts) do
           :ok
         end
       end)
@@ -330,53 +410,101 @@ defmodule Jidoka.Actors.Store do
   defp revise_in_transaction(current, revised, opts) do
     current_document = current |> StoredActor.from_record() |> StoredActor.document()
 
-    cond do
-      current.definition_status != :ready ->
-        halt(:actor_definition_pending)
+    with {:ok, state_policy, definition_status} <- definition_transition(opts) do
+      cond do
+        current.definition_status == :reset_pending ->
+          pending_revision_retry(current, revised, state_policy, opts)
 
-      current.enabled ->
-        halt(:actor_must_be_disabled)
+        current.enabled ->
+          halt(:actor_must_be_disabled)
 
-      current_document == revised.document ->
-        {:ok, current}
+        current_document == revised.document ->
+          {:ok, current}
 
-      true ->
-        stream_version = current.stream_version + 1
-        definition_version = current.definition_version + 1
+        true ->
+          append_revision(current, revised, state_policy, definition_status, opts)
+      end
+    end
+  end
 
-        with {:ok, state_policy, definition_status} <- definition_transition(opts) do
-          attrs =
-            StoredActor.revised_attributes(
-              revised.document,
-              current.activation,
-              stream_version,
-              definition_version,
-              definition_status
-            )
+  defp restore_in_transaction(current, definition_version, restored, opts) do
+    with {:ok, state_policy, definition_status} <- definition_transition(opts) do
+      cond do
+        current.definition_status == :reset_pending ->
+          pending_revision_retry(current, restored, state_policy, opts)
 
-          with {:ok, _event} <-
-                 create_event(%{
-                   subject_type: @subject_type,
-                   subject_id: current.id,
-                   subject_version: stream_version,
-                   event_type: @revised,
-                   event_version: @event_version,
-                   data:
-                     revised_event_data(
-                       revised.document,
-                       definition_version,
-                       definition_status,
-                       state_policy,
-                       opts
-                     ),
-                   metadata: %{}
-                 }),
-               :ok <- run_step(opts, :after_event),
-               {:ok, actor} <- update_actor(current, Map.drop(attrs, [:id])),
-               :ok <- run_step(opts, :after_projection) do
-            {:ok, actor}
+        current.enabled ->
+          halt(:actor_must_be_disabled)
+
+        true ->
+          with {:ok, source} <- read_definition_event(current.id, definition_version),
+               :ok <- matching_restored_document(source, restored.document) do
+            if definition_version == current.definition_version do
+              {:ok, current}
+            else
+              append_revision(
+                current,
+                restored,
+                state_policy,
+                definition_status,
+                Keyword.put(opts, :restored_from_definition_version, definition_version)
+              )
+            end
           end
-        end
+      end
+    end
+  end
+
+  defp append_revision(current, revised, state_policy, definition_status, opts) do
+    stream_version = current.stream_version + 1
+    definition_version = current.definition_version + 1
+
+    attrs =
+      StoredActor.revised_attributes(
+        revised.document,
+        current.activation,
+        stream_version,
+        definition_version,
+        definition_status
+      )
+
+    with {:ok, _event} <-
+           create_event(%{
+             subject_type: @subject_type,
+             subject_id: current.id,
+             subject_version: stream_version,
+             event_type: @revised,
+             event_version: @event_version,
+             data:
+               revised_event_data(
+                 revised.document,
+                 definition_version,
+                 definition_status,
+                 state_policy,
+                 opts
+               ),
+             metadata: %{}
+           }),
+         :ok <- run_step(opts, :after_event),
+         {:ok, actor} <- update_actor(current, Map.drop(attrs, [:id])),
+         :ok <- run_step(opts, :after_projection) do
+      {:ok, actor}
+    end
+  end
+
+  defp pending_revision_retry(current, revised, state_policy, opts) do
+    current_document = current |> StoredActor.from_record() |> StoredActor.document()
+
+    with {:ok, event} <- read_definition_event(current.id, current.definition_version),
+         true <-
+           state_policy == :reset and current_document == revised.document and
+             event.data["state_policy"] == "reset" and
+             event.data["restored_from_definition_version"] ==
+               Keyword.get(opts, :restored_from_definition_version) do
+      {:ok, current}
+    else
+      false -> halt(:actor_definition_reset_conflict)
+      {:error, _reason} = error -> error
     end
   end
 
@@ -583,27 +711,32 @@ defmodule Jidoka.Actors.Store do
     end
   end
 
-  defp existing_ids([]), do: {:ok, MapSet.new()}
+  defp existing_actors([]), do: {:ok, %{}}
 
-  defp existing_ids(ids) do
+  defp existing_actors(ids) do
     Actor
     |> Ash.Query.filter(id in ^ids)
     |> Ash.read(domain: Domain, authorize?: false)
     |> case do
-      {:ok, actors} -> {:ok, MapSet.new(actors, & &1.id)}
+      {:ok, actors} -> {:ok, Map.new(actors, &{&1.id, &1})}
       {:error, _error} = error -> error
     end
   end
 
-  defp import_actors(actors, existing_ids, opts) do
+  defp import_actors(actors, existing_actors, opts) do
     Enum.reduce_while(actors, :ok, fn actor, :ok ->
-      if MapSet.member?(existing_ids, actor.id) do
-        {:cont, :ok}
-      else
-        case create_and_enable_in_transaction(actor, opts) do
-          {:ok, _actor} -> {:cont, :ok}
-          {:error, reason} -> {:halt, halt({:actor_import_failed, actor.id, reason})}
-        end
+      case Map.get(existing_actors, actor.id) do
+        %Actor{definition_status: :reset_pending} ->
+          {:halt, halt({:actor_import_failed, actor.id, :actor_definition_pending})}
+
+        %Actor{} ->
+          {:cont, :ok}
+
+        nil ->
+          case create_and_enable_in_transaction(actor, opts) do
+            {:ok, _actor} -> {:cont, :ok}
+            {:error, reason} -> {:halt, halt({:actor_import_failed, actor.id, reason})}
+          end
       end
     end)
   end
@@ -623,6 +756,109 @@ defmodule Jidoka.Actors.Store do
     |> Ash.Query.sort([:subject_id, :subject_version, :id])
     |> Ash.read(domain: Domain, authorize?: false)
   end
+
+  defp read_definition_events(id) do
+    ActorEvent
+    |> Ash.Query.filter(
+      subject_type: @subject_type,
+      subject_id: id,
+      event_type: [in: [@created, @revised]]
+    )
+    |> Ash.Query.sort([:subject_version, :id])
+    |> Ash.read(domain: Domain, authorize?: false)
+  end
+
+  defp read_definition_event(id, definition_version) do
+    case read_definition_events(id) do
+      {:ok, events} ->
+        case Enum.find(events, &(&1.data["definition_version"] == definition_version)) do
+          nil -> halt({:actor_definition_not_found, id, definition_version})
+          event -> {:ok, event}
+        end
+
+      {:error, error} ->
+        halt(normalize_error(error))
+    end
+  end
+
+  defp definition_history_values(events) do
+    events
+    |> Enum.reduce_while({:ok, [], 0, 0}, fn event, {:ok, values, last_definition, last_stream} ->
+      case definition_history_value(event, last_definition, last_stream) do
+        {:ok, value} ->
+          {:cont, {:ok, [value | values], value.definition_version, value.stream_version}}
+
+        {:error, reason} ->
+          {:halt, {:error, reason}}
+      end
+    end)
+    |> case do
+      {:ok, values, _definition_version, _stream_version} -> {:ok, Enum.reverse(values)}
+      {:error, _reason} = error -> error
+    end
+  end
+
+  defp definition_history_value(
+         %ActorEvent{
+           subject_version: 1,
+           event_type: @created,
+           data: %{"definition" => document, "definition_version" => 1},
+           inserted_at: created_at
+         },
+         0,
+         0
+       )
+       when is_map(document) do
+    {:ok,
+     %{
+       definition_version: 1,
+       stream_version: 1,
+       document: document,
+       created_at: created_at
+     }}
+  end
+
+  defp definition_history_value(
+         %ActorEvent{
+           subject_version: stream_version,
+           event_type: @revised,
+           data:
+             %{
+               "definition" => document,
+               "definition_version" => definition_version,
+               "state_policy" => state_policy
+             } = data,
+           inserted_at: created_at
+         },
+         last_definition,
+         last_stream
+       )
+       when is_map(document) and definition_version == last_definition + 1 and
+              stream_version > last_stream and state_policy in ["preserve", "reset"] do
+    value = %{
+      definition_version: definition_version,
+      stream_version: stream_version,
+      document: document,
+      created_at: created_at,
+      state_policy: String.to_existing_atom(state_policy)
+    }
+
+    case Map.get(data, "restored_from_definition_version") do
+      nil ->
+        {:ok, value}
+
+      restored_from
+      when is_integer(restored_from) and restored_from > 0 and
+             restored_from < definition_version ->
+        {:ok, Map.put(value, :restored_from_definition_version, restored_from)}
+
+      _invalid ->
+        {:error, :invalid_actor_definition_history}
+    end
+  end
+
+  defp definition_history_value(_event, _last_definition, _last_stream),
+    do: {:error, :invalid_actor_definition_history}
 
   defp read_audit_actors do
     case Actor |> Ash.Query.sort(:id) |> read_actors() do
@@ -776,6 +1012,15 @@ defmodule Jidoka.Actors.Store do
       policy -> halt({:unsupported_actor_state_policy, policy})
     end
   end
+
+  defp matching_actor_id(id, id), do: :ok
+  defp matching_actor_id(_expected, _actual), do: {:error, :actor_identity_mismatch}
+
+  defp matching_restored_document(%ActorEvent{data: %{"definition" => document}}, document),
+    do: :ok
+
+  defp matching_restored_document(_event, _document),
+    do: halt(:actor_definition_restore_conflict)
 
   defp revised_event_data(document, definition_version, definition_status, state_policy, opts) do
     %{

@@ -205,6 +205,119 @@ defmodule Jidoka.Actors.StoreContractTest do
     assert AshData.count(ActorEvent) == 5
   end
 
+  test "history returns plain definition values and restore is serialized with writers" do
+    id = "restore-lock"
+    original = ActorDocuments.greeter(id, "Original")
+    revised = Map.put(original, "name", "Revised")
+
+    assert {:ok, _actor} = Store.create(derived(original))
+    assert {:ok, _actor} = Store.revise(derived(revised), expected_stream_version: 1)
+
+    assert {:ok,
+            [
+              %{definition_version: 1, stream_version: 1, document: ^original},
+              %{
+                definition_version: 2,
+                stream_version: 2,
+                document: ^revised,
+                state_policy: :preserve
+              }
+            ]} = Store.definition_history(id)
+
+    assert {:ok, %StoredActor{stream_version: 3, definition_version: 3, name: "Original"}} =
+             Store.restore(id, 1, derived(original),
+               expected_stream_version: 2,
+               state_policy: :preserve
+             )
+
+    assert {:error, {:actor_definition_not_found, ^id, 99}} =
+             Store.restore(id, 99, derived(original),
+               expected_stream_version: 3,
+               state_policy: :preserve
+             )
+
+    assert AshData.count(ActorEvent) == 3
+  end
+
+  test "concurrent restores with one stream token produce one ordered head" do
+    id = "concurrent-restore"
+    original = ActorDocuments.greeter(id, "Original")
+    revised = Map.put(original, "name", "Revised")
+
+    assert {:ok, _actor} = Store.create(derived(original))
+    assert {:ok, _actor} = Store.revise(derived(revised), expected_stream_version: 1)
+
+    results =
+      1..2
+      |> Task.async_stream(
+        fn _index ->
+          Store.restore(id, 1, derived(original),
+            expected_stream_version: 2,
+            state_policy: :preserve
+          )
+        end,
+        max_concurrency: 2,
+        ordered: false,
+        timeout: 30_000
+      )
+      |> Enum.map(fn {:ok, result} -> result end)
+
+    assert Enum.count(
+             results,
+             &match?({:ok, %StoredActor{stream_version: 3, definition_version: 3}}, &1)
+           ) == 1
+
+    assert Enum.count(
+             results,
+             &match?({:error, {:actor_stream_version_conflict, ^id, 2, 3}}, &1)
+           ) == 1
+
+    assert AshData.count(ActorEvent) == 3
+  end
+
+  test "definition completion rolls back and leaves the retryable pending head" do
+    id = "completion-failure"
+    original = ActorDocuments.greeter(id, "Original")
+    revised = Map.put(original, "name", "Revised")
+
+    assert {:ok, _actor} = Store.create(derived(original))
+
+    assert {:ok,
+            %StoredActor{
+              stream_version: 2,
+              definition_version: 2,
+              definition_status: :reset_pending
+            }} =
+             Store.revise(derived(revised),
+               expected_stream_version: 1,
+               state_policy: :reset
+             )
+
+    assert {:error, :injected_completion_failure} =
+             Store.definition_prepared(id, 2,
+               expected_stream_version: 2,
+               on_step: fn
+                 :after_projection -> {:error, :injected_completion_failure}
+                 _step -> :ok
+               end
+             )
+
+    assert {:ok,
+            %StoredActor{
+              stream_version: 2,
+              definition_version: 2,
+              definition_status: :reset_pending
+            }} = Store.get(id)
+
+    assert Enum.map(AshData.events(), & &1.event_type) == [
+             "actor.created",
+             "actor.revised"
+           ]
+
+    assert {:ok, %StoredActor{stream_version: 3, definition_status: :ready}} =
+             Store.definition_prepared(id, 2, expected_stream_version: 2)
+  end
+
   test "concurrent imports use one ordered lock protocol" do
     assert {:ok, alpha} = Lowerer.lower(ActorDocuments.greeter("alpha", "Alpha"))
     assert {:ok, bravo} = Lowerer.lower(ActorDocuments.greeter("bravo", "Bravo"))

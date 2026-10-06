@@ -4,46 +4,67 @@ defmodule Jidoka do
   """
 
   @doc "Creates one disabled data-defined Actor."
-  @spec create_actor(map()) :: {:ok, Jidoka.Actors.actor_view()} | {:error, term()}
-  def create_actor(attrs), do: Jidoka.Actors.create(attrs)
+  @spec create_actor(map(), keyword()) :: {:ok, Jidoka.Actors.actor_view()} | {:error, term()}
+  def create_actor(attrs, opts \\ []), do: Jidoka.Actors.create(attrs, opts)
 
   @doc "Creates and enables one data-defined Actor."
-  @spec create_and_enable_actor(map()) ::
+  @spec create_and_enable_actor(map(), keyword()) ::
           {:ok, Jidoka.Actors.actor_view()} | {:error, term()}
-  def create_and_enable_actor(attrs), do: Jidoka.Actors.create_and_enable(attrs)
+  def create_and_enable_actor(attrs, opts \\ []),
+    do: Jidoka.Actors.create_and_enable(attrs, opts)
 
   @doc "Revises one disabled Actor definition."
-  @spec revise_actor(String.t(), map()) ::
+  @spec revise_actor(String.t(), map(), keyword()) ::
           {:ok, Jidoka.Actors.actor_view()} | {:error, term()}
-  def revise_actor(identity, attrs), do: Jidoka.Actors.revise(identity, attrs)
+  def revise_actor(identity, attrs, opts \\ []), do: Jidoka.Actors.revise(identity, attrs, opts)
+
+  @doc "Returns accepted canonical definition versions for one Actor."
+  @spec actor_definition_history(String.t()) ::
+          {:ok, [Jidoka.Actors.definition_history_entry()]} | {:error, term()}
+  def actor_definition_history(identity), do: Jidoka.Actors.definition_history(identity)
+
+  @doc "Restores one historical Actor definition as a new head version."
+  @spec restore_actor(String.t(), pos_integer(), keyword()) ::
+          {:ok, Jidoka.Actors.actor_view()} | {:error, term()}
+  def restore_actor(identity, definition_version, opts \\ []),
+    do: Jidoka.Actors.restore(identity, definition_version, opts)
+
+  @doc "Changes activation for one disabled Actor with a ready definition."
+  @spec set_actor_activation(String.t(), :eager | :lazy, keyword()) ::
+          {:ok, Jidoka.Actors.actor_view()} | {:error, term()}
+  def set_actor_activation(identity, activation, opts \\ []),
+    do: Jidoka.Actors.set_activation(identity, activation, opts)
 
   @doc "Enables one Actor and reconciles Runtime."
-  @spec enable_actor(String.t()) :: {:ok, Jidoka.Actors.actor_view()} | {:error, term()}
-  def enable_actor(identity), do: Jidoka.Actors.enable(identity)
+  @spec enable_actor(String.t(), keyword()) ::
+          {:ok, Jidoka.Actors.actor_view()} | {:error, term()}
+  def enable_actor(identity, opts \\ []), do: Jidoka.Actors.enable(identity, opts)
 
   @doc "Disables one Actor and reconciles Runtime."
-  @spec disable_actor(String.t()) :: {:ok, Jidoka.Actors.actor_view()} | {:error, term()}
-  def disable_actor(identity), do: Jidoka.Actors.disable(identity)
+  @spec disable_actor(String.t(), keyword()) ::
+          {:ok, Jidoka.Actors.actor_view()} | {:error, term()}
+  def disable_actor(identity, opts \\ []), do: Jidoka.Actors.disable(identity, opts)
 
   @doc "Archives one disabled Actor."
-  @spec archive_actor(String.t()) :: :ok | {:error, term()}
-  def archive_actor(identity), do: Jidoka.Actors.archive(identity)
+  @spec archive_actor(String.t(), keyword()) :: :ok | {:error, term()}
+  def archive_actor(identity, opts \\ []), do: Jidoka.Actors.archive(identity, opts)
 
   @doc "Lists the Actor definitions in the Jidoka topology."
-  @spec list_actors() :: {:ok, [Jidoka.Actors.actor_view()]} | {:error, term()}
-  def list_actors, do: Jidoka.Actors.list()
+  @spec list_actors(keyword()) :: {:ok, [Jidoka.Actors.actor_view()]} | {:error, term()}
+  def list_actors(opts \\ []), do: Jidoka.Actors.list(opts)
 
   @doc "Returns one Actor view from the root topology."
-  @spec get_actor(String.t()) :: {:ok, Jidoka.Actors.actor_view()} | {:error, term()}
-  def get_actor(identity), do: Jidoka.Actors.get(identity)
+  @spec get_actor(String.t(), keyword()) ::
+          {:ok, Jidoka.Actors.actor_view()} | {:error, term()}
+  def get_actor(identity, opts \\ []), do: Jidoka.Actors.get(identity, opts)
 
   @doc "Returns the Actions that product Actor definitions can select."
   @spec actions() :: [map()]
   def actions, do: Jidoka.Library.entries()
 
   @doc "Returns the root topology runtime status."
-  @spec status() :: map() | {:error, term()}
-  def status, do: Jidoka.Runtime.status([])
+  @spec status(keyword()) :: map() | {:error, term()}
+  def status(opts \\ []), do: Jidoka.Runtime.status(opts)
 
   @doc "Sends one Signal to a topology member."
   @spec call(String.t(), String.t(), map(), keyword()) ::

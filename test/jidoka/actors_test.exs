@@ -116,6 +116,328 @@ defmodule Jidoka.ActorsTest do
              Actors.disable(id, Keyword.put(opts, :expected_stream_version, 1))
   end
 
+  test "definition history and restore create an append-only head and preserve activation" do
+    id = "definition-history"
+    {_topology_id, opts} = start_runtime("definition-history")
+    original = ActorDocuments.greeter(id, "Original")
+    revised = Map.put(original, "name", "Revised")
+
+    assert {:ok, %{stored: %{stream_version: 1}}} = Actors.create(original, opts)
+
+    assert {:ok, %{stored: %{stream_version: 2, definition_version: 2}}} =
+             Actors.revise(id, revised, Keyword.put(opts, :expected_stream_version, 1))
+
+    assert {:ok, %{stored: %{stream_version: 3, activation: :eager}}} =
+             Actors.set_activation(id, :eager, Keyword.put(opts, :expected_stream_version, 2))
+
+    assert {:ok,
+            [
+              %{
+                definition_version: 1,
+                stream_version: 1,
+                document: ^original,
+                created_at: %DateTime{}
+              },
+              %{
+                definition_version: 2,
+                stream_version: 2,
+                document: ^revised,
+                created_at: %DateTime{},
+                state_policy: :preserve
+              }
+            ]} = Actors.definition_history(id)
+
+    assert {:ok,
+            %{
+              stored: %{
+                stream_version: 4,
+                definition_version: 3,
+                activation: :eager,
+                document: ^original
+              }
+            }} =
+             Actors.restore(
+               id,
+               1,
+               Keyword.merge(opts, expected_stream_version: 3, state_policy: :preserve)
+             )
+
+    assert {:ok, history} = Actors.definition_history(id)
+
+    assert %{
+             definition_version: 3,
+             stream_version: 4,
+             document: ^original,
+             state_policy: :preserve,
+             restored_from_definition_version: 1
+           } = List.last(history)
+
+    assert {:ok, %{stored: %{stream_version: 4, definition_version: 3}}} =
+             Actors.restore(
+               id,
+               3,
+               Keyword.merge(opts, expected_stream_version: 4, state_policy: :reset)
+             )
+
+    assert {:error, {:actor_stream_version_conflict, ^id, 3, 4}} =
+             Actors.restore(
+               id,
+               3,
+               Keyword.merge(opts, expected_stream_version: 3, state_policy: :preserve)
+             )
+
+    assert {:error, {:actor_definition_not_found, ^id, 99}} =
+             Actors.restore(
+               id,
+               99,
+               Keyword.merge(opts, expected_stream_version: 4, state_policy: :preserve)
+             )
+
+    assert AshData.count(ActorEvent) == 4
+  end
+
+  test "reset commits pending first and an exact retry completes without another definition" do
+    id = "definition-reset"
+    {topology_id, opts} = start_runtime("definition-reset")
+    original = ActorDocuments.counter(id, "Original", %{"count" => 4})
+
+    revised =
+      original
+      |> Map.put("name", "Reset")
+      |> Map.put("initial_state", %{
+        "label" => "Reset",
+        "count" => 20,
+        "last_change" => 0
+      })
+
+    assert {:ok, %{stored: %{stream_version: 2}}} = Actors.create_and_enable(original, opts)
+
+    assert {:ok, %Jido.Agent{state: %{data: %{"count" => 6}}}} =
+             Actors.call(id, "counter.increment", %{}, opts)
+
+    assert {:ok, %{stored: %{stream_version: 3}}} = Actors.disable(id, opts)
+
+    failed_opts =
+      opts
+      |> Keyword.put(:expected_stream_version, 3)
+      |> Keyword.put(:state_policy, :reset)
+      |> Keyword.put(:on_step, fn
+        :after_definition_prepare, ^id -> {:error, :injected_after_definition_prepare}
+        _step, _actor_id -> :ok
+      end)
+
+    assert {:error,
+            {:actor_definition_reset_pending,
+             %{
+               actor: %{
+                 stored: %{
+                   stream_version: 4,
+                   definition_version: 2,
+                   definition_status: :reset_pending
+                 }
+               },
+               stream_version: 4,
+               reason: :injected_after_definition_prepare
+             }}} = Actors.revise(id, revised, failed_opts)
+
+    assert {:error, :actor_definition_pending} = Actors.enable(id, opts)
+    assert {:error, :actor_definition_pending} = Actors.set_activation(id, :eager, opts)
+    assert {:error, :actor_definition_pending} = Actors.archive(id, opts)
+
+    assert {:error, :actor_definition_reset_conflict} =
+             Actors.revise(
+               id,
+               Map.put(revised, "description", "Different"),
+               Keyword.merge(opts, expected_stream_version: 4, state_policy: :reset)
+             )
+
+    assert {:ok,
+            %{
+              stored: %{
+                stream_version: 5,
+                definition_version: 2,
+                definition_status: :ready
+              }
+            }} =
+             Actors.revise(
+               id,
+               revised,
+               Keyword.merge(opts, expected_stream_version: 4, state_policy: :reset)
+             )
+
+    assert Enum.map(AshData.events(), & &1.event_type) == [
+             "actor.created",
+             "actor.enabled",
+             "actor.disabled",
+             "actor.revised",
+             "actor.definition_prepared"
+           ]
+
+    assert {:ok, %{stored: %{stream_version: 6}}} = Actors.enable(id, opts)
+
+    assert {:ok, %Jido.Agent{state: %{data: %{"count" => 22}}}} =
+             Actors.call(id, "counter.increment", %{}, opts)
+
+    assert Jido.Topology.Runtime.whereis_member(Jidoka.Jido, topology_id, id)
+  end
+
+  test "migrate policy is rejected before a definition write" do
+    id = "unsupported-migrate"
+    {_topology_id, opts} = start_runtime("unsupported-migrate")
+    original = ActorDocuments.greeter(id, "Original")
+    revised = Map.put(original, "name", "Revised")
+
+    assert {:ok, _actor} = Actors.create(original, opts)
+
+    assert {:error, {:unsupported_actor_state_policy, :migrate}} =
+             Actors.revise(id, revised, Keyword.put(opts, :state_policy, :migrate))
+
+    assert AshData.count(ActorEvent) == 1
+  end
+
+  test "preserve validation and Runtime failures do not write a definition" do
+    id = "preserve-validation"
+    {_topology_id, opts} = start_runtime("preserve-validation")
+    original = ActorDocuments.counter(id, "Original", %{"count" => 4})
+
+    candidate =
+      original
+      |> put_in(["schema", "properties", "note"], %{"type" => "string"})
+      |> update_in(["schema", "required"], &["note" | &1])
+      |> put_in(["initial_state", "note"], "fresh")
+      |> Map.put("name", "Candidate")
+
+    assert {:ok, _actor} = Actors.create_and_enable(original, opts)
+
+    assert {:ok, %Jido.Agent{}} =
+             Actors.call(id, "counter.increment", %{}, opts)
+
+    assert {:ok, %{stored: %{stream_version: 3}}} = Actors.disable(id, opts)
+
+    assert {:error, {:runtime_unavailable, %Jido.Error.ValidationError{}}} =
+             Actors.revise(
+               id,
+               candidate,
+               Keyword.merge(opts, expected_stream_version: 3, state_policy: :preserve)
+             )
+
+    assert {:ok, %{stored: %{stream_version: 3, definition_version: 1, document: ^original}}} =
+             Actors.get(id, opts)
+
+    assert AshData.count(ActorEvent) == 3
+
+    unavailable_id = "preserve-unavailable"
+
+    unavailable_opts = [
+      jido: Jidoka.Jido,
+      topology_id: "missing/" <> Ecto.UUID.generate(),
+      timeout: 10
+    ]
+
+    unavailable_original = ActorDocuments.greeter(unavailable_id, "Original")
+    unavailable_candidate = Map.put(unavailable_original, "name", "Candidate")
+
+    assert {:ok, _actor} = Actors.create(unavailable_original, unavailable_opts)
+
+    assert {:error, {:runtime_unavailable, :topology_not_running}} =
+             Actors.revise(
+               unavailable_id,
+               unavailable_candidate,
+               Keyword.merge(unavailable_opts,
+                 expected_stream_version: 1,
+                 state_policy: :preserve
+               )
+             )
+
+    assert %Actor{stream_version: 1, definition_version: 1} = AshData.actor(unavailable_id)
+  end
+
+  test "concurrent exact reset retries converge on one preparation event" do
+    id = "concurrent-reset-retry"
+    {_topology_id, opts} = start_runtime("concurrent-reset-retry")
+    original = ActorDocuments.counter(id, "Original")
+    revised = Map.put(original, "name", "Revised")
+
+    assert {:ok, _actor} = Actors.create(original, opts)
+
+    failed_opts =
+      opts
+      |> Keyword.put(:expected_stream_version, 1)
+      |> Keyword.put(:state_policy, :reset)
+      |> Keyword.put(:on_step, fn
+        :after_definition_prepare, ^id -> {:error, :injected_after_definition_prepare}
+        _step, _actor_id -> :ok
+      end)
+
+    assert {:error, {:actor_definition_reset_pending, %{stream_version: 2}}} =
+             Actors.revise(id, revised, failed_opts)
+
+    retry_opts = Keyword.merge(opts, expected_stream_version: 2, state_policy: :reset)
+
+    results =
+      1..2
+      |> Task.async_stream(fn _index -> Actors.revise(id, revised, retry_opts) end,
+        max_concurrency: 2,
+        ordered: false,
+        timeout: 30_000
+      )
+      |> Enum.map(fn {:ok, result} -> result end)
+
+    assert Enum.all?(
+             results,
+             &match?(
+               {:ok,
+                %{
+                  stored: %{
+                    stream_version: 3,
+                    definition_version: 2,
+                    definition_status: :ready
+                  }
+                }},
+               &1
+             )
+           )
+
+    assert Enum.map(AshData.events(), & &1.event_type) == [
+             "actor.created",
+             "actor.revised",
+             "actor.definition_prepared"
+           ]
+  end
+
+  test "the facade delegates option-bearing definition commands" do
+    id = "facade-definition"
+    {_topology_id, opts} = start_runtime("facade-definition")
+    original = ActorDocuments.greeter(id, "Original")
+    revised = Map.put(original, "name", "Revised")
+
+    assert {:ok, %{stored: %{stream_version: 1}}} = Jidoka.create_actor(original, opts)
+
+    assert {:ok, %{stored: %{stream_version: 2, activation: :eager}}} =
+             Jidoka.set_actor_activation(
+               id,
+               :eager,
+               Keyword.put(opts, :expected_stream_version, 1)
+             )
+
+    assert {:ok, %{stored: %{stream_version: 3, definition_version: 2}}} =
+             Jidoka.revise_actor(
+               id,
+               revised,
+               Keyword.merge(opts, expected_stream_version: 2, state_policy: :preserve)
+             )
+
+    assert {:ok, [%{definition_version: 1}, %{definition_version: 2}]} =
+             Jidoka.actor_definition_history(id)
+
+    assert {:ok, %{stored: %{stream_version: 4, definition_version: 3, activation: :eager}}} =
+             Jidoka.restore_actor(
+               id,
+               1,
+               Keyword.merge(opts, expected_stream_version: 3, state_policy: :preserve)
+             )
+  end
+
   test "disable removes the runtime member and enable restores its checkpoint" do
     id = "disable-enable"
     {_topology_id, opts} = start_runtime("disable-enable")
@@ -402,9 +724,18 @@ defmodule Jidoka.ActorsTest do
     assert function_exported?(Jidoka, :create_actor, 1)
     assert function_exported?(Jidoka, :create_and_enable_actor, 1)
     assert function_exported?(Jidoka, :revise_actor, 2)
+    assert function_exported?(Jidoka, :revise_actor, 3)
+    assert function_exported?(Jidoka, :actor_definition_history, 1)
+    assert function_exported?(Jidoka, :restore_actor, 2)
+    assert function_exported?(Jidoka, :restore_actor, 3)
+    assert function_exported?(Jidoka, :set_actor_activation, 2)
+    assert function_exported?(Jidoka, :set_actor_activation, 3)
     assert function_exported?(Jidoka, :enable_actor, 1)
+    assert function_exported?(Jidoka, :enable_actor, 2)
     assert function_exported?(Jidoka, :disable_actor, 1)
+    assert function_exported?(Jidoka, :disable_actor, 2)
     assert function_exported?(Jidoka, :archive_actor, 1)
+    assert function_exported?(Jidoka, :archive_actor, 2)
     assert function_exported?(Jidoka, :list_actors, 0)
     assert function_exported?(Jidoka, :get_actor, 1)
     assert function_exported?(Jidoka, :rebuild_actor_projection, 0)
