@@ -126,6 +126,7 @@
                 id={"panel-#{panel}"}
                 patch={actor_path(@selected_actor.id, panel)}
                 role="tab"
+                aria-selected={to_string(@panel == panel)}
                 class={["tab gap-2", @panel == panel && "tab-active"]}
               >
                 <.icon name={icon} class="size-4" /> {label}
