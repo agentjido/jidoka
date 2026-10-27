@@ -67,6 +67,26 @@ A runtime-only transition that restores a hibernated Agent in the pool and
 waits for it to become ready without changing durable Actor intent or Actor
 versions.
 
+## AI Session History
+
+### Session
+
+A durable AI conversation that belongs to one Actor. Jidoka stores the Session
+identity, title, status, metadata, and activity time.
+
+### Message
+
+One ordered, durable model-history item in a Session. A Message stores its
+portable role and payload, request correlation, terminal request status, and
+original occurrence time.
+
+### Selected Session
+
+The portable `Jido.Session` value that Jidoka rebuilds from durable Messages
+for one AI request. Jido AI returns only the entries added by that request.
+Jidoka stores the message entries and rebuilds the selected Session again for
+the next request.
+
 ## Relationships
 
 The Stored View is the durable source for both the Derived View and the public
@@ -76,3 +96,6 @@ an observation and never replaces the Stored View.
 Jidoka owns Actor events and definition history. Jido owns checkpoint data,
 process state, Hibernate, and Thaw. A state policy coordinates these authorities
 without transferring checkpoint ownership to Jidoka.
+
+Jidoka also owns durable AI Sessions and Messages. Jido owns the runtime Turn
+that executes one request. A runtime Turn is not a Jidoka Session record.

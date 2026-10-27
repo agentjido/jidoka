@@ -195,18 +195,24 @@ defmodule JidokaWeb.ActorWorkbenchLive do
     case socket.assigns.selected_actor do
       actor when not is_nil(actor) ->
         if ai_actor?(actor) do
-          session = new_session(actor.id, session_count(socket, actor.id) + 1)
+          number = session_count(socket, actor.id) + 1
 
-          {:noreply,
-           socket
-           |> update(
-             :sessions_by_actor,
-             &Map.update(&1, actor.id, [session], fn sessions ->
-               [session | sessions]
-             end)
-           )
-           |> assign(:selected_session_id, session.id)
-           |> assign(:interaction_form, interaction_form())}
+          case Jidoka.create_session(actor.id, title: "Conversation #{number}") do
+            {:ok, session} ->
+              session = present_session(session)
+
+              {:noreply,
+               socket
+               |> update(
+                 :sessions_by_actor,
+                 &Map.update(&1, actor.id, [session], fn sessions -> [session | sessions] end)
+               )
+               |> assign(:selected_session_id, session.id)
+               |> assign(:interaction_form, interaction_form())}
+
+            {:error, reason} ->
+              {:noreply, put_flash(socket, :error, error_message(reason))}
+          end
         else
           {:noreply, put_flash(socket, :error, "This Actor does not use conversation sessions.")}
         end
@@ -239,7 +245,6 @@ defmodule JidokaWeb.ActorWorkbenchLive do
 
       true ->
         session_id = socket.assigns.selected_session_id
-        signal_type = operation["signal_type"]
         request_token = System.unique_integer([:positive, :monotonic])
         request_key = {:ai_request, request_token}
         stream_topic = "jidoka:ai-stream:#{request_token}"
@@ -263,10 +268,10 @@ defmodule JidokaWeb.ActorWorkbenchLive do
          |> assign(:streaming_request, request)
          |> assign(:interaction_form, interaction_form())
          |> start_async(request_key, fn ->
-           Jidoka.call(
-             actor.id,
-             signal_type,
-             %{"input" => input, "stream" => true},
+           Jidoka.send_message(
+             session_id,
+             input,
+             stream: true,
              timeout: 180_000,
              context: %{
                jido_ai_dispatch: {:pubsub, target: Jidoka.PubSub, topic: stream_topic}
@@ -421,6 +426,7 @@ defmodule JidokaWeb.ActorWorkbenchLive do
          |> unsubscribe_stream(request)
          |> assign(:streaming_request, nil)
          |> assign(:responses, Map.put(socket.assigns.responses, request.actor_id, response))
+         |> load_actor_sessions(request.actor_id, request.session_id)
          |> load_actors()
          |> refresh_selected_actor()}
 
@@ -640,21 +646,23 @@ defmodule JidokaWeb.ActorWorkbenchLive do
 
   defp ensure_actor_session(socket, actor) do
     if ai_actor?(actor) do
-      case sessions_for(actor, socket.assigns.sessions_by_actor) do
-        [] ->
-          session = new_session(actor.id, 1)
+      case Jidoka.list_sessions(actor.id) do
+        {:ok, []} ->
+          case Jidoka.create_session(actor.id) do
+            {:ok, session} -> put_actor_sessions(socket, actor.id, [session], session.id)
+            {:error, reason} -> put_flash(socket, :error, error_message(reason))
+          end
 
-          socket
-          |> update(:sessions_by_actor, &Map.put(&1, actor.id, [session]))
-          |> assign(:selected_session_id, session.id)
-
-        sessions ->
+        {:ok, sessions} ->
           selected_id =
             if Enum.any?(sessions, &(&1.id == socket.assigns.selected_session_id)),
               do: socket.assigns.selected_session_id,
               else: List.first(sessions).id
 
-          assign(socket, :selected_session_id, selected_id)
+          put_actor_sessions(socket, actor.id, sessions, selected_id)
+
+        {:error, reason} ->
+          put_flash(socket, :error, error_message(reason))
       end
     else
       assign(socket, :selected_session_id, nil)
@@ -673,15 +681,118 @@ defmodule JidokaWeb.ActorWorkbenchLive do
   defp session_count(socket, actor_id),
     do: socket.assigns.sessions_by_actor |> Map.get(actor_id, []) |> length()
 
-  defp new_session(actor_id, number) do
-    suffix = System.unique_integer([:positive, :monotonic])
+  defp load_actor_sessions(socket, actor_id, selected_id) do
+    case Jidoka.list_sessions(actor_id) do
+      {:ok, sessions} -> put_actor_sessions(socket, actor_id, sessions, selected_id)
+      {:error, reason} -> put_flash(socket, :error, error_message(reason))
+    end
+  end
 
+  defp put_actor_sessions(socket, actor_id, sessions, selected_id) do
+    sessions = Enum.map(sessions, &present_session/1)
+
+    socket
+    |> update(:sessions_by_actor, &Map.put(&1, actor_id, sessions))
+    |> assign(:selected_session_id, selected_id)
+  end
+
+  defp present_session(session) do
     %{
-      id: "session:#{actor_id}:#{suffix}",
-      title: if(number == 1, do: "New conversation", else: "Conversation #{number}"),
-      activity: "Now",
-      messages: []
+      id: session.id,
+      title: session.title,
+      activity: activity(session),
+      messages: present_messages(session.messages)
     }
+  end
+
+  defp activity(%{last_message_at_ms: 0}), do: "New"
+  defp activity(_session), do: "Now"
+
+  defp present_messages(messages) do
+    messages
+    |> Enum.chunk_by(fn message -> message.run_id || {:message, message.id} end)
+    |> Enum.flat_map(&present_message_group/1)
+  end
+
+  defp present_message_group(messages) do
+    users =
+      messages
+      |> Enum.filter(&(&1.role == :user))
+      |> Enum.map(&present_user_message/1)
+
+    tools = present_tools(messages)
+
+    assistant =
+      messages
+      |> Enum.reverse()
+      |> Enum.find(fn message ->
+        message.role == :assistant and message_content(message.payload) != ""
+      end)
+
+    assistant =
+      case {assistant, tools} do
+        {nil, []} ->
+          []
+
+        {nil, tools} ->
+          [present_assistant_message(List.last(messages), "", tools)]
+
+        {message, tools} ->
+          [present_assistant_message(message, message_content(message.payload), tools)]
+      end
+
+    users ++ assistant
+  end
+
+  defp present_user_message(message) do
+    %{
+      id: message.id,
+      role: :user,
+      content: message_content(message.payload),
+      tools: [],
+      streaming: false
+    }
+  end
+
+  defp present_assistant_message(message, content, tools) do
+    %{
+      id: message.id,
+      role: :assistant,
+      content: content,
+      tools: tools,
+      streaming: false
+    }
+  end
+
+  defp present_tools(messages) do
+    messages
+    |> Enum.filter(&(&1.role == :assistant))
+    |> Enum.flat_map(fn message -> map_field(message.payload, :tool_calls, []) end)
+    |> Enum.map(fn call ->
+      id = map_field(call, :id)
+
+      result =
+        Enum.find(messages, fn message ->
+          message.role == :tool and map_field(message.payload, :tool_call_id) == id
+        end)
+
+      %{
+        id: id,
+        name: map_field(call, :name),
+        arguments: map_field(call, :arguments, %{}),
+        output:
+          if(result, do: map_field(result.payload, :output) || message_content(result.payload)),
+        status: if(result, do: :completed)
+      }
+    end)
+  end
+
+  defp message_content(payload) do
+    case map_field(payload, :content, "") do
+      content when is_binary(content) -> content
+      content when is_list(content) -> Jason.encode!(content)
+      _content -> ""
+    end
   end
 
   defp append_session_message(socket, actor_id, session_id, role, content) do

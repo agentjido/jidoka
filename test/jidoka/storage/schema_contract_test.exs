@@ -4,6 +4,8 @@ defmodule Jidoka.Storage.SchemaContractTest do
   alias Jido.Persistence.Ecto, as: JidoEcto
   alias Jido.Persistence.Store, as: PersistenceStore
   alias Jidoka.Actors.{Actor, ActorEvent, Domain}
+  alias Jidoka.Sessions.{Message, Session}
+  alias Jidoka.Sessions.Domain, as: SessionsDomain
   alias JidokaTest.{ActorDocuments, ActorEctoSchema}
   alias JidokaTest.ActorFixture.Actor, as: EctoActor
   alias JidokaTest.ActorFixture.ActorEvent, as: EctoActorEvent
@@ -33,6 +35,22 @@ defmodule Jidoka.Storage.SchemaContractTest do
            |> Ash.Resource.Info.actions()
            |> Enum.map(& &1.type)
            |> Enum.sort() == [:create, :read]
+  end
+
+  test "shared Session resources use the selected data layer and final tables" do
+    assert Ash.Domain.Info.resources(SessionsDomain) == [Session, Message]
+    assert Ash.DataLayer.data_layer(Session) == Jidoka.Storage.data_layer()
+    assert Ash.DataLayer.data_layer(Message) == Jidoka.Storage.data_layer()
+
+    assert AshPostgres.DataLayer.Info.table(Session) == "jidoka_sessions"
+    assert AshPostgres.DataLayer.Info.repo(Session, :read) == Jidoka.Repo.Postgres
+    assert AshSqlite.DataLayer.Info.table(Session) == "jidoka_sessions"
+    assert AshSqlite.DataLayer.Info.repo(Session) == Jidoka.Repo.Sqlite
+
+    assert AshPostgres.DataLayer.Info.table(Message) == "jidoka_messages"
+    assert AshPostgres.DataLayer.Info.repo(Message, :read) == Jidoka.Repo.Postgres
+    assert AshSqlite.DataLayer.Info.table(Message) == "jidoka_messages"
+    assert AshSqlite.DataLayer.Info.repo(Message) == Jidoka.Repo.Sqlite
   end
 
   test "Ecto and Ash round-trip the same final Actor values", %{repo: repo} do
@@ -181,7 +199,9 @@ defmodule Jidoka.Storage.SchemaContractTest do
     assert postgres_tables(repo) == [
              "jido_persistence_records",
              "jidoka_actor_events",
-             "jidoka_actors"
+             "jidoka_actors",
+             "jidoka_messages",
+             "jidoka_sessions"
            ]
 
     assert postgres_columns(repo) == ActorEctoSchema.postgres_columns()
@@ -210,15 +230,21 @@ defmodule Jidoka.Storage.SchemaContractTest do
     assert constraints["jidoka_actors_definition_status"] =~ "reset_pending"
     assert constraints["jidoka_actors_pending_disabled"] =~ "enabled"
 
-    assert %{rows: [[202_610_041_806_08]]} =
-             Ecto.Adapters.SQL.query!(repo, "SELECT version FROM schema_migrations", [])
+    assert %{rows: [[202_610_041_806_08], [202_610_272_109_22]]} =
+             Ecto.Adapters.SQL.query!(
+               repo,
+               "SELECT version FROM schema_migrations ORDER BY version",
+               []
+             )
   end
 
   defp assert_catalog(Jidoka.Repo.Sqlite = repo) do
     assert sqlite_tables(repo) == [
              "jido_persistence_records",
              "jidoka_actor_events",
-             "jidoka_actors"
+             "jidoka_actors",
+             "jidoka_messages",
+             "jidoka_sessions"
            ]
 
     assert sqlite_indexes(repo) == ActorEctoSchema.index_columns()
@@ -244,8 +270,12 @@ defmodule Jidoka.Storage.SchemaContractTest do
     assert sql =~ "jidoka_actors_pending_disabled"
     assert sql =~ "definition_status <> 'reset_pending' OR enabled = false"
 
-    assert %{rows: [[202_610_060_019_04]]} =
-             Ecto.Adapters.SQL.query!(repo, "SELECT version FROM schema_migrations", [])
+    assert %{rows: [[202_610_060_019_04], [202_610_272_109_42]]} =
+             Ecto.Adapters.SQL.query!(
+               repo,
+               "SELECT version FROM schema_migrations ORDER BY version",
+               []
+             )
   end
 
   defp postgres_columns(repo) do
@@ -257,7 +287,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
                is_nullable = 'YES', column_default
         FROM information_schema.columns
         WHERE table_schema = current_schema()
-          AND table_name IN ('jidoka_actors', 'jidoka_actor_events', 'jido_persistence_records')
+          AND table_name IN ('jidoka_actors', 'jidoka_actor_events', 'jidoka_messages', 'jidoka_sessions', 'jido_persistence_records')
         ORDER BY table_name, ordinal_position
         """,
         []
@@ -293,6 +323,8 @@ defmodule Jidoka.Storage.SchemaContractTest do
   defp normalize_postgres_default("''::text"), do: :empty_string
   defp normalize_postgres_default("'lazy'::character varying"), do: :lazy
   defp normalize_postgres_default("'ready'::character varying"), do: :ready
+  defp normalize_postgres_default("'open'::character varying"), do: :open
+  defp normalize_postgres_default("'New conversation'::text"), do: :new_conversation
   defp normalize_postgres_default(default), do: default
 
   defp postgres_indexes(repo) do
@@ -308,13 +340,15 @@ defmodule Jidoka.Storage.SchemaContractTest do
         FROM pg_indexes
         JOIN pg_index ON indexrelid = indexname::regclass
         WHERE schemaname = current_schema()
-          AND tablename IN ('jidoka_actors', 'jidoka_actor_events', 'jido_persistence_records')
+          AND tablename IN ('jidoka_actors', 'jidoka_actor_events', 'jidoka_messages', 'jidoka_sessions', 'jido_persistence_records')
         ORDER BY indexname
         """,
         []
       )
 
-    Map.new(rows, fn [name, columns] -> {name, columns} end)
+    Map.new(rows, fn [name, columns] ->
+      {name, Enum.map(columns, &String.trim(&1, ~s(")))}
+    end)
   end
 
   defp sqlite_tables(repo) do
@@ -336,7 +370,13 @@ defmodule Jidoka.Storage.SchemaContractTest do
 
   defp sqlite_indexes(repo) do
     indexes =
-      ["jido_persistence_records", "jidoka_actor_events", "jidoka_actors"]
+      [
+        "jido_persistence_records",
+        "jidoka_actor_events",
+        "jidoka_actors",
+        "jidoka_messages",
+        "jidoka_sessions"
+      ]
       |> Enum.flat_map(fn table ->
         %{rows: rows} = Ecto.Adapters.SQL.query!(repo, "PRAGMA index_list(#{table})", [])
 
@@ -347,6 +387,8 @@ defmodule Jidoka.Storage.SchemaContractTest do
             case name do
               "sqlite_autoindex_jido_persistence_records_1" -> "jido_persistence_records_pkey"
               "sqlite_autoindex_jidoka_actors_1" -> "jidoka_actors_pkey"
+              "sqlite_autoindex_jidoka_messages_1" -> "jidoka_messages_pkey"
+              "sqlite_autoindex_jidoka_sessions_1" -> "jidoka_sessions_pkey"
               name -> name
             end
 
@@ -359,7 +401,13 @@ defmodule Jidoka.Storage.SchemaContractTest do
   end
 
   defp sqlite_columns(repo) do
-    ["jido_persistence_records", "jidoka_actor_events", "jidoka_actors"]
+    [
+      "jido_persistence_records",
+      "jidoka_actor_events",
+      "jidoka_actors",
+      "jidoka_messages",
+      "jidoka_sessions"
+    ]
     |> Map.new(fn table ->
       %{rows: rows} = Ecto.Adapters.SQL.query!(repo, "PRAGMA table_info(#{table})", [])
 

@@ -30,6 +30,13 @@ Actors. It also returns the available Action descriptions and Agent pool status.
 The LiveView is one client of this API. Future HTTP, socket, and DASP endpoints
 must use the same API.
 
+AI conversation history uses durable Sessions and ordered Messages.
+`create_session/2`, `list_sessions/1`, and `get_session/1` manage that history.
+`send_message/3` rebuilds the selected portable `Jido.Session`, calls the
+Actor, and stores the new message entries from the reply. The selected Session
+does not enter Agent state. Runtime Turns and checkpoint bytes remain owned by
+Jido and do not enter the Session tables.
+
 `create_actor/1` validates and stores a disabled definition.
 `enable_actor/1` enables it and materializes enabled definitions in Jido.
 `create_and_enable_actor/1` is a convenience operation that does both. If

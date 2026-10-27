@@ -62,6 +62,29 @@ defmodule JidokaTest.ActorEctoSchema do
         {"definition_status", "character varying", 255, false, :ready},
         {"inserted_at", "timestamp without time zone", nil, false, nil},
         {"updated_at", "timestamp without time zone", nil, false, nil}
+      ],
+      "jidoka_messages" => [
+        {"id", "character varying", 255, false, nil},
+        {"session_id", "character varying", 255, false, nil},
+        {"position", "integer", nil, false, nil},
+        {"role", "character varying", 255, false, nil},
+        {"payload", "jsonb", nil, false, nil},
+        {"refs", "jsonb", nil, false, :empty_map},
+        {"request_id", "character varying", 255, false, nil},
+        {"run_id", "character varying", 255, false, nil},
+        {"status", "character varying", 255, false, nil},
+        {"occurred_at_ms", "bigint", nil, false, nil},
+        {"inserted_at", "timestamp without time zone", nil, false, nil}
+      ],
+      "jidoka_sessions" => [
+        {"id", "character varying", 255, false, nil},
+        {"actor_id", "character varying", 255, false, nil},
+        {"title", "text", nil, false, :new_conversation},
+        {"status", "character varying", 255, false, :open},
+        {"metadata", "jsonb", nil, false, :empty_map},
+        {"last_message_at_ms", "bigint", nil, false, "0"},
+        {"inserted_at", "timestamp without time zone", nil, false, nil},
+        {"updated_at", "timestamp without time zone", nil, false, nil}
       ]
     }
   end
@@ -77,7 +100,12 @@ defmodule JidokaTest.ActorEctoSchema do
         "subject_version"
       ],
       "jidoka_actors_enabled_activation_index" => ["enabled", "activation"],
-      "jidoka_actors_pkey" => ["id"]
+      "jidoka_actors_pkey" => ["id"],
+      "jidoka_messages_pkey" => ["id"],
+      "jidoka_messages_session_position_index" => ["session_id", "position"],
+      "jidoka_messages_session_request_index" => ["session_id", "request_id"],
+      "jidoka_sessions_actor_activity_index" => ["actor_id", "updated_at"],
+      "jidoka_sessions_pkey" => ["id"]
     }
   end
 
@@ -110,6 +138,29 @@ defmodule JidokaTest.ActorEctoSchema do
         {"stream_version", "INTEGER", true, "1", false},
         {"definition_version", "INTEGER", true, "1", false},
         {"definition_status", "VARCHAR", true, "'ready'", false},
+        {"inserted_at", "TEXT", true, nil, false},
+        {"updated_at", "TEXT", true, nil, false}
+      ],
+      "jidoka_messages" => [
+        {"id", "VARCHAR", true, nil, true},
+        {"session_id", "VARCHAR", true, nil, false},
+        {"position", "INTEGER", true, nil, false},
+        {"role", "VARCHAR", true, nil, false},
+        {"payload", "TEXT", true, nil, false},
+        {"refs", "TEXT", true, "'{}'", false},
+        {"request_id", "VARCHAR", true, nil, false},
+        {"run_id", "VARCHAR", true, nil, false},
+        {"status", "VARCHAR", true, nil, false},
+        {"occurred_at_ms", "INTEGER", true, nil, false},
+        {"inserted_at", "TEXT", true, nil, false}
+      ],
+      "jidoka_sessions" => [
+        {"id", "VARCHAR", true, nil, true},
+        {"actor_id", "VARCHAR", true, nil, false},
+        {"title", "TEXT", true, "'New conversation'", false},
+        {"status", "VARCHAR", true, "'open'", false},
+        {"metadata", "TEXT", true, "'{}'", false},
+        {"last_message_at_ms", "INTEGER", true, "0", false},
         {"inserted_at", "TEXT", true, nil, false},
         {"updated_at", "TEXT", true, nil, false}
       ]

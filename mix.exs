@@ -64,6 +64,8 @@ defmodule Jidoka.MixProject do
       # Shared source overrides for the local Jido packages
       {:jido_action, path: "../jido_action", override: true},
       {:jido_signal, path: "../jido_signal", override: true},
+      {:runic,
+       github: "zblanco/runic", ref: "e22b9cbc75e6da9425960e74d91d4207073babfd", override: true},
       {:zoi,
        git: "https://github.com/mikehostetler/zoi.git",
        ref: "2fff2a23e23e7ac0b26f62f49bbc1b12f7818ac9",

@@ -59,6 +59,10 @@ defmodule JidokaWeb.ActorWorkbenchLiveTest do
 
     assert has_element?(view, "#sessions button", "Conversation 2")
     assert has_element?(view, "#sessions button:nth-child(2)")
+
+    {:ok, remounted, _html} = live(conn, ~p"/actors/charlie")
+    assert has_element?(remounted, "#sessions button", "Conversation 2")
+    assert has_element?(remounted, "#sessions button:nth-child(2)")
   end
 
   test "renders non-AI routes as direct interactions", %{conn: conn} do

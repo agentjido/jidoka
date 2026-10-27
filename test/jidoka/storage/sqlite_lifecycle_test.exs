@@ -31,7 +31,7 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
       start_repo!(context.database)
       unload_packaged_migration()
 
-      assert [202_610_060_019_04] = migrate!()
+      assert [20_261_006_001_904, 20_261_027_210_942] = migrate!()
       assert [] = migrate!()
 
       ActorFixture.seed!(LifecycleRepo)
@@ -109,7 +109,7 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
     test "live WAL backup includes committed Actor and checkpoint values", context do
       start_repo!(context.database)
       unload_packaged_migration()
-      assert [202_610_060_019_04] = migrate!()
+      assert [20_261_006_001_904, 20_261_027_210_942] = migrate!()
 
       assert %{rows: [["wal"]]} = sql!("PRAGMA journal_mode = WAL")
       assert %{rows: [[0]]} = sql!("PRAGMA wal_autocheckpoint = 0")
@@ -226,9 +226,15 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
     end
 
     defp unload_packaged_migration do
-      module = Jidoka.Repo.Sqlite.Migrations.CreateJidokaActorPersistence
-      :code.purge(module)
-      :code.delete(module)
+      [
+        Jidoka.Repo.Sqlite.Migrations.CreateJidokaActorPersistence,
+        Jidoka.Repo.Sqlite.Migrations.CreateJidokaSessionsAndMessages
+      ]
+      |> Enum.each(fn module ->
+        :code.purge(module)
+        :code.delete(module)
+      end)
+
       :ok
     end
   else

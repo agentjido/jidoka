@@ -65,7 +65,13 @@ defmodule Jidoka.StorageCase do
   end
 
   defp reset_sqlite!(repo) do
-    for table <- ["jidoka_actor_events", "jidoka_actors", "jido_persistence_records"] do
+    for table <- [
+          "jidoka_messages",
+          "jidoka_sessions",
+          "jidoka_actor_events",
+          "jidoka_actors",
+          "jido_persistence_records"
+        ] do
       Ecto.Adapters.SQL.query!(repo, "DELETE FROM #{table}", [])
     end
 

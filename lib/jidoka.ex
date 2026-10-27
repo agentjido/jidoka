@@ -95,6 +95,23 @@ defmodule Jidoka do
   def call(identity, signal_type, input, opts \\ []),
     do: Jidoka.Actors.call(identity, signal_type, input, opts)
 
+  @doc "Creates one durable AI Session for an Actor."
+  @spec create_session(String.t(), map() | keyword()) :: {:ok, map()} | {:error, term()}
+  def create_session(actor_id, attrs \\ %{}), do: Jidoka.Sessions.create(actor_id, attrs)
+
+  @doc "Lists one Actor's durable AI Sessions."
+  @spec list_sessions(String.t()) :: {:ok, [map()]} | {:error, term()}
+  def list_sessions(actor_id), do: Jidoka.Sessions.list(actor_id)
+
+  @doc "Returns one durable AI Session and its ordered Messages."
+  @spec get_session(String.t()) :: {:ok, map()} | {:error, term()}
+  def get_session(session_id), do: Jidoka.Sessions.get(session_id)
+
+  @doc "Sends one Message through a selected durable AI Session."
+  @spec send_message(String.t(), String.t(), keyword()) :: term() | {:error, term()}
+  def send_message(session_id, input, opts \\ []),
+    do: Jidoka.Sessions.send_message(session_id, input, opts)
+
   @doc "Rebuilds the current Actor projection from the accepted event stream."
   @spec rebuild_actor_projection() ::
           {:ok, %{actors: non_neg_integer(), events: non_neg_integer()}} | {:error, term()}
