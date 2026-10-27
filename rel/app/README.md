@@ -48,6 +48,7 @@ The installed app uses these paths:
 - App: `~/Applications/Jidoka.app`
 - Data: `~/.jido`
 - Credential vault key: `~/.jido/.credential_vault_key`
+- Lumis compiled-module cache: `~/.jido/cache/lumis`
 - Log: `~/Library/Logs/Jidoka.log`
 - Web UI: `http://127.0.0.1:32124`
 
