@@ -41,9 +41,17 @@ storage =
       raise "unsupported MIX_TARGET=#{inspect(target)}; expected desktop or server"
   end
 
+authentication_profile =
+  case storage.target do
+    :desktop -> :desktop
+    :server -> :hosted
+  end
+
 config :jidoka,
+  authentication: %{profile: authentication_profile},
   storage: storage,
   ash_domains: [
+    Jidoka.Accounts.Domain,
     Jidoka.Actors.Domain,
     Jidoka.Credentials.Domain,
     Jidoka.Sessions.Domain,

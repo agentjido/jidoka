@@ -1,9 +1,10 @@
 defmodule Jidoka.Release.Schema do
   @moduledoc false
 
-  @desktop_migration 20_261_027_215_223
+  @desktop_migration 20_261_027_231_900
 
   @required_columns %{
+    "jidoka_auth_tokens" => ~w(jti subject expires_at purpose extra_data created_at updated_at),
     "jido_persistence_records" => ~w(key value write_token),
     "jidoka_actor_events" =>
       ~w(id subject_type subject_id subject_version event_type event_version data metadata inserted_at),
@@ -13,11 +14,20 @@ defmodule Jidoka.Release.Schema do
       ~w(id session_id position role payload refs request_id run_id status occurred_at_ms inserted_at),
     "jidoka_provider_credentials" => ~w(provider encrypted_api_key inserted_at updated_at),
     "jidoka_sessions" =>
-      ~w(id actor_id title status metadata last_message_at_ms inserted_at updated_at)
+      ~w(id actor_id title status metadata last_message_at_ms inserted_at updated_at),
+    "jidoka_users" => ~w(id account_slot email hashed_password inserted_at updated_at)
   }
 
   @column_types %{
     desktop: %{
+      "jidoka_auth_tokens" => %{
+        "jti" => ["varchar"],
+        "subject" => ["text"],
+        "expires_at" => ["text"],
+        "purpose" => ["varchar"],
+        "created_at" => ["text"],
+        "updated_at" => ["text"]
+      },
       "jido_persistence_records" => %{
         "key" => ["blob"],
         "value" => ["blob"],
@@ -76,9 +86,25 @@ defmodule Jidoka.Release.Schema do
         "last_message_at_ms" => ["integer"],
         "inserted_at" => ["text"],
         "updated_at" => ["text"]
+      },
+      "jidoka_users" => %{
+        "id" => ["varchar"],
+        "account_slot" => ["varchar"],
+        "email" => ["citext"],
+        "hashed_password" => ["text"],
+        "inserted_at" => ["text"],
+        "updated_at" => ["text"]
       }
     },
     server: %{
+      "jidoka_auth_tokens" => %{
+        "jti" => ["character varying"],
+        "subject" => ["text"],
+        "expires_at" => ["timestamp without time zone"],
+        "purpose" => ["character varying"],
+        "created_at" => ["timestamp without time zone"],
+        "updated_at" => ["timestamp without time zone"]
+      },
       "jido_persistence_records" => %{
         "key" => ["bytea"],
         "value" => ["bytea"],
@@ -137,6 +163,14 @@ defmodule Jidoka.Release.Schema do
         "last_message_at_ms" => ["bigint"],
         "inserted_at" => ["timestamp without time zone"],
         "updated_at" => ["timestamp without time zone"]
+      },
+      "jidoka_users" => %{
+        "id" => ["character varying"],
+        "account_slot" => ["character varying"],
+        "email" => ["user-defined"],
+        "hashed_password" => ["text"],
+        "inserted_at" => ["timestamp without time zone"],
+        "updated_at" => ["timestamp without time zone"]
       }
     }
   }
@@ -163,16 +197,21 @@ defmodule Jidoka.Release.Schema do
       "status" => ["open"],
       "metadata" => ["{}"],
       "last_message_at_ms" => ["0"]
+    },
+    "jidoka_users" => %{
+      "account_slot" => ["owner"]
     }
   }
 
   @required_primary_keys %{
+    "jidoka_auth_tokens" => ["jti"],
     "jido_persistence_records" => ["key"],
     "jidoka_actor_events" => ["id"],
     "jidoka_actors" => ["id"],
     "jidoka_messages" => ["id"],
     "jidoka_provider_credentials" => ["provider"],
-    "jidoka_sessions" => ["id"]
+    "jidoka_sessions" => ["id"],
+    "jidoka_users" => ["id"]
   }
 
   @required_indexes %{
@@ -199,6 +238,14 @@ defmodule Jidoka.Release.Schema do
     "jidoka_sessions_actor_activity_index" => %{
       table: "jidoka_sessions",
       tokens: ["actor_id", "updated_at"]
+    },
+    "jidoka_users_single_account_index" => %{
+      table: "jidoka_users",
+      tokens: ["unique", "account_slot"]
+    },
+    "jidoka_users_unique_email_index" => %{
+      table: "jidoka_users",
+      tokens: ["unique", "email"]
     }
   }
 
@@ -250,6 +297,7 @@ defmodule Jidoka.Release.Schema do
   }
 
   @tables @required_columns |> Map.keys() |> Enum.sort()
+  @tables_sql @tables |> Enum.map_join(", ", &"'#{&1}'")
   @migration_source_tables ~w(jido_persistence_records jidoka_actor_events jidoka_actors)
 
   @spec check(module(), function(), :desktop | :server) :: :ok | {:error, term()}
@@ -272,19 +320,19 @@ defmodule Jidoka.Release.Schema do
            query_rows(
              repo,
              query,
-             "SELECT table_name, column_name, data_type, is_nullable, COALESCE(column_default, '') FROM information_schema.columns WHERE table_schema = current_schema() AND table_name IN ('jido_persistence_records', 'jidoka_actor_events', 'jidoka_actors', 'jidoka_messages', 'jidoka_provider_credentials', 'jidoka_sessions') ORDER BY table_name, ordinal_position"
+             "SELECT table_name, column_name, data_type, is_nullable, COALESCE(column_default, '') FROM information_schema.columns WHERE table_schema = current_schema() AND table_name IN (#{@tables_sql}) ORDER BY table_name, ordinal_position"
            ),
          {:ok, indexes} <-
            query_rows(
              repo,
              query,
-             "SELECT tablename, indexname, indexdef FROM pg_indexes WHERE schemaname = current_schema() AND tablename IN ('jido_persistence_records', 'jidoka_actor_events', 'jidoka_actors', 'jidoka_messages', 'jidoka_provider_credentials', 'jidoka_sessions') ORDER BY tablename, indexname"
+             "SELECT tablename, indexname, indexdef FROM pg_indexes WHERE schemaname = current_schema() AND tablename IN (#{@tables_sql}) ORDER BY tablename, indexname"
            ),
          {:ok, constraints} <-
            query_rows(
              repo,
              query,
-             "SELECT relation.relname, constraint_row.conname, pg_get_constraintdef(constraint_row.oid) FROM pg_constraint AS constraint_row JOIN pg_class AS relation ON relation.oid = constraint_row.conrelid JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace WHERE namespace.nspname = current_schema() AND relation.relname IN ('jido_persistence_records', 'jidoka_actor_events', 'jidoka_actors', 'jidoka_messages', 'jidoka_provider_credentials', 'jidoka_sessions') ORDER BY relation.relname, constraint_row.conname"
+             "SELECT relation.relname, constraint_row.conname, pg_get_constraintdef(constraint_row.oid) FROM pg_constraint AS constraint_row JOIN pg_class AS relation ON relation.oid = constraint_row.conrelid JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace WHERE namespace.nspname = current_schema() AND relation.relname IN (#{@tables_sql}) ORDER BY relation.relname, constraint_row.conname"
            ),
          {:ok, migrations} <- migration_rows(repo, query) do
       column_details = postgres_column_details(columns)
@@ -308,11 +356,11 @@ defmodule Jidoka.Release.Schema do
   def sqlite_catalog(fetch_rows) when is_function(fetch_rows, 1) do
     with {:ok, tables} <-
            fetch_rows.(
-             "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name IN ('jido_persistence_records', 'jidoka_actor_events', 'jidoka_actors', 'jidoka_messages', 'jidoka_provider_credentials', 'jidoka_sessions') ORDER BY name"
+             "SELECT name, sql FROM sqlite_master WHERE type = 'table' AND name IN (#{@tables_sql}) ORDER BY name"
            ),
          {:ok, indexes} <-
            fetch_rows.(
-             "SELECT tbl_name, name, COALESCE(sql, '') FROM sqlite_master WHERE type = 'index' AND tbl_name IN ('jido_persistence_records', 'jidoka_actor_events', 'jidoka_actors', 'jidoka_messages', 'jidoka_provider_credentials', 'jidoka_sessions') ORDER BY tbl_name, name"
+             "SELECT tbl_name, name, COALESCE(sql, '') FROM sqlite_master WHERE type = 'index' AND tbl_name IN (#{@tables_sql}) ORDER BY tbl_name, name"
            ),
          {:ok, column_rows} <- sqlite_column_rows(fetch_rows),
          {:ok, migrations} <-

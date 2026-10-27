@@ -1,0 +1,66 @@
+defmodule Jidoka.Authentication.MCPTest do
+  use Jidoka.StorageCase, async: false
+
+  alias Jidoka.Accounts.{Scope, User}
+  alias Jidoka.Authentication.MCP
+
+  test "issues and authenticates a stored MCP token for the owner" do
+    user = register_user()
+
+    assert {:ok, token} = MCP.issue_token(user)
+    assert {:ok, %Scope{user: authenticated_user, profile: profile}} = MCP.authenticate(token)
+
+    assert authenticated_user.id == user.id
+    assert profile == Jidoka.Authentication.profile()
+
+    assert {:ok,
+            %{
+              "jidoka_api" => "mcp",
+              "jidoka_profile" => token_profile,
+              "purpose" => "user",
+              "scope" => "mcp:catalog:read"
+            }} = AshAuthentication.Jwt.peek(token)
+
+    assert token_profile == Atom.to_string(profile)
+  end
+
+  test "rejects a valid user token that does not have the MCP scope" do
+    user = register_user()
+
+    assert {:ok, token, _claims} =
+             AshAuthentication.Jwt.token_for_user(
+               user,
+               %{"purpose" => "user"},
+               purpose: :user
+             )
+
+    assert {:error, :invalid_token} = MCP.authenticate(token)
+  end
+
+  test "revocation removes MCP access" do
+    user = register_user()
+    assert {:ok, token} = MCP.issue_token(user)
+    assert {:ok, %Scope{}} = MCP.authenticate(token)
+
+    assert :ok = MCP.revoke_token(token)
+    assert {:error, :invalid_token} = MCP.authenticate(token)
+  end
+
+  test "rejects invalid tokens and non-owner principals" do
+    assert {:error, :invalid_token} = MCP.authenticate("not-a-token")
+    assert {:error, :invalid_principal} = MCP.issue_token(%User{account_slot: "member"})
+  end
+
+  defp register_user do
+    strategy = AshAuthentication.Info.strategy!(User, Jidoka.Authentication.strategy())
+
+    {:ok, user} =
+      AshAuthentication.Strategy.action(strategy, :register, %{
+        "email" => "owner-#{System.unique_integer([:positive])}@example.test",
+        "password" => "correct horse battery staple",
+        "password_confirmation" => "correct horse battery staple"
+      })
+
+    user
+  end
+end

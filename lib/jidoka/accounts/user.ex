@@ -1,0 +1,116 @@
+defmodule Jidoka.Accounts.User do
+  @moduledoc false
+
+  @authentication_profile Application.compile_env!(:jidoka, :authentication).profile
+
+  use Jidoka.Resource,
+    domain: Jidoka.Accounts.Domain,
+    extensions: [AshAuthentication],
+    authorizers: [Ash.Policy.Authorizer]
+
+  postgres do
+    table("jidoka_users")
+    repo(Jidoka.Repo.Postgres)
+
+    migration_types(
+      id: {:varchar, 36},
+      account_slot: {:varchar, 32},
+      email: :citext
+    )
+  end
+
+  sqlite do
+    table("jidoka_users")
+    repo(Jidoka.Repo.Sqlite)
+
+    migration_types(
+      id: {:varchar, 36},
+      account_slot: {:varchar, 32},
+      email: :citext
+    )
+  end
+
+  authentication do
+    domain(Jidoka.Accounts.Domain)
+
+    tokens do
+      enabled?(true)
+      token_resource(Jidoka.Accounts.Token)
+      signing_secret(Jidoka.Authentication.Secrets)
+      store_all_tokens?(true)
+      require_token_presence_for_authentication?(true)
+    end
+
+    strategies do
+      if @authentication_profile == :desktop do
+        password :desktop_password do
+          identity_field(:email)
+          hashed_password_field(:hashed_password)
+          sign_in_tokens_enabled?(true)
+        end
+      else
+        password :hosted_password do
+          identity_field(:email)
+          hashed_password_field(:hashed_password)
+          sign_in_tokens_enabled?(true)
+        end
+      end
+    end
+  end
+
+  actions do
+    defaults([:read])
+
+    read :get_by_subject do
+      description("Get a user from an AshAuthentication subject claim.")
+      argument(:subject, :string, allow_nil?: false)
+      get?(true)
+      prepare(AshAuthentication.Preparations.FilterBySubject)
+    end
+  end
+
+  attributes do
+    attribute :id, :string do
+      allow_nil?(false)
+      primary_key?(true)
+      default(fn -> Ecto.UUID.generate() end)
+      constraints(max_length: 36)
+    end
+
+    attribute :account_slot, :string do
+      allow_nil?(false)
+      default("owner")
+      writable?(false)
+      constraints(max_length: 32)
+    end
+
+    attribute :email, :ci_string do
+      allow_nil?(false)
+      public?(true)
+      constraints(max_length: 320)
+    end
+
+    attribute :hashed_password, :string do
+      allow_nil?(false)
+      sensitive?(true)
+    end
+
+    create_timestamp(:inserted_at)
+    update_timestamp(:updated_at)
+  end
+
+  identities do
+    identity(:single_account, [:account_slot])
+    identity(:unique_email, [:email])
+  end
+
+  policies do
+    bypass AshAuthentication.Checks.AshAuthenticationInteraction do
+      authorize_if(always())
+    end
+
+    policy always() do
+      forbid_if(always())
+    end
+  end
+end

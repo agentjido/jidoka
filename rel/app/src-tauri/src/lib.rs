@@ -13,8 +13,17 @@ use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, Wry};
 
+#[cfg(target_os = "macos")]
+use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
+
 const DEFAULT_PORT: u16 = 32124;
 const TRAY_ID: &str = "jidoka-tray";
+#[cfg(target_os = "macos")]
+const KEYCHAIN_SERVICE: &str = "dev.jido.Jidoka";
+#[cfg(target_os = "macos")]
+const KEYCHAIN_ACCOUNT: &str = "credential-vault-key-v1";
+#[cfg(target_os = "macos")]
+const VAULT_KEY_BYTES: usize = 32;
 
 pub fn run() {
     let app = tauri::Builder::default()
@@ -264,6 +273,8 @@ fn service_command(app: &AppHandle) -> io::Result<Command> {
     };
 
     let log = open_log()?;
+    configure_vault_key(&mut command)?;
+
     command
         .env("JIDOKA_DESKTOP_PORT", desktop_port().to_string())
         .env("JIDOKA_PORT", desktop_port().to_string())
@@ -273,6 +284,59 @@ fn service_command(app: &AppHandle) -> io::Result<Command> {
         .process_group(0);
 
     Ok(command)
+}
+
+#[cfg(target_os = "macos")]
+fn configure_vault_key(command: &mut Command) -> io::Result<()> {
+    command.env("JIDOKA_VAULT_KEY", macos_vault_key()?);
+    Ok(())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn configure_vault_key(_command: &mut Command) -> io::Result<()> {
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn macos_vault_key() -> io::Result<String> {
+    let store = apple_native_keyring_store::keychain::Store::new().map_err(keychain_error)?;
+    keyring_core::set_default_store(store);
+
+    let entry =
+        keyring_core::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT).map_err(keychain_error)?;
+
+    match entry.get_password() {
+        Ok(encoded) => validate_vault_key(encoded),
+        Err(keyring_core::Error::NoEntry) => {
+            let encoded = generate_vault_key()?;
+            entry.set_password(&encoded).map_err(keychain_error)?;
+            validate_vault_key(entry.get_password().map_err(keychain_error)?)
+        }
+        Err(error) => Err(keychain_error(error)),
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn generate_vault_key() -> io::Result<String> {
+    let mut key = [0_u8; VAULT_KEY_BYTES];
+    getrandom::fill(&mut key).map_err(|error| io::Error::other(error.to_string()))?;
+    Ok(BASE64_STANDARD.encode(key))
+}
+
+#[cfg(target_os = "macos")]
+fn validate_vault_key(encoded: String) -> io::Result<String> {
+    match BASE64_STANDARD.decode(&encoded) {
+        Ok(key) if key.len() == VAULT_KEY_BYTES => Ok(encoded),
+        _ => Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "the Jidoka Keychain vault key is invalid",
+        )),
+    }
+}
+
+#[cfg(target_os = "macos")]
+fn keychain_error(error: keyring_core::Error) -> io::Error {
+    io::Error::other(format!("Jidoka Keychain access failed: {error}"))
 }
 
 fn open_log() -> io::Result<File> {
@@ -356,4 +420,25 @@ fn home_dir() -> PathBuf {
 
 fn menu_item(app: &AppHandle, id: &str, label: &str, enabled: bool) -> MenuItem<Wry> {
     MenuItem::with_id(app, id, label, enabled, None::<&str>).expect("failed to create menu item")
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn generated_vault_keys_are_valid_and_unique() {
+        let first = generate_vault_key().unwrap();
+        let second = generate_vault_key().unwrap();
+
+        assert_ne!(first, second);
+        assert_eq!(validate_vault_key(first.clone()).unwrap(), first);
+        assert_eq!(validate_vault_key(second.clone()).unwrap(), second);
+    }
+
+    #[test]
+    fn rejects_invalid_vault_keys() {
+        assert!(validate_vault_key("not-base64".to_string()).is_err());
+        assert!(validate_vault_key(BASE64_STANDARD.encode([0_u8; 31])).is_err());
+    }
 }

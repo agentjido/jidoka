@@ -29,6 +29,35 @@ defmodule JidokaWeb.ConnCase do
 
   setup tags do
     Jidoka.StorageCase.setup_sandbox(tags)
-    {:ok, conn: Phoenix.ConnTest.build_conn()}
+
+    conn = Phoenix.ConnTest.build_conn()
+
+    if tags[:authenticated] == false do
+      {:ok, conn: conn}
+    else
+      {:ok, conn: register_and_log_in_user(conn)}
+    end
+  end
+
+  @doc "Registers the one test user and stores its AshAuthentication token in the session."
+  def register_and_log_in_user(conn) do
+    strategy =
+      AshAuthentication.Info.strategy!(
+        Jidoka.Accounts.User,
+        Jidoka.Authentication.strategy()
+      )
+
+    email = "owner-#{System.unique_integer([:positive])}@example.test"
+
+    {:ok, user} =
+      AshAuthentication.Strategy.action(strategy, :register, %{
+        "email" => email,
+        "password" => "correct horse battery staple",
+        "password_confirmation" => "correct horse battery staple"
+      })
+
+    conn
+    |> Phoenix.ConnTest.init_test_session(%{})
+    |> AshAuthentication.Phoenix.Plug.store_in_session(user)
   end
 end

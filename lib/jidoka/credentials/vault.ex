@@ -106,9 +106,16 @@ defmodule Jidoka.Credentials.Vault do
     with :missing <- key_from_environment(),
          :missing <- key_from_config(opts) do
       case Keyword.get(opts, :target, Jidoka.Storage.target()) do
-        :desktop -> load_or_create_key(data_root(opts))
+        :desktop -> load_desktop_key(opts)
         :server -> {:error, :jidoka_vault_key_missing}
       end
+    end
+  end
+
+  defp load_desktop_key(opts) do
+    case :os.type() do
+      {:unix, :darwin} -> {:error, :jidoka_keychain_key_missing}
+      _type -> load_or_create_key(data_root(opts))
     end
   end
 

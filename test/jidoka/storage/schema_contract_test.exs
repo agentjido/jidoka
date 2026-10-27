@@ -3,7 +3,10 @@ defmodule Jidoka.Storage.SchemaContractTest do
 
   alias Jido.Persistence.Ecto, as: JidoEcto
   alias Jido.Persistence.Store, as: PersistenceStore
-  alias Jidoka.Actors.{Actor, ActorEvent, Domain}
+  alias Jidoka.Accounts.{Token, User}
+  alias Jidoka.Accounts.Domain, as: AccountsDomain
+  alias Jidoka.Actors.{Actor, ActorEvent}
+  alias Jidoka.Actors.Domain, as: ActorsDomain
   alias Jidoka.Credentials.ProviderCredential
   alias Jidoka.Credentials.Domain, as: CredentialsDomain
   alias Jidoka.Sessions.{Message, Session}
@@ -19,7 +22,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
   end
 
   test "shared Actor resources use the selected data layer and final tables" do
-    assert Ash.Domain.Info.resources(Domain) == [Actor, ActorEvent]
+    assert Ash.Domain.Info.resources(ActorsDomain) == [Actor, ActorEvent]
     assert Ash.DataLayer.data_layer(Actor) == Jidoka.Storage.data_layer()
     assert Ash.DataLayer.data_layer(ActorEvent) == Jidoka.Storage.data_layer()
 
@@ -76,7 +79,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
     assert {:ok, %Actor{id: ^ash_id, activation: :eager}} =
              Actor
              |> Ash.Changeset.for_create(:create, resource_attributes(document, :eager))
-             |> Ash.create(domain: Domain)
+             |> Ash.create(domain: ActorsDomain)
 
     assert %EctoActor{
              id: ^ash_id,
@@ -93,7 +96,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
              ecto_actor |> EctoActor.enable_changeset() |> repo.update()
 
     assert {:ok, %Actor{enabled: true, stream_version: 2, definition_version: 1}} =
-             Ash.get(Actor, ash_id, domain: Domain)
+             Ash.get(Actor, ash_id, domain: ActorsDomain)
 
     assert {:ok, %ActorEvent{id: event_id}} =
              ActorEvent
@@ -106,7 +109,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
                data: %{"definition" => document},
                metadata: %{"source" => "test"}
              })
-             |> Ash.create(domain: Domain)
+             |> Ash.create(domain: ActorsDomain)
 
     assert is_integer(event_id)
     assert repo.get!(EctoActorEvent, event_id).data == %{"definition" => document}
@@ -121,7 +124,18 @@ defmodule Jidoka.Storage.SchemaContractTest do
              |> repo.insert()
 
     assert {:ok, %Actor{id: ^ecto_id, activation: :lazy, enabled: false}} =
-             Ash.get(Actor, ecto_id, domain: Domain)
+             Ash.get(Actor, ecto_id, domain: ActorsDomain)
+  end
+
+  test "authentication resources use the selected data layer and final tables" do
+    assert Ash.Domain.Info.resources(AccountsDomain) == [User, Token]
+    assert Ash.DataLayer.data_layer(User) == Jidoka.Storage.data_layer()
+    assert Ash.DataLayer.data_layer(Token) == Jidoka.Storage.data_layer()
+
+    assert AshPostgres.DataLayer.Info.table(User) == "jidoka_users"
+    assert AshPostgres.DataLayer.Info.table(Token) == "jidoka_auth_tokens"
+    assert AshSqlite.DataLayer.Info.table(User) == "jidoka_users"
+    assert AshSqlite.DataLayer.Info.table(Token) == "jidoka_auth_tokens"
   end
 
   test "the selected database keeps the table, index, ledger, and checkpoint contract", %{
@@ -216,9 +230,11 @@ defmodule Jidoka.Storage.SchemaContractTest do
              "jido_persistence_records",
              "jidoka_actor_events",
              "jidoka_actors",
+             "jidoka_auth_tokens",
              "jidoka_messages",
              "jidoka_provider_credentials",
-             "jidoka_sessions"
+             "jidoka_sessions",
+             "jidoka_users"
            ]
 
     assert postgres_columns(repo) == ActorEctoSchema.postgres_columns()
@@ -251,7 +267,8 @@ defmodule Jidoka.Storage.SchemaContractTest do
              rows: [
                [202_610_041_806_08],
                [202_610_272_109_22],
-               [202_610_272_152_06]
+               [202_610_272_152_06],
+               [202_610_272_318_10]
              ]
            } =
              Ecto.Adapters.SQL.query!(
@@ -266,9 +283,11 @@ defmodule Jidoka.Storage.SchemaContractTest do
              "jido_persistence_records",
              "jidoka_actor_events",
              "jidoka_actors",
+             "jidoka_auth_tokens",
              "jidoka_messages",
              "jidoka_provider_credentials",
-             "jidoka_sessions"
+             "jidoka_sessions",
+             "jidoka_users"
            ]
 
     assert sqlite_indexes(repo) == ActorEctoSchema.index_columns()
@@ -298,7 +317,8 @@ defmodule Jidoka.Storage.SchemaContractTest do
              rows: [
                [202_610_060_019_04],
                [202_610_272_109_42],
-               [202_610_272_152_23]
+               [202_610_272_152_23],
+               [202_610_272_319_00]
              ]
            } =
              Ecto.Adapters.SQL.query!(

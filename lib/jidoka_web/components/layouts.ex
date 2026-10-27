@@ -105,6 +105,11 @@ defmodule JidokaWeb.Layouts do
           <li>
             <.link navigate={~p"/settings"} class="btn btn-ghost btn-sm">Settings</.link>
           </li>
+          <li :if={@current_scope}>
+            <.link href={Jidoka.Authentication.sign_out_path()} class="btn btn-ghost btn-sm">
+              Sign out
+            </.link>
+          </li>
           <li>
             <.theme_toggle />
           </li>

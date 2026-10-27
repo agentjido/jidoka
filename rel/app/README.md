@@ -47,15 +47,16 @@ The installed app uses these paths:
 
 - App: `~/Applications/Jidoka.app`
 - Data: `~/.jido`
-- Credential vault key: `~/.jido/.credential_vault_key`
+- Credential vault key: macOS login Keychain
 - Lumis compiled-module cache: `~/.jido/cache/lumis`
 - Log: `~/Library/Logs/Jidoka.log`
 - Web UI: `http://127.0.0.1:32124`
 
 Use **Settings…** in the menu bar to add model-provider keys. Jidoka encrypts
 the keys in SQLite with AshCloak. The separate vault key is generated on first
-start and stays in the data directory. The `push` command preserves both the
-database and this key.
+start and stays in the macOS login Keychain. The `push` command preserves the
+database and does not replace the Keychain entry. On macOS, Jidoka does not
+read or import the old file-based vault key.
 
 Set `JIDOKA_DESKTOP_PORT` before a development build to use a different port.
 Finder does not load shell environment variables when it starts an installed

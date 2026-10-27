@@ -45,11 +45,10 @@ Open `/settings` to add OpenAI, Anthropic, Google, or Groq API keys. Jidoka uses
 AshCloak to encrypt each key with AES-256-GCM before it writes the key to the
 selected database. The UI does not return a saved key to the browser.
 
-Desktop creates one vault key in `$JIDO_HOME/.credential_vault_key`. The
-default path is `~/.jido/.credential_vault_key`. Jidoka restricts this file to
-the current user on macOS and Linux. Keep this file with the Desktop data. A
-database backup cannot decrypt provider credentials without the same vault
-key.
+On macOS, the Desktop menu app creates one vault key in the login Keychain and
+passes it only to the packaged BEAM process. The Keychain entry uses service
+`dev.jido.Jidoka` and account `credential-vault-key-v1`. A database backup
+cannot decrypt provider credentials without the same vault key.
 
 Set a provider environment variable to override a saved credential. Supported
 variables are `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`, and
@@ -62,6 +61,14 @@ openssl rand -base64 32
 
 Development can continue to use the local `.env` file. Packaged Desktop
 releases do not depend on a terminal environment or `.env` file.
+
+## Authentication
+
+Jidoka is single-user. On the first run, register the owner account and then
+sign in. Desktop uses `/desktop/sign-in`; the hosted Server artifact uses
+`/hosted/sign-in`. Both profiles use AshAuthentication password sessions now,
+but their route prefixes and strategy names are separate so each profile can
+change independently. See [authentication profiles](docs/operations/authentication.md).
 
 ## Public server API
 

@@ -95,7 +95,7 @@ defmodule Jidoka.CredentialsTest do
     assert Vault.decrypt!(Vault.encrypt!("next value")) == "next value"
   end
 
-  test "creates one reusable user-only desktop vault key" do
+  test "creates one reusable user-only file vault key" do
     data_root =
       Path.join(System.tmp_dir!(), "jidoka-vault-#{System.unique_integer([:positive])}")
 
@@ -108,6 +108,26 @@ defmodule Jidoka.CredentialsTest do
     if :os.type() != {:win32, :nt} do
       assert {:ok, stat} = File.stat(Vault.key_path(data_root))
       assert band(stat.mode, 0o777) == 0o600
+    end
+  end
+
+  test "requires the menu app to supply the Keychain key on macOS" do
+    if :os.type() == {:unix, :darwin} do
+      original_config = Application.get_env(:jidoka, Vault)
+      original_environment = System.get_env("JIDOKA_VAULT_KEY")
+
+      Application.delete_env(:jidoka, Vault)
+      System.delete_env("JIDOKA_VAULT_KEY")
+
+      on_exit(fn ->
+        restore_env("JIDOKA_VAULT_KEY", original_environment)
+
+        if original_config,
+          do: Application.put_env(:jidoka, Vault, original_config),
+          else: Application.delete_env(:jidoka, Vault)
+      end)
+
+      assert {:stop, :jidoka_keychain_key_missing} = Vault.init(target: :desktop)
     end
   end
 

@@ -66,6 +66,8 @@ defmodule Jidoka.StorageCase do
 
   defp reset_sqlite!(repo) do
     for table <- [
+          "jidoka_auth_tokens",
+          "jidoka_users",
           "jidoka_messages",
           "jidoka_sessions",
           "jidoka_provider_credentials",

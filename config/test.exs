@@ -4,6 +4,7 @@ config :jidoka, load_seeds: false
 config :jidoka, reconcile_runtime: false
 config :ash, :disable_async?, true
 config :jidoka, Jidoka.Credentials.Vault, key: :binary.copy(<<23>>, 32)
+config :bcrypt_elixir, log_rounds: 1
 
 # Configure the selected database.
 #

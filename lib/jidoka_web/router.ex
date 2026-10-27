@@ -1,5 +1,11 @@
 defmodule JidokaWeb.Router do
   use JidokaWeb, :router
+  use AshAuthentication.Phoenix.Router
+
+  @auth_routes_prefix Jidoka.Authentication.auth_routes_prefix()
+  @sign_in_path Jidoka.Authentication.sign_in_path()
+  @register_path Jidoka.Authentication.register_path()
+  @sign_out_path Jidoka.Authentication.sign_out_path()
 
   pipeline :browser do
     plug :accepts, ["html"]
@@ -8,30 +14,55 @@ defmodule JidokaWeb.Router do
     plug :put_root_layout, html: {JidokaWeb.Layouts, :root}
     plug :protect_from_forgery
     plug :put_secure_browser_headers
+    plug :load_from_session
   end
 
   pipeline :api do
     plug :accepts, ["json"]
   end
 
+  pipeline :mcp_api do
+    plug JidokaWeb.Plugs.MCPBearerAuth
+  end
+
   scope "/", JidokaWeb do
     pipe_through :browser
 
     get "/", PageController, :home
-    live "/actors", ActorWorkbenchLive, :index
-    live "/actors/new", ActorWorkbenchLive, :new
-    live "/actors/:actor", ActorWorkbenchLive, :show
-    live "/actors/:actor/:panel", ActorWorkbenchLive, :show
-    live "/actions", ActionWorkbenchLive, :index
-    live "/actions/:action", ActionWorkbenchLive, :show
-    live "/system", SystemWorkbenchLive, :index
-    live "/settings", SettingsLive, :index
+
+    auth_routes AuthController, Jidoka.Accounts.User, path: @auth_routes_prefix
+    sign_out_route AuthController, @sign_out_path
+
+    sign_in_route(
+      path: @sign_in_path,
+      register_path: @register_path,
+      auth_routes_prefix: @auth_routes_prefix,
+      on_mount: [{JidokaWeb.LiveUserAuth, :live_no_user}]
+    )
+
+    ash_authentication_live_session :authenticated,
+      on_mount: {JidokaWeb.LiveUserAuth, :live_user_required} do
+      live "/actors", ActorWorkbenchLive, :index
+      live "/actors/new", ActorWorkbenchLive, :new
+      live "/actors/:actor", ActorWorkbenchLive, :show
+      live "/actors/:actor/:panel", ActorWorkbenchLive, :show
+      live "/actions", ActionWorkbenchLive, :index
+      live "/actions/:action", ActionWorkbenchLive, :show
+      live "/system", SystemWorkbenchLive, :index
+      live "/settings", SettingsLive, :index
+    end
   end
 
-  # Other scopes may use custom stacks.
-  # scope "/api", JidokaWeb do
-  #   pipe_through :api
-  # end
+  scope "/api" do
+    pipe_through [:api, :mcp_api]
+
+    forward "/mcp", ExMCP.HttpPlug,
+      handler: JidokaWeb.MCPHandler,
+      handler_opts: {JidokaWeb.MCPHandler, :request_options, []},
+      protocol_mode: :prefer_modern,
+      server_info: %{name: "jidoka", version: "0.1.0"},
+      handler_call_timeout: 10_000
+  end
 
   # Enable LiveDashboard and Swoosh mailbox preview in development
   if Application.compile_env(:jidoka, :dev_routes) do

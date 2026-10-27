@@ -6,6 +6,7 @@
 @source "../css";
 @source "../js";
 @source "../../lib/jidoka_web";
+@source "../../deps/ash_authentication_phoenix";
 /* Required for Tailwind to automatically pick up changes in colocated CSS files in dev */
 @source "../../_build/dev/phoenix-colocated/jidoka/*/";
 

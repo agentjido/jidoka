@@ -5,7 +5,7 @@ defmodule Jidoka.MixProject do
     [
       app: :jidoka,
       version: "0.1.0",
-      elixir: "~> 1.18",
+      elixir: "~> 1.19",
       elixirc_paths: elixirc_paths(Mix.env()),
       start_permanent: Mix.env() == :prod,
       releases: releases(),
@@ -57,7 +57,7 @@ defmodule Jidoka.MixProject do
       # against the local Jido V3 packages.
       # {:jido_browser, path: "../jido_browser"},
       # {:jido_cluster, path: "../jido_cluster"},
-      # {:jido_connect, path: "../../proj_jido_integration/jido_connect/apps/jido_connect"},
+      {:jido_connect, path: "../../proj_jido_integration/jido_connect/apps/jido_connect"},
       # {:jido_harness, path: "../../proj_jido_harness/jido_harness"},
       # {:dasp_ex, path: "../dasp/clients/elixir"},
 
@@ -65,6 +65,8 @@ defmodule Jidoka.MixProject do
       {:jido_action, path: "../jido_action", override: true},
       {:jido_signal, path: "../jido_signal", override: true},
       {:runic, "~> 0.1.0-alpha.13", override: true},
+      {:cowlib,
+       github: "ninenines/cowlib", ref: "4401b858f2229abb3ea115c60924f6c77e5f8aa3", override: true},
       {:zoi,
        git: "https://github.com/mikehostetler/zoi.git",
        ref: "2fff2a23e23e7ac0b26f62f49bbc1b12f7818ac9",
@@ -74,6 +76,8 @@ defmodule Jidoka.MixProject do
       {:phoenix, "~> 1.8.15"},
       {:phoenix_ecto, "~> 4.5"},
       {:ash, "~> 3.37"},
+      {:ash_authentication, "~> 4.15.0"},
+      {:ash_authentication_phoenix, "~> 2.17.4"},
       {:ash_cloak, "~> 0.4.0"},
       {:ash_jido, "~> 3.0.0-beta.1"},
       {:ash_postgres, "~> 2.15"},
@@ -81,6 +85,8 @@ defmodule Jidoka.MixProject do
       {:ecto_sql, "~> 3.13"},
       {:postgrex, ">= 0.0.0"},
       {:bandit, "~> 1.14"},
+      {:bcrypt_elixir, "~> 3.0"},
+      {:picosat_elixir, "~> 0.2"},
 
       # HTML and LiveView
       {:phoenix_html, "~> 4.1"},
