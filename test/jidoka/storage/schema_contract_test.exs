@@ -4,6 +4,8 @@ defmodule Jidoka.Storage.SchemaContractTest do
   alias Jido.Persistence.Ecto, as: JidoEcto
   alias Jido.Persistence.Store, as: PersistenceStore
   alias Jidoka.Actors.{Actor, ActorEvent, Domain}
+  alias Jidoka.Credentials.ProviderCredential
+  alias Jidoka.Credentials.Domain, as: CredentialsDomain
   alias Jidoka.Sessions.{Message, Session}
   alias Jidoka.Sessions.Domain, as: SessionsDomain
   alias JidokaTest.{ActorDocuments, ActorEctoSchema}
@@ -51,6 +53,20 @@ defmodule Jidoka.Storage.SchemaContractTest do
     assert AshPostgres.DataLayer.Info.repo(Message, :read) == Jidoka.Repo.Postgres
     assert AshSqlite.DataLayer.Info.table(Message) == "jidoka_messages"
     assert AshSqlite.DataLayer.Info.repo(Message) == Jidoka.Repo.Sqlite
+  end
+
+  test "the provider credential resource uses the selected encrypted data layer" do
+    assert Ash.Domain.Info.resources(CredentialsDomain) == [ProviderCredential]
+    assert Ash.DataLayer.data_layer(ProviderCredential) == Jidoka.Storage.data_layer()
+
+    assert AshPostgres.DataLayer.Info.table(ProviderCredential) ==
+             "jidoka_provider_credentials"
+
+    assert AshSqlite.DataLayer.Info.table(ProviderCredential) ==
+             "jidoka_provider_credentials"
+
+    assert Ash.Resource.Info.attribute(ProviderCredential, :encrypted_api_key).sensitive?
+    assert Ash.Resource.Info.calculation(ProviderCredential, :api_key).sensitive?
   end
 
   test "Ecto and Ash round-trip the same final Actor values", %{repo: repo} do
@@ -201,6 +217,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
              "jidoka_actor_events",
              "jidoka_actors",
              "jidoka_messages",
+             "jidoka_provider_credentials",
              "jidoka_sessions"
            ]
 
@@ -230,7 +247,13 @@ defmodule Jidoka.Storage.SchemaContractTest do
     assert constraints["jidoka_actors_definition_status"] =~ "reset_pending"
     assert constraints["jidoka_actors_pending_disabled"] =~ "enabled"
 
-    assert %{rows: [[202_610_041_806_08], [202_610_272_109_22]]} =
+    assert %{
+             rows: [
+               [202_610_041_806_08],
+               [202_610_272_109_22],
+               [202_610_272_152_06]
+             ]
+           } =
              Ecto.Adapters.SQL.query!(
                repo,
                "SELECT version FROM schema_migrations ORDER BY version",
@@ -244,6 +267,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
              "jidoka_actor_events",
              "jidoka_actors",
              "jidoka_messages",
+             "jidoka_provider_credentials",
              "jidoka_sessions"
            ]
 
@@ -270,7 +294,13 @@ defmodule Jidoka.Storage.SchemaContractTest do
     assert sql =~ "jidoka_actors_pending_disabled"
     assert sql =~ "definition_status <> 'reset_pending' OR enabled = false"
 
-    assert %{rows: [[202_610_060_019_04], [202_610_272_109_42]]} =
+    assert %{
+             rows: [
+               [202_610_060_019_04],
+               [202_610_272_109_42],
+               [202_610_272_152_23]
+             ]
+           } =
              Ecto.Adapters.SQL.query!(
                repo,
                "SELECT version FROM schema_migrations ORDER BY version",
@@ -287,7 +317,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
                is_nullable = 'YES', column_default
         FROM information_schema.columns
         WHERE table_schema = current_schema()
-          AND table_name IN ('jidoka_actors', 'jidoka_actor_events', 'jidoka_messages', 'jidoka_sessions', 'jido_persistence_records')
+          AND table_name IN ('jidoka_actors', 'jidoka_actor_events', 'jidoka_messages', 'jidoka_provider_credentials', 'jidoka_sessions', 'jido_persistence_records')
         ORDER BY table_name, ordinal_position
         """,
         []
@@ -325,6 +355,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
   defp normalize_postgres_default("'ready'::character varying"), do: :ready
   defp normalize_postgres_default("'open'::character varying"), do: :open
   defp normalize_postgres_default("'New conversation'::text"), do: :new_conversation
+  defp normalize_postgres_default("(now() AT TIME ZONE 'utc'::text)"), do: :utc_now
   defp normalize_postgres_default(default), do: default
 
   defp postgres_indexes(repo) do
@@ -340,7 +371,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
         FROM pg_indexes
         JOIN pg_index ON indexrelid = indexname::regclass
         WHERE schemaname = current_schema()
-          AND tablename IN ('jidoka_actors', 'jidoka_actor_events', 'jidoka_messages', 'jidoka_sessions', 'jido_persistence_records')
+          AND tablename IN ('jidoka_actors', 'jidoka_actor_events', 'jidoka_messages', 'jidoka_provider_credentials', 'jidoka_sessions', 'jido_persistence_records')
         ORDER BY indexname
         """,
         []
@@ -375,6 +406,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
         "jidoka_actor_events",
         "jidoka_actors",
         "jidoka_messages",
+        "jidoka_provider_credentials",
         "jidoka_sessions"
       ]
       |> Enum.flat_map(fn table ->
@@ -385,11 +417,23 @@ defmodule Jidoka.Storage.SchemaContractTest do
 
           normalized_name =
             case name do
-              "sqlite_autoindex_jido_persistence_records_1" -> "jido_persistence_records_pkey"
-              "sqlite_autoindex_jidoka_actors_1" -> "jidoka_actors_pkey"
-              "sqlite_autoindex_jidoka_messages_1" -> "jidoka_messages_pkey"
-              "sqlite_autoindex_jidoka_sessions_1" -> "jidoka_sessions_pkey"
-              name -> name
+              "sqlite_autoindex_jido_persistence_records_1" ->
+                "jido_persistence_records_pkey"
+
+              "sqlite_autoindex_jidoka_actors_1" ->
+                "jidoka_actors_pkey"
+
+              "sqlite_autoindex_jidoka_messages_1" ->
+                "jidoka_messages_pkey"
+
+              "sqlite_autoindex_jidoka_provider_credentials_1" ->
+                "jidoka_provider_credentials_pkey"
+
+              "sqlite_autoindex_jidoka_sessions_1" ->
+                "jidoka_sessions_pkey"
+
+              name ->
+                name
             end
 
           {normalized_name, Enum.map(columns, fn [_position, _column_id, column] -> column end)}
@@ -406,6 +450,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
       "jidoka_actor_events",
       "jidoka_actors",
       "jidoka_messages",
+      "jidoka_provider_credentials",
       "jidoka_sessions"
     ]
     |> Map.new(fn table ->

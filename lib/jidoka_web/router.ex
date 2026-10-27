@@ -25,6 +25,7 @@ defmodule JidokaWeb.Router do
     live "/actions", ActionWorkbenchLive, :index
     live "/actions/:action", ActionWorkbenchLive, :show
     live "/system", SystemWorkbenchLive, :index
+    live "/settings", SettingsLive, :index
   end
 
   # Other scopes may use custom stacks.

@@ -103,6 +103,9 @@ defmodule JidokaWeb.Layouts do
             <.link navigate={~p"/system"} class="btn btn-ghost btn-sm">System</.link>
           </li>
           <li>
+            <.link navigate={~p"/settings"} class="btn btn-ghost btn-sm">Settings</.link>
+          </li>
+          <li>
             <.theme_toggle />
           </li>
         </ul>

@@ -3,6 +3,7 @@ import Config
 config :jidoka, load_seeds: false
 config :jidoka, reconcile_runtime: false
 config :ash, :disable_async?, true
+config :jidoka, Jidoka.Credentials.Vault, key: :binary.copy(<<23>>, 32)
 
 # Configure the selected database.
 #

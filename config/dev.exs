@@ -70,6 +70,8 @@ config :jidoka, JidokaWeb.Endpoint,
 # Enable dev routes for dashboard and mailbox
 config :jidoka, dev_routes: true
 
+config :jidoka, Jidoka.Credentials.Vault, key: :binary.copy(<<17>>, 32)
+
 # Do not include metadata nor timestamps in development logs
 config :logger, :default_formatter, format: "[$level] $message\n"
 

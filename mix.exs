@@ -73,13 +73,14 @@ defmodule Jidoka.MixProject do
       # Phoenix and database
       {:phoenix, "~> 1.8.15"},
       {:phoenix_ecto, "~> 4.5"},
-      {:ash, "~> 3.34"},
+      {:ash, "~> 3.37"},
+      {:ash_cloak, "~> 0.4.0"},
       {:ash_jido, "~> 3.0.0-beta.1"},
-      {:ash_postgres, "~> 2.14"},
+      {:ash_postgres, "~> 2.15"},
       {:ash_sqlite, "~> 0.2.19"},
       {:ecto_sql, "~> 3.13"},
       {:postgrex, ">= 0.0.0"},
-      {:bandit, "~> 1.5"},
+      {:bandit, "~> 1.14"},
 
       # HTML and LiveView
       {:phoenix_html, "~> 4.1"},
@@ -119,7 +120,8 @@ defmodule Jidoka.MixProject do
       # Runtime and telemetry
       {:telemetry_metrics, "~> 1.0"},
       {:telemetry_poller, "~> 1.0"},
-      {:dns_cluster, "~> 0.2.0"}
+      {:dns_cluster, "~> 0.2.0"},
+      {:mimic, "~> 2.0", only: :test}
     ]
   end
 

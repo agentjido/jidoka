@@ -1,0 +1,79 @@
+<Layouts.app flash={@flash}>
+  <div id="settings" class="mx-auto max-w-4xl space-y-4">
+    <header class="rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm">
+      <p class="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-primary">
+        Settings
+      </p>
+      <h1 class="text-2xl font-semibold tracking-tight">Model provider keys</h1>
+      <p class="mt-2 max-w-2xl text-sm text-base-content/65">
+        Jidoka encrypts saved keys before it writes them to the database. It never shows a saved key again.
+      </p>
+    </header>
+
+    <div class="grid gap-4 md:grid-cols-2">
+      <section
+        :for={provider <- @providers}
+        id={"provider-#{provider.id}"}
+        class="rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm"
+      >
+        <header class="flex items-start justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-semibold">{provider.name}</h2>
+            <p class="mt-1 font-mono text-xs text-base-content/55">{provider.env_var}</p>
+          </div>
+          <span class={["badge badge-sm", status_class(provider.source)]}>
+            {status_label(provider.source)}
+          </span>
+        </header>
+
+        <p :if={provider.source == :environment} class="mt-4 text-sm text-base-content/65">
+          The process environment supplies this key. Change it outside Jidoka and restart the service.
+        </p>
+
+        <form
+          :if={provider.source != :environment}
+          id={"provider-#{provider.id}-form"}
+          phx-submit="save-credential"
+          class="mt-4 space-y-3"
+          autocomplete="off"
+        >
+          <input type="hidden" name="provider" value={provider.id} />
+          <label class="form-control w-full">
+            <span class="label-text mb-1 text-sm">
+              {if provider.source == :stored, do: "Replacement key", else: "API key"}
+            </span>
+            <input
+              type="password"
+              name="api_key"
+              value=""
+              required
+              autocomplete="new-password"
+              spellcheck="false"
+              class="input input-bordered w-full font-mono"
+              placeholder="Enter key"
+            />
+          </label>
+          <div class="flex items-center justify-between gap-3">
+            <button type="submit" class="btn btn-primary btn-sm">
+              {if provider.source == :stored, do: "Replace key", else: "Save key"}
+            </button>
+            <button
+              :if={provider.source == :stored}
+              type="button"
+              phx-click="remove-credential"
+              phx-value-provider={provider.id}
+              data-confirm={"Remove the saved #{provider.name} key?"}
+              class="btn btn-ghost btn-sm text-error"
+            >
+              Remove
+            </button>
+          </div>
+        </form>
+      </section>
+    </div>
+
+    <p class="px-1 text-xs text-base-content/50">
+      Process environment variables have priority over saved keys. This keeps server and development deployments compatible with their existing secret configuration.
+    </p>
+  </div>
+</Layouts.app>

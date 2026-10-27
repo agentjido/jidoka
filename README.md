@@ -23,6 +23,46 @@ JIDOKA_DATABASE=jidoka_dev_example mix ecto.migrate
 JIDOKA_DATABASE=jidoka_dev_example mix phx.server
 ```
 
+## macOS Desktop app
+
+Jidoka includes a menu bar app that owns a packaged Desktop release. The app
+starts Jidoka on `127.0.0.1:32124` and stores Desktop data in `~/.jido`.
+
+Build the current source, install it in `~/Applications/Jidoka.app`, and open
+it:
+
+```sh
+rel/app/jidoka.sh push
+```
+
+The menu can open Jidoka or its Settings page, start or stop the BEAM service,
+restart it, and open its log or data directory. See
+[`rel/app/README.md`](rel/app/README.md) for build and install options.
+
+## Provider credentials
+
+Open `/settings` to add OpenAI, Anthropic, Google, or Groq API keys. Jidoka uses
+AshCloak to encrypt each key with AES-256-GCM before it writes the key to the
+selected database. The UI does not return a saved key to the browser.
+
+Desktop creates one vault key in `$JIDO_HOME/.credential_vault_key`. The
+default path is `~/.jido/.credential_vault_key`. Jidoka restricts this file to
+the current user on macOS and Linux. Keep this file with the Desktop data. A
+database backup cannot decrypt provider credentials without the same vault
+key.
+
+Set a provider environment variable to override a saved credential. Supported
+variables are `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`, and
+`GROQ_API_KEY`. A Server release also requires `JIDOKA_VAULT_KEY` as a Base64
+encoded 32-byte key. For example:
+
+```sh
+openssl rand -base64 32
+```
+
+Development can continue to use the local `.env` file. Packaged Desktop
+releases do not depend on a terminal environment or `.env` file.
+
 ## Public server API
 
 `Jidoka` is the transport-neutral API. It can create, list, inspect, and call
@@ -190,4 +230,6 @@ The durable Jido contract also supports a neutral definition produced by
 `Jido.AI.Authoring`. The compatibility test proves that its AI profile and
 ordinary committed state survive a runtime restart without a model call. The
 first Jidoka product document supports Action routes only. AI authoring is a
-separate product contract.
+separate product contract. A second compatibility test restores a ReAct tool
+review wait and completes it. Jido owns the checkpoint format and uses Runic
+frontier hydration, so Jidoka does not add another AI checkpoint layer.

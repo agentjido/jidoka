@@ -30,6 +30,11 @@ jidoka-*.tar
 
 # Ignore digested assets cache.
 /priv/static/cache_manifest.json
+/priv/static/favicon-*.ico
+/priv/static/robots-*.txt
+/priv/static/robots.txt.gz
+/priv/static/images/logo-*.svg
+/priv/static/images/*.svg.gz
 
 # In case you use Node.js/npm, you want to ignore these.
 npm-debug.log

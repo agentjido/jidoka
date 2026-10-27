@@ -1,6 +1,8 @@
 #!/bin/sh
 set -eu
 
+umask 077
+
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
 release_root=$(CDPATH= cd -- "$script_dir/.." && pwd -P)
 data_root=${JIDO_HOME:-"${HOME}/.jido"}
@@ -9,9 +11,21 @@ data_root=${JIDO_HOME:-"${HOME}/.jido"}
 
 mkdir -p "$data_root/state"
 data_root=$(CDPATH= cd -- "$data_root" && pwd -P)
+secret_path="$data_root/.secret_key_base"
+
+if [ ! -s "$secret_path" ]; then
+  secret_tmp="$secret_path.$$"
+  head -c 64 /dev/urandom | base64 | tr -d '\n' >"$secret_tmp"
+  chmod 600 "$secret_tmp"
+  mv "$secret_tmp" "$secret_path"
+fi
 
 export JIDO_HOME="$data_root"
 export JIDOKA_TARGET=desktop
+export PHX_SERVER=${PHX_SERVER:-true}
+export PHX_HOST=${PHX_HOST:-127.0.0.1}
+export PORT=${JIDOKA_PORT:-${PORT:-32124}}
+export SECRET_KEY_BASE=${SECRET_KEY_BASE:-$(sed -n '1p' "$secret_path")}
 jidoka_lock_acquire "$data_root"
 
 "$release_root/bin/jidoka_desktop" eval 'Jidoka.Release.migrate()'

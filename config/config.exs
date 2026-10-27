@@ -43,7 +43,12 @@ storage =
 
 config :jidoka,
   storage: storage,
-  ash_domains: [Jidoka.Actors.Domain, Jidoka.Sessions.Domain, Jidoka.Storage],
+  ash_domains: [
+    Jidoka.Actors.Domain,
+    Jidoka.Credentials.Domain,
+    Jidoka.Sessions.Domain,
+    Jidoka.Storage
+  ],
   ecto_repos: [storage.repo],
   generators: [timestamp_type: :utc_datetime]
 
@@ -54,8 +59,8 @@ config :jidoka, Jidoka.Jido, agent_server: [idle_timeout: 60_000, idle_policy: :
 
 config :ash, default_string_length_count: :codepoints
 
-# Jido AI model roles use ReqLLM model identifiers. ReqLLM loads provider
-# credentials from the local .env file when the application starts.
+# Jido AI model roles use ReqLLM model identifiers. Jidoka loads encrypted
+# provider credentials at startup. Process environment variables take priority.
 config :jido_ai,
   model_aliases: %{
     fast: "anthropic:claude-haiku-4-5",

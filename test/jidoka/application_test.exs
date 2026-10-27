@@ -13,7 +13,8 @@ defmodule Jidoka.ApplicationTest do
     refute Enum.any?(children, &match?({Task, _operation}, &1))
 
     assert Jidoka.Storage.repo() in children
-    assert Enum.at(children, 1) == Jidoka.Storage.repo()
+    assert Enum.at(children, 1) == Jidoka.Credentials.Vault
+    assert Enum.at(children, 2) == Jidoka.Storage.repo()
   end
 
   test "startup stops at the first failed stage" do
@@ -23,6 +24,10 @@ defmodule Jidoka.ApplicationTest do
              Startup.run(
                schema_check: fn ->
                  send(test_process, :schema_check)
+                 :ok
+               end,
+               credential_sync: fn ->
+                 send(test_process, :credential_sync)
                  :ok
                end,
                seed_import: fn ->
@@ -36,11 +41,12 @@ defmodule Jidoka.ApplicationTest do
              )
 
     assert_received :schema_check
+    assert_received :credential_sync
     assert_received :seed_import
     refute_received :runtime_reconcile
   end
 
-  test "startup runs schema, seed, and Actor reconciliation in order" do
+  test "startup runs schema, credentials, seeds, and Actor reconciliation in order" do
     test_process = self()
 
     assert :ok =
@@ -49,8 +55,13 @@ defmodule Jidoka.ApplicationTest do
                  send(test_process, :schema_check)
                  :ok
                end,
-               seed_import: fn ->
+               credential_sync: fn ->
                  assert_received :schema_check
+                 send(test_process, :credential_sync)
+                 :ok
+               end,
+               seed_import: fn ->
+                 assert_received :credential_sync
                  send(test_process, :seed_import)
                  :ok
                end,

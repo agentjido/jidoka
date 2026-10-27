@@ -1,3 +1,4 @@
+Mimic.copy(ReqLLM)
 ExUnit.start()
 
 repo = Jidoka.Storage.repo()

@@ -1,0 +1,16 @@
+[package]
+name = "jidoka-desktop"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "jidoka_desktop"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+libc = "0.2"
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-single-instance = "2"

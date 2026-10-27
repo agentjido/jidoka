@@ -21,6 +21,7 @@ defmodule Jidoka.Application do
   def children do
     [
       JidokaWeb.Telemetry,
+      Jidoka.Credentials.Vault,
       Jidoka.Storage.repo(),
       {DNSCluster, query: Application.get_env(:jidoka, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Jidoka.PubSub},

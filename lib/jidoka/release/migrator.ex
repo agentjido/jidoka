@@ -13,6 +13,7 @@ defmodule Jidoka.Release.Migrator do
   @required_queries [
     @actor_query,
     "SELECT id, subject_type, subject_id, subject_version, event_type, event_version, data, metadata, inserted_at FROM jidoka_actor_events WHERE 1 = 0",
+    "SELECT provider, encrypted_api_key, inserted_at, updated_at FROM jidoka_provider_credentials WHERE 1 = 0",
     "SELECT key, value, write_token FROM jido_persistence_records WHERE 1 = 0"
   ]
   @legacy_actor_query "SELECT id, version FROM jidoka_actors WHERE 1 = 0"

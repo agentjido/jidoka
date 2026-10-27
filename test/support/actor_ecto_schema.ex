@@ -76,6 +76,12 @@ defmodule JidokaTest.ActorEctoSchema do
         {"occurred_at_ms", "bigint", nil, false, nil},
         {"inserted_at", "timestamp without time zone", nil, false, nil}
       ],
+      "jidoka_provider_credentials" => [
+        {"provider", "character varying", 255, false, nil},
+        {"inserted_at", "timestamp without time zone", nil, false, :utc_now},
+        {"updated_at", "timestamp without time zone", nil, false, :utc_now},
+        {"encrypted_api_key", "bytea", nil, false, nil}
+      ],
       "jidoka_sessions" => [
         {"id", "character varying", 255, false, nil},
         {"actor_id", "character varying", 255, false, nil},
@@ -104,6 +110,7 @@ defmodule JidokaTest.ActorEctoSchema do
       "jidoka_messages_pkey" => ["id"],
       "jidoka_messages_session_position_index" => ["session_id", "position"],
       "jidoka_messages_session_request_index" => ["session_id", "request_id"],
+      "jidoka_provider_credentials_pkey" => ["provider"],
       "jidoka_sessions_actor_activity_index" => ["actor_id", "updated_at"],
       "jidoka_sessions_pkey" => ["id"]
     }
@@ -153,6 +160,12 @@ defmodule JidokaTest.ActorEctoSchema do
         {"status", "VARCHAR", true, nil, false},
         {"occurred_at_ms", "INTEGER", true, nil, false},
         {"inserted_at", "TEXT", true, nil, false}
+      ],
+      "jidoka_provider_credentials" => [
+        {"encrypted_api_key", "BLOB", true, nil, false},
+        {"updated_at", "TEXT", true, nil, false},
+        {"inserted_at", "TEXT", true, nil, false},
+        {"provider", "VARCHAR", true, nil, true}
       ],
       "jidoka_sessions" => [
         {"id", "VARCHAR", true, nil, true},

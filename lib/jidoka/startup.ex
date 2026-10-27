@@ -28,10 +28,12 @@ defmodule Jidoka.Startup do
   @spec run(keyword()) :: :ok | {:error, term()}
   def run(opts \\ []) do
     schema_check = Keyword.get(opts, :schema_check, &Jidoka.Release.Migrator.schema_check/0)
+    credential_sync = Keyword.get(opts, :credential_sync, &Jidoka.Credentials.sync/0)
     seed_import = Keyword.get(opts, :seed_import, &Jidoka.Seeds.load/0)
     actor_reconcile = Keyword.get(opts, :runtime_reconcile, &Jidoka.Actors.reconcile/0)
 
     with :ok <- stage(:schema_check, schema_check),
+         :ok <- stage(:credential_sync, credential_sync),
          :ok <- maybe_stage(Keyword.get(opts, :load_seeds, true), :seed_import, seed_import),
          :ok <-
            maybe_stage(
