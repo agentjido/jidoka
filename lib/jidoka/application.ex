@@ -25,8 +25,6 @@ defmodule Jidoka.Application do
       {DNSCluster, query: Application.get_env(:jidoka, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Jidoka.PubSub},
       Jidoka.Jido,
-      {Jidoka.Topology,
-       jido: Jidoka.Jido, id: Jidoka.Topology.topology().name, activation: :lazy},
       {Jidoka.Startup, startup_options()},
       JidokaWeb.Endpoint
     ]

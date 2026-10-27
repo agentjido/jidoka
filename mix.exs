@@ -53,11 +53,13 @@ defmodule Jidoka.MixProject do
       # Local Jido packages
       {:jido, path: "../jido", override: true},
       {:jido_ai, path: "../jido_ai"},
-      {:jido_browser, path: "../jido_browser"},
-      {:jido_cluster, path: "../jido_cluster"},
-      {:jido_connect, path: "../../proj_jido_integration/jido_connect/apps/jido_connect"},
-      {:jido_harness, path: "../../proj_jido_harness/jido_harness"},
-      {:dasp_ex, path: "../dasp/clients/elixir"},
+      # Planned integrations. Enable each entry when its current branch compiles
+      # against the local Jido V3 packages.
+      # {:jido_browser, path: "../jido_browser"},
+      # {:jido_cluster, path: "../jido_cluster"},
+      # {:jido_connect, path: "../../proj_jido_integration/jido_connect/apps/jido_connect"},
+      # {:jido_harness, path: "../../proj_jido_harness/jido_harness"},
+      # {:dasp_ex, path: "../dasp/clients/elixir"},
 
       # Shared source overrides for the local Jido packages
       {:jido_action, path: "../jido_action", override: true},

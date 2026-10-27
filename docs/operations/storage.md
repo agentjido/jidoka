@@ -43,7 +43,7 @@ The data has three authorities:
   Actor tables.
 - Derived data is the rebuildable public contract, operations, Jido definition,
   and initial runtime state. It has no table.
-- Runtime data is the observed Jido topology membership, process state, user
+- Runtime data is the observed Jido Agent pool membership, process state, user
   state, errors, and checkpoints. Jido owns it.
 
 The version fields are not interchangeable:
@@ -119,15 +119,14 @@ while the definition is pending.
 
 ## Runtime hibernation
 
-Hibernate checkpoints and stops an enabled Actor but keeps it in the accepted
-topology target. Thaw or an Actor call starts it again. Hibernate and Thaw do
-not change Actor events, `stream_version`, or `definition_version`.
+Hibernate checkpoints and stops an enabled Actor in the Agent pool. Thaw or an
+Actor call restores it. Hibernate and Thaw do not change Actor events,
+`stream_version`, or `definition_version`.
 
-The hibernation marker is Runtime coordination state. It is not stored in the
-Actor projection or Jido checkpoint. Normal repair and eager reconciliation do
-not wake the Actor while the same Controller is live. A Controller or
-application restart can lose the marker. Normal eager or lazy activation then
-applies. Do not use a backup or audit result as proof that an Actor is still
+There is no separate runtime target or hibernation marker. When an enabled
+Actor has a checkpoint but no live pool registration, Runtime reports it as
+hibernated. Reconciliation starts eager Actors and leaves lazy Actors inactive.
+Do not use a backup or audit result as proof that an Actor is currently
 hibernated.
 
 Create an additional backup while Jidoka is stopped:

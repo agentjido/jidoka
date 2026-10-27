@@ -478,6 +478,8 @@ defmodule JidokaWeb.ActorWorkbenchLive do
 
   defp result_text(response) when is_binary(response), do: response
 
+  defp result_text(%{output: output}) when is_binary(output), do: output
+
   defp result_text(response) when is_map(response) do
     case Jason.encode(response, pretty: true) do
       {:ok, json} -> fenced_code(json, "json")
@@ -547,7 +549,8 @@ defmodule JidokaWeb.ActorWorkbenchLive do
   defp operation_kind(%{"kind" => kind}), do: String.capitalize(kind)
   defp operation_kind(_operation), do: "Operation"
 
-  defp target_id(operation), do: operation["action_id"] || "unbound"
+  defp target_id(operation),
+    do: operation["action_id"] || operation["target_id"] || "unbound"
 
   defp target_name(operation, actions) do
     case action_for(operation, actions) do

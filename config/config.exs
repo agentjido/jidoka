@@ -49,6 +49,9 @@ config :jidoka,
 
 config :jidoka, storage.repo, priv: Path.dirname(storage.migration_path)
 
+# Stop idle Agents after 60 seconds. Explicit Hibernate still saves state.
+config :jidoka, Jidoka.Jido, agent_server: [idle_timeout: 60_000, idle_policy: :stop]
+
 config :ash, default_string_length_count: :codepoints
 
 # Jido AI model roles use ReqLLM model identifiers. ReqLLM loads provider

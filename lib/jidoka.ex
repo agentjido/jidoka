@@ -64,11 +64,11 @@ defmodule Jidoka do
   @spec archive_actor(String.t(), keyword()) :: :ok | {:error, term()}
   def archive_actor(identity, opts \\ []), do: Jidoka.Actors.archive(identity, opts)
 
-  @doc "Lists the Actor definitions in the Jidoka topology."
+  @doc "Lists the stored Actor definitions and current pool observations."
   @spec list_actors(keyword()) :: {:ok, [Jidoka.Actors.actor_view()]} | {:error, term()}
   def list_actors(opts \\ []), do: Jidoka.Actors.list(opts)
 
-  @doc "Returns one Actor view from the root topology."
+  @doc "Returns one stored Actor and its current pool observation."
   @spec get_actor(String.t(), keyword()) ::
           {:ok, Jidoka.Actors.actor_view()} | {:error, term()}
   def get_actor(identity, opts \\ []), do: Jidoka.Actors.get(identity, opts)
@@ -81,15 +81,15 @@ defmodule Jidoka do
   @spec test_action(String.t(), map(), map()) :: {:ok, map()} | {:error, term()}
   def test_action(id, input, state), do: Jidoka.Library.test_run(id, input, state)
 
-  @doc "Returns read-only topology, storage, and projection health."
+  @doc "Returns read-only Agent pool, storage, and projection health."
   @spec system_health() :: map()
   def system_health, do: Jidoka.System.health()
 
-  @doc "Returns the root topology runtime status."
+  @doc "Returns the Jidoka Agent pool status."
   @spec status(keyword()) :: map() | {:error, term()}
   def status(opts \\ []), do: Jidoka.Runtime.status(opts)
 
-  @doc "Sends one Signal to a topology member."
+  @doc "Sends one Signal to an enabled Actor in the Agent pool."
   @spec call(String.t(), String.t(), map(), keyword()) ::
           term() | {:error, term()}
   def call(identity, signal_type, input, opts \\ []),

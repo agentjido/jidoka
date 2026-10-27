@@ -84,12 +84,12 @@ defmodule JidokaWeb.ActionWorkbenchLive do
   defp action_usage(action, actors) do
     actors
     |> Enum.filter(fn actor ->
-      Enum.any?(actor.derived.operations, &(&1["action_id"] == action["id"]))
+      Enum.any?(actor.derived.operations, &(&1["target_id"] == action["id"]))
     end)
     |> Enum.map(fn actor ->
       routes =
         actor.derived.operations
-        |> Enum.filter(&(&1["action_id"] == action["id"]))
+        |> Enum.filter(&(&1["target_id"] == action["id"]))
         |> Enum.map(& &1["signal_type"])
 
       %{id: actor.id, name: actor.name, status: actor.status, routes: routes}

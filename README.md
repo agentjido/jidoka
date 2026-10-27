@@ -1,8 +1,8 @@
 # Jidoka
 
-Jidoka is an Actor server built on Jido. It starts one Jido instance and one
-empty, lazy root topology. Stored Actor definitions become Jido Agents in that
-topology. No product Actor is compiled into the topology.
+Jidoka is an Actor server built on Jido. It starts one Jido instance. That
+instance supplies one DynamicSupervisor and one unique Agent Registry. Stored
+Actor definitions start as Jido Agents in this pool.
 
 ## Run the sample
 
@@ -12,9 +12,8 @@ mix phx.server
 ```
 
 Open [localhost:4000/actors](http://localhost:4000/actors). Create a sample
-Actor and call it. Stop and start the server. The Actor definition returns as a
-dormant topology member. The next call restores its committed state and starts
-its process.
+Actor and call it. Stop and start the server. The next call restores its
+committed state and starts its process.
 
 Set `JIDOKA_DATABASE` to use a separate PostgreSQL database in development:
 
@@ -27,7 +26,7 @@ JIDOKA_DATABASE=jidoka_dev_example mix phx.server
 ## Public server API
 
 `Jidoka` is the transport-neutral API. It can create, list, inspect, and call
-Actors. It also returns the available Action descriptions and topology status.
+Actors. It also returns the available Action descriptions and Agent pool status.
 The LiveView is one client of this API. Future HTTP, socket, and DASP endpoints
 must use the same API.
 
@@ -46,14 +45,12 @@ changes only the activation intent of a disabled Actor with a ready definition.
 
 `hibernate_actor/2` saves state and stops an enabled Actor without changing its
 stored intent. `thaw_actor/2` starts a hibernated Actor and waits for readiness.
-A call also thaws a hibernated Actor. Hibernation is a volatile Runtime state.
-It does not add an Actor event or change an Actor version. A Jido Controller or
-application restart can lose the hibernation marker. Normal eager or lazy
-activation then applies. Disable is separate. It removes the Actor from the
-topology target and clears the marker.
+A call also thaws a hibernated Actor. Hibernation does not add an Actor event or
+change an Actor version. Normal eager or lazy activation applies during
+reconciliation. Disable is separate. It removes the Actor from the live pool.
 
 `disable_actor/1` commits disabled intent and removes the Actor from the live
-topology. `archive_actor/1` removes a disabled Actor projection while keeping
+pool. `archive_actor/1` removes a disabled Actor projection while keeping
 its event history. Enable, disable, archive, and an unchanged revision are
 idempotent.
 
@@ -99,7 +96,7 @@ event types are `actor.created`, `actor.revised`, `actor.activation_changed`,
 `actor.definition_prepared`, `actor.enabled`, `actor.disabled`, and
 `actor.archived`. `jidoka_actors` is the rebuildable current projection of
 `jidoka_actor_events`. An archived Actor is not present in the active
-projection. Jido owns the topology target, live Agent processes, and committed
+projection. Jido owns the Agent pool, unique process registration, and committed
 runtime checkpoints. Jidoka does not read or write checkpoint bytes. Runtime
 Signals, Hibernate, Thaw, and checkpoints do not enter the Actor event stream.
 Calls do not change the stored initial state.
@@ -115,7 +112,7 @@ These values have separate purposes:
 | `stored.definition_version` | Counts accepted canonical document heads. Only create, revise, and restore define this sequence. Use it to select definition history. |
 | Actor event `subject_version` | Stores the same event-stream position as `stream_version` in an event row. |
 | Actor event `event_version` | Selects the Actor event payload format. It is independent of both Actor counters. |
-| Jido Agent `vsn` | Identifies a Jido Agent definition version. Data-defined Jidoka Actors use an embedded Jido definition with `vsn: nil`. |
+| Jido Agent `vsn` | Identifies a Jido Agent definition version. Data-defined Jidoka Actors use version `1`. |
 | Jido checkpoint `version` | Selects the nested Agent checkpoint envelope format. Jido owns this value. |
 | Jido persistence record `format` | Selects the outer persistence record format. Jido owns this value. |
 | Jido persistence `revision` | Fences checkpoint writes and records committed Agent state progress. It is not an Actor event or definition version. |

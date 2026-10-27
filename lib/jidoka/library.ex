@@ -83,7 +83,7 @@ defmodule Jidoka.Library do
   end
 
   defp describe_entry(id, module) do
-    module.to_json()
+    module.authoring_contract()
     |> Map.put("id", id)
     |> Map.put("state_requirements", module.state_requirements())
   end

@@ -58,13 +58,14 @@ state or replaces it with the new definition's initial state.
 
 ### Hibernate
 
-A runtime-only transition that checkpoints and stops an accepted topology
-member without changing durable Actor intent or Actor versions.
+A runtime-only transition that checkpoints and stops an Agent in the pool
+without changing durable Actor intent or Actor versions.
 
 ### Thaw
 
-A runtime-only transition that restores a hibernated topology member and waits
-for it to become ready without changing durable Actor intent or Actor versions.
+A runtime-only transition that restores a hibernated Agent in the pool and
+waits for it to become ready without changing durable Actor intent or Actor
+versions.
 
 ## Relationships
 

@@ -4,54 +4,56 @@
   "id": "bob",
   "name": "Bob",
   "description": "A direct and friendly greeter.",
-  "schema": {
-    "$schema": "https://json-schema.org/draft/2020-12/schema",
-    "type": "object",
-    "title": "Greeter state",
-    "additionalProperties": false,
-    "properties": {
-      "label": {
-        "type": "string"
-      },
-      "greetings": {
-        "type": "integer",
-        "minimum": 0
-      },
-      "last_message": {
-        "type": [
-          "string",
-          "null"
-        ]
-      },
-      "last_response": {
-        "type": [
-          "string",
-          "null"
-        ]
-      }
-    },
-    "required": [
-      "label",
-      "greetings",
-      "last_message",
-      "last_response"
-    ]
-  },
   "initial_state": {
-    "label": "Bob",
-    "greetings": 0,
-    "last_message": null,
-    "last_response": null
-  },
-  "metadata": {
-    "kind": "greeter"
-  },
-  "routes": [
-    {
-      "signal_type": "actor.greet",
-      "action_id": "actions/greet/v1",
-      "defaults": {},
-      "priority": 0
+    "data": {
+      "label": "Bob",
+      "greetings": 0,
+      "last_message": null,
+      "last_response": null
     }
-  ]
+  },
+  "definition": {
+    "type": "jido.agent.definition",
+    "vsn": 1,
+    "definition": {
+      "module": {"id": "jidoka/agents/greeter", "vsn": 1},
+      "name": "jidoka_greeter",
+      "description": "A JSON-authored greeter.",
+      "vsn": 1,
+      "schema": {"id": "jidoka/schemas/greeter-state", "vsn": 1},
+      "initial_state": {
+        "$type": "map",
+        "entries": [
+          {
+            "key": {"$type": "atom", "id": "jidoka/keys/data", "vsn": 1},
+            "value": {
+              "$type": "map",
+              "entries": [
+                {"key": "greetings", "value": 0},
+                {"key": "label", "value": "Bob"},
+                {"key": "last_message", "value": null},
+                {"key": "last_response", "value": null}
+              ]
+            }
+          }
+        ]
+      },
+      "metadata": {"$type": "map", "entries": []},
+      "signal_source": "/jidoka/agents/greeter",
+      "routes": [
+        {
+          "as": null,
+          "defaults": {"$type": "map", "entries": []},
+          "handler": {
+            "kind": "action",
+            "target": {"id": "actions/greet/v1", "vsn": 1}
+          },
+          "path": "actor.greet",
+          "reply": null,
+          "state": {"source": "output", "path": []}
+        }
+      ],
+      "extensions": []
+    }
+  }
 }

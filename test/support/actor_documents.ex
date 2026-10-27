@@ -1,59 +1,54 @@
 defmodule JidokaTest.ActorDocuments do
   @moduledoc false
 
-  alias Jidoka.Seeds
+  alias Jidoka.Agents.{Counter, Greeter}
 
-  def greeter(id, display_name) do
-    {:ok, template} = Seeds.actor_document("alice")
+  def greeter(id, display_name, initial_state \\ %{}) do
+    data =
+      Map.merge(
+        %{
+          "label" => display_name,
+          "greetings" => 0,
+          "last_message" => nil,
+          "last_response" => nil
+        },
+        initial_state
+      )
 
-    template
-    |> Map.put("id", id)
-    |> Map.put("name", display_name)
-    |> Map.put("description", "A data-defined Jidoka greeting Actor")
-    |> put_in(["initial_state", "label"], display_name)
+    state = %{
+      data: data
+    }
+
+    document(id, display_name, "A data-defined Jidoka greeting Actor", Greeter, state)
   end
 
   def counter(id, display_name, initial_state \\ %{}) do
-    state =
+    data =
       Map.merge(
         %{"label" => display_name, "count" => 0, "last_change" => 0},
         initial_state
       )
+
+    document(id, display_name, "A test counter Actor", Counter, %{data: data})
+  end
+
+  defp document(id, display_name, description, module, state) do
+    definition = %{module.definition() | initial_state: state}
+    {:ok, authored} = Jidoka.Authoring.encode_agent(definition)
+    {:ok, initial_state} = json_safe(state)
 
     %{
       "type" => "jidoka.actor",
       "version" => 1,
       "id" => id,
       "name" => display_name,
-      "description" => "A test counter Actor",
-      "schema" => %{
-        "$schema" => "https://json-schema.org/draft/2020-12/schema",
-        "type" => "object",
-        "title" => "Counter state",
-        "additionalProperties" => false,
-        "properties" => %{
-          "label" => %{"type" => "string"},
-          "count" => %{"type" => "integer"},
-          "last_change" => %{"type" => "integer"}
-        },
-        "required" => ["label", "count", "last_change"]
-      },
-      "initial_state" => state,
-      "metadata" => %{"kind" => "counter"},
-      "routes" => [
-        %{
-          "signal_type" => "counter.increment",
-          "action_id" => "actions/increment/v1",
-          "defaults" => %{"amount" => 2},
-          "priority" => 0
-        },
-        %{
-          "signal_type" => "counter.reset",
-          "action_id" => "actions/reset-counter/v1",
-          "defaults" => %{},
-          "priority" => 0
-        }
-      ]
+      "description" => description,
+      "initial_state" => initial_state,
+      "definition" => authored
     }
+  end
+
+  defp json_safe(value) do
+    with {:ok, json} <- Jason.encode(value), do: Jason.decode(json)
   end
 end

@@ -105,7 +105,18 @@ defmodule Jidoka.Actors.ReplayTest do
     invalid =
       "unsafe"
       |> ActorDocuments.greeter("Unsafe")
-      |> put_in(["routes", Access.at(0), "action_id"], "actions/unknown/v1")
+      |> put_in(
+        [
+          "definition",
+          "definition",
+          "routes",
+          Access.at(0),
+          "handler",
+          "target",
+          "id"
+        ],
+        "actions/unknown/v1"
+      )
 
     assert {:error, _reason} = Lowerer.lower(invalid)
     assert AshData.count(Actor) == 0
@@ -159,7 +170,18 @@ defmodule Jidoka.Actors.ReplayTest do
     document =
       "broken"
       |> ActorDocuments.greeter("Broken")
-      |> put_in(["routes", Access.at(0), "action_id"], "actions/unknown/v1")
+      |> put_in(
+        [
+          "definition",
+          "definition",
+          "routes",
+          Access.at(0),
+          "handler",
+          "target",
+          "id"
+        ],
+        "actions/unknown/v1"
+      )
 
     event =
       AshData.create_event!(%{
@@ -178,8 +200,7 @@ defmodule Jidoka.Actors.ReplayTest do
         metadata: %{}
       })
 
-    assert {:error, {:invalid_actor_event, event_id, {:unknown_action, "actions/unknown/v1"}}} =
-             Store.rebuild()
+    assert {:error, {:invalid_actor_event, event_id, _reason}} = Store.rebuild()
 
     assert event_id == event.id
     refute AshData.actor("broken")

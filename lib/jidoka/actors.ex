@@ -4,13 +4,12 @@ defmodule Jidoka.Actors do
 
   This context validates documents, stores desired runtime intent, derives
   trusted runtime values, prepares calls, and returns the public Actor view.
-  `Jidoka.Runtime` remains the only owner of Jido topology and process work.
+  `Jidoka.Runtime` remains the only owner of Jido Agent pool work.
   """
 
-  alias Jido.Agent.Authoring
   alias Jido.Signal
   alias Jidoka.Actors.{DerivedActor, Lowerer, Store, StoredActor}
-  alias Jidoka.Library
+  alias Jidoka.Authoring
   alias Jidoka.Runtime
 
   @type actor_status :: :saved | :pending | :dormant | :hibernated | :running | :unavailable
@@ -71,11 +70,11 @@ defmodule Jidoka.Actors do
         view(actor, opts)
       end
     else
-      Authoring.error("Actor create options must be a keyword list")
+      invalid("Actor create options must be a keyword list")
     end
   end
 
-  def create(_attrs, _opts), do: Authoring.error("Actor create options must be a keyword list")
+  def create(_attrs, _opts), do: invalid("Actor create options must be a keyword list")
 
   @doc "Creates and enables one Actor."
   @spec create_and_enable(map(), keyword()) :: {:ok, actor_view()} | {:error, term()}
@@ -92,7 +91,7 @@ defmodule Jidoka.Actors do
   end
 
   def create_and_enable(_attrs, _opts),
-    do: Authoring.error("Actor create and enable options must be a keyword list")
+    do: invalid("Actor create and enable options must be a keyword list")
 
   @doc "Replaces the canonical definition of one disabled Actor."
   @spec revise(String.t(), map(), keyword()) :: {:ok, actor_view()} | {:error, term()}
@@ -111,7 +110,7 @@ defmodule Jidoka.Actors do
   end
 
   def revise(_id, _attrs, _opts),
-    do: Authoring.error("Actor revision requires a string identity and map document")
+    do: invalid("Actor revision requires a string identity and map document")
 
   @doc "Returns accepted canonical definition versions in ascending order."
   @spec definition_history(String.t()) ::
@@ -177,7 +176,7 @@ defmodule Jidoka.Actors do
   end
 
   def import_missing(_documents),
-    do: Authoring.error("Actor import requires a list of Actor documents")
+    do: invalid("Actor import requires a list of Actor documents")
 
   @doc "Commits enabled intent, reconciles Runtime, and returns one Actor."
   @spec enable(String.t(), keyword()) :: {:ok, actor_view()} | {:error, term()}
@@ -279,7 +278,7 @@ defmodule Jidoka.Actors do
   @spec list(keyword()) :: {:ok, [actor_view()]} | {:error, term()}
   def list(opts \\ []) do
     with {:ok, actors} <- Store.list(),
-         {:ok, views} <- Authoring.traverse(actors, &view(&1, opts)),
+         {:ok, views} <- traverse(actors, &view(&1, opts)),
          do: {:ok, views}
   end
 
@@ -302,10 +301,8 @@ defmodule Jidoka.Actors do
       when is_binary(id) and is_binary(signal_type) and is_map(input) and is_list(opts) do
     with {:ok, %StoredActor{definition_status: :ready, enabled: true} = actor} <- Store.get(id),
          {:ok, derived} <- Lowerer.lower(actor),
-         {:ok, route} <- route(StoredActor.document(actor), signal_type),
-         {:ok, input} <-
-           Library.normalize_input(route["action_id"], input, route["defaults"] || %{}),
-         {:ok, signal} <- Signal.new(signal_type, input, source: "/jidoka") do
+         {:ok, signal} <-
+           call_signal(derived, StoredActor.document(actor), signal_type, input) do
       Runtime.call(derived, signal, runtime_opts(opts))
     else
       {:ok, %StoredActor{definition_status: :reset_pending}} ->
@@ -320,7 +317,7 @@ defmodule Jidoka.Actors do
   end
 
   def call(_id, _signal_type, _input, _opts),
-    do: Authoring.error("Actor call requires string identity, string signal type, and map input")
+    do: invalid("Actor call requires string identity, string signal type, and map input")
 
   defp lifecycle_command(id, opts, command) do
     with :ok <- keyword_options(opts, "Actor Runtime lifecycle options"),
@@ -347,14 +344,18 @@ defmodule Jidoka.Actors do
 
   defp lifecycle_available(%StoredActor{enabled: true, definition_status: :ready}), do: :ok
 
-  defp route(%{"routes" => routes}, signal_type) when is_list(routes) do
-    case Enum.find(routes, &(&1["signal_type"] == signal_type)) do
-      nil -> {:error, :unknown_signal_type}
-      route -> {:ok, route}
-    end
+  defp call_signal(
+         %DerivedActor{jido_definition: definition},
+         %{"version" => 1},
+         signal_type,
+         input
+       ) do
+    with {:ok, input} <- Authoring.normalize_input(definition, signal_type, input),
+         do: Signal.new(signal_type, input, source: definition.signal_source)
   end
 
-  defp route(_document, _signal_type), do: Authoring.error("Stored Actor routes are invalid")
+  defp call_signal(_derived, _document, _signal_type, _input),
+    do: invalid("Stored Actor definition is invalid")
 
   defp matching_identity(id, id), do: :ok
   defp matching_identity(_expected, _actual), do: {:error, :actor_identity_mismatch}
@@ -625,7 +626,7 @@ defmodule Jidoka.Actors do
   defp actor_status(_enabled, _observation, nil), do: :unavailable
 
   defp lower_documents(documents) do
-    Authoring.traverse(documents, fn document ->
+    traverse(documents, fn document ->
       case Lowerer.lower(document) do
         {:ok, actor} -> {:ok, actor}
         {:error, reason} -> {:error, {:invalid_actor_document, document_id(document), reason}}
@@ -648,7 +649,7 @@ defmodule Jidoka.Actors do
   defp document_id(_document), do: nil
 
   defp derive_enabled(actors) do
-    Authoring.traverse(actors, fn actor ->
+    traverse(actors, fn actor ->
       case Lowerer.lower(actor) do
         {:ok, value} -> {:ok, value}
         {:error, reason} -> {:error, {:invalid_actor_projection, actor.id, reason}}
@@ -657,14 +658,13 @@ defmodule Jidoka.Actors do
   end
 
   defp runtime_opts(opts),
-    do: Keyword.take(opts, [:jido, :topology_id, :timeout, :on_step, :context])
+    do: Keyword.take(opts, [:jido, :timeout, :on_step, :context])
 
   defp with_runtime_reconciliation(opts, operation) do
     jido = Keyword.get(opts, :jido, Jidoka.Jido)
-    topology_id = Keyword.get(opts, :topology_id, Jidoka.Topology.topology().name)
 
     :global.trans(
-      {{__MODULE__, :runtime_reconciliation, jido, topology_id}, self()},
+      {{__MODULE__, :runtime_reconciliation, jido}, self()},
       operation
     )
   end
@@ -693,7 +693,7 @@ defmodule Jidoka.Actors do
   defp definition_options(opts, subject) do
     with :ok <- keyword_options(opts, subject) do
       if Keyword.has_key?(opts, :activation) do
-        Authoring.error("#{subject} cannot change Actor activation")
+        invalid("#{subject} cannot change Actor activation")
       else
         :ok
       end
@@ -701,7 +701,28 @@ defmodule Jidoka.Actors do
   end
 
   defp keyword_options(opts, subject) do
-    if Keyword.keyword?(opts), do: :ok, else: Authoring.error("#{subject} must be a keyword list")
+    if Keyword.keyword?(opts), do: :ok, else: invalid("#{subject} must be a keyword list")
+  end
+
+  defp traverse(values, function), do: traverse(values, function, [])
+  defp traverse([], _function, results), do: {:ok, Enum.reverse(results)}
+
+  defp traverse([value | values], function, results) do
+    case function.(value) do
+      {:ok, result} -> traverse(values, function, [result | results])
+      {:error, _reason} = error -> error
+    end
+  end
+
+  defp traverse(_values, _function, _results), do: invalid("Expected a proper list")
+
+  defp invalid(message, details \\ %{}) do
+    {:error,
+     Jido.Error.validation_error(message,
+       kind: :input,
+       subject: __MODULE__,
+       details: details
+     )}
   end
 
   defp public_error(nil), do: nil

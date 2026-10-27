@@ -13,7 +13,7 @@ defmodule Jidoka.LibraryTest do
   test "stable IDs resolve to the product Action modules" do
     for {id, module} <- @registrations do
       assert {:ok, ^module} = Library.fetch(id)
-      assert :ok = Jido.Executable.validate(module)
+      assert :ok = Jido.Instruction.validate(module)
     end
   end
 
@@ -25,20 +25,22 @@ defmodule Jidoka.LibraryTest do
     assert Jason.decode!(Jason.encode!(entries)) == entries
 
     assert greet ==
-             Greet.to_json()
+             Greet.authoring_contract()
              |> Map.put("id", "actions/greet/v1")
              |> Map.put("state_requirements", requirements)
 
     assert %{
              "id" => "actions/greet/v1",
+             "vsn" => 1,
              "kind" => "action",
              "name" => "greet",
              "description" => "Record one greeting and prepare a reply.",
              "input_schema" => %{
                "type" => "object",
-               "properties" => %{"message" => %{"type" => "string"}}
+               "properties" => %{"message" => %{"type" => "string"}},
+               "required" => ["message"]
              },
-             "output_schema" => nil,
+             "output_schema" => %{"type" => "object"},
              "state_requirements" => ^requirements
            } = greet
 

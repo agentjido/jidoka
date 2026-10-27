@@ -2,7 +2,19 @@ defmodule Jidoka.PersistenceTest do
   use Jidoka.StorageCase, async: false
 
   alias Jido.Persistence.Store
-  alias Jido.Topology.{Controller, Runtime}
+  alias Jidoka.Actors.{Lowerer, StoredActor}
+  alias Jidoka.Runtime
+  alias JidokaTest.ActorDocuments
+
+  setup do
+    :ok = Runtime.reconcile([])
+
+    on_exit(fn ->
+      if Process.whereis(Jidoka.Jido), do: Runtime.reconcile([])
+    end)
+
+    :ok
+  end
 
   test "the Jido instance stores durable bytes through the selected Repo" do
     assert {AshJido.Persistence.Adapter, resource: Jidoka.Storage.JidoStore} =
@@ -20,17 +32,17 @@ defmodule Jidoka.PersistenceTest do
     assert second_token != first_token
   end
 
-  test "a Topology target update is durable" do
-    id = "test/" <> Ecto.UUID.generate()
+  test "an Agent pool checkpoint is durable" do
+    {:ok, lowered} = Lowerer.lower(ActorDocuments.counter("counter", "Counter"))
+    stored = StoredActor.from_document(lowered.document, :lazy, DateTime.utc_now())
+    {:ok, actor} = Lowerer.lower(%{stored | enabled: true})
 
-    start_supervised!({Jidoka.Topology, jido: Jidoka.Jido, id: id, activation: :lazy})
+    signal = Jido.Signal.new!("counter.increment", %{"amount" => 2}, source: "/test")
 
-    assert :ok = Runtime.await_ready(Jidoka.Jido, id)
-    controller = Runtime.controller(Jidoka.Jido, id)
-    assert is_pid(controller)
+    assert {:ok, %Jido.Agent{state: %{data: %{"count" => 2}}}} =
+             Runtime.call(actor, signal, [])
 
-    assert :ok = Controller.update(controller, Jidoka.Topology.new!(id: id))
-    assert %{target_revision: 1} = Runtime.status(Jidoka.Jido, id)
+    assert :ok = Runtime.hibernate(actor, [])
     assert {:ok, records} = Jidoka.Storage.checkpoint_records()
     assert length(records) == 1
   end

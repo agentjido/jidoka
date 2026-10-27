@@ -18,15 +18,19 @@ defmodule Jidoka.SeedsTest do
     end
 
     bob = Enum.find(documents, &(&1["id"] == "bob"))
+    charlie = Enum.find(documents, &(&1["id"] == "charlie"))
 
-    assert bob["routes"] == [
-             %{
-               "signal_type" => "actor.greet",
-               "action_id" => "actions/greet/v1",
-               "defaults" => %{},
-               "priority" => 0
-             }
-           ]
+    assert get_in(bob, ["definition", "definition", "routes", Access.at(0), "path"]) ==
+             "actor.greet"
+
+    assert get_in(charlie, [
+             "definition",
+             "definition",
+             "extensions",
+             Access.at(0),
+             "data",
+             "reasoning"
+           ]) == %{"id" => "jido.ai/reasoning/react", "vsn" => 1}
   end
 
   test "startup import records definition and enable events for missing Actors" do

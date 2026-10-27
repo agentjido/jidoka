@@ -7,7 +7,7 @@ defmodule JidokaWeb.SystemWorkbenchLiveTest do
     {:ok, view, _html} = live(conn, ~p"/system")
 
     assert has_element?(view, "#system-workbench")
-    assert has_element?(view, "#topology-health")
+    assert has_element?(view, "#agent-pool-health")
     assert has_element?(view, "#storage-health", "healthy")
     assert has_element?(view, "#event-stream-health", "healthy")
     assert has_element?(view, "#projection-health", "healthy")

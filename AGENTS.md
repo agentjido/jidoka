@@ -20,16 +20,16 @@ This is a web application written using the Phoenix web framework.
   areas.
 - `CONCEPTS.md` defines the shared domain vocabulary for entities, named
   processes, and status concepts.
-- `Jidoka.Runtime` is the only application module that can call
-  `Jido.Topology.Runtime` or `Jido.AgentServer`. It accepts only trusted
-  `Jidoka.Actors.DerivedActor` values.
+- `Jidoka.Runtime` is the only application module that can control Jido Agent
+  lifecycle, use `Jido.AgentServer`, or prepare Jido checkpoints. It accepts
+  only trusted `Jidoka.Actors.DerivedActor` values.
 - Jido is the required runtime engine for Jidoka. Do not hide it behind a
   speculative runtime port or add a second runtime abstraction.
-- Start exactly one application Jido instance, `Jidoka.Jido`, and one root
-  topology child. The topology owns member activation, readiness, repair, and
-  shutdown.
-- Do not start a Controller, Bus, or member AgentServer as a separate
-  application child. Do not define product Actors in compiled topology code.
+- Start exactly one application Jido instance, `Jidoka.Jido`. Its built-in
+  DynamicSupervisor and unique Registry own Agent start, stop, readiness, and
+  identity.
+- Do not start a Controller, Bus, or AgentServer as a separate application
+  child. Do not add another runtime structure around the Agent pool.
 - Use the compile-selected Ash store for Actor definitions and events. Server
   uses PostgreSQL. Desktop uses SQLite. A running artifact cannot change its
   store.
@@ -43,10 +43,10 @@ This is a web application written using the Phoenix web framework.
   the public API, not ports or adapters by default.
 - Keep Phoenix, database, network, and provider translation at the application
   edge. Web controllers, LiveViews, jobs, and other entry points must not use
-  Store, Ash, Jido topology, or AgentServer directly.
+  Store, Ash, the Jido Agent pool, or AgentServer directly.
 - Tests must prove the public Jidoka API, both storage targets, the three Actor
   views, and the process ownership, identity, readiness, and failure behavior
-  of the topology.
+  of the Agent pool.
 
 ## Project guidelines
 

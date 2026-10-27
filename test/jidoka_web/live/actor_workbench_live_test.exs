@@ -6,10 +6,13 @@ defmodule JidokaWeb.ActorWorkbenchLiveTest do
   alias JidokaWeb.ActorWorkbenchLive.Components
   alias JidokaTest.ActorDocuments
 
-  @topology_child {Jido.Topology.Runtime, "jidoka"}
-
   setup do
-    reset_root_topology!()
+    :ok = Jidoka.Runtime.reconcile([])
+
+    on_exit(fn ->
+      if Process.whereis(Jidoka.Jido), do: Jidoka.Runtime.reconcile([])
+    end)
+
     :ok
   end
 
@@ -238,18 +241,5 @@ defmodule JidokaWeb.ActorWorkbenchLiveTest do
     assert markdown_html =~ "<strong>Ready</strong>"
     assert markdown_html =~ "language-elixir"
     refute markdown_html =~ "<script>"
-  end
-
-  defp reset_root_topology! do
-    stop_root_topology!()
-    start_root_topology!()
-  end
-
-  defp stop_root_topology! do
-    assert :ok = Supervisor.terminate_child(Jidoka.Supervisor, @topology_child)
-  end
-
-  defp start_root_topology! do
-    assert {:ok, _pid} = Supervisor.restart_child(Jidoka.Supervisor, @topology_child)
   end
 end

@@ -8,28 +8,26 @@ defmodule Jidoka.System do
 
   alias Jidoka.Release.Audit
 
-  @doc "Returns topology, storage, event stream, and projection health."
+  @doc "Returns Agent pool, storage, event stream, and projection health."
   @spec health() :: map()
   def health do
     %{
-      topology: topology_health(Jidoka.Runtime.status([])),
+      pool: pool_health(Jidoka.Runtime.status([])),
       storage: storage_health(Audit.run())
     }
   end
 
-  defp topology_health(%{"status" => status} = runtime) do
+  defp pool_health(%{"status" => status} = runtime) do
     %{
       status: status,
       ready: runtime["ready"],
-      activation: runtime["activation"],
-      target_revision: runtime["target_revision"],
-      active_members: runtime["active_members"],
-      dormant_members: runtime["dormant_members"]
+      actors: runtime["actors"],
+      running_actors: runtime["running_actors"]
     }
   end
 
-  defp topology_health({:error, reason}), do: %{status: :unavailable, error: reason}
-  defp topology_health(_other), do: %{status: :unavailable, error: :unknown_runtime_status}
+  defp pool_health({:error, reason}), do: %{status: :unavailable, error: reason}
+  defp pool_health(_other), do: %{status: :unavailable, error: :unknown_runtime_status}
 
   defp storage_health({:ok, audit}) do
     %{
