@@ -5,12 +5,18 @@ defmodule JidokaWeb.ActorWorkbenchLive do
   import JidokaWeb.ActorWorkbenchLive.Components
 
   @panels ~w(stored derived runtime)
+  @stream_signal_types ~w(
+    jido.ai.model.stream.started
+    jido.ai.model.stream.chunk
+    jido.ai.model.stream.completed
+    jido.ai.model.stream.failed
+  )
 
   @impl true
   def mount(_params, _session, socket) do
     socket =
       socket
-      |> assign(:page_title, "Actor workbench")
+      |> assign(:page_title, "Agents")
       |> assign(:actions, Jidoka.actions())
       |> assign(:document_form, document_form())
       |> assign(:operation_form, operation_form(nil, nil))
@@ -25,6 +31,12 @@ defmodule JidokaWeb.ActorWorkbenchLive do
       |> assign(:event_history, [])
       |> assign(:comparison, nil)
       |> assign(:responses, %{})
+      |> assign(:sessions_by_actor, %{})
+      |> assign(:selected_session_id, nil)
+      |> assign(:interaction_form, interaction_form())
+      |> assign(:streaming_request, nil)
+      |> assign(:settings_open, false)
+      |> assign(:actors_collapsed, false)
       |> load_actors()
 
     {:ok, socket}
@@ -149,7 +161,142 @@ defmodule JidokaWeb.ActorWorkbenchLive do
     {:noreply,
      socket
      |> assign(:selected_operation, operation)
-     |> assign(:operation_form, operation_form(socket.assigns.selected_id, operation))}
+     |> assign(:operation_form, operation_form(socket.assigns.selected_id, operation))
+     |> assign(:interaction_form, interaction_form(operation))}
+  end
+
+  def handle_event("toggle-settings", _params, socket) do
+    {:noreply, update(socket, :settings_open, &(!&1))}
+  end
+
+  def handle_event("close-settings", _params, socket) do
+    {:noreply, assign(socket, :settings_open, false)}
+  end
+
+  def handle_event("toggle-actor-library", _params, socket) do
+    {:noreply, update(socket, :actors_collapsed, &(!&1))}
+  end
+
+  def handle_event("select-session", %{"id" => session_id}, socket) do
+    actor = socket.assigns.selected_actor
+
+    if actor &&
+         Enum.any?(sessions_for(actor, socket.assigns.sessions_by_actor), &(&1.id == session_id)) do
+      {:noreply,
+       socket
+       |> assign(:selected_session_id, session_id)
+       |> assign(:interaction_form, interaction_form())}
+    else
+      {:noreply, put_flash(socket, :error, "Select a valid session.")}
+    end
+  end
+
+  def handle_event("new-session", _params, socket) do
+    case socket.assigns.selected_actor do
+      actor when not is_nil(actor) ->
+        if ai_actor?(actor) do
+          session = new_session(actor.id, session_count(socket, actor.id) + 1)
+
+          {:noreply,
+           socket
+           |> update(
+             :sessions_by_actor,
+             &Map.update(&1, actor.id, [session], fn sessions ->
+               [session | sessions]
+             end)
+           )
+           |> assign(:selected_session_id, session.id)
+           |> assign(:interaction_form, interaction_form())}
+        else
+          {:noreply, put_flash(socket, :error, "This Actor does not use conversation sessions.")}
+        end
+
+      nil ->
+        {:noreply, put_flash(socket, :error, "Select an Actor before you create a session.")}
+    end
+  end
+
+  def handle_event("send-message", %{"interaction" => %{"input" => input}}, socket) do
+    input = String.trim(input)
+    actor = socket.assigns.selected_actor
+    operation = socket.assigns.selected_operation
+
+    cond do
+      is_nil(actor) or is_nil(operation) ->
+        {:noreply, put_flash(socket, :error, "Select an Actor before you send a message.")}
+
+      not ai_operation?(operation) ->
+        {:noreply, put_flash(socket, :error, "This Actor does not provide a conversation route.")}
+
+      input == "" ->
+        {:noreply,
+         socket
+         |> assign(:interaction_form, interaction_form(input))
+         |> put_flash(:error, "Write a message before you send it.")}
+
+      is_map(socket.assigns.streaming_request) ->
+        {:noreply, put_flash(socket, :error, "Wait for the current response to finish.")}
+
+      true ->
+        session_id = socket.assigns.selected_session_id
+        signal_type = operation["signal_type"]
+        request_token = System.unique_integer([:positive, :monotonic])
+        request_key = {:ai_request, request_token}
+        stream_topic = "jidoka:ai-stream:#{request_token}"
+        :ok = Phoenix.PubSub.subscribe(Jidoka.PubSub, stream_topic)
+
+        {socket, message_id} =
+          socket
+          |> append_session_message(actor.id, session_id, :user, input)
+          |> start_streaming_message(actor.id, session_id)
+
+        request = %{
+          key: request_key,
+          actor_id: actor.id,
+          session_id: session_id,
+          message_id: message_id,
+          stream_topic: stream_topic
+        }
+
+        {:noreply,
+         socket
+         |> assign(:streaming_request, request)
+         |> assign(:interaction_form, interaction_form())
+         |> start_async(request_key, fn ->
+           Jidoka.call(
+             actor.id,
+             signal_type,
+             %{"input" => input, "stream" => true},
+             timeout: 180_000,
+             context: %{
+               jido_ai_dispatch: {:pubsub, target: Jidoka.PubSub, topic: stream_topic}
+             }
+           )
+         end)}
+    end
+  end
+
+  def handle_event("run-interaction", %{"interaction" => params}, socket) do
+    actor = socket.assigns.selected_actor
+    operation = socket.assigns.selected_operation
+
+    with %{} <- actor,
+         %{} <- operation,
+         false <- ai_operation?(operation),
+         {:ok, input} <- interaction_input(operation, params),
+         {:ok, response} <- Jidoka.call(actor.id, operation["signal_type"], input) do
+      response = result_text(response)
+
+      {:noreply,
+       socket
+       |> assign(:responses, Map.put(socket.assigns.responses, actor.id, response))
+       |> assign(:interaction_form, interaction_form(operation))
+       |> load_actors()
+       |> refresh_selected_actor()}
+    else
+      {:error, reason} -> {:noreply, invoke_failed_state(socket, reason)}
+      _other -> {:noreply, invoke_failed_state(socket, :unknown_operation)}
+    end
   end
 
   def handle_event(
@@ -207,6 +354,94 @@ defmodule JidokaWeb.ActorWorkbenchLive do
     {:noreply, put_flash(socket, :error, "Select an Actor before you run this command.")}
   end
 
+  @impl true
+  def handle_info(
+        %Jido.Signal{type: "jido.ai.model.stream.started", data: data},
+        %{assigns: %{streaming_request: request}} = socket
+      )
+      when is_map(request) do
+    case stream_id(data) do
+      stream_id when is_binary(stream_id) ->
+        request = Map.put(request, :stream_id, stream_id)
+
+        {:noreply,
+         socket
+         |> reset_streamed_text(request)
+         |> assign(:streaming_request, request)}
+
+      _stream_id ->
+        {:noreply, socket}
+    end
+  end
+
+  def handle_info(
+        %Jido.Signal{type: "jido.ai.model.stream.chunk", data: data},
+        %{assigns: %{streaming_request: request}} = socket
+      )
+      when is_map(request) do
+    current_stream_id = Map.get(request, :stream_id)
+
+    case {stream_id(data), streamed_text(data), streamed_tool(data)} do
+      {stream_id, text, _tool}
+      when stream_id == current_stream_id and is_binary(text) and text != "" ->
+        {:noreply, append_streamed_text(socket, request, text)}
+
+      {stream_id, _text, tool}
+      when stream_id == current_stream_id and is_map(tool) ->
+        {:noreply, record_streamed_tool(socket, request, tool)}
+
+      _chunk ->
+        {:noreply, socket}
+    end
+  end
+
+  def handle_info(%Jido.Signal{type: type}, socket) when type in @stream_signal_types,
+    do: {:noreply, socket}
+
+  def handle_info(%Jido.Signal{}, socket), do: {:noreply, socket}
+
+  @impl true
+  def handle_async(
+        key,
+        {:ok, result},
+        %{assigns: %{streaming_request: %{key: key} = request}} = socket
+      ) do
+    case result do
+      {:ok, response} ->
+        socket = merge_completed_tools(socket, request, response)
+
+        response =
+          response
+          |> result_text()
+          |> final_stream_content(socket, request)
+
+        {:noreply,
+         socket
+         |> finish_streaming_message(request, response)
+         |> unsubscribe_stream(request)
+         |> assign(:streaming_request, nil)
+         |> assign(:responses, Map.put(socket.assigns.responses, request.actor_id, response))
+         |> load_actors()
+         |> refresh_selected_actor()}
+
+      {:error, reason} ->
+        {:noreply, fail_streaming_request(socket, request, reason)}
+
+      _other ->
+        {:noreply, fail_streaming_request(socket, request, :unknown_operation)}
+    end
+  end
+
+  def handle_async(
+        key,
+        {:exit, reason},
+        %{assigns: %{streaming_request: %{key: key} = request}} = socket
+      ) do
+    {:noreply, fail_streaming_request(socket, request, reason)}
+  end
+
+  def handle_async(_key, _result, socket), do: {:noreply, socket}
+
   defp created(socket, actor) do
     socket =
       socket
@@ -258,14 +493,13 @@ defmodule JidokaWeb.ActorWorkbenchLive do
     end
   end
 
-  defp invoke_failed(socket, reason) do
-    socket =
-      socket
-      |> load_actors()
-      |> refresh_selected_actor()
-      |> put_flash(:error, error_message(reason))
+  defp invoke_failed(socket, reason), do: {:noreply, invoke_failed_state(socket, reason)}
 
-    {:noreply, socket}
+  defp invoke_failed_state(socket, reason) do
+    socket
+    |> load_actors()
+    |> refresh_selected_actor()
+    |> put_flash(:error, error_message(reason))
   end
 
   defp lifecycle_action(socket, id, action) do
@@ -307,10 +541,14 @@ defmodule JidokaWeb.ActorWorkbenchLive do
     case actor_for(socket.assigns.actors, requested_id) do
       nil ->
         socket
+        |> assign(:page_title, "New agent")
         |> assign(:selected_id, "new")
         |> assign(:selected_actor, nil)
         |> assign(:selected_operation, nil)
         |> assign(:operation_form, operation_form(nil, nil))
+        |> assign(:interaction_form, interaction_form())
+        |> assign(:selected_session_id, nil)
+        |> assign(:settings_open, false)
         |> assign(:revision_form, revision_form(nil))
         |> assign(:activation_form, activation_form(nil))
         |> assign(:restore_form, restore_form(nil))
@@ -322,19 +560,23 @@ defmodule JidokaWeb.ActorWorkbenchLive do
         |> stream(:event_history, [], reset: true, dom_id: &event_history_dom_id/1)
 
       actor ->
-        operation = List.first(actor.derived.operations)
+        operation = interaction_operation(actor)
 
         socket
+        |> assign(:page_title, actor.name)
         |> assign(:selected_id, actor.id)
         |> assign(:selected_actor, actor)
         |> assign(:selected_operation, operation)
         |> assign(:operation_form, operation_form(actor.id, operation))
+        |> assign(:interaction_form, interaction_form(operation))
+        |> assign(:settings_open, false)
         |> assign(:revision_form, revision_form(actor))
         |> assign(:activation_form, activation_form(actor))
         |> assign(:restore_form, restore_form(nil))
         |> assign(:comparison, nil)
         |> assign(:panel, panel)
         |> load_history(actor.id)
+        |> ensure_actor_session(actor)
     end
   end
 
@@ -377,6 +619,409 @@ defmodule JidokaWeb.ActorWorkbenchLive do
 
   defp find_operation(actor, signal_type) do
     Enum.find(actor.derived.operations, &(&1["signal_type"] == signal_type))
+  end
+
+  defp interaction_operation(actor) do
+    Enum.find(actor.derived.operations, &ai_operation?/1) || List.first(actor.derived.operations)
+  end
+
+  defp ai_actor?(nil), do: false
+  defp ai_actor?(actor), do: Enum.any?(actor.derived.operations, &ai_operation?/1)
+
+  defp ai_operation?(%{"signal_type" => "jido.ai.request"}), do: true
+
+  defp ai_operation?(operation) when is_map(operation) do
+    operation
+    |> target_id()
+    |> String.starts_with?("jido.ai/")
+  end
+
+  defp ai_operation?(_operation), do: false
+
+  defp ensure_actor_session(socket, actor) do
+    if ai_actor?(actor) do
+      case sessions_for(actor, socket.assigns.sessions_by_actor) do
+        [] ->
+          session = new_session(actor.id, 1)
+
+          socket
+          |> update(:sessions_by_actor, &Map.put(&1, actor.id, [session]))
+          |> assign(:selected_session_id, session.id)
+
+        sessions ->
+          selected_id =
+            if Enum.any?(sessions, &(&1.id == socket.assigns.selected_session_id)),
+              do: socket.assigns.selected_session_id,
+              else: List.first(sessions).id
+
+          assign(socket, :selected_session_id, selected_id)
+      end
+    else
+      assign(socket, :selected_session_id, nil)
+    end
+  end
+
+  defp sessions_for(nil, _sessions_by_actor), do: []
+
+  defp sessions_for(actor, sessions_by_actor),
+    do: Map.get(sessions_by_actor, actor.id, [])
+
+  defp selected_session(actor, sessions_by_actor, session_id) do
+    Enum.find(sessions_for(actor, sessions_by_actor), &(&1.id == session_id))
+  end
+
+  defp session_count(socket, actor_id),
+    do: socket.assigns.sessions_by_actor |> Map.get(actor_id, []) |> length()
+
+  defp new_session(actor_id, number) do
+    suffix = System.unique_integer([:positive, :monotonic])
+
+    %{
+      id: "session:#{actor_id}:#{suffix}",
+      title: if(number == 1, do: "New conversation", else: "Conversation #{number}"),
+      activity: "Now",
+      messages: []
+    }
+  end
+
+  defp append_session_message(socket, actor_id, session_id, role, content) do
+    message = %{
+      id: "message-#{System.unique_integer([:positive, :monotonic])}",
+      role: role,
+      content: content,
+      tools: [],
+      streaming: false
+    }
+
+    append_session_message(socket, actor_id, session_id, message)
+  end
+
+  defp start_streaming_message(socket, actor_id, session_id) do
+    message = %{
+      id: "message-#{System.unique_integer([:positive, :monotonic])}",
+      role: :assistant,
+      content: "",
+      tools: [],
+      streaming: true
+    }
+
+    {append_session_message(socket, actor_id, session_id, message), message.id}
+  end
+
+  defp append_session_message(socket, actor_id, session_id, message) do
+    update(socket, :sessions_by_actor, fn sessions_by_actor ->
+      Map.update!(sessions_by_actor, actor_id, fn sessions ->
+        Enum.map(sessions, fn
+          %{id: ^session_id} = session ->
+            title =
+              if session.messages == [] and message.role == :user,
+                do: conversation_title(message.content),
+                else: session.title
+
+            %{session | title: title, activity: "Now", messages: session.messages ++ [message]}
+
+          session ->
+            session
+        end)
+      end)
+    end)
+  end
+
+  defp append_streamed_text(socket, request, text) do
+    update_session_message(socket, request, fn message ->
+      %{message | content: message.content <> text}
+    end)
+  end
+
+  defp reset_streamed_text(socket, request) do
+    update_session_message(socket, request, fn message ->
+      %{message | content: "", streaming: true}
+    end)
+  end
+
+  defp record_streamed_tool(socket, request, tool) do
+    update_session_message(socket, request, fn message ->
+      tools =
+        case Enum.find_index(message.tools, &(&1.id == tool.id)) do
+          nil -> message.tools ++ [tool]
+          index -> List.replace_at(message.tools, index, tool)
+        end
+
+      %{message | tools: tools}
+    end)
+  end
+
+  defp merge_completed_tools(socket, request, response) when is_map(response) do
+    response
+    |> map_field(:tool_attempts, [])
+    |> Enum.reduce(socket, fn attempt, current_socket ->
+      case completed_tool(attempt) do
+        nil -> current_socket
+        tool -> record_streamed_tool(current_socket, request, tool)
+      end
+    end)
+  end
+
+  defp merge_completed_tools(socket, _request, _response), do: socket
+
+  defp completed_tool(attempt) when is_map(attempt) do
+    id = map_field(attempt, :tool_call_id)
+    name = map_field(attempt, :tool_name)
+    arguments = map_field(attempt, :input, %{})
+
+    if is_binary(id) and is_binary(name) and is_map(arguments) do
+      %{
+        id: id,
+        name: name,
+        arguments: arguments,
+        output: map_field(attempt, :output),
+        status: map_field(attempt, :status)
+      }
+    end
+  end
+
+  defp completed_tool(_attempt), do: nil
+
+  defp finish_streaming_message(socket, request, content) do
+    update_session_message(socket, request, fn message ->
+      %{message | content: content, streaming: false}
+    end)
+  end
+
+  defp final_stream_content(content, socket, request) do
+    if String.trim(content) == "" do
+      stream_message_content(socket, request)
+    else
+      content
+    end
+  end
+
+  defp stream_message_content(socket, request) do
+    socket.assigns.sessions_by_actor
+    |> Map.get(request.actor_id, [])
+    |> Enum.find_value("", fn
+      %{id: session_id, messages: messages} when session_id == request.session_id ->
+        Enum.find_value(messages, "", fn
+          %{id: message_id, content: content} when message_id == request.message_id -> content
+          _message -> nil
+        end)
+
+      _session ->
+        nil
+    end)
+  end
+
+  defp fail_streaming_request(socket, request, reason) do
+    socket
+    |> update_session_message(request, fn message ->
+      content =
+        if message.content == "",
+          do: "The response stopped before it completed.",
+          else: message.content
+
+      %{message | content: content, streaming: false}
+    end)
+    |> unsubscribe_stream(request)
+    |> assign(:streaming_request, nil)
+    |> invoke_failed_state(reason)
+  end
+
+  defp unsubscribe_stream(socket, %{stream_topic: topic}) do
+    :ok = Phoenix.PubSub.unsubscribe(Jidoka.PubSub, topic)
+    socket
+  end
+
+  defp update_session_message(socket, request, update_message) do
+    update(socket, :sessions_by_actor, fn sessions_by_actor ->
+      Map.update(sessions_by_actor, request.actor_id, [], fn sessions ->
+        Enum.map(sessions, fn
+          %{id: session_id} = session when session_id == request.session_id ->
+            messages =
+              Enum.map(session.messages, fn
+                %{id: message_id} = message when message_id == request.message_id ->
+                  update_message.(message)
+
+                message ->
+                  message
+              end)
+
+            %{session | messages: messages}
+
+          session ->
+            session
+        end)
+      end)
+    end)
+  end
+
+  defp streamed_text(data) when is_map(data) do
+    chunk = Map.get(data, :chunk) || Map.get(data, "chunk") || %{}
+    type = Map.get(chunk, :type) || Map.get(chunk, "type")
+    text = Map.get(chunk, :text) || Map.get(chunk, "text")
+
+    if type in [:content, "content"] and is_binary(text), do: text
+  end
+
+  defp streamed_text(_data), do: nil
+
+  defp streamed_tool(data) when is_map(data) do
+    chunk = Map.get(data, :chunk) || Map.get(data, "chunk") || %{}
+    type = Map.get(chunk, :type) || Map.get(chunk, "type")
+    name = Map.get(chunk, :name) || Map.get(chunk, "name")
+    arguments = Map.get(chunk, :arguments) || Map.get(chunk, "arguments") || %{}
+    metadata = Map.get(chunk, :metadata) || Map.get(chunk, "metadata") || %{}
+
+    if type in [:tool_call, "tool_call"] and is_binary(name) and is_map(arguments) do
+      id =
+        Map.get(metadata, :id) || Map.get(metadata, "id") ||
+          "#{name}:#{Map.get(metadata, :index) || Map.get(metadata, "index") || 0}"
+
+      %{id: id, name: name, arguments: arguments}
+    end
+  end
+
+  defp streamed_tool(_data), do: nil
+
+  defp stream_id(data) when is_map(data),
+    do: Map.get(data, :stream_id) || Map.get(data, "stream_id")
+
+  defp stream_id(_data), do: nil
+
+  defp streaming_session?(request, actor, session_id) do
+    is_map(request) and not is_nil(actor) and request.actor_id == actor.id and
+      request.session_id == session_id
+  end
+
+  defp tool_call_text(%{name: name, arguments: arguments}) do
+    values =
+      arguments
+      |> Enum.sort_by(fn {key, _value} -> to_string(key) end)
+      |> Enum.map_join(", ", fn {key, value} -> "#{key}: #{tool_value(value)}" end)
+
+    "#{name}(#{values})"
+  end
+
+  defp tool_call_label(%{status: status}) when status in [:ok, "ok"], do: "Tool used"
+  defp tool_call_label(_tool), do: "Tool call"
+
+  defp tool_result_text(%{output: output}) when is_map(output) do
+    case map_field(output, :value) do
+      nil -> nil
+      value -> "→ #{tool_value(value)}"
+    end
+  end
+
+  defp tool_result_text(_tool), do: nil
+
+  defp tool_value(value) when is_binary(value), do: value
+  defp tool_value(value), do: Jason.encode!(value)
+
+  defp map_field(map, key, default \\ nil) do
+    Map.get(map, key, Map.get(map, Atom.to_string(key), default))
+  end
+
+  defp conversation_title(content) do
+    content
+    |> String.replace(~r/\s+/, " ")
+    |> String.trim()
+    |> String.slice(0, 42)
+  end
+
+  defp interaction_form, do: interaction_form("")
+
+  defp interaction_form(value) when is_binary(value),
+    do: to_form(%{"input" => value}, as: :interaction)
+
+  defp interaction_form(nil), do: interaction_form()
+
+  defp interaction_form(operation) when is_map(operation) do
+    value =
+      operation
+      |> default_input()
+      |> Map.get(primary_input_key(operation), "")
+      |> to_string()
+
+    to_form(%{"input" => value}, as: :interaction)
+  end
+
+  defp interaction_input(operation, %{"input" => value}) do
+    key = primary_input_key(operation)
+    defaults = default_input(operation)
+
+    if key do
+      {:ok, Map.put(defaults, key, coerce_input(value, input_type(operation, key)))}
+    else
+      {:ok, defaults}
+    end
+  rescue
+    _error -> {:error, :invalid_actor_input}
+  end
+
+  defp interaction_input(operation, _params), do: {:ok, default_input(operation)}
+
+  defp operation_fields(%{"input_schema" => %{"properties" => properties}})
+       when is_map(properties) do
+    properties
+    |> Enum.map(fn {key, schema} -> {key, schema} end)
+    |> Enum.sort_by(&elem(&1, 0))
+  end
+
+  defp operation_fields(_operation), do: []
+
+  defp primary_input_key(operation) do
+    fields = operation_fields(operation)
+
+    cond do
+      Enum.any?(fields, &(elem(&1, 0) == "input")) -> "input"
+      Enum.any?(fields, &(elem(&1, 0) == "message")) -> "message"
+      fields != [] -> fields |> List.first() |> elem(0)
+      true -> nil
+    end
+  end
+
+  defp primary_input_label(operation) do
+    operation
+    |> primary_input_key()
+    |> case do
+      nil -> nil
+      key -> key |> String.replace("_", " ") |> String.capitalize()
+    end
+  end
+
+  defp input_type(operation, key) do
+    operation
+    |> operation_fields()
+    |> Enum.find_value(fn
+      {^key, schema} -> schema["type"]
+      _field -> nil
+    end)
+  end
+
+  defp coerce_input(value, type) when type in ["integer", "number"] do
+    case Integer.parse(value) do
+      {number, ""} -> number
+      _other -> value
+    end
+  end
+
+  defp coerce_input("true", "boolean"), do: true
+  defp coerce_input("false", "boolean"), do: false
+  defp coerce_input(value, _type), do: value
+
+  defp interaction_button_label(operation, actions) do
+    interaction_title(operation, actions)
+  end
+
+  defp interaction_title(operation, actions) do
+    operation
+    |> target_name(actions)
+    |> case do
+      name when is_binary(name) and name != "" ->
+        name |> String.replace(["_", "-"], " ") |> String.capitalize()
+
+      _name ->
+        "Run"
+    end
   end
 
   defp operation_form(actor_id, operation) do
@@ -471,6 +1116,18 @@ defmodule JidokaWeb.ActorWorkbenchLive do
 
   defp encode_json(value), do: Jason.encode!(value, pretty: true)
 
+  defp result_text(%Jido.Agent{state: %{session: session}} = agent) when not is_nil(session) do
+    with {:ok, session} <- Jido.Session.decode(session),
+         {:ok, messages} <- Jido.AI.Thread.Projection.messages(session),
+         message when not is_nil(message) <-
+           Enum.find(Enum.reverse(messages), &(message_role(&1) in [:assistant, "assistant"])),
+         content when is_binary(content) <- message_text(message) do
+      content
+    else
+      _other -> fenced_code(inspect(agent.state, pretty: true, limit: 40), "elixir")
+    end
+  end
+
   defp result_text(%Jido.Agent{state: %{data: state}}) when is_map(state) do
     state["last_response"] || state["answer"] ||
       fenced_code(inspect(state, pretty: true, limit: 40), "elixir")
@@ -489,6 +1146,28 @@ defmodule JidokaWeb.ActorWorkbenchLive do
 
   defp result_text(response),
     do: fenced_code(inspect(response, pretty: true, limit: 40), "elixir")
+
+  defp message_role(message), do: Map.get(message, :role, Map.get(message, "role"))
+
+  defp message_text(message) do
+    message
+    |> Map.get(:content, Map.get(message, "content"))
+    |> content_text()
+  end
+
+  defp content_text(content) when is_binary(content), do: content
+
+  defp content_text(content) when is_list(content) do
+    content
+    |> Enum.map(fn
+      %{text: text} when is_binary(text) -> text
+      %{"text" => text} when is_binary(text) -> text
+      _part -> ""
+    end)
+    |> Enum.join()
+  end
+
+  defp content_text(_content), do: nil
 
   defp fenced_code(code, language), do: "````#{language}\n#{code}\n````"
 

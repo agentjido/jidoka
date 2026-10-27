@@ -2,13 +2,101 @@ defmodule Jidoka.LibraryTest do
   use ExUnit.Case, async: true
 
   alias Jidoka.Library
-  alias Jidoka.Actions.{Greet, Increment, ResetCounter}
+  alias Jidoka.Actions.{Add, Greet, Increment, Multiply, ResetCounter}
 
   @registrations [
+    {"actions/add/v1", Add},
     {"actions/greet/v1", Greet},
     {"actions/increment/v1", Increment},
+    {"actions/multiply/v1", Multiply},
     {"actions/reset-counter/v1", ResetCounter}
   ]
+
+  test "the Library owns the complete Authoring Registry" do
+    registry = Library.registry()
+
+    assert {:ok, Jidoka.Agents.Greeter} =
+             Jido.Authoring.Registry.resolve(
+               registry,
+               {"jidoka/agents/greeter", 1},
+               :agent
+             )
+
+    assert {:ok, Jido.AI.Reasoning.ReAct} =
+             Jido.Authoring.Registry.resolve(
+               registry,
+               {"jido.ai/reasoning/react", 1},
+               :flow
+             )
+
+    assert Jason.decode!(Jason.encode!(Library.references())) == Library.references()
+  end
+
+  test "the Library decodes the AI example with its provider callback" do
+    document =
+      "priv/actors/charlie.json"
+      |> File.read!()
+      |> Jason.decode!()
+
+    assert {:ok, %Jido.Agent{}} = Library.decode_agent(document["definition"])
+  end
+
+  test "trusted entries can be added without changing an existing reference" do
+    library = start_supervised!({Library, name: nil})
+    entry = %{{"jidoka/keys/generated-tag", 1} => {:atom, :generated_tag}}
+
+    assert Library.revision(library) == 0
+    assert :ok = Library.register(entry, library)
+    assert Library.revision(library) == 1
+
+    assert {:ok, :generated_tag} =
+             Jido.Authoring.Registry.resolve(
+               Library.registry(library),
+               {"jidoka/keys/generated-tag", 1},
+               :atom
+             )
+
+    assert %{
+             "id" => "jidoka/keys/generated-tag",
+             "vsn" => 1,
+             "kind" => "atom"
+           } in Library.references(library)
+
+    assert :ok = Library.register(entry, library)
+    assert Library.revision(library) == 1
+
+    assert {:error, {:library_entry_conflict, {"jidoka/keys/generated-tag", 1}}} =
+             Library.register(
+               %{{"jidoka/keys/generated-tag", 1} => {:atom, :different_generated_tag}},
+               library
+             )
+  end
+
+  test "dynamic entries must implement the contract for their kind" do
+    library = start_supervised!({Library, name: nil})
+
+    assert {:error,
+            {:invalid_library_target, {"actions/generated-invalid", 1},
+             %Jido.Action.Error.ConfigurationError{}}} =
+             Library.register(
+               %{{"actions/generated-invalid", 1} => {:action, String}},
+               library
+             )
+
+    assert {:error,
+            {:invalid_library_target, {"schemas/generated-invalid", 1}, :expected_zoi_schema}} =
+             Library.register(
+               %{{"schemas/generated-invalid", 1} => {:schema, %{}}},
+               library
+             )
+
+    assert {:error,
+            {:invalid_library_target, {"generated/invalid-entry", 1}, :invalid_library_entry}} =
+             Library.register(%{{"generated/invalid-entry", 1} => :invalid}, library)
+
+    assert Library.revision(library) == 0
+    assert Process.alive?(library)
+  end
 
   test "stable IDs resolve to the product Action modules" do
     for {id, module} <- @registrations do
@@ -119,6 +207,19 @@ defmodule Jidoka.LibraryTest do
 
     assert {:ok, %{data: %{"count" => 0, "last_change" => -4}}} =
              ResetCounter.run(%{}, %{agent_state: counter})
+  end
+
+  test "the arithmetic tool Actions return JSON-safe values without Actor state" do
+    assert {:ok, %{value: 7}} = Add.run(%{left: 3, right: 4}, %{})
+    assert {:ok, %{value: 12}} = Multiply.run(%{left: 3, right: 4}, %{})
+
+    assert {:ok,
+            %{
+              action_id: "actions/add/v1",
+              state_before: %{},
+              state_after: %{},
+              output: %{value: 7}
+            }} = Library.test_run("actions/add/v1", %{"left" => 3, "right" => 4}, %{})
   end
 
   test "the public test runner returns explicit in-memory state before and after" do

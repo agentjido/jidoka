@@ -20,6 +20,9 @@ defmodule JidokaWeb.ActorWorkbenchLiveTest do
     {:ok, view, _html} = live(conn, ~p"/actors")
 
     assert has_element?(view, "#actor-workbench")
+    assert has_element?(view, "#agent-workspace-nav")
+    assert has_element?(view, "#toggle-agent-workspace[aria-expanded='true']", "Agents")
+    assert has_element?(view, "#new-actor", "New agent")
     assert has_element?(view, "#actor-library")
     assert has_element?(view, "#actor-operation-runner")
     assert has_element?(view, "#actor-document-form[phx-submit='create-actor']")
@@ -36,6 +39,64 @@ defmodule JidokaWeb.ActorWorkbenchLiveTest do
     |> render_submit()
 
     assert render(view) =~ "Unknown Jidoka Actor document type or version"
+  end
+
+  test "renders AI routes as conversations with visible sessions", %{conn: conn} do
+    assert {:ok, document} = Jidoka.Seeds.actor_document("charlie")
+    assert {:ok, _actor} = Jidoka.create_actor(document)
+
+    {:ok, view, _html} = live(conn, ~p"/actors/charlie")
+
+    assert page_title(view) == "Charlie · Jidoka"
+    assert has_element?(view, "#actor-sessions")
+    assert has_element?(view, "#actor-message-form-charlie[phx-submit='send-message']")
+    assert has_element?(view, "textarea[aria-label='Message Charlie']")
+    refute has_element?(view, "button[aria-label='Add context']")
+    assert has_element?(view, "#conversation-empty", "Start a new conversation")
+    refute has_element?(view, "#direct-interaction")
+
+    view |> element("#new-session") |> render_click()
+
+    assert has_element?(view, "#sessions button", "Conversation 2")
+    assert has_element?(view, "#sessions button:nth-child(2)")
+  end
+
+  test "renders non-AI routes as direct interactions", %{conn: conn} do
+    id = "consumer-call-#{System.unique_integer([:positive])}"
+
+    assert {:ok, _actor} =
+             Jidoka.create_and_enable_actor(ActorDocuments.greeter(id, "Consumer Actor"))
+
+    {:ok, view, _html} = live(conn, ~p"/actors/#{id}")
+
+    refute has_element?(view, "#actor-sessions")
+    assert has_element?(view, "#direct-interaction")
+    assert has_element?(view, "#actor-interaction-form-#{id}[phx-submit='run-interaction']")
+
+    view
+    |> form("#actor-interaction-form-#{id}", interaction: %{input: "Hello from the UI"})
+    |> render_submit()
+
+    assert has_element?(view, "#consumer-response-#{id}", "Hello from the UI")
+  end
+
+  test "collapses the Actor rail and opens the settings drawer", %{conn: conn} do
+    id = "consumer-shell-#{System.unique_integer([:positive])}"
+    assert {:ok, _actor} = Jidoka.create_actor(ActorDocuments.greeter(id, "Shell Actor"))
+
+    {:ok, view, _html} = live(conn, ~p"/actors/#{id}")
+
+    assert has_element?(view, "#actor-inspector[aria-hidden='true']")
+
+    view |> element("#toggle-agent-workspace") |> render_click()
+    assert has_element?(view, ".jidoka-workbench-grid.actors-collapsed")
+    assert has_element?(view, "#toggle-agent-workspace[aria-expanded='false']")
+
+    view |> element("#open-actor-settings") |> render_click()
+    assert has_element?(view, "#actor-inspector[aria-hidden='false']")
+
+    view |> element("#close-actor-settings") |> render_click()
+    assert has_element?(view, "#actor-inspector[aria-hidden='true']")
   end
 
   test "creates an Actor and gives each view a shareable path", %{conn: conn} do
@@ -241,5 +302,15 @@ defmodule JidokaWeb.ActorWorkbenchLiveTest do
     assert markdown_html =~ "<strong>Ready</strong>"
     assert markdown_html =~ "language-elixir"
     refute markdown_html =~ "<script>"
+
+    streaming_markdown_html =
+      render_component(&Components.markdown/1,
+        content: "## Streaming\n\n- First chunk",
+        bare: true
+      )
+
+    assert streaming_markdown_html =~ ~s(class="jidoka-markdown")
+    assert streaming_markdown_html =~ "<h2>Streaming</h2>"
+    refute streaming_markdown_html =~ "Actor response"
   end
 end

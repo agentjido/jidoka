@@ -70,12 +70,16 @@ defmodule JidokaWeb.ActorWorkbenchLive.Components do
   end
 
   attr :content, :string, required: true
+  attr :bare, :boolean, default: false
 
   def markdown(assigns) do
     assigns = assign(assigns, :html, render_markdown(assigns.content))
 
     ~H"""
-    <div class="chat chat-start w-full">
+    <div :if={@bare} class="jidoka-markdown">
+      {@html}
+    </div>
+    <div :if={!@bare} class="chat chat-start w-full">
       <div class="chat-header mb-1 text-xs opacity-60">Actor response</div>
       <div class="chat-bubble chat-bubble-success max-w-full overflow-x-auto">
         {@html}

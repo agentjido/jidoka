@@ -24,6 +24,8 @@ defmodule Jidoka.Application do
       Jidoka.Storage.repo(),
       {DNSCluster, query: Application.get_env(:jidoka, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Jidoka.PubSub},
+      {Task.Supervisor, name: Jidoka.RuntimeTaskSupervisor},
+      Jidoka.Library,
       Jidoka.Jido,
       {Jidoka.Startup, startup_options()},
       JidokaWeb.Endpoint

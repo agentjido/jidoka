@@ -28,10 +28,14 @@
           "data": {
             "reasoning": {"id": "jido.ai/reasoning/react", "vsn": 1},
             "config": {
-              "instructions": "Answer briefly and clearly.",
-              "model": "openai:gpt-4o-mini"
+              "instructions": "Answer clearly. Use concise Markdown headings, lists, tables, and code blocks when they improve the response.",
+              "model": "openai:gpt-4o-mini",
+              "stream": true
             },
-            "tools": []
+            "tools": [
+              {"id": "actions/add/v1", "vsn": 1},
+              {"id": "actions/multiply/v1", "vsn": 1}
+            ]
           }
         }
       ]

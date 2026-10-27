@@ -695,6 +695,48 @@ defmodule Jidoka.ActorsTest do
              Actors.get(id, opts)
   end
 
+  test "disable waits for call materialization and a stale call cannot restart the Actor" do
+    id = "serialized-call-disable"
+    {_pool, opts} = start_runtime("serialized-call-disable")
+    test_process = self()
+
+    assert {:ok, %{status: :dormant}} =
+             Actors.create_and_enable(ActorDocuments.counter(id, "Counter"), opts)
+
+    call =
+      Task.async(fn ->
+        Actors.call(
+          id,
+          "counter.increment",
+          %{},
+          Keyword.put(opts, :on_step, fn
+            :before_agent_materialize, ^id ->
+              send(test_process, {:call_materializing, self()})
+
+              receive do
+                :continue_call -> :ok
+              end
+
+            _step, _actor_id ->
+              :ok
+          end)
+        )
+      end)
+
+    assert_receive {:call_materializing, call_process}, 1_000
+    disable = Task.async(fn -> Actors.disable(id, opts) end)
+    disable_ref = disable.ref
+    refute_receive {^disable_ref, _result}, 50
+
+    send(call_process, :continue_call)
+    _call_result = Task.await(call, 5_000)
+
+    assert {:ok, %{stored: %{enabled: false}, runtime: %{materialized: false}}} =
+             Task.await(disable, 5_000)
+
+    assert [] = Jidoka.Jido.list_agents()
+  end
+
   test "create and enable does not double-wrap a partial Runtime failure" do
     id = "saved-not-materialized"
     opts = [jido: :missing_actor_pool, timeout: 10]

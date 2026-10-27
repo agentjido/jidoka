@@ -34,7 +34,7 @@ defmodule JidokaTest.ActorDocuments do
 
   defp document(id, display_name, description, module, state) do
     definition = %{module.definition() | initial_state: state}
-    {:ok, authored} = Jidoka.Authoring.encode_agent(definition)
+    {:ok, authored} = Jidoka.Library.encode_agent(definition)
     {:ok, initial_state} = json_safe(state)
 
     %{

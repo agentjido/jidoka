@@ -8,7 +8,7 @@ defmodule Jidoka.Actors.Lowerer do
 
   alias Jido.Agent
   alias Jidoka.Actors.{DerivedActor, StoredActor}
-  alias Jidoka.Authoring
+  alias Jidoka.Library
 
   @document_fields ~w(type version id name description initial_state definition)
 
@@ -39,14 +39,14 @@ defmodule Jidoka.Actors.Lowerer do
          {:ok, id} <- identity(attrs["id"]),
          {:ok, name} <- optional_string(attrs, "name", :name, id, 200),
          {:ok, description} <- optional_string(attrs, "description", :description, "", 500),
-         {:ok, definition} <- Authoring.decode_agent(attrs["definition"]),
-         {:ok, canonical_definition} <- Authoring.encode_agent(definition),
+         {:ok, definition} <- Library.decode_agent(attrs["definition"]),
+         {:ok, canonical_definition} <- Library.encode_agent(definition),
          true <- canonical_definition == attrs["definition"],
          {:ok, instance} <- Agent.instantiate(definition, id: id),
          {:ok, initial_state} <- json_safe(instance.state),
          true <- initial_state == attrs["initial_state"],
-         {:ok, schema} <- Authoring.json_schema(definition),
-         {:ok, operations} <- traverse(definition.routes, &Authoring.operation/1),
+         {:ok, schema} <- Library.json_schema(definition),
+         {:ok, operations} <- traverse(definition.routes, &Library.operation/1),
          true <- operations != [] do
       document = %{
         "type" => "jidoka.actor",

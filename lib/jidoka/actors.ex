@@ -9,7 +9,7 @@ defmodule Jidoka.Actors do
 
   alias Jido.Signal
   alias Jidoka.Actors.{DerivedActor, Lowerer, Store, StoredActor}
-  alias Jidoka.Authoring
+  alias Jidoka.Library
   alias Jidoka.Runtime
 
   @type actor_status :: :saved | :pending | :dormant | :hibernated | :running | :unavailable
@@ -100,11 +100,13 @@ defmodule Jidoka.Actors do
   def revise(id, attrs, opts) when is_binary(id) and is_map(attrs) and is_list(opts) do
     with :ok <- definition_options(opts, "Actor revision options"),
          {:ok, state_policy} <- state_policy(opts) do
-      with_definition_command(id, state_policy, opts, fn ->
-        with {:ok, current} <- Store.get(id),
-             {:ok, derived} <- Lowerer.lower(attrs, activation: current.activation),
-             :ok <- matching_identity(id, derived.id),
-             do: revise_definition(current, derived, state_policy, opts)
+      with_runtime_reconciliation(opts, fn ->
+        with_definition_command(id, state_policy, opts, fn ->
+          with {:ok, current} <- Store.get(id),
+               {:ok, derived} <- Lowerer.lower(attrs, activation: current.activation),
+               :ok <- matching_identity(id, derived.id),
+               do: revise_definition(current, derived, state_policy, opts)
+        end)
       end)
     end
   end
@@ -133,12 +135,14 @@ defmodule Jidoka.Actors do
              is_list(opts) do
     with :ok <- definition_options(opts, "Actor restore options"),
          {:ok, state_policy} <- state_policy(opts) do
-      with_definition_command(id, state_policy, opts, fn ->
-        with {:ok, {current, document}} <-
-               Store.restore_source(id, definition_version, command_opts(opts)),
-             {:ok, restored} <- Lowerer.lower(document, activation: current.activation),
-             :ok <- matching_identity(id, restored.id),
-             do: restore_definition(current, definition_version, restored, state_policy, opts)
+      with_runtime_reconciliation(opts, fn ->
+        with_definition_command(id, state_policy, opts, fn ->
+          with {:ok, {current, document}} <-
+                 Store.restore_source(id, definition_version, command_opts(opts)),
+               {:ok, restored} <- Lowerer.lower(document, activation: current.activation),
+               :ok <- matching_identity(id, restored.id),
+               do: restore_definition(current, definition_version, restored, state_policy, opts)
+        end)
       end)
     end
   end
@@ -299,11 +303,36 @@ defmodule Jidoka.Actors do
 
   def call(id, signal_type, input, opts)
       when is_binary(id) and is_binary(signal_type) and is_map(input) and is_list(opts) do
+    with :ok <- keyword_options(opts, "Actor call options"),
+         {:ok, {derived, signal}} <-
+           with_runtime_reconciliation(opts, fn ->
+             prepare_call(id, signal_type, input, opts)
+           end) do
+      Runtime.dispatch(derived, signal, runtime_opts(opts))
+    end
+  end
+
+  def call(_id, _signal_type, _input, _opts),
+    do: invalid("Actor call requires string identity, string signal type, and map input")
+
+  defp lifecycle_command(id, opts, command) do
+    with :ok <- keyword_options(opts, "Actor Runtime lifecycle options") do
+      with_runtime_reconciliation(opts, fn ->
+        with {:ok, actor} <- Store.get(id),
+             :ok <- lifecycle_available(actor),
+             {:ok, derived} <- Lowerer.lower(actor),
+             :ok <- execute_lifecycle(command, derived, runtime_opts(opts)),
+             do: get(id, opts)
+      end)
+    end
+  end
+
+  defp prepare_call(id, signal_type, input, opts) do
     with {:ok, %StoredActor{definition_status: :ready, enabled: true} = actor} <- Store.get(id),
          {:ok, derived} <- Lowerer.lower(actor),
-         {:ok, signal} <-
-           call_signal(derived, StoredActor.document(actor), signal_type, input) do
-      Runtime.call(derived, signal, runtime_opts(opts))
+         {:ok, signal} <- call_signal(derived, StoredActor.document(actor), signal_type, input),
+         :ok <- Runtime.materialize(derived, runtime_opts(opts)) do
+      {:ok, {derived, signal}}
     else
       {:ok, %StoredActor{definition_status: :reset_pending}} ->
         {:error, :actor_definition_pending}
@@ -314,18 +343,6 @@ defmodule Jidoka.Actors do
       {:error, _reason} = error ->
         error
     end
-  end
-
-  def call(_id, _signal_type, _input, _opts),
-    do: invalid("Actor call requires string identity, string signal type, and map input")
-
-  defp lifecycle_command(id, opts, command) do
-    with :ok <- keyword_options(opts, "Actor Runtime lifecycle options"),
-         {:ok, actor} <- Store.get(id),
-         :ok <- lifecycle_available(actor),
-         {:ok, derived} <- Lowerer.lower(actor),
-         :ok <- execute_lifecycle(command, derived, runtime_opts(opts)),
-         do: get(id, opts)
   end
 
   defp execute_lifecycle(:hibernate, derived, opts), do: Runtime.hibernate(derived, opts)
@@ -350,7 +367,7 @@ defmodule Jidoka.Actors do
          signal_type,
          input
        ) do
-    with {:ok, input} <- Authoring.normalize_input(definition, signal_type, input),
+    with {:ok, input} <- Library.normalize_agent_input(definition, signal_type, input),
          do: Signal.new(signal_type, input, source: definition.signal_source)
   end
 

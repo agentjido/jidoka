@@ -1,44 +1,44 @@
-<Layouts.app flash={@flash}>
-  <div id="actor-workbench" class="space-y-4">
-    <header class="rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm">
-      <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div>
-          <p class="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-primary">
-            Actor workbench
-          </p>
-          <h1 class="text-2xl font-semibold tracking-tight">Define and operate Actors</h1>
-          <p class="mt-1 max-w-2xl text-sm text-base-content/60">
-            Keep durable intent, derived contracts, and observed Runtime state separate.
-          </p>
-        </div>
-        <.link navigate={~p"/system"} class="btn btn-ghost btn-sm gap-2">
-          <.icon name="hero-squares-2x2" class="size-4" /> View System health
-        </.link>
-      </div>
-    </header>
-
-    <div class="grid min-h-[42rem] gap-4 xl:grid-cols-[17rem_minmax(0,1fr)_22rem]">
+<Layouts.app
+  flash={@flash}
+  agent_workspace
+  actors_collapsed={@actors_collapsed}
+>
+  <div id="actor-workbench" class="jidoka-actor-app">
+    <div class={[
+      "jidoka-workbench-grid",
+      @actors_collapsed && "actors-collapsed",
+      @selected_actor && ai_actor?(@selected_actor) && "has-sessions"
+    ]}>
       <aside
         id="actor-library"
-        class="min-h-0 rounded-xl border border-base-300 bg-base-100 shadow-sm"
+        class="jidoka-actor-library"
       >
-        <div class="flex items-center justify-between border-b border-base-300 p-4">
+        <div class="jidoka-sidebar-heading">
           <div>
-            <h2 class="font-semibold">Actors</h2>
-            <p class="text-xs text-base-content/60">{length(@actors)} stored definitions</p>
+            <h2>Your agents</h2>
+            <p>{length(@actors)} available</p>
           </div>
-          <.link
-            id="new-actor"
-            patch={actor_path("new", "stored")}
-            class="btn btn-square btn-neutral btn-sm"
-            aria-label="Create an Actor"
+          <button
+            id="toggle-actor-library"
+            type="button"
+            phx-click="toggle-actor-library"
+            class="jidoka-icon-button"
+            aria-label={if(@actors_collapsed, do: "Expand agents", else: "Collapse agents")}
           >
-            <.icon name="hero-plus" class="size-4" />
-          </.link>
+            <.icon
+              name={if(@actors_collapsed, do: "hero-chevron-right", else: "hero-chevron-left")}
+              class="size-5"
+            />
+          </button>
         </div>
 
-        <nav aria-label="Stored Actors" class="min-h-0 p-2">
-          <div id="actors" phx-update="stream" class="space-y-1">
+        <div class="jidoka-actor-search">
+          <.icon name="hero-magnifying-glass" class="size-4" />
+          <span>Find an agent</span>
+        </div>
+
+        <nav aria-label="Stored Actors" class="jidoka-actor-nav">
+          <div id="actors" phx-update="stream">
             <.empty_state :if={@actors == []} id="actors-empty" icon="hero-circle-stack">
               No stored Actors
             </.empty_state>
@@ -47,26 +47,60 @@
               id={dom_id}
               patch={actor_path(actor.id, @panel)}
               class={[
-                "group flex items-center gap-3 rounded-lg px-3 py-2.5 transition hover:bg-base-200",
-                @selected_id == actor.id && "bg-base-200 ring-1 ring-base-300"
+                "jidoka-agent-link",
+                @selected_id == actor.id && "selected"
               ]}
             >
-              <span class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-base-300 text-xs font-bold">
+              <span class="jidoka-agent-avatar">
                 {String.first(actor.name)}
               </span>
-              <span class="min-w-0 flex-1">
-                <span class="flex items-center justify-between gap-2">
-                  <span class="truncate text-sm font-semibold">{actor.name}</span>
+              <span class="jidoka-agent-copy">
+                <span>
+                  <strong>{actor.name}</strong>
                   <.status_dot status={actor.status} />
                 </span>
-                <span class="block truncate font-mono text-[0.68rem] opacity-55">{actor.id}</span>
+                <small>{if(ai_actor?(actor), do: "AI assistant", else: "Direct action")}</small>
               </span>
             </.link>
           </div>
         </nav>
       </aside>
 
-      <main class="min-w-0 rounded-xl border border-base-300 bg-base-100 shadow-sm">
+      <aside
+        :if={@selected_actor && ai_actor?(@selected_actor)}
+        id="actor-sessions"
+        class="jidoka-session-library"
+      >
+        <div class="jidoka-sidebar-heading">
+          <div>
+            <h2>Sessions</h2>
+          </div>
+          <button
+            id="new-session"
+            type="button"
+            phx-click="new-session"
+            class="jidoka-icon-button"
+            aria-label="New conversation"
+          >
+            <.icon name="hero-plus" class="size-5" />
+          </button>
+        </div>
+        <nav id="sessions" aria-label="Actor sessions" class="jidoka-session-nav">
+          <button
+            :for={session <- sessions_for(@selected_actor, @sessions_by_actor)}
+            id={"session-#{session.id}"}
+            type="button"
+            phx-click="select-session"
+            phx-value-id={session.id}
+            class={["jidoka-session-link", @selected_session_id == session.id && "selected"]}
+          >
+            <strong>{session.title}</strong>
+            <span>{session.activity}</span>
+          </button>
+        </nav>
+      </aside>
+
+      <main class="jidoka-interaction-pane">
         <section :if={is_nil(@selected_actor)} id="actor-builder" class="space-y-5 p-5">
           <header class="border-b border-base-300 pb-4">
             <p class="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
@@ -96,7 +130,223 @@
           </.form>
         </section>
 
-        <section :if={@selected_actor} id="actor-inspector">
+        <section :if={@selected_actor} id="actor-experience" class="jidoka-actor-experience">
+          <header class="jidoka-experience-header">
+            <div class="jidoka-experience-title">
+              <span class="jidoka-experience-avatar">{String.first(@selected_actor.name)}</span>
+              <div>
+                <div class="jidoka-experience-name">
+                  <h1>{@selected_actor.name}</h1>
+                  <span class={[
+                    "jidoka-availability",
+                    @selected_actor.stored.enabled && "available"
+                  ]}>
+                    {if(@selected_actor.stored.enabled, do: "Available", else: "Disabled")}
+                  </span>
+                </div>
+                <p>{@selected_actor.description}</p>
+              </div>
+            </div>
+            <button
+              id="open-actor-settings"
+              type="button"
+              phx-click="toggle-settings"
+              class="jidoka-settings-button"
+              aria-label="Open agent settings"
+            >
+              <.icon name="hero-cog-6-tooth" class="size-6" />
+            </button>
+          </header>
+
+          <%= if ai_actor?(@selected_actor) do %>
+            <div id="conversation" class="jidoka-conversation">
+              <%= if session = selected_session(@selected_actor, @sessions_by_actor, @selected_session_id) do %>
+                <div
+                  :if={session.messages == []}
+                  id="conversation-empty"
+                  class="jidoka-message assistant"
+                >
+                  <span class="jidoka-message-avatar">{String.first(@selected_actor.name)}</span>
+                  <div class="jidoka-message-content">
+                    <strong>{@selected_actor.name}</strong>
+                    <p>Start a new conversation.</p>
+                  </div>
+                </div>
+
+                <article
+                  :for={message <- session.messages}
+                  id={message.id}
+                  class={[
+                    "jidoka-message",
+                    Atom.to_string(message.role),
+                    message.streaming && "streaming"
+                  ]}
+                >
+                  <span :if={message.role == :assistant} class="jidoka-message-avatar">
+                    {String.first(@selected_actor.name)}
+                  </span>
+                  <div class="jidoka-message-content">
+                    <strong :if={message.role == :assistant}>{@selected_actor.name}</strong>
+                    <.markdown
+                      :if={message.role == :assistant && message.content != ""}
+                      content={message.content}
+                      bare
+                    />
+                    <div
+                      :if={message.role == :assistant && message.tools != []}
+                      class="jidoka-tool-calls"
+                      aria-label="Tool calls"
+                    >
+                      <div :for={tool <- message.tools} class="jidoka-tool-call">
+                        <.icon name="hero-command-line" class="size-4" />
+                        <span>{tool_call_label(tool)}</span>
+                        <code>{tool_call_text(tool)}</code>
+                        <span :if={tool_result_text(tool)} class="jidoka-tool-result">
+                          {tool_result_text(tool)}
+                        </span>
+                      </div>
+                    </div>
+                    <p :if={message.role == :user}>{message.content}</p>
+                    <span
+                      :if={message.streaming}
+                      class="jidoka-streaming-indicator"
+                      aria-label={"#{@selected_actor.name} is responding"}
+                    >
+                      <span></span><span></span><span></span>
+                    </span>
+                  </div>
+                </article>
+              <% end %>
+            </div>
+
+            <.form
+              for={@interaction_form}
+              id={"actor-message-form-#{@selected_actor.id}"}
+              phx-submit="send-message"
+              class="jidoka-composer"
+            >
+              <.input
+                field={@interaction_form[:input]}
+                type="textarea"
+                rows="2"
+                placeholder={"Message #{@selected_actor.name}…"}
+                aria-label={"Message #{@selected_actor.name}"}
+                disabled={
+                  streaming_session?(
+                    @streaming_request,
+                    @selected_actor,
+                    @selected_session_id
+                  )
+                }
+                class="jidoka-prompt-input"
+                error_class="jidoka-prompt-input"
+              />
+              <div class="jidoka-composer-actions">
+                <span>Enter a message</span>
+                <button
+                  id="send-message"
+                  type="submit"
+                  phx-disable-with="…"
+                  class="jidoka-send-button"
+                  aria-label="Send message"
+                  disabled={
+                    streaming_session?(
+                      @streaming_request,
+                      @selected_actor,
+                      @selected_session_id
+                    )
+                  }
+                >
+                  <.icon
+                    name={
+                      if streaming_session?(
+                           @streaming_request,
+                           @selected_actor,
+                           @selected_session_id
+                         ),
+                         do: "hero-ellipsis-horizontal",
+                         else: "hero-arrow-up"
+                    }
+                    class="size-5"
+                  />
+                </button>
+              </div>
+            </.form>
+          <% else %>
+            <section id="direct-interaction" class="jidoka-direct-interaction">
+              <div class="jidoka-direct-icon">
+                <.icon name="hero-bolt" class="size-7" />
+              </div>
+              <h2>{interaction_title(@selected_operation, @actions)}</h2>
+              <p>{@selected_operation["description"] || "Run this agent action."}</p>
+
+              <.form
+                for={@interaction_form}
+                id={"actor-interaction-form-#{@selected_actor.id}"}
+                phx-submit="run-interaction"
+                class="jidoka-direct-form"
+              >
+                <.input
+                  :if={primary_input_label(@selected_operation)}
+                  field={@interaction_form[:input]}
+                  type="text"
+                  label={primary_input_label(@selected_operation)}
+                  class="jidoka-direct-input"
+                  error_class="jidoka-direct-input"
+                />
+                <button
+                  id="run-interaction"
+                  type="submit"
+                  class="jidoka-primary-action"
+                  phx-disable-with="Working…"
+                >
+                  {interaction_button_label(@selected_operation, @actions)}
+                </button>
+              </.form>
+
+              <div
+                :if={response = response_for(@selected_actor, @responses)}
+                id={"consumer-response-#{@selected_actor.id}"}
+                class="jidoka-direct-response"
+              >
+                <.icon name="hero-check-circle" class="size-5" />
+                <.markdown content={response} />
+              </div>
+            </section>
+          <% end %>
+        </section>
+
+        <button
+          :if={@selected_actor}
+          id="actor-settings-backdrop"
+          type="button"
+          phx-click="close-settings"
+          class={["jidoka-settings-backdrop", !@settings_open && "closed"]}
+          aria-label="Close agent settings"
+        ></button>
+
+        <section
+          :if={@selected_actor}
+          id="actor-inspector"
+          aria-hidden={to_string(!@settings_open)}
+          class={["jidoka-settings-drawer", !@settings_open && "closed"]}
+        >
+          <div class="jidoka-settings-heading">
+            <div>
+              <p>Agent settings</p>
+              <h2>{@selected_actor.name}</h2>
+            </div>
+            <button
+              id="close-actor-settings"
+              type="button"
+              phx-click="close-settings"
+              class="jidoka-icon-button"
+              aria-label="Close agent settings"
+            >
+              <.icon name="hero-x-mark" class="size-5" />
+            </button>
+          </div>
+
           <header class="space-y-4 border-b border-base-300 px-5 pt-5">
             <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
               <div class="min-w-0">
@@ -652,7 +902,7 @@
         </section>
       </main>
 
-      <aside class="space-y-4">
+      <aside class="hidden" aria-hidden="true">
         <section
           id="actor-operation-runner"
           class="rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm"

@@ -31,6 +31,28 @@ defmodule Jidoka.SeedsTest do
              "data",
              "reasoning"
            ]) == %{"id" => "jido.ai/reasoning/react", "vsn" => 1}
+
+    assert get_in(charlie, [
+             "definition",
+             "definition",
+             "extensions",
+             Access.at(0),
+             "data",
+             "config",
+             "stream"
+           ]) == true
+
+    assert get_in(charlie, [
+             "definition",
+             "definition",
+             "extensions",
+             Access.at(0),
+             "data",
+             "tools"
+           ]) == [
+             %{"id" => "actions/add/v1", "vsn" => 1},
+             %{"id" => "actions/multiply/v1", "vsn" => 1}
+           ]
   end
 
   test "startup import records definition and enable events for missing Actors" do

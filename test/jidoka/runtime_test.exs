@@ -6,6 +6,23 @@ defmodule Jidoka.RuntimeTest do
   alias Jidoka.Runtime
   alias JidokaTest.ActorDocuments
 
+  defmodule ListingFailureJido do
+    def list_agents, do: {:error, :registry_unavailable}
+  end
+
+  defmodule SlowJido do
+    alias Jido.Agent.Ref
+
+    def agent_ref(id), do: Ref.new(namespace: "jidoka/test/slow", id: id)
+    def resolve_agent(_ref), do: {:ok, Process.whereis(__MODULE__)}
+    def agent(_ref, _timeout), do: Elixir.Agent.get(__MODULE__, & &1)
+
+    def call(_ref, _signal, _opts) do
+      Process.sleep(200)
+      {:error, :unexpected_completion}
+    end
+  end
+
   setup do
     :ok = Runtime.reconcile([])
 
@@ -68,6 +85,17 @@ defmodule Jidoka.RuntimeTest do
 
     assert {:ok, %Jido.Agent{state: %{data: %{"count" => 8}}}} =
              Runtime.call(counter, counter_signal(), [])
+  end
+
+  test "dispatch does not restart an Actor that is not live" do
+    counter = actor("dispatch-only", kind: :counter, activation: :lazy)
+
+    assert :ok = Runtime.reconcile([counter])
+
+    assert {:error, {:runtime_unavailable, :actor_not_running}} =
+             Runtime.dispatch(counter, counter_signal(), [])
+
+    assert [] = Jidoka.Jido.list_agents()
   end
 
   test "reconciliation persists and stops live Actors that are no longer enabled" do
@@ -141,6 +169,24 @@ defmodule Jidoka.RuntimeTest do
              Runtime.status(scope_id: "unsupported")
   end
 
+  test "reconciliation reports an Agent listing failure" do
+    start_fake_pool(ListingFailureJido, nil)
+
+    assert {:error, {:runtime_unavailable, :registry_unavailable}} =
+             Runtime.reconcile([], jido: ListingFailureJido)
+  end
+
+  test "a dispatch timeout reports an indeterminate result without exiting the caller" do
+    counter = actor("slow-dispatch", kind: :counter)
+    {:ok, live} = Jido.Agent.instantiate(counter.jido_definition, id: counter.id)
+    start_fake_pool(SlowJido, live)
+
+    assert {:error, {:indeterminate, :call_timeout}} =
+             Runtime.dispatch(counter, counter_signal(), jido: SlowJido, timeout: 20)
+
+    assert Process.alive?(self())
+  end
+
   defp actor(id, opts \\ []) do
     kind = Keyword.get(opts, :kind, :greeter)
     activation = Keyword.get(opts, :activation, :lazy)
@@ -178,5 +224,18 @@ defmodule Jidoka.RuntimeTest do
 
   defp counter_signal do
     Signal.new!("counter.increment", %{"amount" => 2}, source: "/test")
+  end
+
+  defp start_fake_pool(jido, state) do
+    for {name, initial} <- [
+          {jido, state},
+          {Jido.registry_name(jido), nil},
+          {Jido.agent_supervisor_name(jido), nil}
+        ] do
+      start_supervised!(%{
+        id: name,
+        start: {Elixir.Agent, :start_link, [fn -> initial end, [name: name]]}
+      })
+    end
   end
 end

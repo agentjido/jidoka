@@ -31,11 +31,53 @@ defmodule JidokaWeb.Layouts do
     default: nil,
     doc: "the current [scope](https://phoenix.hexdocs.pm/scopes.html)"
 
+  attr :agent_workspace, :boolean,
+    default: false,
+    doc: "whether to render the focused agent workspace navigation"
+
+  attr :actors_collapsed, :boolean,
+    default: false,
+    doc: "whether the agent library is collapsed"
+
   slot :inner_block, required: true
 
   def app(assigns) do
     ~H"""
-    <header class="navbar border-b border-base-300 bg-base-100 px-4 sm:px-6 lg:px-8">
+    <header
+      :if={@agent_workspace}
+      id="agent-workspace-nav"
+      class="jidoka-workspace-nav"
+    >
+      <.link navigate={~p"/actors"} class="jidoka-workspace-brand" aria-label="Jidoka agents">
+        <span class="jidoka-workspace-mark">J</span>
+        <span class="jidoka-workspace-name">JIDOKA</span>
+      </.link>
+      <button
+        id="toggle-agent-workspace"
+        type="button"
+        phx-click="toggle-actor-library"
+        class="jidoka-workspace-agents"
+        aria-expanded={to_string(!@actors_collapsed)}
+        aria-label="Toggle agents"
+      >
+        <.icon name="hero-bars-3" class="size-4" />
+        <span class="jidoka-workspace-label">Agents</span>
+      </button>
+      <.link
+        id="new-actor"
+        patch={~p"/actors/new"}
+        class="jidoka-workspace-new-agent"
+        aria-label="New agent"
+      >
+        <.icon name="hero-plus" class="size-5" />
+        <span class="jidoka-workspace-label">New agent</span>
+      </.link>
+    </header>
+
+    <header
+      :if={!@agent_workspace}
+      class="navbar border-b border-base-300 bg-base-100 px-4 sm:px-6 lg:px-8"
+    >
       <div class="mx-auto flex w-full max-w-screen-2xl items-center justify-between">
         <.link navigate={~p"/actors"} class="btn btn-ghost h-auto gap-3 px-2">
           <span class="avatar avatar-placeholder">
@@ -45,7 +87,9 @@ defmodule JidokaWeb.Layouts do
           </span>
           <span>
             <span class="block text-left text-sm font-semibold">Jidoka</span>
-            <span class="block text-left text-xs font-normal uppercase opacity-50">Actor server</span>
+            <span class="block text-left text-xs font-normal uppercase opacity-50">
+              Agent control plane
+            </span>
           </span>
         </.link>
         <ul class="menu menu-horizontal items-center gap-1 p-0">
@@ -65,8 +109,13 @@ defmodule JidokaWeb.Layouts do
       </div>
     </header>
 
-    <main class="px-4 py-6 sm:px-6 lg:px-8">
-      <div class="mx-auto max-w-screen-2xl space-y-4">
+    <main class={if(@agent_workspace, do: "jidoka-workspace-main", else: "px-4 py-6 sm:px-6 lg:px-8")}>
+      <div class={
+        if(@agent_workspace,
+          do: "jidoka-workspace-content",
+          else: "mx-auto max-w-screen-2xl space-y-4"
+        )
+      }>
         {render_slot(@inner_block)}
       </div>
     </main>
