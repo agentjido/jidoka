@@ -546,8 +546,15 @@ defmodule Jidoka.Release.Schema do
 
   defp required_default?(table, column, default) do
     case get_in(@required_defaults, [table, column]) do
-      nil -> true
-      alternatives -> Enum.any?(alternatives, &String.contains?(default, &1))
+      nil ->
+        true
+
+      alternatives ->
+        normalized_default = String.downcase(default)
+
+        Enum.any?(alternatives, fn alternative ->
+          String.contains?(normalized_default, String.downcase(alternative))
+        end)
     end
   end
 

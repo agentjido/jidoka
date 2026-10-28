@@ -1,32 +1,9 @@
 import Config
 
 storage = Application.fetch_env!(:jidoka, :storage)
-runtime_target = System.get_env("JIDOKA_TARGET")
 
-if runtime_target && runtime_target != Atom.to_string(storage.target) do
-  raise "JIDOKA_TARGET=#{inspect(runtime_target)} does not match compiled target #{storage.target}"
-end
-
-if config_env() == :prod and is_nil(runtime_target) do
-  raise "JIDOKA_TARGET must be set to #{storage.target}"
-end
-
-# config/runtime.exs is executed for all environments, including
-# during releases. It is executed after compilation and before the
-# system starts, so it is typically used to load production configuration
-# and secrets from environment variables or elsewhere. Do not define
-# any compile-time configuration in here, as it won't be applied.
-# The block below contains prod specific runtime configuration.
-
-# ## Using releases
-#
-# If you use `mix release`, you need to explicitly enable the server
-# by passing the PHX_SERVER=true when you start it:
-#
-#     PHX_SERVER=true bin/jidoka start
-#
-# Alternatively, you can use `mix phx.gen.release` to generate a `bin/server`
-# script that automatically sets the env var above.
+# The storage target is already compiled. This file only loads values that can
+# change for each run, such as paths, ports, connection data, and secrets.
 if System.get_env("PHX_SERVER") do
   config :jidoka, JidokaWeb.Endpoint, server: true
 end
@@ -34,6 +11,64 @@ end
 http_port = String.to_integer(System.get_env("PORT", "4000"))
 
 config :jidoka, JidokaWeb.Endpoint, http: [port: http_port]
+
+case {config_env(), storage.target} do
+  {:dev, :server} ->
+    config :jidoka, Jidoka.Repo.Postgres,
+      username: "postgres",
+      password: "postgres",
+      hostname: "localhost",
+      database: System.get_env("JIDOKA_DATABASE", "jidoka_dev"),
+      stacktrace: true,
+      show_sensitive_data_on_connection_error: true,
+      pool_size: 10
+
+  {:dev, :desktop} ->
+    data_root = System.get_env("JIDO_HOME", Path.expand("../tmp/dev-home", __DIR__))
+
+    config :jidoka, :data_root, data_root
+
+    config :jidoka, Jidoka.Repo.Sqlite,
+      database: Path.join([data_root, "state", "jidoka.sqlite3"]),
+      encryption: false,
+      experimental: [:index_method],
+      stacktrace: true,
+      show_sensitive_data_on_connection_error: true,
+      pool_size: 1,
+      timeout: 15_000,
+      busy_timeout: 20_000,
+      default_transaction_mode: :immediate
+
+  {:test, :server} ->
+    partition = System.get_env("MIX_TEST_PARTITION")
+
+    config :jidoka, Jidoka.Repo.Postgres,
+      username: "postgres",
+      password: "postgres",
+      hostname: "localhost",
+      database: "jidoka_test#{partition}",
+      pool: Ecto.Adapters.SQL.Sandbox,
+      pool_size: System.schedulers_online() * 2
+
+  {:test, :desktop} ->
+    partition = System.get_env("MIX_TEST_PARTITION")
+    data_root = Path.expand("../tmp", __DIR__)
+    database = Path.join(data_root, "jidoka_test#{partition}.sqlite3")
+
+    config :jidoka, :data_root, data_root
+
+    config :jidoka, Jidoka.Repo.Sqlite,
+      database: database,
+      encryption: false,
+      experimental: [:index_method],
+      pool_size: 1,
+      timeout: 15_000,
+      busy_timeout: 20_000,
+      default_transaction_mode: :immediate
+
+  _other ->
+    :ok
+end
 
 if config_env() == :dev do
   # Reload browser tabs when matching files change.
@@ -72,19 +107,59 @@ if config_env() == :prod do
     :desktop ->
       data_root = System.get_env("JIDO_HOME", Path.join(System.user_home!(), ".jido"))
 
+      database_key =
+        System.get_env("JIDOKA_DATABASE_KEY_HEX") ||
+          raise "environment variable JIDOKA_DATABASE_KEY_HEX is missing"
+
+      unless String.match?(database_key, ~r/\A[0-9a-fA-F]{64}\z/) do
+        raise "environment variable JIDOKA_DATABASE_KEY_HEX must contain 64 hexadecimal characters"
+      end
+
       config :jidoka, Jidoka.Repo.Sqlite,
         database: Path.join([data_root, "state", "jidoka.sqlite3"]),
+        encryption: [cipher: "aegis256", key: database_key],
+        experimental: [:index_method],
         pool_size: 1,
         timeout: 15_000,
-        default_transaction_mode: :immediate,
-        busy_timeout: 20_000
+        busy_timeout: 20_000,
+        default_transaction_mode: :immediate
+
+      config :jidoka, :data_root, data_root
+
+      System.delete_env("JIDOKA_DATABASE_KEY_HEX")
   end
 
-  # The secret key base is used to sign/encrypt cookies and other secrets.
-  # A default value is used in config/dev.exs and config/test.exs but you
-  # want to use a different value for prod and you most likely don't want
-  # to check this value into version control, so we use an environment
-  # variable instead.
+  case System.get_env("JIDOKA_VAULT_KEY") do
+    nil ->
+      :ok
+
+    encoded ->
+      vault_key =
+        case Base.decode64(String.trim(encoded)) do
+          {:ok, key} when byte_size(key) == 32 ->
+            key
+
+          _error ->
+            raise "environment variable JIDOKA_VAULT_KEY must contain a 32-byte base64 key"
+        end
+
+      config :jidoka, Jidoka.Credentials.Vault, key: vault_key
+      System.delete_env("JIDOKA_VAULT_KEY")
+  end
+
+  case {System.get_env("JIDOKA_DATA_LOCK_PATH"), System.get_env("JIDOKA_DATA_LOCK_OWNER")} do
+    {nil, nil} ->
+      :ok
+
+    {path, owner} when is_binary(path) and is_binary(owner) ->
+      config :jidoka, :release_data_lock, %{path: path, owner: owner}
+      System.delete_env("JIDOKA_DATA_LOCK_PATH")
+      System.delete_env("JIDOKA_DATA_LOCK_OWNER")
+
+    _partial_lock ->
+      raise "JIDOKA_DATA_LOCK_PATH and JIDOKA_DATA_LOCK_OWNER must be set together"
+  end
+
   secret_key_base =
     System.get_env("SECRET_KEY_BASE") ||
       raise """
@@ -115,54 +190,4 @@ if config_env() == :prod do
     end
 
   config :jidoka, JidokaWeb.Endpoint, endpoint_config ++ [secret_key_base: secret_key_base]
-
-  # ## SSL Support
-  #
-  # To get SSL working, you will need to add the `https` key
-  # to your endpoint configuration:
-  #
-  #     config :jidoka, JidokaWeb.Endpoint,
-  #       https: [
-  #         ...,
-  #         port: 443,
-  #         cipher_suite: :strong,
-  #         keyfile: System.get_env("SOME_APP_SSL_KEY_PATH"),
-  #         certfile: System.get_env("SOME_APP_SSL_CERT_PATH")
-  #       ]
-  #
-  # The `cipher_suite` is set to `:strong` to support only the
-  # latest and more secure SSL ciphers. This means old browsers
-  # and clients may not be supported. You can set it to
-  # `:compatible` for wider support.
-  #
-  # `:keyfile` and `:certfile` expect an absolute path to the key
-  # and cert in disk or a relative path inside priv, for example
-  # "priv/ssl/server.key". For all supported SSL configuration
-  # options, see https://plug.hexdocs.pm/Plug.SSL.html#configure/1
-  #
-  # We also recommend setting `force_ssl` in your config/prod.exs,
-  # ensuring no data is ever sent via http, always redirecting to https:
-  #
-  #     config :jidoka, JidokaWeb.Endpoint,
-  #       force_ssl: [hsts: true]
-  #
-  # Check `Plug.SSL` for all available options in `force_ssl`.
-
-  # ## Configuring the mailer
-  #
-  # In production you need to configure the mailer to use a different adapter.
-  # Here is an example configuration for Mailgun:
-  #
-  #     config :jidoka, Jidoka.Mailer,
-  #       adapter: Swoosh.Adapters.Mailgun,
-  #       api_key: System.get_env("MAILGUN_API_KEY"),
-  #       domain: System.get_env("MAILGUN_DOMAIN")
-  #
-  # Most non-SMTP adapters require an API client. Swoosh supports Req, Hackney,
-  # and Finch out-of-the-box. This configuration is typically done at
-  # compile-time in your config/prod.exs:
-  #
-  #     config :swoosh, :api_client, Swoosh.ApiClient.Req
-  #
-  # See https://swoosh.hexdocs.pm/Swoosh.html#module-installation for details.
 end

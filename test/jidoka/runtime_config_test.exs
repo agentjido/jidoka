@@ -6,6 +6,5 @@ defmodule Jidoka.RuntimeConfigTest do
       Map.fetch!(%{server: :jidoka_server, desktop: :jidoka_desktop}, Jidoka.Storage.target())
 
     assert Jidoka.Storage.release() == expected_release
-    assert Jidoka.Storage.config_target().mix_target in [:host, Jidoka.Storage.target()]
   end
 end

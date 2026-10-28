@@ -4,7 +4,10 @@ Jidoka is an Actor server built on Jido. It starts one Jido instance. That
 instance supplies one DynamicSupervisor and one unique Agent Registry. Stored
 Actor definitions start as Jido Agents in this pool.
 
-## Run the sample
+## Run locally
+
+A normal checkout uses the local, unencrypted Turso database. It does not need
+PostgreSQL or a target variable.
 
 ```sh
 mix setup
@@ -15,12 +18,11 @@ Open [localhost:4000/actors](http://localhost:4000/actors). Create a sample
 Actor and call it. Stop and start the server. The next call restores its
 committed state and starts its process.
 
-Set `JIDOKA_DATABASE` to use a separate PostgreSQL database in development:
+Use the Server target only when you want to develop against PostgreSQL:
 
 ```sh
-JIDOKA_DATABASE=jidoka_dev_example mix ecto.create
-JIDOKA_DATABASE=jidoka_dev_example mix ecto.migrate
-JIDOKA_DATABASE=jidoka_dev_example mix phx.server
+MIX_TARGET=server JIDOKA_DATABASE=jidoka_dev_example mix setup
+MIX_TARGET=server JIDOKA_DATABASE=jidoka_dev_example mix phx.server
 ```
 
 ## macOS Desktop app
@@ -45,10 +47,11 @@ Open `/settings` to add OpenAI, Anthropic, Google, or Groq API keys. Jidoka uses
 AshCloak to encrypt each key with AES-256-GCM before it writes the key to the
 selected database. The UI does not return a saved key to the browser.
 
-On macOS, the Desktop menu app creates one vault key in the login Keychain and
-passes it only to the packaged BEAM process. The Keychain entry uses service
-`dev.jido.Jidoka` and account `credential-vault-key-v1`. A database backup
-cannot decrypt provider credentials without the same vault key.
+On macOS, the Desktop menu app creates two keys in the login Keychain and
+passes them only to the packaged BEAM process. Both entries use service
+`dev.jido.Jidoka`. Account `database-encryption-key-v1` protects the complete
+Turso database. Account `credential-vault-key-v1` protects provider keys with
+AshCloak. A backup needs both keys before it can expose a provider key.
 
 Set a provider environment variable to override a saved credential. Supported
 variables are `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`, and
@@ -207,8 +210,11 @@ There is no separate Elixir template registry.
 
 Jidoka builds one fixed store into each artifact:
 
+- No `MIX_TARGET` uses the Desktop target in development and test.
 - `MIX_TARGET=server` uses AshPostgres and `Jidoka.Repo.Postgres`.
 - `MIX_TARGET=desktop` uses AshSqlite and `Jidoka.Repo.Sqlite`.
+
+A production build must set `MIX_TARGET` to `server` or `desktop`.
 
 The Desktop database is `$JIDO_HOME/state/jidoka.sqlite3`; the default home is
 `~/.jido`. A request or Actor cannot select or change the store. There is no

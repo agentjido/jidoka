@@ -16,11 +16,21 @@ defmodule Jidoka.MixProject do
     ]
   end
 
+  # The Ash data layer and release dependency set are build-time choices.
+  # Mix uses :host when MIX_TARGET is not set. Local development defaults to
+  # the Desktop target so a new checkout does not need PostgreSQL.
+  defp build_target do
+    case {Mix.env(), Mix.target()} do
+      {env, :host} when env in [:dev, :test] -> :desktop
+      {_env, target} -> target
+    end
+  end
+
   defp releases do
-    case System.get_env("MIX_TARGET", "host") do
-      "server" -> [jidoka_server: [applications: [jidoka: :permanent]]]
-      "desktop" -> [jidoka_desktop: [applications: [jidoka: :permanent]]]
-      "host" -> []
+    case build_target() do
+      :server -> [jidoka_server: [applications: [jidoka: :permanent]]]
+      :desktop -> [jidoka_desktop: [applications: [jidoka: :permanent]]]
+      :host -> []
       target -> Mix.raise("unsupported MIX_TARGET=#{inspect(target)}; expected desktop or server")
     end
   end
@@ -81,6 +91,7 @@ defmodule Jidoka.MixProject do
       {:ash_jido, "~> 3.0.0-beta.1"},
       {:ash_postgres, "~> 2.15"},
       {:ash_sqlite, "~> 0.2.19"},
+      {:ecto_sediment, "== 0.1.0-beta.4", runtime: desktop_target?()},
       {:ecto_sql, "~> 3.13"},
       {:postgrex, ">= 0.0.0"},
       {:bandit, "~> 1.14"},
@@ -130,6 +141,8 @@ defmodule Jidoka.MixProject do
     ]
   end
 
+  defp desktop_target?, do: build_target() == :desktop
+
   # Aliases are shortcuts or tasks specific to the current project.
   # For example, to install project dependencies and perform other setup tasks, run:
   #
@@ -141,6 +154,7 @@ defmodule Jidoka.MixProject do
       setup: ["deps.get", "ecto.setup", "assets.setup", "assets.build"],
       "ecto.setup": ["ecto.create", "ecto.migrate", "run priv/repo/seeds.exs"],
       "ecto.reset": ["ecto.drop", "ecto.setup"],
+      "phx.server": ["ecto.migrate --quiet", "phx.server"],
       test: ["ecto.create --quiet", "ecto.migrate --quiet", "test"],
       "assets.setup": ["tailwind.install --if-missing", "esbuild.install --if-missing"],
       "assets.build": ["compile", "tailwind jidoka", "esbuild jidoka"],

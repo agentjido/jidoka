@@ -37,7 +37,7 @@ defmodule Jidoka.Sessions.Session do
 
   sqlite do
     table("jidoka_sessions")
-    repo(Jidoka.Repo.Sqlite)
+    repo(&Jidoka.Repo.Sqlite.ash_repo/2)
 
     migration_types(
       id: {:varchar, 255},

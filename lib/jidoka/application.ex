@@ -7,8 +7,6 @@ defmodule Jidoka.Application do
 
   @impl true
   def start(_type, _args) do
-    :ok = Jidoka.Storage.validate_runtime_target()
-
     children = children()
 
     # See https://elixir.hexdocs.pm/Supervisor.html

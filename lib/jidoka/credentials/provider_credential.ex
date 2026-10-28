@@ -17,7 +17,7 @@ defmodule Jidoka.Credentials.ProviderCredential do
 
   sqlite do
     table("jidoka_provider_credentials")
-    repo(Jidoka.Repo.Sqlite)
+    repo(&Jidoka.Repo.Sqlite.ash_repo/2)
 
     migration_types(
       provider: {:varchar, 255},

@@ -3,9 +3,10 @@ set -eu
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
 release_root="${RELEASE_ROOT:-$(CDPATH= cd -- "$script_dir/.." && pwd)}"
-target="${JIDOKA_TARGET:?JIDOKA_TARGET must be desktop or server}"
+. "$script_dir/jidoka_release"
+jidoka_release_resolve "$release_root"
 
-case "$target" in
+case "$JIDOKA_RELEASE_TARGET" in
   desktop)
     data_root=${JIDO_HOME:-"${HOME}/.jido"}
     . "$script_dir/jidoka_lock"
@@ -13,13 +14,9 @@ case "$target" in
     data_root=$(CDPATH= cd -- "$data_root" && pwd -P)
     export JIDO_HOME="$data_root"
     jidoka_lock_acquire "$data_root"
-    "$release_root/bin/jidoka_desktop" eval 'Jidoka.Release.migrate()'
+    "$JIDOKA_RELEASE_EXECUTABLE" eval 'Jidoka.Release.migrate()'
     ;;
   server)
-    exec "$release_root/bin/jidoka_server" eval 'Jidoka.Release.migrate()'
-    ;;
-  *)
-    echo "JIDOKA_TARGET must be desktop or server" >&2
-    exit 64
+    exec "$JIDOKA_RELEASE_EXECUTABLE" eval 'Jidoka.Release.migrate()'
     ;;
 esac

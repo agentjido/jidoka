@@ -36,17 +36,9 @@ defmodule Jidoka.StorageTest do
     assert resource_repo(JidoStore, Storage.data_layer()) == repo
   end
 
-  test "runtime target validation cannot select a different store" do
-    assert :ok = Storage.validate_runtime_target(Atom.to_string(Storage.target()))
-    assert :ok = Storage.validate_runtime_target(nil)
-
-    wrong_target = Map.fetch!(%{server: "desktop", desktop: "server"}, Storage.target())
-
-    assert_raise ArgumentError, ~r/does not match compiled target/, fn ->
-      Storage.validate_runtime_target(wrong_target)
-    end
-
+  test "runtime configuration cannot select a different store" do
     assert Storage.repo() == Storage.config_target().repo
+    assert Storage.target() == Storage.config_target().target
   end
 
   defp resource_repo(resource, data_layer) do

@@ -35,7 +35,7 @@ defmodule Jidoka.Actors.ActorEvent do
 
   sqlite do
     table("jidoka_actor_events")
-    repo(Jidoka.Repo.Sqlite)
+    repo(&Jidoka.Repo.Sqlite.ash_repo/2)
 
     migration_types(
       subject_type: {:varchar, 255},

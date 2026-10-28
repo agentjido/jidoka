@@ -21,9 +21,11 @@ const TRAY_ID: &str = "jidoka-tray";
 #[cfg(target_os = "macos")]
 const KEYCHAIN_SERVICE: &str = "dev.jido.Jidoka";
 #[cfg(target_os = "macos")]
-const KEYCHAIN_ACCOUNT: &str = "credential-vault-key-v1";
+const VAULT_KEYCHAIN_ACCOUNT: &str = "credential-vault-key-v1";
 #[cfg(target_os = "macos")]
-const VAULT_KEY_BYTES: usize = 32;
+const DATABASE_KEYCHAIN_ACCOUNT: &str = "database-encryption-key-v1";
+#[cfg(target_os = "macos")]
+const KEY_BYTES: usize = 32;
 
 pub fn run() {
     let app = tauri::Builder::default()
@@ -262,7 +264,6 @@ fn service_command(app: &AppHandle) -> io::Result<Command> {
         command.current_dir(project_dir);
         command.env("MIX_ENV", "dev");
         command.env("MIX_TARGET", "desktop");
-        command.env("JIDOKA_TARGET", "desktop");
         command
     } else {
         let resource_dir = app
@@ -273,11 +274,12 @@ fn service_command(app: &AppHandle) -> io::Result<Command> {
     };
 
     let log = open_log()?;
-    configure_vault_key(&mut command)?;
+    configure_encryption_keys(&mut command, !cfg!(debug_assertions))?;
 
     command
         .env("JIDOKA_DESKTOP_PORT", desktop_port().to_string())
         .env("JIDOKA_PORT", desktop_port().to_string())
+        .env("PORT", desktop_port().to_string())
         .stdin(Stdio::null())
         .stdout(Stdio::from(log.try_clone()?))
         .stderr(Stdio::from(log))
@@ -287,51 +289,96 @@ fn service_command(app: &AppHandle) -> io::Result<Command> {
 }
 
 #[cfg(target_os = "macos")]
-fn configure_vault_key(command: &mut Command) -> io::Result<()> {
-    command.env("JIDOKA_VAULT_KEY", macos_vault_key()?);
+fn configure_encryption_keys(command: &mut Command, database_encrypted: bool) -> io::Result<()> {
+    if database_encrypted {
+        command.env("JIDOKA_VAULT_KEY", macos_vault_key()?);
+        command.env("JIDOKA_DATABASE_KEY_HEX", macos_database_key_hex()?);
+    } else {
+        command.env_remove("JIDOKA_VAULT_KEY");
+        command.env_remove("JIDOKA_DATABASE_KEY_HEX");
+    }
+
     Ok(())
 }
 
 #[cfg(not(target_os = "macos"))]
-fn configure_vault_key(_command: &mut Command) -> io::Result<()> {
+fn configure_encryption_keys(command: &mut Command, database_encrypted: bool) -> io::Result<()> {
+    if !database_encrypted {
+        command.env_remove("JIDOKA_VAULT_KEY");
+        command.env_remove("JIDOKA_DATABASE_KEY_HEX");
+    }
+
     Ok(())
 }
 
 #[cfg(target_os = "macos")]
 fn macos_vault_key() -> io::Result<String> {
+    macos_key(VAULT_KEYCHAIN_ACCOUNT, "vault")
+}
+
+#[cfg(target_os = "macos")]
+fn macos_database_key_hex() -> io::Result<String> {
+    key_hex(&macos_key(DATABASE_KEYCHAIN_ACCOUNT, "database")?)
+}
+
+#[cfg(target_os = "macos")]
+fn macos_key(account: &str, label: &str) -> io::Result<String> {
     let store = apple_native_keyring_store::keychain::Store::new().map_err(keychain_error)?;
     keyring_core::set_default_store(store);
 
-    let entry =
-        keyring_core::Entry::new(KEYCHAIN_SERVICE, KEYCHAIN_ACCOUNT).map_err(keychain_error)?;
+    let entry = keyring_core::Entry::new(KEYCHAIN_SERVICE, account).map_err(keychain_error)?;
 
     match entry.get_password() {
-        Ok(encoded) => validate_vault_key(encoded),
+        Ok(encoded) => validate_key(encoded, label),
         Err(keyring_core::Error::NoEntry) => {
-            let encoded = generate_vault_key()?;
+            let encoded = generate_key()?;
             entry.set_password(&encoded).map_err(keychain_error)?;
-            validate_vault_key(entry.get_password().map_err(keychain_error)?)
+            validate_key(entry.get_password().map_err(keychain_error)?, label)
         }
         Err(error) => Err(keychain_error(error)),
     }
 }
 
 #[cfg(target_os = "macos")]
-fn generate_vault_key() -> io::Result<String> {
-    let mut key = [0_u8; VAULT_KEY_BYTES];
+fn generate_key() -> io::Result<String> {
+    let mut key = [0_u8; KEY_BYTES];
     getrandom::fill(&mut key).map_err(|error| io::Error::other(error.to_string()))?;
     Ok(BASE64_STANDARD.encode(key))
 }
 
 #[cfg(target_os = "macos")]
-fn validate_vault_key(encoded: String) -> io::Result<String> {
+fn validate_key(encoded: String, label: &str) -> io::Result<String> {
     match BASE64_STANDARD.decode(&encoded) {
-        Ok(key) if key.len() == VAULT_KEY_BYTES => Ok(encoded),
+        Ok(key) if key.len() == KEY_BYTES => Ok(encoded),
         _ => Err(io::Error::new(
             io::ErrorKind::InvalidData,
-            "the Jidoka Keychain vault key is invalid",
+            format!("the Jidoka Keychain {label} key is invalid"),
         )),
     }
+}
+
+#[cfg(target_os = "macos")]
+fn key_hex(encoded: &str) -> io::Result<String> {
+    let key = BASE64_STANDARD
+        .decode(encoded)
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid database key"))?;
+
+    if key.len() != KEY_BYTES {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            "invalid database key length",
+        ));
+    }
+
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut result = String::with_capacity(KEY_BYTES * 2);
+
+    for byte in key {
+        result.push(HEX[(byte >> 4) as usize] as char);
+        result.push(HEX[(byte & 0x0f) as usize] as char);
+    }
+
+    Ok(result)
 }
 
 #[cfg(target_os = "macos")]
@@ -427,18 +474,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn generated_vault_keys_are_valid_and_unique() {
-        let first = generate_vault_key().unwrap();
-        let second = generate_vault_key().unwrap();
+    fn generated_keys_are_valid_and_unique() {
+        let first = generate_key().unwrap();
+        let second = generate_key().unwrap();
 
         assert_ne!(first, second);
-        assert_eq!(validate_vault_key(first.clone()).unwrap(), first);
-        assert_eq!(validate_vault_key(second.clone()).unwrap(), second);
+        assert_eq!(validate_key(first.clone(), "test").unwrap(), first);
+        assert_eq!(validate_key(second.clone(), "test").unwrap(), second);
+        assert_eq!(key_hex(&first).unwrap().len(), 64);
+        assert_eq!(key_hex(&second).unwrap().len(), 64);
     }
 
     #[test]
-    fn rejects_invalid_vault_keys() {
-        assert!(validate_vault_key("not-base64".to_string()).is_err());
-        assert!(validate_vault_key(BASE64_STANDARD.encode([0_u8; 31])).is_err());
+    fn rejects_invalid_keys() {
+        assert!(validate_key("not-base64".to_string(), "test").is_err());
+        assert!(validate_key(BASE64_STANDARD.encode([0_u8; 31]), "test").is_err());
+        assert!(key_hex("not-base64").is_err());
     }
 }

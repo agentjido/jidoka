@@ -13,7 +13,7 @@ defmodule Jidoka.Accounts.Token do
 
   sqlite do
     table("jidoka_auth_tokens")
-    repo(Jidoka.Repo.Sqlite)
+    repo(&Jidoka.Repo.Sqlite.ash_repo/2)
   end
 
   policies do

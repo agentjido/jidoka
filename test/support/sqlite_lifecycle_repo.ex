@@ -3,5 +3,5 @@ defmodule JidokaTest.SqliteLifecycleRepo do
 
   use Ecto.Repo,
     otp_app: :jidoka,
-    adapter: Ecto.Adapters.SQLite3
+    adapter: Ecto.Adapters.Sediment
 end

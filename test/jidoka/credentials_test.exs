@@ -118,17 +118,19 @@ defmodule Jidoka.CredentialsTest do
     end
   end
 
+  test "loads the vault key from runtime configuration" do
+    key = :crypto.strong_rand_bytes(32)
+
+    assert {:ok, ^key} = Vault.init(target: :desktop, key: key)
+  end
+
   test "requires the menu app to supply the Keychain key on macOS" do
     if :os.type() == {:unix, :darwin} do
       original_config = Application.get_env(:jidoka, Vault)
-      original_environment = System.get_env("JIDOKA_VAULT_KEY")
 
       Application.delete_env(:jidoka, Vault)
-      System.delete_env("JIDOKA_VAULT_KEY")
 
       on_exit(fn ->
-        restore_env("JIDOKA_VAULT_KEY", original_environment)
-
         if original_config,
           do: Application.put_env(:jidoka, Vault, original_config),
           else: Application.delete_env(:jidoka, Vault)

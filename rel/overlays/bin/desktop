@@ -21,13 +21,64 @@ if [ ! -s "$secret_path" ]; then
 fi
 
 export JIDO_HOME="$data_root"
-export JIDOKA_TARGET=desktop
 export PHX_SERVER=${PHX_SERVER:-true}
 export PHX_HOST=${PHX_HOST:-127.0.0.1}
 export PORT=${JIDOKA_PORT:-${PORT:-32124}}
 export SECRET_KEY_BASE=${SECRET_KEY_BASE:-$(sed -n '1p' "$secret_path")}
 export LUMIS_DATA_DIR="${LUMIS_DATA_DIR:-$data_root/cache/lumis}"
+export ERL_CRASH_DUMP_SECONDS=${ERL_CRASH_DUMP_SECONDS:-0}
 jidoka_lock_acquire "$data_root"
 
+desktop_parent=$PPID
+parent_watch_pid=
+
+jidoka_desktop_cleanup() {
+  if [ -n "$parent_watch_pid" ]; then
+    kill "$parent_watch_pid" 2>/dev/null || true
+    wait "$parent_watch_pid" 2>/dev/null || true
+  fi
+
+  jidoka_lock_cleanup
+}
+
+trap jidoka_desktop_cleanup EXIT HUP INT TERM
+
+database="$data_root/state/jidoka.sqlite3"
+database_key=${JIDOKA_DATABASE_KEY_HEX:-}
+
+case "$database_key" in
+  "" | *[!0123456789abcdefABCDEF]*)
+    echo "JIDOKA_DATABASE_KEY_HEX must contain a 32-byte hexadecimal key." >&2
+    exit 1
+    ;;
+esac
+
+if [ "${#database_key}" -ne 64 ]; then
+  echo "JIDOKA_DATABASE_KEY_HEX must contain a 32-byte hexadecimal key." >&2
+  exit 1
+fi
+
+if [ -f "$database" ] && [ "$(head -c 15 "$database")" = "SQLite format 3" ]; then
+  echo "The existing Jidoka database is plain SQLite. No data was changed." >&2
+  echo "Move it to a safe location before you test the encrypted Turso database." >&2
+  exit 1
+fi
+
+unset database_key
+
 "$release_root/bin/jidoka_desktop" eval 'Jidoka.Release.migrate()'
-"$release_root/bin/jidoka_desktop" start
+"$release_root/bin/jidoka_desktop" start &
+service_pid=$!
+
+unset JIDOKA_DATABASE_KEY_HEX JIDOKA_VAULT_KEY
+
+(
+  while kill -0 "$desktop_parent" 2>/dev/null; do
+    sleep 1
+  done
+
+  kill -TERM "-$$" 2>/dev/null || true
+) &
+parent_watch_pid=$!
+
+wait "$service_pid"

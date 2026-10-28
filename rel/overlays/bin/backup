@@ -1,6 +1,14 @@
 #!/bin/sh
 set -eu
 
-release_root="${RELEASE_ROOT:-$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)}"
-target="${JIDOKA_TARGET:?JIDOKA_TARGET must be desktop}"
-exec "$release_root/bin/jidoka_${target}" eval 'Jidoka.Release.backup()'
+script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+release_root="${RELEASE_ROOT:-$(CDPATH= cd -- "$script_dir/.." && pwd)}"
+. "$script_dir/jidoka_release"
+jidoka_release_resolve "$release_root"
+
+if [ "$JIDOKA_RELEASE_TARGET" != desktop ]; then
+  echo "Backup is available only in the Desktop release" >&2
+  exit 64
+fi
+
+exec "$JIDOKA_RELEASE_EXECUTABLE" eval 'Jidoka.Release.backup()'

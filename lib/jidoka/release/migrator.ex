@@ -28,9 +28,7 @@ defmodule Jidoka.Release.Migrator do
   @doc "Runs all pending migrations for the compiled storage target."
   @spec run(keyword()) :: {:ok, map()} | {:error, term()}
   def run(opts \\ []) when is_list(opts) do
-    with :ok <- Jidoka.Storage.validate_runtime_target() do
-      run_migration(opts)
-    end
+    run_migration(opts)
   end
 
   @doc "Runs migrations and raises a redacted release error on failure."

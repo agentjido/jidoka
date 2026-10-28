@@ -1,0 +1,18 @@
+#!/bin/sh
+
+jidoka_release_resolve() {
+  release_root=$1
+  desktop_release="$release_root/bin/jidoka_desktop"
+  server_release="$release_root/bin/jidoka_server"
+
+  if [ -x "$desktop_release" ] && [ ! -e "$server_release" ]; then
+    JIDOKA_RELEASE_TARGET=desktop
+    JIDOKA_RELEASE_EXECUTABLE=$desktop_release
+  elif [ -x "$server_release" ] && [ ! -e "$desktop_release" ]; then
+    JIDOKA_RELEASE_TARGET=server
+    JIDOKA_RELEASE_EXECUTABLE=$server_release
+  else
+    echo "Jidoka release target is missing or ambiguous" >&2
+    return 1
+  fi
+}

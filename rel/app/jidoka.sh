@@ -64,7 +64,8 @@ build_app() {
     --bundles app \
     --config '{"bundle":{"resources":{"rel-darwin":"rel"}}}'
 
-  codesign --force --deep --sign - "$built_app"
+  signing_identity=${JIDOKA_CODESIGN_IDENTITY:--}
+  codesign --force --deep --sign "$signing_identity" "$built_app"
   codesign --verify --deep --strict "$built_app"
 }
 

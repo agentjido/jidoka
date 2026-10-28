@@ -56,7 +56,7 @@ defmodule Jidoka.Actors.Actor do
 
   sqlite do
     table("jidoka_actors")
-    repo(Jidoka.Repo.Sqlite)
+    repo(&Jidoka.Repo.Sqlite.ash_repo/2)
 
     migration_types(
       id: {:varchar, 255},

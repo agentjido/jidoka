@@ -16,7 +16,5 @@ mkdir -p "$data_root/state"
 data_root=$(CDPATH= cd -- "$data_root" && pwd -P)
 
 export JIDO_HOME="$data_root"
-export JIDOKA_RESTORE_PATH="$1"
-export JIDOKA_TARGET=desktop
 jidoka_lock_acquire "$data_root"
-"$release_root/bin/jidoka_desktop" eval 'Jidoka.Release.restore(System.fetch_env!("JIDOKA_RESTORE_PATH"))'
+"$release_root/bin/jidoka_desktop" eval 'Jidoka.Release.restore(hd(System.argv()))' "$1"

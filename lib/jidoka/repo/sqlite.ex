@@ -1,7 +1,7 @@
 defmodule Jidoka.Repo.Sqlite do
   @moduledoc "The SQLite Repo used by the Desktop artifact."
 
-  use AshSqlite.Repo, otp_app: :jidoka
+  use AshSqlite.Repo, otp_app: :jidoka, adapter: Ecto.Adapters.Sediment
 
   defoverridable migrations_path: 0
 
@@ -10,4 +10,9 @@ defmodule Jidoka.Repo.Sqlite do
 
   @impl true
   def write_transactions?, do: true
+
+  # AshSqlite accepts this callback for custom Ecto adapters. A literal Repo
+  # module fails its current verifier because Sediment is not in its adapter list.
+  @doc false
+  def ash_repo(_resource, _operation), do: __MODULE__
 end

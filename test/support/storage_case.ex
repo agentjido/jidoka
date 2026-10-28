@@ -6,8 +6,8 @@ defmodule Jidoka.StorageCase do
   You may define functions here to be used as helpers in
   your tests.
 
-  PostgreSQL tests use the SQL sandbox. Desktop tests use one isolated
-  SQLite file and reset its tables between synchronous tests.
+  PostgreSQL tests use the SQL sandbox. Desktop tests use one isolated,
+  unencrypted Turso database and reset its tables between synchronous tests.
   """
 
   use ExUnit.CaseTemplate
@@ -61,7 +61,7 @@ defmodule Jidoka.StorageCase do
   end
 
   defp adapter_application do
-    Map.fetch!(%{server: :postgrex, desktop: :ecto_sqlite3}, Jidoka.Storage.target())
+    Map.fetch!(%{server: :postgrex, desktop: :sediment}, Jidoka.Storage.target())
   end
 
   defp reset_sqlite!(repo) do

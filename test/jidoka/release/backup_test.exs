@@ -6,6 +6,12 @@ defmodule Jidoka.Release.BackupTest do
     alias Jidoka.Release.Backup
     alias JidokaTest.ActorDocuments
 
+    defmodule EncryptedRepo do
+      use Ecto.Repo,
+        otp_app: :jidoka,
+        adapter: Ecto.Adapters.Sediment
+    end
+
     setup do
       root = Path.join(System.tmp_dir!(), "jidoka-backup-#{System.unique_integer([:positive])}")
       File.mkdir_p!(root)
@@ -13,7 +19,7 @@ defmodule Jidoka.Release.BackupTest do
       {:ok, root: root}
     end
 
-    test "VACUUM INTO publishes a separately validated backup", %{root: root} do
+    test "a Turso checkpoint publishes a separately validated backup", %{root: root} do
       assert {:ok, _actor} = Actors.create(ActorDocuments.greeter("backup-actor", "Backup"))
       destination = Path.join(root, "backup.sqlite3")
 
@@ -53,6 +59,71 @@ defmodule Jidoka.Release.BackupTest do
 
     test "restore refuses to run while the Jidoka application is running" do
       assert {:error, :application_running} = Backup.restore("not-read")
+    end
+
+    test "encrypted Turso backup stays encrypted and restores with the same key", %{root: root} do
+      database = Path.join(root, "encrypted.sqlite3")
+      destination = Path.join(root, "encrypted-backup.sqlite3")
+      key = String.duplicate("12", 32)
+      wrong_key = String.duplicate("34", 32)
+
+      Application.put_env(:jidoka, EncryptedRepo,
+        database: database,
+        encryption: [cipher: "aegis256", key: key],
+        experimental: [:index_method],
+        pool_size: 1,
+        default_transaction_mode: :immediate
+      )
+
+      on_exit(fn -> Application.delete_env(:jidoka, EncryptedRepo) end)
+      start_supervised!(EncryptedRepo)
+
+      assert [_ | _] =
+               Ecto.Migrator.run(
+                 EncryptedRepo,
+                 Jidoka.Repo.Sqlite.migrations_path(),
+                 :up,
+                 all: true
+               )
+
+      assert {:ok, manifest} =
+               Backup.create(
+                 repo: EncryptedRepo,
+                 database: database,
+                 destination: destination
+               )
+
+      assert manifest.path == destination
+      refute String.starts_with?(File.read!(destination), "SQLite format 3")
+      assert :ok = Backup.validate(destination, repo: EncryptedRepo)
+
+      encrypted_backup = File.read!(destination)
+
+      assert {:error, :invalid_backup} =
+               Backup.validate(destination,
+                 repo: EncryptedRepo,
+                 encryption: [cipher: "aegis256", key: wrong_key]
+               )
+
+      assert File.read!(destination) == encrypted_backup
+
+      assert :ok = stop_supervised(EncryptedRepo)
+      File.write!(database, "damaged")
+
+      assert {:ok, restored} =
+               Backup.restore(destination, repo: EncryptedRepo, database: database)
+
+      assert restored.database == database
+      assert :ok = Backup.validate(database, repo: EncryptedRepo)
+
+      start_supervised!(EncryptedRepo)
+
+      assert %{rows: [[5]]} =
+               Ecto.Adapters.SQL.query!(
+                 EncryptedRepo,
+                 "SELECT count(*) FROM schema_migrations",
+                 []
+               )
     end
 
     test "validation rejects a backup with only old Agent product tables", %{root: root} do

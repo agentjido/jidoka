@@ -87,9 +87,9 @@ defmodule Jidoka.Credentials do
     end)
   end
 
-  defp source(%{id: provider, env_var: env_var}, stored) do
+  defp source(%{id: provider}, stored) do
     cond do
-      present?(System.get_env(env_var)) -> :environment
+      environment_key?(provider) -> :environment
       MapSet.member?(stored, provider) -> :stored
       true -> :missing
     end
@@ -136,10 +136,9 @@ defmodule Jidoka.Credentials do
   end
 
   defp sync_provider(provider) do
-    env_var = ReqLLM.Keys.env_var_name(provider)
     config_key = ReqLLM.Keys.config_key(provider)
 
-    if present?(System.get_env(env_var)) do
+    if environment_key?(provider) do
       Application.delete_env(:req_llm, config_key)
       :ok
     else
@@ -177,7 +176,9 @@ defmodule Jidoka.Credentials do
   defp validate_api_key(""), do: {:error, :empty_api_key}
   defp validate_api_key(_api_key), do: :ok
 
-  defp present?(value), do: is_binary(value) and String.trim(value) != ""
+  defp environment_key?(provider) do
+    match?({:ok, _key, :system}, ReqLLM.Keys.get(provider))
+  end
 
   defp provider_sort_key(provider) do
     preferred_index = Enum.find_index(@preferred_providers, &(&1 == provider.id))

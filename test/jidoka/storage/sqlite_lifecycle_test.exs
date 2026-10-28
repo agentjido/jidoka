@@ -2,7 +2,6 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
   use ExUnit.Case, async: false
 
   if Application.compile_env!(:jidoka, :storage).target == :desktop do
-    alias Jido.Persistence.Ecto, as: JidoEcto
     alias Jidoka.Release.Backup
     alias JidokaTest.ActorFixture
     alias JidokaTest.ActorFixture.Actor
@@ -44,16 +43,16 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
       ActorFixture.seed!(LifecycleRepo)
       checkpoint_key = <<0, 10, 0, 11>>
       first_checkpoint = <<255, 0, 1, 0>>
-      assert :ok = JidoEcto.put(checkpoint_key, first_checkpoint, repo: LifecycleRepo)
+      assert :ok = put_checkpoint(checkpoint_key, first_checkpoint)
 
       stop_repo()
       start_repo!(context.database)
 
       assert LifecycleRepo.aggregate(Actor, :count) == 2
-      assert {:ok, ^first_checkpoint} = JidoEcto.get(checkpoint_key, repo: LifecycleRepo)
+      assert {:ok, ^first_checkpoint} = get_checkpoint(checkpoint_key)
 
       second_checkpoint = <<255, 0, 2, 0>>
-      assert :ok = JidoEcto.put(checkpoint_key, second_checkpoint, repo: LifecycleRepo)
+      assert :ok = put_checkpoint(checkpoint_key, second_checkpoint)
 
       assert {:ok, backup_manifest} =
                Backup.create(
@@ -109,11 +108,11 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
 
       assert LifecycleRepo.aggregate(Actor, :count) == 2
       refute LifecycleRepo.get(Actor, "after-backup")
-      assert {:ok, ^second_checkpoint} = JidoEcto.get(checkpoint_key, repo: LifecycleRepo)
+      assert {:ok, ^second_checkpoint} = get_checkpoint(checkpoint_key)
       assert :ok = Backup.validate(context.database)
     end
 
-    test "live WAL backup includes committed Actor and checkpoint values", context do
+    test "live Turso backup includes committed Actor and checkpoint values", context do
       start_repo!(context.database)
       unload_packaged_migration()
 
@@ -124,12 +123,6 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
                20_261_027_231_900,
                20_261_028_000_755
              ] = migrate!()
-
-      assert %{rows: [["wal"]]} = sql!("PRAGMA journal_mode = WAL")
-      assert %{rows: [[0]]} = sql!("PRAGMA wal_autocheckpoint = 0")
-
-      assert %{rows: [[0, _log_frames, _checkpointed_frames]]} =
-               sql!("PRAGMA wal_checkpoint(TRUNCATE)")
 
       checkpoint_key = <<0, 20, 0, 21>>
       checkpoint_value = <<255, 10, 0, 11>>
@@ -150,27 +143,8 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
         updated_at: DateTime.utc_now()
       })
 
-      assert :ok = JidoEcto.put(checkpoint_key, checkpoint_value, repo: LifecycleRepo)
+      assert :ok = put_checkpoint(checkpoint_key, checkpoint_value)
       assert Process.whereis(LifecycleRepo)
-
-      wal = context.database <> "-wal"
-      assert File.exists?(wal)
-      assert File.stat!(wal).size > 32
-
-      main_only = Path.join(context.root, "main-file-only.sqlite3")
-      File.cp!(context.database, main_only)
-
-      assert nil ==
-               sqlite_scalar(main_only, "SELECT name FROM jidoka_actors WHERE id = ?", [actor_id])
-
-      assert nil ==
-               sqlite_scalar(
-                 main_only,
-                 "SELECT value FROM jido_persistence_records WHERE key = ?",
-                 [
-                   {:blob, checkpoint_key}
-                 ]
-               )
 
       assert {:ok, _manifest} =
                Backup.create(
@@ -195,6 +169,8 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
     defp start_repo!(database) do
       config = [
         database: database,
+        encryption: false,
+        experimental: [:index_method],
         pool_size: 1,
         timeout: 15_000,
         default_transaction_mode: :immediate,
@@ -220,7 +196,23 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
       )
     end
 
-    defp sql!(statement), do: Ecto.Adapters.SQL.query!(LifecycleRepo, statement, [])
+    defp put_checkpoint(key, value) do
+      case LifecycleRepo.insert_all(
+             Jido.Persistence.Ecto.Record,
+             [%{key: key, value: value, write_token: :crypto.strong_rand_bytes(16)}],
+             on_conflict: {:replace, [:value, :write_token]},
+             conflict_target: [:key]
+           ) do
+        {1, nil} -> :ok
+      end
+    end
+
+    defp get_checkpoint(key) do
+      case LifecycleRepo.get(Jido.Persistence.Ecto.Record, key) do
+        nil -> {:error, :not_found}
+        %{value: value} -> {:ok, value}
+      end
+    end
 
     defp sqlite_scalar(database, statement, params) do
       {:ok, connection} = Exqlite.Sqlite3.open(database, mode: :readonly)

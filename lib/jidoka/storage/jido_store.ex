@@ -12,7 +12,7 @@ defmodule Jidoka.Storage.JidoStore do
 
   sqlite do
     table "jido_persistence_records"
-    repo Jidoka.Repo.Sqlite
+    repo &Jidoka.Repo.Sqlite.ash_repo/2
   end
 
   jido do

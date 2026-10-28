@@ -8,7 +8,6 @@ defmodule Jidoka.Storage do
   end
 
   @storage Application.compile_env!(:jidoka, :storage)
-  @target_string Atom.to_string(@storage.target)
   @persistence {AshJido.Persistence.Adapter, resource: Jidoka.Storage.JidoStore}
 
   @spec config_target() :: map()
@@ -34,18 +33,6 @@ defmodule Jidoka.Storage do
 
   @spec persistence() :: {module(), keyword()}
   def persistence, do: @persistence
-
-  @spec validate_runtime_target(String.t() | nil) :: :ok | no_return()
-  def validate_runtime_target(runtime_target \\ System.get_env("JIDOKA_TARGET"))
-
-  def validate_runtime_target(nil), do: :ok
-
-  def validate_runtime_target(@target_string), do: :ok
-
-  def validate_runtime_target(runtime_target) do
-    raise ArgumentError,
-          "JIDOKA_TARGET=#{inspect(runtime_target)} does not match compiled target #{@storage.target}"
-  end
 
   @spec database_path() :: Path.t()
   def database_path do

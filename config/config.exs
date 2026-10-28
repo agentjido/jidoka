@@ -7,18 +7,26 @@
 # General application configuration
 import Config
 
-mix_target = System.get_env("MIX_TARGET", "host")
+build_target =
+  case {config_env(), config_target()} do
+    {env, :host} when env in [:dev, :test] ->
+      :desktop
 
-if config_env() == :prod and mix_target == "host" do
-  raise "MIX_TARGET must be desktop or server for a production build"
-end
+    {:prod, :host} ->
+      raise "MIX_TARGET must be desktop or server for a production build"
+
+    {_env, target} when target in [:desktop, :server] ->
+      target
+
+    {_env, target} ->
+      raise "unsupported MIX_TARGET=#{inspect(target)}; expected desktop or server"
+  end
 
 storage =
-  case mix_target do
-    "desktop" ->
+  case build_target do
+    :desktop ->
       %{
         target: :desktop,
-        mix_target: :desktop,
         data_layer: AshSqlite.DataLayer,
         repo: Jidoka.Repo.Sqlite,
         migration_path: "priv/repo/sqlite/migrations",
@@ -26,19 +34,15 @@ storage =
         release: :jidoka_desktop
       }
 
-    target when target in ["host", "server"] ->
+    :server ->
       %{
         target: :server,
-        mix_target: String.to_existing_atom(target),
         data_layer: AshPostgres.DataLayer,
         repo: Jidoka.Repo.Postgres,
         migration_path: "priv/repo/postgres/migrations",
         snapshot_path: "priv/repo/postgres/resource_snapshots",
         release: :jidoka_server
       }
-
-    target ->
-      raise "unsupported MIX_TARGET=#{inspect(target)}; expected desktop or server"
   end
 
 authentication_profile =

@@ -8,10 +8,15 @@ store.
 | Server | `MIX_TARGET=server` | `Jidoka.Repo.Postgres` | PostgreSQL |
 | Desktop | `MIX_TARGET=desktop` | `Jidoka.Repo.Sqlite` | `$JIDO_HOME/state/jidoka.sqlite3` |
 
-Set `JIDOKA_TARGET` to the target name when you run a release. Jidoka rejects a
-different value before the Repo starts. The default Desktop home is `~/.jido`.
-Actor definitions and events use Ash. Jido checkpoint bytes use the official
-AshJido persistence adapter against the same selected Repo.
+Development and test use the Desktop target when `MIX_TARGET` is not set. This
+default supports a checkout that can run without PostgreSQL. Set
+`MIX_TARGET=server` to use PostgreSQL during local work. Production builds must
+set `MIX_TARGET` to `server` or `desktop`.
+
+The build target is fixed in the release. Release commands find the one
+packaged release executable. The default Desktop home is `~/.jido`. Actor
+definitions and events use Ash. Jido checkpoint bytes use the official AshJido
+persistence adapter against the same selected Repo.
 
 Jido owns checkpoint keys, bytes, formats, revisions, validation, replacement,
 and compare-and-swap writes. Jidoka owns Actor documents, Actor events, and the
@@ -68,11 +73,11 @@ Use this order:
 1. Build the Server artifact with `MIX_TARGET=server MIX_ENV=prod`.
 2. Select a new, empty PostgreSQL database. Do not reuse a database that has an
    old Agent schema or an earlier Actor schema.
-3. Run `JIDOKA_TARGET=server bin/migrate`.
-4. Run `JIDOKA_TARGET=server bin/schema_check`.
+3. Run `bin/migrate`.
+4. Run `bin/schema_check`.
 5. Start the Server release.
 6. Create and start one Actor through the public API.
-7. Run `JIDOKA_TARGET=server bin/audit`. Save the redacted JSON output.
+7. Run `bin/audit`. Save the redacted JSON output.
 
 For local development, use a new `JIDOKA_DATABASE` value. If you choose to
 reuse a name, stop Jidoka, save any data that you need, drop the database, create
@@ -90,16 +95,17 @@ restore commands use the same lock and fail before database access when another
 process owns it.
 
 When a Desktop migration is pending, the migration service checks the source,
-checks free space, creates a new `VACUUM INTO` backup, validates the backup with
-a separate read-only connection, and then applies the migration. It never
-overwrites an earlier backup.
+checks free space, checkpoints Turso, copies the encrypted database file while
+it holds the only Repo connection, and validates the backup with a separate
+read-only connection. It then applies the migration. It never overwrites an
+earlier backup.
 
 An existing Desktop database with old Agent tables is not valid for this
 version. An earlier Actor database is also not valid when it lacks the current
 version and definition status fields. Stop Jidoka and save any data that you
 need. Then remove the old `$JIDO_HOME/state/jidoka.sqlite3` file and its `-wal`
-and `-shm` sidecar files, or select a new `JIDO_HOME`. Start `bin/desktop` to
-create the final Actor schema.
+and `-shm` sidecar files. Also remove any `-tshm` or `.db-log` file, or select a
+new `JIDO_HOME`. Start `bin/desktop` to create the final Actor schema.
 
 ## Definition reset recovery
 
@@ -132,7 +138,7 @@ hibernated.
 Create an additional backup while Jidoka is stopped:
 
 ```sh
-JIDOKA_TARGET=desktop bin/backup
+bin/backup
 ```
 
 Restore only after the Jidoka application and Repo are stopped:
@@ -144,13 +150,15 @@ bin/restore /absolute/path/to/jidoka-backup.sqlite3
 The restore command refuses an application or Repo that is running in its VM.
 It also refuses a data root that another process has locked. It first copies the
 backup to a staging file and validates its current migration, columns, indexes,
-and constraints. It moves the current database, WAL, and shared-memory files to
-a quarantine directory. It then installs and validates the staged database. If
-installation validation fails, it restores the quarantined database set.
+and constraints. It moves the current database, WAL, shared-memory, and Turso
+log files to a quarantine directory. It then installs and validates the staged
+database. If installation validation fails, it restores the quarantined
+database set.
 
-A Desktop backup contains the SQLite database only. It does not contain logs,
-external files, credentials, or another backup set. Keep a copy outside
-`JIDO_HOME`. Desktop-to-Server transfer and synchronization are not supported.
+A Desktop backup contains the database file, including encrypted provider
+credential rows. It does not contain logs, external files, either Keychain key,
+or another backup set. Keep a copy outside `JIDO_HOME`. Desktop-to-Server
+transfer and synchronization are not supported.
 
 ## Evidence record
 

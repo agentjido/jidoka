@@ -2,8 +2,10 @@ defmodule Jidoka.Release.Backup do
   @moduledoc """
   Creates and restores validated SQLite backups for the Desktop artifact.
 
-  Backups use `VACUUM INTO`, so committed WAL data is included. Restore uses
-  a validated staging file and keeps the replaced database set in quarantine.
+  Sediment backups checkpoint Turso and copy its database file. This keeps an
+  encrypted database encrypted. Other SQLite adapters use `VACUUM INTO`.
+  Restore uses a validated staging file and keeps the replaced database set in
+  quarantine.
   """
 
   alias Jidoka.Release.{DataLock, Schema}
@@ -22,8 +24,8 @@ defmodule Jidoka.Release.Backup do
            :ok <- File.mkdir_p(Path.dirname(destination)),
            :ok <- source_integrity(repo),
            :ok <- ensure_space(database, destination, opts),
-           {:ok, _result} <- vacuum_into(repo, temporary),
-           :ok <- validate(temporary, validation_opts(opts)),
+           :ok <- snapshot(repo, database, temporary),
+           :ok <- validate(temporary, validation_opts(repo, opts)),
            :ok <- File.chmod(temporary, 0o600),
            :ok <- File.rename(temporary, destination) do
         {:ok, manifest(destination)}
@@ -42,13 +44,14 @@ defmodule Jidoka.Release.Backup do
   @spec validate(Path.t(), keyword()) :: :ok | {:error, term()}
   def validate(path, opts \\ []) when is_binary(path) and is_list(opts) do
     validation = Keyword.get(opts, :validation, :current)
+    {engine, open_opts} = validation_engine(opts)
 
     with true <- File.regular?(path) || {:error, :backup_missing},
-         {:ok, connection} <- Exqlite.Sqlite3.open(path, mode: :readonly) do
+         {:ok, connection} <- engine.open(path, open_opts) do
       try do
         result =
-          with {:ok, "ok"} <- scalar(connection, "PRAGMA integrity_check"),
-               {:ok, catalog} <- Schema.sqlite_catalog(&rows(connection, &1)),
+          with {:ok, "ok"} <- scalar(engine, connection, "PRAGMA integrity_check"),
+               {:ok, catalog} <- Schema.sqlite_catalog(&rows(engine, connection, &1)),
                :ok <- Schema.validate(catalog, :desktop, validation) do
             :ok
           end
@@ -58,7 +61,7 @@ defmodule Jidoka.Release.Backup do
           _other -> {:error, :invalid_backup}
         end
       after
-        Exqlite.Sqlite3.close(connection)
+        engine.close(connection)
       end
     else
       {:error, :backup_missing} = error -> error
@@ -111,7 +114,8 @@ defmodule Jidoka.Release.Backup do
       )
 
     try do
-      validation_opts = validation_opts(opts)
+      repo = Keyword.get(opts, :repo, Jidoka.Storage.repo())
+      validation_opts = validation_opts(repo, opts)
 
       with :ok <- validate(source, validation_opts),
            :ok <- File.mkdir_p(state),
@@ -197,7 +201,17 @@ defmodule Jidoka.Release.Backup do
   end
 
   defp ensure_space(database, destination, opts) do
-    required = max(File.stat!(database).size * 2, 1_048_576)
+    source_bytes =
+      database
+      |> database_set()
+      |> Enum.reduce(0, fn path, total ->
+        case File.stat(path) do
+          {:ok, stat} -> total + stat.size
+          {:error, _reason} -> total
+        end
+      end)
+
+    required = max(source_bytes * 2, 1_048_576)
     available = Keyword.get(opts, :available_bytes) || available_bytes(Path.dirname(destination))
 
     if is_integer(available) and available >= required,
@@ -223,43 +237,101 @@ defmodule Jidoka.Release.Backup do
     _exception -> 0
   end
 
-  defp vacuum_into(repo, destination) do
-    escaped = String.replace(destination, "'", "''")
-    Ecto.Adapters.SQL.query(repo, "VACUUM INTO '#{escaped}'", [])
+  defp snapshot(repo, database, destination) do
+    if sediment_repo?(repo) do
+      with true <- repo.config()[:pool_size] == 1 || {:error, :backup_requires_single_connection},
+           :ok <-
+             repo.checkout(fn ->
+               checkpoint_and_copy(repo, database, destination)
+             end) do
+        :ok
+      end
+    else
+      vacuum_into(repo, destination)
+    end
   end
 
-  defp scalar(connection, sql) do
-    with {:ok, statement} <- Exqlite.Sqlite3.prepare(connection, sql) do
+  defp checkpoint_and_copy(repo, database, destination) do
+    case Ecto.Adapters.SQL.query(repo, "PRAGMA wal_checkpoint(TRUNCATE)", []) do
+      {:ok, %{rows: [[0, _log_frames, _checkpointed_frames]]}} ->
+        File.cp(database, destination)
+
+      {:ok, %{rows: [[_busy, _log_frames, _checkpointed_frames]]}} ->
+        {:error, :backup_checkpoint_busy}
+
+      {:ok, _result} ->
+        {:error, :backup_checkpoint_failed}
+
+      {:error, _reason} = error ->
+        error
+    end
+  end
+
+  defp vacuum_into(repo, destination) do
+    escaped = String.replace(destination, "'", "''")
+
+    case Ecto.Adapters.SQL.query(repo, "VACUUM INTO '#{escaped}'", []) do
+      {:ok, _result} -> :ok
+      {:error, _reason} = error -> error
+    end
+  end
+
+  defp scalar(engine, connection, sql) do
+    with {:ok, statement} <- engine.prepare(connection, sql) do
       try do
-        case Exqlite.Sqlite3.step(connection, statement) do
+        case engine.step(connection, statement) do
           {:row, [value]} -> {:ok, value}
           _other -> {:error, :invalid_result}
         end
       after
-        Exqlite.Sqlite3.release(connection, statement)
+        engine.release(connection, statement)
       end
     end
   end
 
-  defp rows(connection, sql) do
-    with {:ok, statement} <- Exqlite.Sqlite3.prepare(connection, sql) do
+  defp rows(engine, connection, sql) do
+    with {:ok, statement} <- engine.prepare(connection, sql) do
       try do
-        collect_rows(connection, statement, [])
+        collect_rows(engine, connection, statement, [])
       after
-        Exqlite.Sqlite3.release(connection, statement)
+        engine.release(connection, statement)
       end
     end
   end
 
-  defp collect_rows(connection, statement, rows) do
-    case Exqlite.Sqlite3.step(connection, statement) do
-      {:row, row} -> collect_rows(connection, statement, [row | rows])
+  defp collect_rows(engine, connection, statement, rows) do
+    case engine.step(connection, statement) do
+      {:row, row} -> collect_rows(engine, connection, statement, [row | rows])
       :done -> {:ok, Enum.reverse(rows)}
       _other -> {:error, :invalid_result}
     end
   end
 
-  defp validation_opts(opts), do: Keyword.take(opts, [:validation])
+  defp validation_opts(repo, opts) do
+    opts
+    |> Keyword.take([:validation, :encryption, :experimental])
+    |> Keyword.put_new(:repo, repo)
+  end
+
+  defp validation_engine(opts) do
+    repo = Keyword.get(opts, :repo, Jidoka.Storage.repo())
+
+    if sediment_repo?(repo) do
+      config = repo.config()
+
+      open_opts =
+        [mode: :readonly]
+        |> Keyword.put(:encryption, Keyword.get(opts, :encryption, config[:encryption]))
+        |> Keyword.put(
+          :experimental,
+          Keyword.get(opts, :experimental, config[:experimental] || [])
+        )
+
+      {Sediment.Engine, open_opts}
+    else
+      {Exqlite.Sqlite3, [mode: :readonly]}
+    end
+  end
 
   defp default_destination(database) do
     root = database |> Path.dirname() |> Path.dirname()
@@ -272,7 +344,15 @@ defmodule Jidoka.Release.Backup do
     ])
   end
 
-  defp database_set(database), do: [database, database <> "-wal", database <> "-shm"]
+  defp database_set(database) do
+    [
+      database,
+      database <> "-wal",
+      database <> "-shm",
+      database <> "-tshm",
+      Path.rootname(database) <> ".db-log"
+    ]
+  end
 
   defp file_digest(path) do
     digest =
@@ -283,4 +363,9 @@ defmodule Jidoka.Release.Backup do
 
     Base.encode16(digest, case: :lower)
   end
+
+  defp sediment_repo?(repo),
+    do:
+      Code.ensure_loaded?(repo) and function_exported?(repo, :__adapter__, 0) and
+        repo.__adapter__() == Ecto.Adapters.Sediment
 end

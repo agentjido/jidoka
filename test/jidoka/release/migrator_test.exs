@@ -143,6 +143,8 @@ defmodule Jidoka.Release.MigratorTest do
     defp configure_repo(database) do
       Application.put_env(:jidoka, LifecycleRepo,
         database: database,
+        encryption: false,
+        experimental: [:index_method],
         pool_size: 1,
         timeout: 15_000,
         default_transaction_mode: :immediate,

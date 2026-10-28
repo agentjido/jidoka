@@ -103,8 +103,7 @@ defmodule Jidoka.Credentials.Vault do
   end
 
   defp load_key(opts) do
-    with :missing <- key_from_environment(),
-         :missing <- key_from_config(opts) do
+    with :missing <- key_from_config(opts) do
       case Keyword.get(opts, :target, Jidoka.Storage.target()) do
         :desktop -> load_desktop_key(opts)
         :server -> {:error, :jidoka_vault_key_missing}
@@ -116,13 +115,6 @@ defmodule Jidoka.Credentials.Vault do
     case :os.type() do
       {:unix, :darwin} -> {:error, :jidoka_keychain_key_missing}
       _type -> load_or_create_key(data_root(opts))
-    end
-  end
-
-  defp key_from_environment do
-    case System.get_env("JIDOKA_VAULT_KEY") do
-      value when is_binary(value) and value != "" -> decode_key(value)
-      _value -> :missing
     end
   end
 
@@ -140,7 +132,7 @@ defmodule Jidoka.Credentials.Vault do
 
   defp data_root(opts) do
     Keyword.get(opts, :data_root) ||
-      System.get_env("JIDO_HOME") ||
+      Application.get_env(:jidoka, :data_root) ||
       Path.join(System.user_home!(), ".jido")
   end
 

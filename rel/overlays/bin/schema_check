@@ -1,6 +1,8 @@
 #!/bin/sh
 set -eu
 
-release_root="${RELEASE_ROOT:-$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)}"
-target="${JIDOKA_TARGET:?JIDOKA_TARGET must be desktop or server}"
-exec "$release_root/bin/jidoka_${target}" eval 'Jidoka.Release.schema_check()'
+script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
+release_root="${RELEASE_ROOT:-$(CDPATH= cd -- "$script_dir/.." && pwd)}"
+. "$script_dir/jidoka_release"
+jidoka_release_resolve "$release_root"
+exec "$JIDOKA_RELEASE_EXECUTABLE" eval 'Jidoka.Release.schema_check()'

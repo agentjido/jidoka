@@ -28,7 +28,7 @@ defmodule Jidoka.Release.DataLock do
 
   defp lock_path(database, opts) do
     data_root =
-      Keyword.get(opts, :data_root) || System.get_env("JIDO_HOME") ||
+      Keyword.get(opts, :data_root) || Application.get_env(:jidoka, :data_root) ||
         database |> Path.dirname() |> Path.dirname()
 
     data_root
@@ -66,8 +66,8 @@ defmodule Jidoka.Release.DataLock do
   end
 
   defp inherited?(lock_path) do
-    with ^lock_path <- System.get_env("JIDOKA_DATA_LOCK_PATH"),
-         owner when is_binary(owner) <- System.get_env("JIDOKA_DATA_LOCK_OWNER"),
+    with %{path: ^lock_path, owner: owner} when is_binary(owner) <-
+           Application.get_env(:jidoka, :release_data_lock),
          {:ok, saved_owner} <- read_owner(lock_path) do
       owner == saved_owner
     else

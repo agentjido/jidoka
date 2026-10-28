@@ -1,7 +1,6 @@
 defmodule Jidoka.Storage.SchemaContractTest do
   use ExUnit.Case, async: false
 
-  alias Jido.Persistence.Ecto, as: JidoEcto
   alias Jido.Persistence.Store, as: PersistenceStore
   alias Jidoka.Accounts.{Token, User}
   alias Jidoka.Accounts.Domain, as: AccountsDomain
@@ -145,10 +144,9 @@ defmodule Jidoka.Storage.SchemaContractTest do
 
     key = <<0, 1, 2, 3>>
     value = <<255, 0, 7, 9>>
-    assert :ok = JidoEcto.put(key, value, repo: repo)
-    assert {:ok, ^value} = JidoEcto.get(key, repo: repo)
-
     persistence = Jidoka.Storage.persistence()
+
+    assert :ok = PersistenceStore.compare_and_swap(persistence, key, :not_found, value)
     assert {:ok, ^value, {:token, token}} = PersistenceStore.read(persistence, key)
 
     next_value = <<255, 0, 8, 9>>
@@ -156,7 +154,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
     assert :ok =
              PersistenceStore.compare_and_swap(persistence, key, {:token, token}, next_value)
 
-    assert {:ok, ^next_value} = JidoEcto.get(key, repo: repo)
+    assert {:ok, ^next_value, {:token, _token}} = PersistenceStore.read(persistence, key)
   end
 
   test "the selected database rejects invalid Actor version and readiness values", %{repo: repo} do
@@ -490,6 +488,35 @@ defmodule Jidoka.Storage.SchemaContractTest do
   end
 
   defp normalize_columns(tables) do
-    Map.new(tables, fn {table, columns} -> {table, Enum.sort(columns)} end)
+    Map.new(tables, fn {table, columns} ->
+      normalized =
+        Enum.map(columns, fn {name, type, not_null, default, primary_key} ->
+          {name, type, not_null, normalize_sqlite_default(default), primary_key}
+        end)
+
+      {table, Enum.sort(normalized)}
+    end)
   end
+
+  defp normalize_sqlite_default(nil), do: nil
+
+  defp normalize_sqlite_default(default) do
+    default
+    |> String.trim()
+    |> strip_default_parentheses()
+    |> String.downcase()
+  end
+
+  defp strip_default_parentheses("(" <> rest) do
+    if String.ends_with?(rest, ")") do
+      rest
+      |> String.slice(0, byte_size(rest) - 1)
+      |> String.trim()
+      |> strip_default_parentheses()
+    else
+      "(" <> rest
+    end
+  end
+
+  defp strip_default_parentheses(default), do: default
 end
