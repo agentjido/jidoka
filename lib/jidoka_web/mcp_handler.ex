@@ -6,7 +6,8 @@ defmodule JidokaWeb.MCPHandler do
   tool that executes a Jido Connect catalog item.
   """
 
-  use ExMCP.Server.Handler
+  use Arbor.MCP.Server.Handler
+  use Arbor.MCP.Server.DSL, name: "jidoka", version: "0.1.0"
 
   alias Jidoka.Accounts.{Scope, User}
   alias Jidoka.MCP.Catalog
@@ -81,37 +82,45 @@ defmodule JidokaWeb.MCPHandler do
   @doc false
   def request_options(conn, _request), do: [scope: conn.assigns.current_scope]
 
+  @doc false
+  def principal_id(conn, _request, _token_info), do: conn.assigns.current_user.id
+
   @impl GenServer
-  def init(scope: %Scope{user: %User{}} = scope), do: {:ok, %{scope: scope}}
+  def init(_args), do: {:ok, %{}}
 
-  def init(_opts), do: {:stop, :missing_authenticated_scope}
-
-  @impl ExMCP.Server.Handler
-  def handle_initialize(params, state) do
-    result =
-      ExMCP.Protocol.Initialize.build_initialize_result(params, %{
-        serverInfo: %{name: "jidoka", version: app_version()},
-        capabilities: %{tools: %{listChanged: false}}
-      })
-
-    {:ok, result, state}
+  @impl Arbor.MCP.Server.Handler
+  def handle_list_tools(_cursor, state) do
+    with_authenticated_scope(state, fn state -> {:ok, @tools, nil, state} end)
   end
 
-  @impl ExMCP.Server.Handler
-  def handle_list_tools(_cursor, state), do: {:ok, @tools, nil, state}
+  @impl Arbor.MCP.Server.Handler
+  def handle_call_tool(name, arguments, state) do
+    with_authenticated_scope(state, fn state -> call_tool(name, arguments, state) end)
+  end
 
-  @impl ExMCP.Server.Handler
-  def handle_call_tool("catalog.list", arguments, state),
+  defp call_tool("catalog.list", arguments, state),
     do: reply(Catalog.list(arguments), state)
 
-  def handle_call_tool("catalog.search", arguments, state),
+  defp call_tool("catalog.search", arguments, state),
     do: reply(Catalog.search(arguments), state)
 
-  def handle_call_tool("catalog.get", arguments, state),
+  defp call_tool("catalog.get", arguments, state),
     do: reply(Catalog.get(arguments), state)
 
-  def handle_call_tool(name, _arguments, state) do
+  defp call_tool(name, _arguments, state) do
     reply({:error, %{code: "unknown_tool", message: "Unknown tool: #{name}"}}, state)
+  end
+
+  defp with_authenticated_scope(state, fun) do
+    case Arbor.MCP.Server.Context.current() do
+      %Arbor.MCP.Server.RequestContext{
+        application_context: [scope: %Scope{user: %User{account_slot: "owner"}}]
+      } ->
+        fun.(state)
+
+      _missing_scope ->
+        {:error, "Authenticated MCP scope is required.", state}
+    end
   end
 
   defp reply({:ok, payload}, state) do
@@ -128,12 +137,5 @@ defmodule JidokaWeb.MCPHandler do
        content: [%{type: "text", text: Jason.encode!(error)}],
        isError: true
      }, state}
-  end
-
-  defp app_version do
-    case Application.spec(:jidoka, :vsn) do
-      nil -> "0.1.0"
-      version -> to_string(version)
-    end
   end
 end

@@ -56,12 +56,13 @@ defmodule JidokaWeb.Router do
   scope "/api" do
     pipe_through [:api, :mcp_api]
 
-    forward "/mcp", ExMCP.HttpPlug,
-      handler: JidokaWeb.MCPHandler,
+    forward "/mcp", Arbor.MCP.HttpPlug,
+      runtime: Jidoka.MCP.Runtime,
       handler_opts: {JidokaWeb.MCPHandler, :request_options, []},
+      principal_id: {JidokaWeb.MCPHandler, :principal_id, []},
       protocol_mode: :prefer_modern,
       server_info: %{name: "jidoka", version: "0.1.0"},
-      handler_call_timeout: 10_000
+      allowed_hosts: :any
   end
 
   # Enable LiveDashboard and Swoosh mailbox preview in development

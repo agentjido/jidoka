@@ -4,6 +4,7 @@ defmodule JidokaWeb.MCPHandlerTest do
   alias Jidoka.Accounts.{Scope, User}
   alias Jidoka.Authentication.MCP
   alias JidokaWeb.MCPHandler
+  alias Arbor.MCP.Server.{Context, RequestContext}
 
   @moduletag authenticated: false
 
@@ -29,7 +30,7 @@ defmodule JidokaWeb.MCPHandlerTest do
 
     assert %{"error" => %{"code" => "unauthorized"}} = json_response(invalid_conn, 401)
 
-    user = register_user()
+    user = register_owner()
     assert {:ok, token} = MCP.issue_token(user)
     assert :ok = MCP.revoke_token(token)
 
@@ -42,7 +43,7 @@ defmodule JidokaWeb.MCPHandlerTest do
   end
 
   test "POST /api/mcp rejects a user bearer token without the MCP scope", %{conn: conn} do
-    user = register_user()
+    user = register_owner()
 
     assert {:ok, token, _claims} =
              AshAuthentication.Jwt.token_for_user(
@@ -60,7 +61,7 @@ defmodule JidokaWeb.MCPHandlerTest do
   end
 
   test "POST /api/mcp publishes only read-only catalog tools", %{conn: conn} do
-    user = register_user()
+    user = register_owner()
     assert {:ok, token} = MCP.issue_token(user)
 
     conn =
@@ -91,8 +92,44 @@ defmodule JidokaWeb.MCPHandlerTest do
     refute Enum.any?(tools, &(&1["name"] in ["catalog.call", "catalog.execute"]))
   end
 
+  test "POST /api/mcp supports ArborMCP modern discovery and stateless tools", %{conn: conn} do
+    user = register_owner()
+    assert {:ok, token} = MCP.issue_token(user)
+
+    conn =
+      conn
+      |> put_bearer(token)
+      |> put_req_header("mcp-protocol-version", "2026-07-28")
+      |> put_req_header("mcp-method", "server/discover")
+      |> post_mcp(request(1, "server/discover", modern_params()))
+
+    assert %{
+             "result" => %{
+               "supportedVersions" => versions,
+               "_meta" => %{
+                 "io.modelcontextprotocol/serverInfo" => %{"name" => "jidoka"}
+               }
+             }
+           } = json_response(conn, 200)
+
+    assert "2026-07-28" in versions
+    assert get_resp_header(conn, "mcp-session-id") == []
+
+    conn =
+      build_conn()
+      |> put_bearer(token)
+      |> put_req_header("mcp-protocol-version", "2026-07-28")
+      |> put_req_header("mcp-method", "tools/list")
+      |> post_mcp(request(2, "tools/list", modern_params()))
+
+    assert %{"result" => %{"tools" => tools}} = json_response(conn, 200)
+
+    assert Enum.sort(Enum.map(tools, & &1["name"])) ==
+             Enum.sort(["catalog.list", "catalog.search", "catalog.get"])
+  end
+
   test "POST /api/mcp accepts the case-insensitive bearer scheme", %{conn: conn} do
-    user = register_user()
+    user = register_owner()
     assert {:ok, token} = MCP.issue_token(user)
 
     conn =
@@ -107,8 +144,12 @@ defmodule JidokaWeb.MCPHandlerTest do
   test "the catalog list tool returns structured catalog data" do
     assert {:ok, state} = MCPHandler.init(scope: test_scope())
 
-    assert {:ok, %{structuredContent: payload}, ^state} =
-             MCPHandler.handle_call_tool("catalog.list", %{"limit" => 2}, state)
+    result =
+      with_test_context(fn ->
+        MCPHandler.handle_call_tool("catalog.list", %{"limit" => 2}, state)
+      end)
+
+    assert {:ok, %{structuredContent: payload}, ^state} = result
 
     assert %{"items" => [_, _], "limit" => 2, "total" => total} = payload
     assert total >= 2
@@ -117,8 +158,12 @@ defmodule JidokaWeb.MCPHandlerTest do
   test "unknown tools return an MCP tool error" do
     assert {:ok, state} = MCPHandler.init(scope: test_scope())
 
-    assert {:ok, %{isError: true, content: [%{text: json}]}, ^state} =
-             MCPHandler.handle_call_tool("catalog.execute", %{}, state)
+    result =
+      with_test_context(fn ->
+        MCPHandler.handle_call_tool("catalog.execute", %{}, state)
+      end)
+
+    assert {:ok, %{isError: true, content: [%{text: json}]}, ^state} = result
 
     assert %{"code" => "unknown_tool"} = Jason.decode!(json)
   end
@@ -129,9 +174,22 @@ defmodule JidokaWeb.MCPHandlerTest do
 
   defp initialize_params do
     %{
-      "protocolVersion" => ExMCP.protocol_version(),
+      "protocolVersion" => "2025-11-25",
       "capabilities" => %{},
       "clientInfo" => %{"name" => "jidoka-test", "version" => "1.0.0"}
+    }
+  end
+
+  defp modern_params do
+    %{
+      "_meta" => %{
+        "io.modelcontextprotocol/protocolVersion" => "2026-07-28",
+        "io.modelcontextprotocol/clientCapabilities" => %{},
+        "io.modelcontextprotocol/clientInfo" => %{
+          "name" => "jidoka-modern-test",
+          "version" => "1.0.0"
+        }
+      }
     }
   end
 
@@ -144,15 +202,22 @@ defmodule JidokaWeb.MCPHandlerTest do
   defp put_bearer(conn, token),
     do: put_req_header(conn, "authorization", "Bearer #{token}")
 
-  defp register_user do
+  defp register_owner do
     strategy = AshAuthentication.Info.strategy!(User, Jidoka.Authentication.strategy())
 
-    {:ok, user} =
-      AshAuthentication.Strategy.action(strategy, :register, %{
-        "email" => "owner-#{System.unique_integer([:positive])}@example.test",
-        "password" => "correct horse battery staple",
-        "password_confirmation" => "correct horse battery staple"
-      })
+    params = %{
+      "email" => "owner-#{System.unique_integer([:positive])}@example.test",
+      "password" => "correct horse battery staple"
+    }
+
+    params =
+      if strategy.confirmation_required? do
+        Map.put(params, "password_confirmation", "correct horse battery staple")
+      else
+        params
+      end
+
+    {:ok, user} = AshAuthentication.Strategy.action(strategy, :register, params)
 
     user
   end
@@ -162,5 +227,17 @@ defmodule JidokaWeb.MCPHandlerTest do
       profile: Jidoka.Authentication.profile(),
       user: %User{id: "test-user", account_slot: "owner"}
     }
+  end
+
+  defp with_test_context(fun) do
+    context = %RequestContext{
+      method: "tools/call",
+      request_id: 1,
+      request?: true,
+      era: :modern,
+      application_context: [scope: test_scope()]
+    }
+
+    Context.with_context(context, fun)
   end
 end

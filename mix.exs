@@ -53,20 +53,19 @@ defmodule Jidoka.MixProject do
       # Local Jido packages
       {:jido, path: "../jido", override: true},
       {:jido_ai, path: "../jido_ai"},
-      # Planned integrations. Enable each entry when its current branch compiles
-      # against the local Jido V3 packages.
+      # Integrations
       # {:jido_browser, path: "../jido_browser"},
       # {:jido_cluster, path: "../jido_cluster"},
-      {:jido_connect, path: "../../proj_jido_integration/jido_connect/apps/jido_connect"},
-      # {:jido_harness, path: "../../proj_jido_harness/jido_harness"},
+      {:jido_connect,
+       github: "agentjido/jido_connect", branch: "release/3.0", sparse: "apps/jido_connect"},
+      {:jido_harness, github: "agentjido/jido_harness", branch: "main"},
+      {:arbor_mcp, "== 2.0.0-rc.6"},
       # {:dasp_ex, path: "../dasp/clients/elixir"},
 
       # Shared source overrides for the local Jido packages
       {:jido_action, path: "../jido_action", override: true},
       {:jido_signal, path: "../jido_signal", override: true},
       {:runic, "~> 0.1.0-alpha.13", override: true},
-      {:cowlib,
-       github: "ninenines/cowlib", ref: "4401b858f2229abb3ea115c60924f6c77e5f8aa3", override: true},
       {:zoi,
        git: "https://github.com/mikehostetler/zoi.git",
        ref: "2fff2a23e23e7ac0b26f62f49bbc1b12f7818ac9",

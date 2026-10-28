@@ -17,10 +17,17 @@ defmodule JidokaWeb.Plugs.MCPBearerAuth do
   def call(conn, _opts) do
     with {:ok, token} <- bearer_token(conn),
          {:ok, %Scope{} = scope} <- MCP.authenticate(token) do
+      auth_info = %Arbor.MCP.Server.AuthInfo{
+        subject: scope.user.id,
+        scopes: [MCP.scope()],
+        claims: %{"scope" => MCP.scope(), "sub" => scope.user.id}
+      }
+
       conn
       |> assign(:current_user, scope.user)
       |> assign(:current_scope, scope)
       |> Ash.PlugHelpers.set_actor(scope.user)
+      |> Arbor.MCP.HttpPlug.put_auth_info(auth_info)
     else
       _error -> unauthorized(conn)
     end
