@@ -46,6 +46,8 @@ defmodule Jidoka.Accounts.User do
         password :desktop_password do
           identity_field(:email)
           hashed_password_field(:hashed_password)
+          confirmation_required?(false)
+          register_action_name(:create_account)
           sign_in_tokens_enabled?(true)
         end
       else
@@ -60,6 +62,11 @@ defmodule Jidoka.Accounts.User do
 
   actions do
     defaults([:read])
+
+    update :complete_onboarding do
+      accept([])
+      change(set_attribute(:onboarding_completed_at, &DateTime.utc_now/0))
+    end
 
     read :get_by_subject do
       description("Get a user from an AshAuthentication subject claim.")
@@ -93,6 +100,11 @@ defmodule Jidoka.Accounts.User do
     attribute :hashed_password, :string do
       allow_nil?(false)
       sensitive?(true)
+    end
+
+    attribute :onboarding_completed_at, :utc_datetime_usec do
+      public?(true)
+      writable?(false)
     end
 
     create_timestamp(:inserted_at)

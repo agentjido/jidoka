@@ -41,6 +41,16 @@ defmodule JidokaWeb.ConnCase do
 
   @doc "Registers the one test user and stores its AshAuthentication token in the session."
   def register_and_log_in_user(conn) do
+    {:ok, user} = register_incomplete_user()
+    {:ok, user} = Jidoka.Accounts.complete_onboarding(user)
+
+    conn
+    |> Phoenix.ConnTest.init_test_session(%{})
+    |> AshAuthentication.Phoenix.Plug.store_in_session(user)
+  end
+
+  @doc "Registers the one test user without completing onboarding."
+  def register_incomplete_user do
     strategy =
       AshAuthentication.Info.strategy!(
         Jidoka.Accounts.User,
@@ -49,15 +59,18 @@ defmodule JidokaWeb.ConnCase do
 
     email = "owner-#{System.unique_integer([:positive])}@example.test"
 
-    {:ok, user} =
-      AshAuthentication.Strategy.action(strategy, :register, %{
-        "email" => email,
-        "password" => "correct horse battery staple",
-        "password_confirmation" => "correct horse battery staple"
-      })
+    params = %{
+      "email" => email,
+      "password" => "correct horse battery staple"
+    }
 
-    conn
-    |> Phoenix.ConnTest.init_test_session(%{})
-    |> AshAuthentication.Phoenix.Plug.store_in_session(user)
+    params =
+      if strategy.confirmation_required? do
+        Map.put(params, "password_confirmation", "correct horse battery staple")
+      else
+        params
+      end
+
+    AshAuthentication.Strategy.action(strategy, :register, params)
   end
 end

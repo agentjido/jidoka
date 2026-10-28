@@ -15,10 +15,21 @@ defmodule JidokaWeb.AuthenticationTest do
            |> get(Jidoka.Authentication.sign_in_path())
            |> html_response(200) =~ "Sign in"
 
-    assert conn
-           |> recycle()
-           |> get(Jidoka.Authentication.register_path())
-           |> html_response(200) =~ "Register"
+    register_html =
+      conn
+      |> recycle()
+      |> get(Jidoka.Authentication.register_path())
+      |> html_response(200)
+
+    assert register_html =~ "Continue"
+    assert register_html =~ ~s(type="email")
+    assert register_html =~ ~s(type="password")
+
+    if Jidoka.Authentication.profile() == :desktop do
+      refute register_html =~ "password_confirmation"
+    else
+      assert register_html =~ "password_confirmation"
+    end
   end
 
   test "an authenticated session can open protected LiveViews", %{conn: conn} do
@@ -26,5 +37,39 @@ defmodule JidokaWeb.AuthenticationTest do
 
     assert {:ok, _view, html} = live(conn, ~p"/actors")
     assert html =~ "Your agents"
+  end
+
+  test "the sign-in callback sends an incomplete desktop account to onboarding", %{conn: conn} do
+    {:ok, user} = JidokaWeb.ConnCase.register_incomplete_user()
+
+    conn =
+      conn
+      |> init_test_session(%{})
+      |> JidokaWeb.AuthController.success(
+        {Jidoka.Authentication.strategy(), :sign_in},
+        user,
+        nil
+      )
+
+    expected_path =
+      if Jidoka.Authentication.profile() == :desktop, do: ~p"/onboarding", else: ~p"/actors"
+
+    assert redirected_to(conn) == expected_path
+  end
+
+  test "an incomplete desktop account cannot bypass onboarding", %{conn: conn} do
+    {:ok, user} = JidokaWeb.ConnCase.register_incomplete_user()
+
+    conn =
+      conn
+      |> init_test_session(%{})
+      |> AshAuthentication.Phoenix.Plug.store_in_session(user)
+
+    if Jidoka.Authentication.profile() == :desktop do
+      assert {:error, {:redirect, %{to: path}}} = live(conn, ~p"/actors")
+      assert path == ~p"/onboarding"
+    else
+      assert {:ok, _view, _html} = live(conn, ~p"/actors")
+    end
   end
 end

@@ -54,12 +54,19 @@ defmodule Jidoka.Authentication.MCPTest do
   defp register_user do
     strategy = AshAuthentication.Info.strategy!(User, Jidoka.Authentication.strategy())
 
-    {:ok, user} =
-      AshAuthentication.Strategy.action(strategy, :register, %{
-        "email" => "owner-#{System.unique_integer([:positive])}@example.test",
-        "password" => "correct horse battery staple",
-        "password_confirmation" => "correct horse battery staple"
-      })
+    params = %{
+      "email" => "owner-#{System.unique_integer([:positive])}@example.test",
+      "password" => "correct horse battery staple"
+    }
+
+    params =
+      if strategy.confirmation_required? do
+        Map.put(params, "password_confirmation", "correct horse battery staple")
+      else
+        params
+      end
+
+    {:ok, user} = AshAuthentication.Strategy.action(strategy, :register, params)
 
     user
   end

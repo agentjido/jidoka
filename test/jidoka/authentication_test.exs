@@ -25,11 +25,19 @@ defmodule Jidoka.AuthenticationTest do
   end
 
   defp register(strategy, email) do
-    AshAuthentication.Strategy.action(strategy, :register, %{
+    params = %{
       "email" => email,
-      "password" => "correct horse battery staple",
-      "password_confirmation" => "correct horse battery staple"
-    })
+      "password" => "correct horse battery staple"
+    }
+
+    params =
+      if strategy.confirmation_required? do
+        Map.put(params, "password_confirmation", "correct horse battery staple")
+      else
+        params
+      end
+
+    AshAuthentication.Strategy.action(strategy, :register, params)
   end
 
   defp expected_strategy(:desktop), do: :desktop_password

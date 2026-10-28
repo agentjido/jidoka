@@ -47,7 +47,6 @@ defmodule Jidoka.Credentials.ProviderCredential do
       allow_nil?(false)
       primary_key?(true)
       public?(true)
-      constraints(one_of: [:anthropic, :google, :groq, :openai])
     end
 
     attribute :api_key, :string do

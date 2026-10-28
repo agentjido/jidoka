@@ -81,6 +81,13 @@ defmodule Jidoka.CredentialsTest do
              Enum.find(Credentials.statuses(), &(&1.id == :groq))
   end
 
+  test "uses the LLMDB catalog for supported remote providers" do
+    assert {:ok, provider} = Credentials.fetch_provider("mistral")
+    assert provider.name == "Mistral"
+    assert provider.model_count > 0
+    assert {:error, :unsupported_provider} = Credentials.fetch_provider("not-a-provider")
+  end
+
   test "the vault rejects modified ciphertext and stays available" do
     ciphertext = Vault.encrypt!("sensitive value")
     last = byte_size(ciphertext) - 1

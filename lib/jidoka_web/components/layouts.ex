@@ -39,6 +39,10 @@ defmodule JidokaWeb.Layouts do
     default: false,
     doc: "whether the agent library is collapsed"
 
+  attr :onboarding, :boolean,
+    default: false,
+    doc: "whether to render the focused onboarding shell"
+
   slot :inner_block, required: true
 
   def app(assigns) do
@@ -75,7 +79,7 @@ defmodule JidokaWeb.Layouts do
     </header>
 
     <header
-      :if={!@agent_workspace}
+      :if={!@agent_workspace && !@onboarding}
       class="navbar border-b border-base-300 bg-base-100 px-4 sm:px-6 lg:px-8"
     >
       <div class="mx-auto flex w-full max-w-screen-2xl items-center justify-between">
@@ -117,12 +121,17 @@ defmodule JidokaWeb.Layouts do
       </div>
     </header>
 
-    <main class={if(@agent_workspace, do: "jidoka-workspace-main", else: "px-4 py-6 sm:px-6 lg:px-8")}>
+    <main class={[
+      @agent_workspace && "jidoka-workspace-main",
+      !@agent_workspace && !@onboarding && "px-4 py-6 sm:px-6 lg:px-8",
+      @onboarding && "min-h-screen bg-base-200 px-4 py-8 sm:px-6 sm:py-12"
+    ]}>
       <div class={
-        if(@agent_workspace,
-          do: "jidoka-workspace-content",
-          else: "mx-auto max-w-screen-2xl space-y-4"
-        )
+        cond do
+          @agent_workspace -> "jidoka-workspace-content"
+          @onboarding -> "mx-auto max-w-3xl"
+          true -> "mx-auto max-w-screen-2xl space-y-4"
+        end
       }>
         {render_slot(@inner_block)}
       </div>

@@ -3,8 +3,8 @@ defmodule JidokaWeb.AuthController do
   use AshAuthentication.Phoenix.Controller
 
   @impl true
-  def success(conn, _activity, user, _token) do
-    return_to = get_session(conn, :return_to) || ~p"/actors"
+  def success(conn, activity, user, _token) do
+    return_to = return_to(conn, activity, user)
 
     conn
     |> delete_session(:return_to)
@@ -26,4 +26,14 @@ defmodule JidokaWeb.AuthController do
     |> clear_session(:jidoka)
     |> redirect(to: Jidoka.Authentication.sign_in_path())
   end
+
+  defp return_to(conn, _activity, user) when is_struct(user, Jidoka.Accounts.User) do
+    if Jidoka.Accounts.onboarding_required?(user) do
+      ~p"/onboarding"
+    else
+      get_session(conn, :return_to) || ~p"/actors"
+    end
+  end
+
+  defp return_to(conn, _activity, _user), do: get_session(conn, :return_to) || ~p"/actors"
 end

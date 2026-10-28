@@ -1,0 +1,214 @@
+<Layouts.app flash={@flash} current_scope={@current_scope} onboarding={true}>
+  <div id="onboarding" class="space-y-6">
+    <header class="flex items-center justify-between gap-4">
+      <.link navigate={~p"/actors"} class="flex items-center gap-3 text-base-content">
+        <span class="grid size-9 place-items-center rounded-lg bg-neutral font-mono text-sm font-bold text-neutral-content">
+          J
+        </span>
+        <span class="font-semibold tracking-tight">Jidoka</span>
+      </.link>
+      <div class="flex items-center gap-2 text-xs font-medium text-base-content/55">
+        <span class="size-2 rounded-full bg-success"></span>
+        <span class="size-2 rounded-full bg-primary"></span>
+        <span>Step 2 of 2</span>
+      </div>
+    </header>
+
+    <div>
+      <p class="text-sm font-medium text-primary">Connect AI</p>
+      <h1 class="mt-1 text-3xl font-semibold tracking-tight sm:text-4xl">
+        Choose how Jidoka thinks
+      </h1>
+      <p class="mt-3 max-w-2xl text-base text-base-content/60">
+        Use a tool that is already on this computer, or add a key for a remote provider.
+      </p>
+    </div>
+
+    <section
+      id="local-ai-connections"
+      class="rounded-2xl border border-base-300 bg-base-100 shadow-sm"
+    >
+      <div class="flex items-start justify-between gap-4 border-b border-base-300 px-5 py-4 sm:px-6">
+        <div>
+          <h2 class="font-semibold">On this computer</h2>
+          <p class="mt-1 text-sm text-base-content/55">Coding clients and local model servers.</p>
+        </div>
+        <button
+          id="rescan-ai-connections"
+          type="button"
+          phx-click="rescan"
+          disabled={@scanning}
+          class="btn btn-ghost btn-sm"
+        >
+          <.icon
+            name="hero-arrow-path"
+            class={["size-4", @scanning && "motion-safe:animate-spin"]}
+          /> Scan
+        </button>
+      </div>
+
+      <div class="p-5 sm:p-6">
+        <div
+          :if={@scanning}
+          id="ai-scan-loading"
+          class="flex items-center gap-3 py-3 text-sm text-base-content/60"
+        >
+          <span class="loading loading-spinner loading-sm text-primary"></span>
+          Checking Harness clients and local models…
+        </div>
+
+        <div
+          :if={!@scanning && local_connections(@scan) == []}
+          id="no-local-ai-connections"
+          class="rounded-xl border border-dashed border-base-300 bg-base-200/50 px-4 py-5 text-sm text-base-content/60"
+        >
+          No local AI connection was found. You can add a remote provider below.
+        </div>
+
+        <div
+          :if={!@scanning && local_connections(@scan) != []}
+          id="detected-ai-connections"
+          class="grid gap-3 sm:grid-cols-2"
+        >
+          <article
+            :for={connection <- local_connections(@scan)}
+            id={"connection-#{connection.id}"}
+            class="flex items-center gap-3 rounded-xl border border-base-300 p-4"
+          >
+            <span class="grid size-10 shrink-0 place-items-center rounded-lg bg-success/10 text-success">
+              <.icon name="hero-command-line" class="size-5" />
+            </span>
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center justify-between gap-2">
+                <h3 class="truncate text-sm font-semibold">{connection.name}</h3>
+                <span class="badge badge-success badge-sm">{connection_status(connection)}</span>
+              </div>
+              <p class="mt-1 truncate text-xs text-base-content/50">
+                {connection_detail(connection)}
+              </p>
+            </div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section
+      id="remote-ai-providers"
+      class="rounded-2xl border border-base-300 bg-base-100 shadow-sm"
+    >
+      <div class="border-b border-base-300 px-5 py-4 sm:px-6">
+        <h2 class="font-semibold">Remote provider</h2>
+        <p class="mt-1 text-sm text-base-content/55">
+          Add an API key. Jidoka encrypts it before storage.
+        </p>
+      </div>
+
+      <div class="space-y-5 p-5 sm:p-6">
+        <div
+          :if={@configured_providers != []}
+          id="configured-ai-providers"
+          class="flex flex-wrap gap-2"
+        >
+          <span
+            :for={provider <- @configured_providers}
+            id={"configured-provider-#{provider.id}"}
+            class="inline-flex items-center gap-2 rounded-full border border-success/30 bg-success/10 px-3 py-1.5 text-sm"
+          >
+            <span class="size-1.5 rounded-full bg-success"></span>
+            {provider.name}
+            <span class="text-xs text-base-content/50">{provider_status(provider.source)}</span>
+          </span>
+        </div>
+
+        <div :if={is_nil(@selected_provider)} class="space-y-4">
+          <.form for={@search_form} id="provider-search-form" phx-change="search-providers">
+            <.input
+              field={@search_form[:query]}
+              type="search"
+              label="Find a provider"
+              placeholder="OpenAI, Anthropic, Google…"
+              phx-debounce="150"
+              autocomplete="off"
+            />
+          </.form>
+
+          <div id="provider-search-results" class="grid gap-2 sm:grid-cols-2">
+            <button
+              :for={provider <- @provider_results}
+              id={"select-provider-#{provider.id}"}
+              type="button"
+              phx-click="select-provider"
+              phx-value-provider={provider.id}
+              class="group flex items-center justify-between rounded-xl border border-base-300 px-4 py-3 text-left transition hover:border-primary hover:bg-primary/5"
+            >
+              <span>
+                <span class="block text-sm font-semibold">{provider.name}</span>
+                <span class="mt-0.5 block text-xs text-base-content/45">
+                  {provider.model_count} models in the catalog
+                </span>
+              </span>
+              <.icon
+                name="hero-chevron-right"
+                class="size-4 text-base-content/30 transition group-hover:translate-x-0.5 group-hover:text-primary"
+              />
+            </button>
+          </div>
+        </div>
+
+        <div
+          :if={@selected_provider}
+          id="selected-provider"
+          class="rounded-xl border border-primary/30 bg-primary/5 p-4 sm:p-5"
+        >
+          <div class="mb-4 flex items-start justify-between gap-4">
+            <div>
+              <h3 class="font-semibold">{@selected_provider.name}</h3>
+              <p class="mt-1 text-xs text-base-content/50">{@selected_provider.env_var}</p>
+            </div>
+            <button
+              id="cancel-provider"
+              type="button"
+              phx-click="cancel-provider"
+              class="btn btn-ghost btn-sm btn-square"
+              aria-label="Choose another provider"
+            >
+              <.icon name="hero-x-mark" class="size-4" />
+            </button>
+          </div>
+
+          <.form
+            for={@provider_form}
+            id="provider-key-form"
+            phx-submit="save-provider"
+            class="space-y-3"
+          >
+            <.input field={@provider_form[:provider]} type="hidden" />
+            <.input
+              field={@provider_form[:api_key]}
+              type="password"
+              label="API key"
+              placeholder="Paste key"
+              required
+              autocomplete="new-password"
+              spellcheck="false"
+            />
+            <button type="submit" class="btn btn-primary w-full sm:w-auto">Save key</button>
+          </.form>
+        </div>
+      </div>
+    </section>
+
+    <footer class="flex items-center justify-between gap-4 pb-4">
+      <p class="text-xs text-base-content/45">You need one available connection.</p>
+      <button
+        id="finish-onboarding"
+        type="button"
+        phx-click="continue"
+        disabled={!can_continue?(@configured_providers, @scan)}
+        class="btn btn-primary min-w-32"
+      >
+        Continue <.icon name="hero-arrow-right" class="size-4" />
+      </button>
+    </footer>
+  </div>
+</Layouts.app>

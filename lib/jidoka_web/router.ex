@@ -37,6 +37,10 @@ defmodule JidokaWeb.Router do
       path: @sign_in_path,
       register_path: @register_path,
       auth_routes_prefix: @auth_routes_prefix,
+      overrides: [
+        JidokaWeb.AuthOverrides,
+        AshAuthentication.Phoenix.Overrides.DaisyUI
+      ],
       on_mount: [{JidokaWeb.LiveUserAuth, :live_no_user}]
     )
 
@@ -49,6 +53,7 @@ defmodule JidokaWeb.Router do
       live "/actions", ActionWorkbenchLive, :index
       live "/actions/:action", ActionWorkbenchLive, :show
       live "/system", SystemWorkbenchLive, :index
+      live "/onboarding", OnboardingLive, :index
       live "/settings", SettingsLive, :index
     end
   end

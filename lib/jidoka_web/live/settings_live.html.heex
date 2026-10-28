@@ -4,11 +4,81 @@
       <p class="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-primary">
         Settings
       </p>
-      <h1 class="text-2xl font-semibold tracking-tight">Model provider keys</h1>
+      <h1 class="text-2xl font-semibold tracking-tight">Models</h1>
       <p class="mt-2 max-w-2xl text-sm text-base-content/65">
-        Jidoka encrypts saved keys before it writes them to the database. It never shows a saved key again.
+        Use a local model server or connect a remote provider with an API key.
       </p>
     </header>
+
+    <section
+      id="local-models"
+      class="rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm"
+    >
+      <header class="flex items-start justify-between gap-4">
+        <div>
+          <h2 class="text-lg font-semibold">Local models</h2>
+          <p class="mt-1 text-sm text-base-content/60">
+            Jidoka checks model servers on this computer. No API key is required.
+          </p>
+        </div>
+        <button
+          id="rescan-local-models"
+          type="button"
+          phx-click="rescan-local-models"
+          disabled={@scanning}
+          class="btn btn-ghost btn-sm"
+        >
+          <.icon
+            name="hero-arrow-path"
+            class={["size-4", @scanning && "motion-safe:animate-spin"]}
+          /> Scan
+        </button>
+      </header>
+
+      <div class="mt-4 grid gap-3 sm:grid-cols-2">
+        <article
+          :for={model <- local_models(@scan)}
+          id={"local-model-#{model.id}"}
+          class="rounded-xl border border-base-300 p-4"
+        >
+          <div class="flex items-start justify-between gap-3">
+            <div class="flex min-w-0 items-center gap-3">
+              <span class="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
+                <.icon name="hero-cpu-chip" class="size-5" />
+              </span>
+              <div class="min-w-0">
+                <h3 class="font-semibold">{model.name}</h3>
+                <p class="truncate font-mono text-xs text-base-content/45">{model.endpoint}</p>
+              </div>
+            </div>
+            <span class={["badge badge-sm shrink-0", local_model_status_class(model)]}>
+              {local_model_status(model)}
+            </span>
+          </div>
+
+          <p class="mt-3 text-sm text-base-content/60">{local_model_summary(model)}</p>
+
+          <div :if={model.ready} class="mt-3 flex flex-wrap gap-1.5">
+            <span
+              :for={model_name <- Enum.take(model.models, 4)}
+              class="badge badge-outline badge-sm max-w-full truncate font-mono"
+            >
+              {model_name}
+            </span>
+            <span :if={length(model.models) > 4} class="badge badge-ghost badge-sm">
+              +{length(model.models) - 4}
+            </span>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <div class="px-1 pt-2">
+      <h2 class="text-lg font-semibold">Remote providers</h2>
+      <p class="mt-1 text-sm text-base-content/60">
+        Jidoka encrypts saved keys and never shows them again.
+      </p>
+    </div>
 
     <div class="grid gap-4 md:grid-cols-2">
       <section

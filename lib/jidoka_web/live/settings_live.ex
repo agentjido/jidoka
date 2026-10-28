@@ -1,12 +1,21 @@
 defmodule JidokaWeb.SettingsLive do
   use JidokaWeb, :live_view
 
+  alias Jidoka.AIConnections
+
+  @empty_scan %{harnesses: [], local_llms: []}
+
   @impl true
   def mount(_params, _session, socket) do
-    {:ok,
-     socket
-     |> assign(:page_title, "Settings")
-     |> load_credentials()}
+    socket =
+      socket
+      |> assign(:page_title, "Models")
+      |> assign(:scan, @empty_scan)
+      |> assign(:scanning, connected?(socket))
+      |> load_credentials()
+
+    socket = if connected?(socket), do: start_scan(socket), else: socket
+    {:ok, socket}
   end
 
   @impl true
@@ -39,9 +48,59 @@ defmodule JidokaWeb.SettingsLive do
     end
   end
 
+  def handle_event("rescan-local-models", _params, socket) do
+    {:noreply, start_scan(socket)}
+  end
+
+  @impl true
+  def handle_async(:scan_ai_connections, {:ok, scan}, socket) do
+    {:noreply,
+     socket
+     |> assign(:scan, scan)
+     |> assign(:scanning, false)}
+  end
+
+  def handle_async(:scan_ai_connections, {:exit, _reason}, socket) do
+    {:noreply, assign(socket, :scanning, false)}
+  end
+
   defp load_credentials(socket) do
     assign(socket, :providers, Jidoka.Credentials.statuses())
   end
+
+  defp start_scan(socket) do
+    socket
+    |> assign(:scanning, true)
+    |> start_async(:scan_ai_connections, &AIConnections.scan/0)
+  end
+
+  defp local_models(scan) do
+    detected = Map.new(scan.local_llms, &{&1.id, &1})
+
+    Enum.map(AIConnections.local_model_servers(), fn server ->
+      server
+      |> Map.merge(%{ready: false, models: []})
+      |> Map.merge(Map.get(detected, server.id, %{}))
+    end)
+  end
+
+  defp local_model_status(%{ready: true}), do: "Ready"
+  defp local_model_status(_model), do: "Not running"
+
+  defp local_model_status_class(%{ready: true}), do: "badge-success"
+  defp local_model_status_class(_model), do: "badge-ghost"
+
+  defp local_model_summary(%{ready: true, models: models}) do
+    case length(models) do
+      1 -> "1 model available"
+      count -> "#{count} models available"
+    end
+  end
+
+  defp local_model_summary(%{id: :ollama}), do: "Start Ollama to make local models available."
+
+  defp local_model_summary(%{id: :lmstudio}),
+    do: "Start the LM Studio local server to make models available."
 
   defp parse_provider(value) do
     case Enum.find(Jidoka.Credentials.providers(), &(Atom.to_string(&1.id) == value)) do

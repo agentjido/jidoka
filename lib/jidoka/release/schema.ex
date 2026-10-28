@@ -1,7 +1,7 @@
 defmodule Jidoka.Release.Schema do
   @moduledoc false
 
-  @desktop_migration 20_261_027_231_900
+  @desktop_migration 20_261_028_000_755
 
   @required_columns %{
     "jidoka_auth_tokens" => ~w(jti subject expires_at purpose extra_data created_at updated_at),
@@ -15,7 +15,8 @@ defmodule Jidoka.Release.Schema do
     "jidoka_provider_credentials" => ~w(provider encrypted_api_key inserted_at updated_at),
     "jidoka_sessions" =>
       ~w(id actor_id title status metadata last_message_at_ms inserted_at updated_at),
-    "jidoka_users" => ~w(id account_slot email hashed_password inserted_at updated_at)
+    "jidoka_users" =>
+      ~w(id account_slot email hashed_password onboarding_completed_at inserted_at updated_at)
   }
 
   @column_types %{
@@ -92,6 +93,7 @@ defmodule Jidoka.Release.Schema do
         "account_slot" => ["varchar"],
         "email" => ["citext"],
         "hashed_password" => ["text"],
+        "onboarding_completed_at" => ["text"],
         "inserted_at" => ["text"],
         "updated_at" => ["text"]
       }
@@ -169,6 +171,7 @@ defmodule Jidoka.Release.Schema do
         "account_slot" => ["character varying"],
         "email" => ["user-defined"],
         "hashed_password" => ["text"],
+        "onboarding_completed_at" => ["timestamp without time zone"],
         "inserted_at" => ["timestamp without time zone"],
         "updated_at" => ["timestamp without time zone"]
       }
@@ -202,6 +205,10 @@ defmodule Jidoka.Release.Schema do
       "account_slot" => ["owner"]
     }
   }
+
+  @nullable_columns MapSet.new([
+                      {"jidoka_users", "onboarding_completed_at"}
+                    ])
 
   @required_primary_keys %{
     "jidoka_auth_tokens" => ["jti"],
@@ -524,8 +531,11 @@ defmodule Jidoka.Release.Schema do
 
       Enum.all?(column_types, fn {column, allowed_types} ->
         case Map.get(details, column) do
-          %{type: type, nullable: false, default: default} ->
-            type in allowed_types and required_default?(table, column, default)
+          %{type: type, nullable: nullable, default: default} ->
+            expected_nullable = MapSet.member?(@nullable_columns, {table, column})
+
+            type in allowed_types and nullable == expected_nullable and
+              required_default?(table, column, default)
 
           _other ->
             false

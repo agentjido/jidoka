@@ -35,7 +35,8 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
                20_261_006_001_904,
                20_261_027_210_942,
                20_261_027_215_223,
-               20_261_027_231_900
+               20_261_027_231_900,
+               20_261_028_000_755
              ] = migrate!()
 
       assert [] = migrate!()
@@ -120,7 +121,8 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
                20_261_006_001_904,
                20_261_027_210_942,
                20_261_027_215_223,
-               20_261_027_231_900
+               20_261_027_231_900,
+               20_261_028_000_755
              ] = migrate!()
 
       assert %{rows: [["wal"]]} = sql!("PRAGMA journal_mode = WAL")

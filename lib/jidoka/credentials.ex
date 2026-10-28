@@ -3,24 +3,56 @@ defmodule Jidoka.Credentials do
 
   alias Jidoka.Credentials.{Domain, ProviderCredential}
 
-  @providers [
-    %{id: :openai, name: "OpenAI", env_var: "OPENAI_API_KEY"},
-    %{id: :anthropic, name: "Anthropic", env_var: "ANTHROPIC_API_KEY"},
-    %{id: :google, name: "Google", env_var: "GOOGLE_API_KEY"},
-    %{id: :groq, name: "Groq", env_var: "GROQ_API_KEY"}
+  @preferred_providers [:openai, :anthropic, :google, :openrouter, :groq, :deepseek]
+  @non_key_providers [
+    :amazon_bedrock,
+    :azure,
+    :github_copilot,
+    :google_vertex,
+    :lmstudio,
+    :ollama,
+    :openai_codex,
+    :vllm
   ]
 
-  @type provider :: :anthropic | :google | :groq | :openai
+  @type provider :: atom()
   @type source :: :environment | :stored | :missing
 
   @spec providers() :: [map()]
-  def providers, do: @providers
+  def providers do
+    supported = ReqLLM.Providers.list() |> MapSet.new()
+
+    LLMDB.providers()
+    |> Enum.filter(fn provider ->
+      MapSet.member?(supported, provider.id) and
+        provider.catalog_only != true and
+        provider.id not in @non_key_providers
+    end)
+    |> Enum.map(fn provider ->
+      %{
+        id: provider.id,
+        name: provider.name || humanize(provider.id),
+        env_var: ReqLLM.Keys.env_var_name(provider.id),
+        model_count: provider.id |> LLMDB.models() |> length(),
+        preferred: provider.id in @preferred_providers
+      }
+    end)
+    |> Enum.sort_by(&provider_sort_key/1)
+  end
+
+  @spec fetch_provider(String.t()) :: {:ok, map()} | {:error, :unsupported_provider}
+  def fetch_provider(value) when is_binary(value) do
+    case Enum.find(providers(), &(Atom.to_string(&1.id) == value)) do
+      nil -> {:error, :unsupported_provider}
+      provider -> {:ok, provider}
+    end
+  end
 
   @spec statuses() :: [map()]
   def statuses do
     stored = stored_providers()
 
-    Enum.map(@providers, fn provider ->
+    Enum.map(providers(), fn provider ->
       Map.put(provider, :source, source(provider, stored))
     end)
   end
@@ -47,7 +79,7 @@ defmodule Jidoka.Credentials do
   @doc "Loads stored credentials into ReqLLM without overriding process environment variables."
   @spec sync() :: :ok | {:error, term()}
   def sync do
-    Enum.reduce_while(@providers, :ok, fn %{id: provider}, :ok ->
+    Enum.reduce_while(providers(), :ok, fn %{id: provider}, :ok ->
       case sync_provider(provider) do
         :ok -> {:cont, :ok}
         {:error, reason} -> {:halt, {:error, reason}}
@@ -137,7 +169,7 @@ defmodule Jidoka.Credentials do
   end
 
   defp validate_provider(provider) do
-    if Enum.any?(@providers, &(&1.id == provider)),
+    if Enum.any?(providers(), &(&1.id == provider)),
       do: :ok,
       else: {:error, :unsupported_provider}
   end
@@ -146,4 +178,17 @@ defmodule Jidoka.Credentials do
   defp validate_api_key(_api_key), do: :ok
 
   defp present?(value), do: is_binary(value) and String.trim(value) != ""
+
+  defp provider_sort_key(provider) do
+    preferred_index = Enum.find_index(@preferred_providers, &(&1 == provider.id))
+    {is_nil(preferred_index), preferred_index || 0, String.downcase(provider.name)}
+  end
+
+  defp humanize(provider) do
+    provider
+    |> Atom.to_string()
+    |> String.replace("_", " ")
+    |> String.split()
+    |> Enum.map_join(" ", &String.capitalize/1)
+  end
 end
