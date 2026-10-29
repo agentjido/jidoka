@@ -1,7 +1,8 @@
 # Authentication profiles
 
 Jidoka has one user resource and two compile-selected authentication profiles.
-The Desktop and Server releases do not share web routes or strategy names.
+The Desktop and Server releases share web routes. They do not share strategy
+names.
 
 ## Current first version
 
@@ -14,8 +15,8 @@ The profiles use these paths:
 
 | Artifact | Strategy | Sign in | Registration | Auth callback prefix |
 | --- | --- | --- | --- | --- |
-| Desktop | `desktop_password` | `/desktop/sign-in` | `/desktop/register` | `/desktop/auth` |
-| Hosted | `hosted_password` | `/hosted/sign-in` | `/hosted/register` | `/hosted/auth` |
+| Desktop | `desktop_password` | `/sign-in` | `/register` | `/auth` |
+| Hosted | `hosted_password` | `/sign-in` | `/register` | `/auth` |
 
 All workbench and settings LiveViews require an authenticated session. Jidoka
 stores every issued session token and requires the token to exist in the token

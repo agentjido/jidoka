@@ -68,10 +68,20 @@ releases do not depend on a terminal environment or `.env` file.
 ## Authentication
 
 Jidoka is single-user. On the first run, register the owner account and then
-sign in. Desktop uses `/desktop/sign-in`; the hosted Server artifact uses
-`/hosted/sign-in`. Both profiles use AshAuthentication password sessions now,
-but their route prefixes and strategy names are separate so each profile can
+sign in. Desktop and hosted artifacts use `/sign-in`. Both profiles use
+AshAuthentication password sessions now. Their public routes and callback
+prefix are shared. Their strategy names stay separate so each profile can
 change independently. See [authentication profiles](docs/operations/authentication.md).
+
+Local development seeds an owner when the database is empty:
+
+```text
+Email: owner@jidoka.local
+Password: jidoka local development
+```
+
+Set `JIDOKA_DEV_EMAIL` and `JIDOKA_DEV_PASSWORD` before startup to use other
+local credentials. The seed does not replace an owner that already exists.
 
 ## Public server API
 

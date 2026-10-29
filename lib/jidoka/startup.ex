@@ -29,7 +29,7 @@ defmodule Jidoka.Startup do
   def run(opts \\ []) do
     schema_check = Keyword.get(opts, :schema_check, &Jidoka.Release.Migrator.schema_check/0)
     credential_sync = Keyword.get(opts, :credential_sync, &Jidoka.Credentials.sync/0)
-    seed_import = Keyword.get(opts, :seed_import, &Jidoka.Seeds.load/0)
+    seed_import = Keyword.get(opts, :seed_import, &load_seeds/0)
     actor_reconcile = Keyword.get(opts, :runtime_reconcile, &Jidoka.Actors.reconcile/0)
 
     with :ok <- stage(:schema_check, schema_check),
@@ -47,6 +47,12 @@ defmodule Jidoka.Startup do
 
   defp maybe_stage(true, name, operation), do: stage(name, operation)
   defp maybe_stage(false, _name, _operation), do: :ok
+
+  defp load_seeds do
+    with :ok <- Jidoka.Accounts.DevelopmentSeed.load() do
+      Jidoka.Seeds.load()
+    end
+  end
 
   defp stage(name, operation) do
     case operation.() do

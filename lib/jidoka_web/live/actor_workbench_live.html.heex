@@ -2,161 +2,126 @@
   flash={@flash}
   current_scope={@current_scope}
   agent_workspace
-  actors_collapsed={@actors_collapsed}
 >
   <div id="actor-workbench" class="jidoka-actor-app">
     <div class={[
       "jidoka-workbench-grid",
-      @actors_collapsed && "actors-collapsed",
-      @selected_actor && ai_actor?(@selected_actor) && "has-sessions"
+      @selected_actor && ai_actor?(@selected_actor) && "has-workspace",
+      @workspace_open && "workspace-open",
+      @workspace_maximized && "workspace-maximized"
     ]}>
-      <aside
-        id="actor-library"
-        class="jidoka-actor-library"
-      >
-        <div class="jidoka-sidebar-heading">
-          <div>
-            <h2>Your agents</h2>
-            <p>{length(@actors)} available</p>
-          </div>
-          <button
-            id="toggle-actor-library"
-            type="button"
-            phx-click="toggle-actor-library"
-            class="jidoka-icon-button"
-            aria-label={if(@actors_collapsed, do: "Expand agents", else: "Collapse agents")}
-          >
-            <.icon
-              name={if(@actors_collapsed, do: "hero-chevron-right", else: "hero-chevron-left")}
-              class="size-5"
-            />
+      <aside id="actor-library" class="jidoka-rail">
+        <div class="jidoka-rail-controls">
+          <button type="button" aria-label="Search agents">
+            <.icon name="hero-magnifying-glass" class="size-4" />
           </button>
-        </div>
-
-        <div class="jidoka-actor-search">
-          <.icon name="hero-magnifying-glass" class="size-4" />
-          <span>Find an agent</span>
-        </div>
-
-        <nav aria-label="Stored Actors" class="jidoka-actor-nav">
-          <div id="actors" phx-update="stream">
-            <.empty_state :if={@actors == []} id="actors-empty" icon="hero-circle-stack">
-              No stored Actors
-            </.empty_state>
-            <.link
-              :for={{dom_id, actor} <- @streams.actors}
-              id={dom_id}
-              patch={actor_path(actor.id, @panel)}
-              class={[
-                "jidoka-agent-link",
-                @selected_id == actor.id && "selected"
-              ]}
-            >
-              <span class="jidoka-agent-avatar">
-                {String.first(actor.name)}
-              </span>
-              <span class="jidoka-agent-copy">
-                <span>
-                  <strong>{actor.name}</strong>
-                  <.status_dot status={actor.status} />
-                </span>
-                <small>{if(ai_actor?(actor), do: "AI assistant", else: "Direct action")}</small>
-              </span>
-            </.link>
-          </div>
-        </nav>
-      </aside>
-
-      <aside
-        :if={@selected_actor && ai_actor?(@selected_actor)}
-        id="actor-sessions"
-        class="jidoka-session-library"
-      >
-        <div class="jidoka-sidebar-heading">
-          <div>
-            <h2>Sessions</h2>
-          </div>
-          <button
-            id="new-session"
-            type="button"
-            phx-click="new-session"
-            class="jidoka-icon-button"
-            aria-label="New conversation"
-          >
+          <.link id="new-actor-control" patch={~p"/actors/new"} aria-label="New agent">
             <.icon name="hero-plus" class="size-5" />
-          </button>
+          </.link>
         </div>
-        <nav id="sessions" aria-label="Actor sessions" class="jidoka-session-nav">
-          <button
-            :for={session <- sessions_for(@selected_actor, @sessions_by_actor)}
-            id={"session-#{session.id}"}
-            type="button"
-            phx-click="select-session"
-            phx-value-id={session.id}
-            class={["jidoka-session-link", @selected_session_id == session.id && "selected"]}
+
+        <%= if lead = lead_actor(@actors) do %>
+          <section id="lead-agent" class="jidoka-lead-agent">
+            <p>Lead agent</p>
+            <.link
+              id={"actor-#{lead.id}"}
+              patch={actor_path(lead.id, @panel)}
+              class={@selected_id == lead.id && "selected"}
+            >
+              <span>{lead.name}</span>
+              <span
+                class={["jidoka-actor-state", lead.stored.enabled && "online"]}
+                aria-label={if(lead.stored.enabled, do: "available", else: "disabled")}
+              ></span>
+            </.link>
+          </section>
+        <% end %>
+
+        <nav aria-label="Agents" class="jidoka-rail-agents">
+          <p>Agents</p>
+          <.empty_state :if={@actors == []} id="actors-empty" icon="hero-circle-stack">
+            No stored Actors
+          </.empty_state>
+          <.link
+            :for={actor <- supporting_actors(@actors)}
+            id={"actor-#{actor.id}"}
+            patch={actor_path(actor.id, @panel)}
+            class={@selected_id == actor.id && "selected"}
           >
-            <strong>{session.title}</strong>
-            <span>{session.activity}</span>
-          </button>
+            <span>{actor.name}</span>
+            <span
+              class={["jidoka-actor-state", actor.stored.enabled && "online"]}
+              aria-label={if(actor.stored.enabled, do: "available", else: "disabled")}
+            ></span>
+          </.link>
         </nav>
+
+        <Layouts.profile_menu current_scope={@current_scope} />
       </aside>
+      <div class={[
+        "jidoka-shell-body",
+        @selected_actor && ai_actor?(@selected_actor) && @workspace_open && "show-canvas",
+        @workspace_maximized && "canvas-maximized"
+      ]}>
+        <main :if={@selected_actor} id="actor-chat" class="jidoka-chat-pane">
+          <header class="jidoka-chat-controls">
+            <details id="actor-session-menu" class="jidoka-session-menu">
+              <summary aria-label={"Open #{@selected_actor.name} conversations"}>
+                <.agent_mark label={@selected_actor.name} />
+                <span class={[
+                  "jidoka-presence-dot",
+                  @selected_actor.stored.enabled && "online"
+                ]}></span>
+              </summary>
+              <div class="jidoka-session-popover">
+                <div>
+                  <strong>{@selected_actor.name}</strong>
+                  <span>Conversations</span>
+                </div>
+                <nav :if={ai_actor?(@selected_actor)} id="sessions" aria-label="Actor sessions">
+                  <button
+                    :for={session <- sessions_for(@selected_actor, @sessions_by_actor)}
+                    id={"session-#{session.id}"}
+                    type="button"
+                    phx-click="select-session"
+                    phx-value-id={session.id}
+                    class={@selected_session_id == session.id && "selected"}
+                  >
+                    <strong>{session.title}</strong>
+                    <span>{session.activity}</span>
+                  </button>
+                </nav>
+                <button
+                  :if={ai_actor?(@selected_actor)}
+                  id="new-session"
+                  type="button"
+                  phx-click="new-session"
+                  class="jidoka-new-session"
+                >
+                  <.icon name="hero-plus" class="size-4" /> New conversation
+                </button>
+              </div>
+            </details>
 
-      <main class="jidoka-interaction-pane">
-        <section :if={is_nil(@selected_actor)} id="actor-builder" class="space-y-5 p-5">
-          <header class="border-b border-base-300 pb-4">
-            <p class="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
-              New Actor
-            </p>
-            <h2 class="mt-1 text-xl font-semibold">Add a stored Actor definition</h2>
-            <p class="mt-1 text-sm text-base-content/60">
-              Jidoka validates the document and its Action IDs before it saves and enables the Actor.
-            </p>
-          </header>
-
-          <.form for={@document_form} id="actor-document-form" phx-submit="create-actor">
-            <.input
-              field={@document_form[:json]}
-              type="textarea"
-              label="Portable Actor document"
-              rows="28"
-              spellcheck="false"
-              class="textarea textarea-bordered min-h-[34rem] w-full font-mono text-xs"
-              error_class="textarea textarea-error w-full"
-            />
-            <div class="mt-3 flex justify-end">
-              <button id="create-actor" type="submit" class="btn btn-primary btn-sm gap-2">
-                <.icon name="hero-code-bracket" class="size-4" /> Validate, create, and enable
+            <div class="jidoka-chat-actions">
+              <button
+                :if={ai_actor?(@selected_actor) && !@workspace_open}
+                id="open-workspace-canvas"
+                type="button"
+                phx-click="toggle-workspace"
+                aria-label="Open app workspace"
+              >
+                <.icon name="hero-window" class="size-4" />
+              </button>
+              <button
+                id="open-actor-settings"
+                type="button"
+                phx-click="toggle-settings"
+                aria-label="Open agent settings"
+              >
+                <.icon name="hero-cog-6-tooth" class="size-4" />
               </button>
             </div>
-          </.form>
-        </section>
-
-        <section :if={@selected_actor} id="actor-experience" class="jidoka-actor-experience">
-          <header class="jidoka-experience-header">
-            <div class="jidoka-experience-title">
-              <span class="jidoka-experience-avatar">{String.first(@selected_actor.name)}</span>
-              <div>
-                <div class="jidoka-experience-name">
-                  <h1>{@selected_actor.name}</h1>
-                  <span class={[
-                    "jidoka-availability",
-                    @selected_actor.stored.enabled && "available"
-                  ]}>
-                    {if(@selected_actor.stored.enabled, do: "Available", else: "Disabled")}
-                  </span>
-                </div>
-                <p>{@selected_actor.description}</p>
-              </div>
-            </div>
-            <button
-              id="open-actor-settings"
-              type="button"
-              phx-click="toggle-settings"
-              class="jidoka-settings-button"
-              aria-label="Open agent settings"
-            >
-              <.icon name="hero-cog-6-tooth" class="size-6" />
-            </button>
           </header>
 
           <%= if ai_actor?(@selected_actor) do %>
@@ -165,13 +130,24 @@
                 <div
                   :if={session.messages == []}
                   id="conversation-empty"
-                  class="jidoka-message assistant"
+                  class="jidoka-empty-conversation"
                 >
-                  <span class="jidoka-message-avatar">{String.first(@selected_actor.name)}</span>
-                  <div class="jidoka-message-content">
-                    <strong>{@selected_actor.name}</strong>
-                    <p>Start a new conversation.</p>
+                  <.agent_mark label={@selected_actor.name} />
+                  <div>
+                    <strong>Start a new conversation</strong>
+                    <p>
+                      Ask {@selected_actor.name} to research, act, or build a small workspace.
+                    </p>
                   </div>
+                  <button
+                    type="button"
+                    phx-click="toggle-workspace"
+                    class="jidoka-example-workspace"
+                  >
+                    <.icon name="hero-squares-2x2" class="size-4" />
+                    <span><strong>Example workspace</strong> Customer Operations</span>
+                    <.icon name="hero-chevron-right" class="size-4" />
+                  </button>
                 </div>
 
                 <article
@@ -183,11 +159,16 @@
                     message.streaming && "streaming"
                   ]}
                 >
-                  <span :if={message.role == :assistant} class="jidoka-message-avatar">
-                    {String.first(@selected_actor.name)}
-                  </span>
+                  <.agent_mark
+                    :if={message.role == :assistant}
+                    label={@selected_actor.name}
+                    class="jidoka-message-avatar"
+                  />
                   <div class="jidoka-message-content">
-                    <strong :if={message.role == :assistant}>{@selected_actor.name}</strong>
+                    <div :if={message.role == :assistant} class="jidoka-message-meta">
+                      <strong>{@selected_actor.name}</strong>
+                      <span>Now</span>
+                    </div>
                     <.markdown
                       :if={message.role == :assistant && message.content != ""}
                       content={message.content}
@@ -229,7 +210,7 @@
               <.input
                 field={@interaction_form[:input]}
                 type="textarea"
-                rows="2"
+                rows="1"
                 placeholder={"Message #{@selected_actor.name}…"}
                 aria-label={"Message #{@selected_actor.name}"}
                 disabled={
@@ -242,45 +223,28 @@
                 class="jidoka-prompt-input"
                 error_class="jidoka-prompt-input"
               />
-              <div class="jidoka-composer-actions">
-                <span>Enter a message</span>
-                <button
-                  id="send-message"
-                  type="submit"
-                  phx-disable-with="…"
-                  class="jidoka-send-button"
-                  aria-label="Send message"
-                  disabled={
-                    streaming_session?(
-                      @streaming_request,
-                      @selected_actor,
-                      @selected_session_id
-                    )
-                  }
-                >
-                  <.icon
-                    name={
-                      if streaming_session?(
-                           @streaming_request,
-                           @selected_actor,
-                           @selected_session_id
-                         ),
-                         do: "hero-ellipsis-horizontal",
-                         else: "hero-arrow-up"
-                    }
-                    class="size-5"
-                  />
-                </button>
-              </div>
+              <button
+                id="send-message"
+                type="submit"
+                phx-disable-with="…"
+                class="jidoka-send-button"
+                aria-label="Send message"
+                disabled={
+                  streaming_session?(
+                    @streaming_request,
+                    @selected_actor,
+                    @selected_session_id
+                  )
+                }
+              >
+                <.icon name="hero-paper-airplane" class="size-4" />
+              </button>
             </.form>
           <% else %>
             <section id="direct-interaction" class="jidoka-direct-interaction">
-              <div class="jidoka-direct-icon">
-                <.icon name="hero-bolt" class="size-7" />
-              </div>
+              <div class="jidoka-direct-icon"><.icon name="hero-bolt" class="size-6" /></div>
               <h2>{interaction_title(@selected_operation, @actions)}</h2>
               <p>{@selected_operation["description"] || "Run this agent action."}</p>
-
               <.form
                 for={@interaction_form}
                 id={"actor-interaction-form-#{@selected_actor.id}"}
@@ -304,7 +268,6 @@
                   {interaction_button_label(@selected_operation, @actions)}
                 </button>
               </.form>
-
               <div
                 :if={response = response_for(@selected_actor, @responses)}
                 id={"consumer-response-#{@selected_actor.id}"}
@@ -315,8 +278,44 @@
               </div>
             </section>
           <% end %>
-        </section>
+        </main>
 
+        <.workspace_canvas
+          :if={@selected_actor && ai_actor?(@selected_actor) && @workspace_open}
+          tab={@workspace_tab}
+          view={@workspace_view}
+          maximized={@workspace_maximized}
+          customers={workspace_customers()}
+        />
+
+        <section :if={is_nil(@selected_actor)} id="actor-builder" class="space-y-5 p-5">
+          <header class="border-b border-base-300 pb-4">
+            <p class="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+              New Actor
+            </p>
+            <h2 class="mt-1 text-xl font-semibold">Add a stored Actor definition</h2>
+            <p class="mt-1 text-sm text-base-content/60">
+              Jidoka validates the document and its Action IDs before it saves and enables the Actor.
+            </p>
+          </header>
+
+          <.form for={@document_form} id="actor-document-form" phx-submit="create-actor">
+            <.input
+              field={@document_form[:json]}
+              type="textarea"
+              label="Portable Actor document"
+              rows="28"
+              spellcheck="false"
+              class="textarea textarea-bordered min-h-[34rem] w-full font-mono text-xs"
+              error_class="textarea textarea-error w-full"
+            />
+            <div class="mt-3 flex justify-end">
+              <button id="create-actor" type="submit" class="btn btn-primary btn-sm gap-2">
+                <.icon name="hero-code-bracket" class="size-4" /> Validate, create, and enable
+              </button>
+            </div>
+          </.form>
+        </section>
         <button
           :if={@selected_actor}
           id="actor-settings-backdrop"
@@ -901,7 +900,7 @@
             </div>
           </div>
         </section>
-      </main>
+      </div>
 
       <aside class="hidden" aria-hidden="true">
         <section

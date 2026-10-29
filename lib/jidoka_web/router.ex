@@ -31,16 +31,14 @@ defmodule JidokaWeb.Router do
     get "/", PageController, :home
 
     auth_routes AuthController, Jidoka.Accounts.User, path: @auth_routes_prefix
-    sign_out_route AuthController, @sign_out_path
+    sign_out_route AuthController, @sign_out_path, overrides: [JidokaWeb.AuthOverrides]
 
     sign_in_route(
       path: @sign_in_path,
+      live_view: JidokaWeb.SignInLive,
       register_path: @register_path,
       auth_routes_prefix: @auth_routes_prefix,
-      overrides: [
-        JidokaWeb.AuthOverrides,
-        AshAuthentication.Phoenix.Overrides.DaisyUI
-      ],
+      overrides: [JidokaWeb.AuthOverrides],
       on_mount: [{JidokaWeb.LiveUserAuth, :live_no_user}]
     )
 

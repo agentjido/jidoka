@@ -12,6 +12,63 @@ defmodule JidokaWeb.ActorWorkbenchLive do
     jido.ai.model.stream.failed
   )
 
+  @workspace_customers [
+    %{
+      name: "Acme Corp",
+      company: "Acme Corporation",
+      status: "Active",
+      tone: "success",
+      owner: "Jane Doe",
+      initials: "JD",
+      updated: "Apr 23, 2025"
+    },
+    %{
+      name: "Globex",
+      company: "Globex Industries",
+      status: "Prospect",
+      tone: "info",
+      owner: "Mark Kim",
+      initials: "MK",
+      updated: "Apr 22, 2025"
+    },
+    %{
+      name: "Soylent",
+      company: "Soylent Corp",
+      status: "Active",
+      tone: "success",
+      owner: "Alex Lee",
+      initials: "AL",
+      updated: "Apr 21, 2025"
+    },
+    %{
+      name: "Initech",
+      company: "Initech LLC",
+      status: "At risk",
+      tone: "warning",
+      owner: "Priya Rao",
+      initials: "PR",
+      updated: "Apr 20, 2025"
+    },
+    %{
+      name: "Umbrella",
+      company: "Umbrella Corporation",
+      status: "Inactive",
+      tone: "neutral",
+      owner: "Jordan Tan",
+      initials: "JT",
+      updated: "Apr 18, 2025"
+    },
+    %{
+      name: "Hooli",
+      company: "Hooli Ltd",
+      status: "Active",
+      tone: "success",
+      owner: "Sam Chen",
+      initials: "SC",
+      updated: "Apr 17, 2025"
+    }
+  ]
+
   @impl true
   def mount(_params, _session, socket) do
     socket =
@@ -36,7 +93,10 @@ defmodule JidokaWeb.ActorWorkbenchLive do
       |> assign(:interaction_form, interaction_form())
       |> assign(:streaming_request, nil)
       |> assign(:settings_open, false)
-      |> assign(:actors_collapsed, false)
+      |> assign(:workspace_open, true)
+      |> assign(:workspace_maximized, false)
+      |> assign(:workspace_tab, "preview")
+      |> assign(:workspace_view, "table")
       |> load_actors()
 
     {:ok, socket}
@@ -44,7 +104,15 @@ defmodule JidokaWeb.ActorWorkbenchLive do
 
   @impl true
   def handle_params(params, _uri, socket) do
-    {:noreply, select_actor(socket, params["actor"], params["panel"])}
+    requested_id =
+      cond do
+        socket.assigns.live_action == :new -> "new"
+        is_binary(params["actor"]) -> params["actor"]
+        lead = lead_actor(socket.assigns.actors) -> lead.id
+        true -> nil
+      end
+
+    {:noreply, select_actor(socket, requested_id, params["panel"])}
   end
 
   @impl true
@@ -173,8 +241,38 @@ defmodule JidokaWeb.ActorWorkbenchLive do
     {:noreply, assign(socket, :settings_open, false)}
   end
 
-  def handle_event("toggle-actor-library", _params, socket) do
-    {:noreply, update(socket, :actors_collapsed, &(!&1))}
+  def handle_event("set-workspace-tab", %{"tab" => tab}, socket)
+      when tab in ["preview", "data", "versions"] do
+    {:noreply, assign(socket, :workspace_tab, tab)}
+  end
+
+  def handle_event("toggle-workspace", _params, socket) do
+    {:noreply,
+     socket
+     |> update(:workspace_open, &(!&1))
+     |> assign(:workspace_maximized, false)}
+  end
+
+  def handle_event("toggle-workspace-maximized", _params, socket) do
+    {:noreply, update(socket, :workspace_maximized, &(!&1))}
+  end
+
+  def handle_event("edit-workspace-customer", _params, socket) do
+    {:noreply,
+     socket
+     |> assign(:workspace_tab, "preview")
+     |> assign(:workspace_view, "edit")}
+  end
+
+  def handle_event("close-workspace-editor", _params, socket) do
+    {:noreply, assign(socket, :workspace_view, "table")}
+  end
+
+  def handle_event("save-workspace-customer", _params, socket) do
+    {:noreply,
+     socket
+     |> assign(:workspace_view, "table")
+     |> put_flash(:info, "Example customer saved in the workspace preview.")}
   end
 
   def handle_event("select-session", %{"id" => session_id}, socket) do
@@ -529,14 +627,11 @@ defmodule JidokaWeb.ActorWorkbenchLive do
   defp load_actors(socket) do
     case Jidoka.list_actors() do
       {:ok, actors} ->
-        socket
-        |> assign(:actors, actors)
-        |> stream(:actors, actors, reset: true, dom_id: &actor_dom_id/1)
+        assign(socket, :actors, actors)
 
       {:error, reason} ->
         socket
         |> assign(:actors, [])
-        |> stream(:actors, [], reset: true, dom_id: &actor_dom_id/1)
         |> put_flash(:error, error_message(reason))
     end
   end
@@ -555,6 +650,8 @@ defmodule JidokaWeb.ActorWorkbenchLive do
         |> assign(:interaction_form, interaction_form())
         |> assign(:selected_session_id, nil)
         |> assign(:settings_open, false)
+        |> assign(:workspace_maximized, false)
+        |> assign(:workspace_view, "table")
         |> assign(:revision_form, revision_form(nil))
         |> assign(:activation_form, activation_form(nil))
         |> assign(:restore_form, restore_form(nil))
@@ -576,6 +673,8 @@ defmodule JidokaWeb.ActorWorkbenchLive do
         |> assign(:operation_form, operation_form(actor.id, operation))
         |> assign(:interaction_form, interaction_form(operation))
         |> assign(:settings_open, false)
+        |> assign(:workspace_maximized, false)
+        |> assign(:workspace_view, "table")
         |> assign(:revision_form, revision_form(actor))
         |> assign(:activation_form, activation_form(actor))
         |> assign(:restore_form, restore_form(nil))
@@ -633,6 +732,17 @@ defmodule JidokaWeb.ActorWorkbenchLive do
 
   defp ai_actor?(nil), do: false
   defp ai_actor?(actor), do: Enum.any?(actor.derived.operations, &ai_operation?/1)
+
+  defp lead_actor(actors), do: Enum.find(actors, &(&1.id == "charlie")) || List.first(actors)
+
+  defp supporting_actors(actors) do
+    case lead_actor(actors) do
+      nil -> []
+      lead -> Enum.reject(actors, &(&1.id == lead.id))
+    end
+  end
+
+  defp workspace_customers, do: @workspace_customers
 
   defp ai_operation?(%{"signal_type" => "jido.ai.request"}), do: true
 
@@ -1364,8 +1474,6 @@ defmodule JidokaWeb.ActorWorkbenchLive do
 
   defp definition_history_dom_id(entry), do: "definition-version-#{entry.definition_version}"
   defp event_history_dom_id(entry), do: "actor-event-#{entry.stream_version}"
-  defp actor_dom_id(actor), do: "actor-#{actor.id}"
-
   defp event_label("actor.created"), do: "Created"
   defp event_label("actor.revised"), do: "Definition revised"
   defp event_label("actor.enabled"), do: "Enabled"

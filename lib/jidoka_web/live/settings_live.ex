@@ -18,6 +18,60 @@ defmodule JidokaWeb.SettingsLive do
     {:ok, socket}
   end
 
+  attr :provider, :map, required: true
+
+  def provider_card(assigns) do
+    ~H"""
+    <section id={"provider-#{@provider.id}"} class="jidoka-provider-card">
+      <header>
+        <div>
+          <h2>{@provider.name}</h2>
+          <p class="font-mono">{@provider.env_var}</p>
+        </div>
+        <span class={["jidoka-status", status_class(@provider.source)]}>
+          {status_label(@provider.source)}
+        </span>
+      </header>
+
+      <form
+        :if={@provider.source != :environment}
+        id={"provider-#{@provider.id}-form"}
+        phx-submit="save-credential"
+        autocomplete="off"
+      >
+        <input type="hidden" name="provider" value={@provider.id} />
+        <label>
+          <span>{if @provider.source == :stored, do: "Replacement key", else: "API key"}</span>
+          <input
+            type="password"
+            name="api_key"
+            value=""
+            required
+            autocomplete="new-password"
+            spellcheck="false"
+            placeholder="Enter key"
+          />
+        </label>
+        <div class="jidoka-settings-actions">
+          <button type="submit" class="jidoka-button primary">
+            {if @provider.source == :stored, do: "Replace key", else: "Save key"}
+          </button>
+          <button
+            :if={@provider.source == :stored}
+            type="button"
+            phx-click="remove-credential"
+            phx-value-provider={@provider.id}
+            data-confirm={"Remove the saved #{@provider.name} key?"}
+            class="jidoka-button danger"
+          >
+            Remove
+          </button>
+        </div>
+      </form>
+    </section>
+    """
+  end
+
   @impl true
   def handle_event("save-credential", %{"api_key" => api_key, "provider" => provider}, socket) do
     with {:ok, provider} <- parse_provider(provider),
@@ -68,6 +122,9 @@ defmodule JidokaWeb.SettingsLive do
     assign(socket, :providers, Jidoka.Credentials.statuses())
   end
 
+  defp configured_providers(providers), do: Enum.reject(providers, &(&1.source == :missing))
+  defp available_providers(providers), do: Enum.filter(providers, &(&1.source == :missing))
+
   defp start_scan(socket) do
     socket
     |> assign(:scanning, true)
@@ -87,8 +144,8 @@ defmodule JidokaWeb.SettingsLive do
   defp local_model_status(%{ready: true}), do: "Ready"
   defp local_model_status(_model), do: "Not running"
 
-  defp local_model_status_class(%{ready: true}), do: "badge-success"
-  defp local_model_status_class(_model), do: "badge-ghost"
+  defp local_model_status_class(%{ready: true}), do: "success"
+  defp local_model_status_class(_model), do: "neutral"
 
   defp local_model_summary(%{ready: true, models: models}) do
     case length(models) do
@@ -113,7 +170,7 @@ defmodule JidokaWeb.SettingsLive do
   defp status_label(:stored), do: "Configured"
   defp status_label(:missing), do: "Not configured"
 
-  defp status_class(:environment), do: "badge-info"
-  defp status_class(:stored), do: "badge-success"
-  defp status_class(:missing), do: "badge-ghost"
+  defp status_class(:environment), do: "info"
+  defp status_class(:stored), do: "success"
+  defp status_class(:missing), do: "neutral"
 end

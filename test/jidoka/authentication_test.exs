@@ -3,17 +3,15 @@ defmodule Jidoka.AuthenticationTest do
 
   alias Jidoka.Accounts.User
 
-  test "the compiled profile has its own strategy and route namespace" do
+  test "the compiled profile has its own strategy and shared public routes" do
     profile = Jidoka.Authentication.profile()
 
     assert profile in [:desktop, :hosted]
     assert Jidoka.Authentication.strategy() == expected_strategy(profile)
-    assert String.starts_with?(Jidoka.Authentication.sign_in_path(), "/#{profile_path(profile)}/")
-
-    assert String.starts_with?(
-             Jidoka.Authentication.auth_routes_prefix(),
-             "/#{profile_path(profile)}/"
-           )
+    assert Jidoka.Authentication.sign_in_path() == "/sign-in"
+    assert Jidoka.Authentication.register_path() == "/register"
+    assert Jidoka.Authentication.sign_out_path() == "/sign-out"
+    assert Jidoka.Authentication.auth_routes_prefix() == "/auth"
   end
 
   test "the database permits only one user" do
@@ -42,7 +40,4 @@ defmodule Jidoka.AuthenticationTest do
 
   defp expected_strategy(:desktop), do: :desktop_password
   defp expected_strategy(:hosted), do: :hosted_password
-
-  defp profile_path(:desktop), do: "desktop"
-  defp profile_path(:hosted), do: "hosted"
 end

@@ -1,32 +1,28 @@
-<Layouts.app flash={@flash} current_scope={@current_scope}>
-  <div id="settings" class="mx-auto max-w-4xl space-y-4">
-    <header class="rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm">
-      <p class="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-primary">
-        Settings
-      </p>
-      <h1 class="text-2xl font-semibold tracking-tight">Models</h1>
-      <p class="mt-2 max-w-2xl text-sm text-base-content/65">
-        Use a local model server or connect a remote provider with an API key.
-      </p>
+<Layouts.app flash={@flash} current_scope={@current_scope} section={:settings}>
+  <div id="settings" class="jidoka-settings">
+    <header class="jidoka-settings-header">
+      <div>
+        <p class="jidoka-eyebrow">Settings</p>
+        <h1>Models and providers</h1>
+        <p>Connect the services that Actors can use.</p>
+      </div>
+      <.link navigate={~p"/actors"} class="jidoka-button">
+        <.icon name="hero-arrow-left" class="size-4" /> Agents
+      </.link>
     </header>
 
-    <section
-      id="local-models"
-      class="rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm"
-    >
-      <header class="flex items-start justify-between gap-4">
-        <div>
-          <h2 class="text-lg font-semibold">Local models</h2>
-          <p class="mt-1 text-sm text-base-content/60">
-            Jidoka checks model servers on this computer. No API key is required.
-          </p>
+    <section id="local-models" class="jidoka-settings-section">
+      <header>
+        <div class="jidoka-section-title">
+          <h2>Local models</h2>
+          <p>No API key is required.</p>
         </div>
         <button
           id="rescan-local-models"
           type="button"
           phx-click="rescan-local-models"
           disabled={@scanning}
-          class="btn btn-ghost btn-sm"
+          class="jidoka-button"
         >
           <.icon
             name="hero-arrow-path"
@@ -35,115 +31,63 @@
         </button>
       </header>
 
-      <div class="mt-4 grid gap-3 sm:grid-cols-2">
-        <article
-          :for={model <- local_models(@scan)}
-          id={"local-model-#{model.id}"}
-          class="rounded-xl border border-base-300 p-4"
-        >
-          <div class="flex items-start justify-between gap-3">
-            <div class="flex min-w-0 items-center gap-3">
-              <span class="grid size-10 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
-                <.icon name="hero-cpu-chip" class="size-5" />
-              </span>
-              <div class="min-w-0">
-                <h3 class="font-semibold">{model.name}</h3>
-                <p class="truncate font-mono text-xs text-base-content/45">{model.endpoint}</p>
+      <div class="jidoka-settings-section-body">
+        <div class="jidoka-model-list">
+          <article
+            :for={model <- local_models(@scan)}
+            id={"local-model-#{model.id}"}
+            class="jidoka-model-row"
+          >
+            <header>
+              <div>
+                <h3>{model.name}</h3>
+                <p class="font-mono">{model.endpoint}</p>
               </div>
+              <span class={["jidoka-status", local_model_status_class(model)]}>
+                {local_model_status(model)}
+              </span>
+            </header>
+
+            <p>{local_model_summary(model)}</p>
+
+            <div :if={model.ready} class="jidoka-model-tags">
+              <span :for={model_name <- Enum.take(model.models, 4)}>{model_name}</span>
+              <span :if={length(model.models) > 4}>+{length(model.models) - 4}</span>
             </div>
-            <span class={["badge badge-sm shrink-0", local_model_status_class(model)]}>
-              {local_model_status(model)}
-            </span>
-          </div>
-
-          <p class="mt-3 text-sm text-base-content/60">{local_model_summary(model)}</p>
-
-          <div :if={model.ready} class="mt-3 flex flex-wrap gap-1.5">
-            <span
-              :for={model_name <- Enum.take(model.models, 4)}
-              class="badge badge-outline badge-sm max-w-full truncate font-mono"
-            >
-              {model_name}
-            </span>
-            <span :if={length(model.models) > 4} class="badge badge-ghost badge-sm">
-              +{length(model.models) - 4}
-            </span>
-          </div>
-        </article>
+          </article>
+        </div>
       </div>
     </section>
 
-    <div class="px-1 pt-2">
-      <h2 class="text-lg font-semibold">Remote providers</h2>
-      <p class="mt-1 text-sm text-base-content/60">
-        Jidoka encrypts saved keys and never shows them again.
+    <div class="jidoka-settings-subhead">
+      <div>
+        <h2>Remote providers</h2>
+        <p>Saved keys are encrypted and are not shown again.</p>
+      </div>
+    </div>
+
+    <div id="configured-providers" class="jidoka-settings-grid">
+      <.provider_card :for={provider <- configured_providers(@providers)} provider={provider} />
+      <p :if={configured_providers(@providers) == []} class="jidoka-empty-state">
+        No remote provider is configured.
       </p>
     </div>
 
-    <div class="grid gap-4 md:grid-cols-2">
-      <section
-        :for={provider <- @providers}
-        id={"provider-#{provider.id}"}
-        class="rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm"
-      >
-        <header class="flex items-start justify-between gap-3">
-          <div>
-            <h2 class="text-lg font-semibold">{provider.name}</h2>
-            <p class="mt-1 font-mono text-xs text-base-content/55">{provider.env_var}</p>
-          </div>
-          <span class={["badge badge-sm", status_class(provider.source)]}>
-            {status_label(provider.source)}
-          </span>
-        </header>
+    <details id="available-providers" class="jidoka-settings-disclosure">
+      <summary>
+        <span>
+          <strong>Add another provider</strong>
+          <small>{length(available_providers(@providers))} available</small>
+        </span>
+        <.icon name="hero-chevron-down" class="size-4" />
+      </summary>
+      <div class="jidoka-settings-grid">
+        <.provider_card :for={provider <- available_providers(@providers)} provider={provider} />
+      </div>
+    </details>
 
-        <p :if={provider.source == :environment} class="mt-4 text-sm text-base-content/65">
-          The process environment supplies this key. Change it outside Jidoka and restart the service.
-        </p>
-
-        <form
-          :if={provider.source != :environment}
-          id={"provider-#{provider.id}-form"}
-          phx-submit="save-credential"
-          class="mt-4 space-y-3"
-          autocomplete="off"
-        >
-          <input type="hidden" name="provider" value={provider.id} />
-          <label class="form-control w-full">
-            <span class="label-text mb-1 text-sm">
-              {if provider.source == :stored, do: "Replacement key", else: "API key"}
-            </span>
-            <input
-              type="password"
-              name="api_key"
-              value=""
-              required
-              autocomplete="new-password"
-              spellcheck="false"
-              class="input input-bordered w-full font-mono"
-              placeholder="Enter key"
-            />
-          </label>
-          <div class="flex items-center justify-between gap-3">
-            <button type="submit" class="btn btn-primary btn-sm">
-              {if provider.source == :stored, do: "Replace key", else: "Save key"}
-            </button>
-            <button
-              :if={provider.source == :stored}
-              type="button"
-              phx-click="remove-credential"
-              phx-value-provider={provider.id}
-              data-confirm={"Remove the saved #{provider.name} key?"}
-              class="btn btn-ghost btn-sm text-error"
-            >
-              Remove
-            </button>
-          </div>
-        </form>
-      </section>
-    </div>
-
-    <p class="px-1 text-xs text-base-content/50">
-      Process environment variables have priority over saved keys. This keeps server and development deployments compatible with their existing secret configuration.
+    <p class="jidoka-settings-note">
+      Environment variables have priority over saved keys. Change them outside Jidoka, then restart.
     </p>
   </div>
 </Layouts.app>

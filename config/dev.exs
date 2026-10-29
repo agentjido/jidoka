@@ -45,6 +45,10 @@ config :jidoka, JidokaWeb.Endpoint,
 # Enable dev routes for dashboard and mailbox
 config :jidoka, dev_routes: true
 
+config :jidoka, :development_owner_seed,
+  email: System.get_env("JIDOKA_DEV_EMAIL", "owner@jidoka.local"),
+  password: System.get_env("JIDOKA_DEV_PASSWORD", "jidoka local development")
+
 config :jidoka, Jidoka.Credentials.Vault, key: :binary.copy(<<17>>, 32)
 
 # Do not include metadata nor timestamps in development logs

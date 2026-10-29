@@ -30,8 +30,17 @@
         if (!document.documentElement.hasAttribute("data-theme")) {
           setTheme(localStorage.getItem("phx:theme") || "system");
         }
+
+        const setAccent = (accent) => {
+          const nextAccent = ["plum", "blue", "amber"].includes(accent) ? accent : "plum";
+          localStorage.setItem("jidoka:accent", nextAccent);
+          document.documentElement.setAttribute("data-jidoka-accent", nextAccent);
+        };
+
+        setAccent(localStorage.getItem("jidoka:accent") || "plum");
         window.addEventListener("storage", (e) => e.key === "phx:theme" && setTheme(e.newValue || "system"));
         window.addEventListener("phx:set-theme", (e) => setTheme(e.target.dataset.phxTheme));
+        window.addEventListener("phx:set-jidoka-accent", (e) => setAccent(e.target.dataset.jidokaAccent));
 
         matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => {
           if (document.documentElement.getAttribute("data-theme-source") === "system") {

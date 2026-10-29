@@ -10,14 +10,14 @@ defmodule Jidoka.Authentication.Hosted do
   def strategy, do: :hosted_password
 
   @impl true
-  def auth_routes_prefix, do: "/hosted/auth"
+  def auth_routes_prefix, do: "/auth"
 
   @impl true
-  def sign_in_path, do: "/hosted/sign-in"
+  def sign_in_path, do: "/sign-in"
 
   @impl true
-  def register_path, do: "/hosted/register"
+  def register_path, do: "/register"
 
   @impl true
-  def sign_out_path, do: "/hosted/sign-out"
+  def sign_out_path, do: "/sign-out"
 end

@@ -20,15 +20,27 @@ defmodule JidokaWeb.ActorWorkbenchLiveTest do
     {:ok, view, _html} = live(conn, ~p"/actors")
 
     assert has_element?(view, "#actor-workbench")
-    assert has_element?(view, "#agent-workspace-nav")
-    assert has_element?(view, "#toggle-agent-workspace[aria-expanded='true']", "Agents")
-    assert has_element?(view, "#new-actor", "New agent")
     assert has_element?(view, "#actor-library")
+    assert has_element?(view, "#new-actor-control[aria-label='New agent']")
+    assert has_element?(view, "#actor-profile")
+    refute has_element?(view, "#actor-profile a[href='/actions']")
+    refute has_element?(view, "#actor-profile a[href='/system']")
     assert has_element?(view, "#actor-operation-runner")
     assert has_element?(view, "#actor-document-form[phx-submit='create-actor']")
     assert has_element?(view, "#create-actor", "Validate, create, and enable")
     assert has_element?(view, "#actors-empty")
     assert get(conn, "/agents").status == 404
+  end
+
+  test "opens the lead Actor from the Actor index", %{conn: conn} do
+    assert {:ok, document} = Jidoka.Seeds.actor_document("charlie")
+    assert {:ok, _actor} = Jidoka.create_actor(document)
+
+    {:ok, view, _html} = live(conn, ~p"/actors")
+
+    assert page_title(view) == "Charlie · Jidoka"
+    assert has_element?(view, "#actor-charlie.selected")
+    assert has_element?(view, "#actor-chat")
   end
 
   test "rejects an invalid Actor document", %{conn: conn} do
@@ -48,12 +60,41 @@ defmodule JidokaWeb.ActorWorkbenchLiveTest do
     {:ok, view, _html} = live(conn, ~p"/actors/charlie")
 
     assert page_title(view) == "Charlie · Jidoka"
-    assert has_element?(view, "#actor-sessions")
+    assert has_element?(view, "#actor-session-menu")
+    assert has_element?(view, "#sessions")
     assert has_element?(view, "#actor-message-form-charlie[phx-submit='send-message']")
     assert has_element?(view, "textarea[aria-label='Message Charlie']")
     refute has_element?(view, "button[aria-label='Add context']")
     assert has_element?(view, "#conversation-empty", "Start a new conversation")
     refute has_element?(view, "#direct-interaction")
+    assert has_element?(view, "#actor-workspace-canvas")
+    assert has_element?(view, "#workspace-customer-table")
+
+    view |> element("#workspace-tab-data") |> render_click()
+    assert has_element?(view, "#workspace-data", "Six example records")
+
+    view |> element("#workspace-tab-versions") |> render_click()
+    assert has_element?(view, "#workspace-versions", "Version 2")
+
+    view |> element("#workspace-tab-preview") |> render_click()
+    view |> element("#new-workspace-customer") |> render_click()
+    assert has_element?(view, "#workspace-customer-form", "Edit Acme Corp")
+
+    view
+    |> form("#workspace-customer-form", workspace_customer: %{name: "Acme Corp"})
+    |> render_submit()
+
+    assert has_element?(view, "#workspace-customer-table")
+
+    view |> element("#toggle-workspace-maximized") |> render_click()
+    assert has_element?(view, ".jidoka-shell-body.canvas-maximized")
+
+    view |> element("#close-workspace") |> render_click()
+    refute has_element?(view, "#actor-workspace-canvas")
+    assert has_element?(view, "#open-workspace-canvas")
+
+    view |> element("#open-workspace-canvas") |> render_click()
+    assert has_element?(view, "#actor-workspace-canvas")
 
     view |> element("#new-session") |> render_click()
 
@@ -73,7 +114,7 @@ defmodule JidokaWeb.ActorWorkbenchLiveTest do
 
     {:ok, view, _html} = live(conn, ~p"/actors/#{id}")
 
-    refute has_element?(view, "#actor-sessions")
+    refute has_element?(view, "#sessions")
     assert has_element?(view, "#direct-interaction")
     assert has_element?(view, "#actor-interaction-form-#{id}[phx-submit='run-interaction']")
 
@@ -84,17 +125,15 @@ defmodule JidokaWeb.ActorWorkbenchLiveTest do
     assert has_element?(view, "#consumer-response-#{id}", "Hello from the UI")
   end
 
-  test "collapses the Actor rail and opens the settings drawer", %{conn: conn} do
+  test "opens the settings drawer from the compact shell", %{conn: conn} do
     id = "consumer-shell-#{System.unique_integer([:positive])}"
     assert {:ok, _actor} = Jidoka.create_actor(ActorDocuments.greeter(id, "Shell Actor"))
 
     {:ok, view, _html} = live(conn, ~p"/actors/#{id}")
 
+    assert has_element?(view, "#actor-library")
+    assert has_element?(view, "#actor-chat")
     assert has_element?(view, "#actor-inspector[aria-hidden='true']")
-
-    view |> element("#toggle-agent-workspace") |> render_click()
-    assert has_element?(view, ".jidoka-workbench-grid.actors-collapsed")
-    assert has_element?(view, "#toggle-agent-workspace[aria-expanded='false']")
 
     view |> element("#open-actor-settings") |> render_click()
     assert has_element?(view, "#actor-inspector[aria-hidden='false']")

@@ -27,6 +27,9 @@ defmodule JidokaWeb.SettingsLiveTest do
     {:ok, view, _html} = live(conn, ~p"/settings")
     render_async(view)
 
+    assert has_element?(view, "#utility-profile")
+    refute has_element?(view, "a[href='/actions']")
+    refute has_element?(view, "a[href='/system']")
     assert has_element?(view, "#local-model-ollama", "Ollama")
     assert has_element?(view, "#local-model-ollama", "Not running")
     assert has_element?(view, "#local-model-lmstudio", "LM Studio")

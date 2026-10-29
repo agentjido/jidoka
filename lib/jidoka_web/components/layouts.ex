@@ -35,109 +35,109 @@ defmodule JidokaWeb.Layouts do
     default: false,
     doc: "whether to render the focused agent workspace navigation"
 
-  attr :actors_collapsed, :boolean,
-    default: false,
-    doc: "whether the agent library is collapsed"
-
   attr :onboarding, :boolean,
     default: false,
     doc: "whether to render the focused onboarding shell"
+
+  attr :section, :atom,
+    default: nil,
+    doc: "the selected section in the compact application shell"
 
   slot :inner_block, required: true
 
   def app(assigns) do
     ~H"""
-    <header
-      :if={@agent_workspace}
-      id="agent-workspace-nav"
-      class="jidoka-workspace-nav"
-    >
-      <.link navigate={~p"/actors"} class="jidoka-workspace-brand" aria-label="Jidoka agents">
-        <span class="jidoka-workspace-mark">J</span>
-        <span class="jidoka-workspace-name">JIDOKA</span>
-      </.link>
-      <button
-        id="toggle-agent-workspace"
-        type="button"
-        phx-click="toggle-actor-library"
-        class="jidoka-workspace-agents"
-        aria-expanded={to_string(!@actors_collapsed)}
-        aria-label="Toggle agents"
-      >
-        <.icon name="hero-bars-3" class="size-4" />
-        <span class="jidoka-workspace-label">Agents</span>
-      </button>
-      <.link
-        id="new-actor"
-        patch={~p"/actors/new"}
-        class="jidoka-workspace-new-agent"
-        aria-label="New agent"
-      >
-        <.icon name="hero-plus" class="size-5" />
-        <span class="jidoka-workspace-label">New agent</span>
-      </.link>
-    </header>
-
-    <header
-      :if={!@agent_workspace && !@onboarding}
-      class="navbar border-b border-base-300 bg-base-100 px-4 sm:px-6 lg:px-8"
-    >
-      <div class="mx-auto flex w-full max-w-screen-2xl items-center justify-between">
-        <.link navigate={~p"/actors"} class="btn btn-ghost h-auto gap-3 px-2">
-          <span class="avatar avatar-placeholder">
-            <span class="w-9 rounded-box bg-neutral text-neutral-content">
-              <span class="text-sm font-bold">J</span>
-            </span>
-          </span>
-          <span>
-            <span class="block text-left text-sm font-semibold">Jidoka</span>
-            <span class="block text-left text-xs font-normal uppercase opacity-50">
-              Agent control plane
-            </span>
-          </span>
+    <div :if={!@agent_workspace && !@onboarding} class="jidoka-utility-shell">
+      <aside class="jidoka-utility-rail">
+        <.link navigate={~p"/actors"} class="jidoka-brand" aria-label="Open agents">
+          <.brand_mark />
+          <strong>Jidoka</strong>
         </.link>
-        <ul class="menu menu-horizontal items-center gap-1 p-0">
-          <li>
-            <.link navigate={~p"/actors"} class="btn btn-ghost btn-sm">Actors</.link>
-          </li>
-          <li>
-            <.link navigate={~p"/actions"} class="btn btn-ghost btn-sm">Actions</.link>
-          </li>
-          <li>
-            <.link navigate={~p"/system"} class="btn btn-ghost btn-sm">System</.link>
-          </li>
-          <li>
-            <.link navigate={~p"/settings"} class="btn btn-ghost btn-sm">Settings</.link>
-          </li>
-          <li :if={@current_scope}>
-            <.link href={Jidoka.Authentication.sign_out_path()} class="btn btn-ghost btn-sm">
-              Sign out
-            </.link>
-          </li>
-          <li>
-            <.theme_toggle />
-          </li>
-        </ul>
-      </div>
-    </header>
 
-    <main class={[
-      @agent_workspace && "jidoka-workspace-main",
-      !@agent_workspace && !@onboarding && "px-4 py-6 sm:px-6 lg:px-8",
-      @onboarding && "min-h-screen bg-base-200 px-4 py-8 sm:px-6 sm:py-12"
-    ]}>
-      <div class={
-        cond do
-          @agent_workspace -> "jidoka-workspace-content"
-          @onboarding -> "mx-auto max-w-3xl"
-          true -> "mx-auto max-w-screen-2xl space-y-4"
-        end
-      }>
+        <nav class="jidoka-utility-nav" aria-label="Application">
+          <.link navigate={~p"/actors"} class={@section == :actors && "selected"}>
+            <.icon name="hero-chat-bubble-left-right" class="size-4" />
+            <span>Agents</span>
+          </.link>
+          <.link navigate={~p"/settings"} class={@section == :settings && "selected"}>
+            <.icon name="hero-cog-6-tooth" class="size-4" />
+            <span>Settings</span>
+          </.link>
+        </nav>
+
+        <.profile_menu id="utility-profile" current_scope={@current_scope} />
+      </aside>
+
+      <main class="jidoka-utility-main">
+        <div class="jidoka-utility-content">
+          {render_slot(@inner_block)}
+        </div>
+      </main>
+    </div>
+
+    <main :if={@agent_workspace} class="jidoka-workspace-main">
+      <div class="jidoka-workspace-content">
         {render_slot(@inner_block)}
       </div>
     </main>
 
+    <main :if={@onboarding} class="jidoka-onboarding-main">
+      {render_slot(@inner_block)}
+    </main>
+
     <.flash_group flash={@flash} />
+    """
+  end
+
+  attr :class, :string, default: nil
+
+  def brand_mark(assigns) do
+    ~H"""
+    <span class={["jidoka-brand-mark", @class]} aria-hidden="true">
+      <svg viewBox="0 0 32 32">
+        <path d="M10.2 19.5c-2.8-3.1-1.1-6.1 1.6-8.5 1.9-1.8 3.5-3.8 3.2-6.8 4.2 3.2 5 7.1 2.5 10.4-1.4 1.9-3.8 2.9-4.8 5.4-.6 1.6-.3 3.1.6 4.4-2.1-1.2-3.1-2.8-3.1-4.9Z" />
+        <path d="M17 23.8c-1.2-2.4-.1-4.4 1.7-6.1 1.7-1.6 2.6-3.2 2.5-5.2 3.4 3.2 3.9 6.4 1.9 9-1.4 1.8-3.6 2.7-4.5 5.1-.8-.8-1.3-1.7-1.6-2.8Z" />
+      </svg>
+    </span>
+    """
+  end
+
+  attr :id, :string, default: "actor-profile"
+  attr :current_scope, :map, default: nil
+
+  def profile_menu(assigns) do
+    assigns = assign(assigns, :profile_name, profile_name(assigns.current_scope))
+
+    ~H"""
+    <details id={@id} class="jidoka-profile">
+      <summary>
+        <span class="jidoka-profile-avatar">{String.first(@profile_name)}</span>
+        <strong>{@profile_name}</strong>
+        <.icon name="hero-chevron-up-down" class="size-3" />
+      </summary>
+      <div class="jidoka-profile-menu">
+        <nav>
+          <.link navigate={~p"/settings"}>Settings</.link>
+          <.link href={Jidoka.Authentication.sign_out_path()}>Sign out</.link>
+        </nav>
+        <div class="jidoka-profile-option">
+          <span>Appearance</span>
+          <.theme_toggle />
+        </div>
+        <div class="jidoka-profile-option jidoka-accent-options">
+          <span>Accent</span>
+          <div>
+            <button
+              :for={accent <- ~w(plum blue amber)}
+              type="button"
+              phx-click={JS.dispatch("phx:set-jidoka-accent")}
+              data-jidoka-accent={accent}
+              aria-label={"Use #{accent} accent"}
+            ></button>
+          </div>
+        </div>
+      </div>
+    </details>
     """
   end
 
@@ -197,33 +197,50 @@ defmodule JidokaWeb.Layouts do
   """
   def theme_toggle(assigns) do
     ~H"""
-    <div class="card relative flex flex-row items-center border-2 border-base-300 bg-base-300 rounded-full">
-      <div class="absolute w-1/3 h-full rounded-full border-1 border-base-200 bg-base-100 brightness-200 left-0 [[data-theme=light]_&]:left-1/3 [[data-theme=dark]_&]:left-2/3 [[data-theme-source=system]_&]:!left-0 transition-[left]" />
-
+    <div class="jidoka-theme-toggle" aria-label="Color theme">
       <button
-        class="flex p-2 cursor-pointer w-1/3"
+        class="jidoka-theme-system"
         phx-click={JS.dispatch("phx:set-theme")}
         data-phx-theme="system"
+        aria-label="Use system theme"
       >
         <.icon name="hero-computer-desktop-micro" class="size-4 opacity-75 hover:opacity-100" />
       </button>
 
       <button
-        class="flex p-2 cursor-pointer w-1/3"
+        class="jidoka-theme-light"
         phx-click={JS.dispatch("phx:set-theme")}
         data-phx-theme="light"
+        aria-label="Use light theme"
       >
         <.icon name="hero-sun-micro" class="size-4 opacity-75 hover:opacity-100" />
       </button>
 
       <button
-        class="flex p-2 cursor-pointer w-1/3"
+        class="jidoka-theme-dark"
         phx-click={JS.dispatch("phx:set-theme")}
         data-phx-theme="dark"
+        aria-label="Use dark theme"
       >
         <.icon name="hero-moon-micro" class="size-4 opacity-75 hover:opacity-100" />
       </button>
     </div>
     """
   end
+
+  defp profile_name(%{user: %{email: email}}) do
+    email
+    |> to_string()
+    |> String.split("@", parts: 2)
+    |> List.first()
+    |> String.replace([".", "_", "-"], " ")
+    |> String.split()
+    |> Enum.map_join(" ", &String.capitalize/1)
+    |> case do
+      "" -> "Local operator"
+      name -> name
+    end
+  end
+
+  defp profile_name(_scope), do: "Local operator"
 end
