@@ -591,7 +591,14 @@ defmodule Jidoka.OnboardingTest do
     test "a retry enables a matching Actor left by a partial provision" do
       model = "openai:gpt-5-mini"
       assert :ok = prepare_verified_onboarding("Jido", model)
-      assert {:ok, document} = Jidoka.Actors.Seeds.jido_document("Jido", model)
+
+      assert {:ok, document} =
+               Jidoka.Capabilities.instantiate_agent("jidoka/agents/react", %{
+                 id: "jido",
+                 name: "Jido",
+                 model: model
+               })
+
       assert {:ok, %{stored: %{enabled: false}}} = Jidoka.create_actor(document)
 
       assert {:ok, %{stored: %{enabled: true}}} = Onboarding.provision_agent()
@@ -608,7 +615,11 @@ defmodule Jidoka.OnboardingTest do
       assert :ok = prepare_verified_onboarding("Anchor", model)
 
       assert {:ok, stale} =
-               Jidoka.Actors.Seeds.jido_document("Old name", "openai:gpt-4o-mini")
+               Jidoka.Capabilities.instantiate_agent("jidoka/agents/react", %{
+                 id: "jido",
+                 name: "Old name",
+                 model: "openai:gpt-4o-mini"
+               })
 
       assert {:ok, _actor} = Jidoka.create_actor(stale)
 

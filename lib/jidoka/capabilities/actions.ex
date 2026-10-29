@@ -2,11 +2,11 @@ defmodule Jidoka.Capabilities.Actions do
   @moduledoc "Action discovery, input normalization, and local test execution."
 
   alias Jido.Authoring.Registry, as: AuthoringRegistry
-  alias Jidoka.Capabilities.Registry
+  alias Jidoka.Capabilities.Catalog
 
   @spec entries() :: [map()]
   def entries do
-    Registry.registry().entries
+    Catalog.registry().entries
     |> Enum.flat_map(fn
       {{id, vsn}, {:action, module}} -> [describe_entry(id, vsn, module)]
       {_reference, _entry} -> []
@@ -21,7 +21,7 @@ defmodule Jidoka.Capabilities.Actions do
 
   @spec fetch(term()) :: {:ok, module()} | {:error, {:unknown_action, term()}}
   def fetch(id) do
-    case AuthoringRegistry.resolve(Registry.registry(), {id, 1}, :action) do
+    case AuthoringRegistry.resolve(Catalog.registry(), {id, 1}, :action) do
       {:ok, action} -> {:ok, action}
       {:error, _reason} -> {:error, {:unknown_action, id}}
     end

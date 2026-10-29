@@ -7,7 +7,7 @@ defmodule Jidoka.Sessions.Store do
 
   require Ash.Query
 
-  alias Jidoka.Sessions.{Domain, Message, Session, ThreadCodec}
+  alias Jidoka.Sessions.{ActorBoundary, Domain, Message, Session, ThreadCodec}
 
   @resources [Message, Session]
   @storage Application.compile_env!(:jidoka, :storage)
@@ -16,17 +16,17 @@ defmodule Jidoka.Sessions.Store do
   @transaction_error_key {__MODULE__, :transaction_error}
 
   @doc "Creates one durable Session."
-  @spec create(String.t(), map()) :: {:ok, map()} | {:error, term()}
-  def create(actor_id, attrs \\ %{})
+  @spec create(ActorBoundary.t(), map()) :: {:ok, map()} | {:error, term()}
+  def create(boundary, attrs \\ %{})
 
-  def create(actor_id, attrs) when is_binary(actor_id) and is_map(attrs) do
-    with {:ok, record} <- create_session(actor_id, attrs),
+  def create(%ActorBoundary{} = boundary, attrs) when is_map(attrs) do
+    with {:ok, record} <- create_session(boundary, attrs),
          do: {:ok, public_session(record, [])}
   rescue
     _exception -> {:error, @storage_error}
   end
 
-  def create(_actor_id, _attrs), do: {:error, :invalid_session}
+  def create(_boundary, _attrs), do: {:error, :invalid_session}
 
   @doc "Lists one Actor's Sessions in recent activity order."
   @spec list(String.t()) :: {:ok, [map()]} | {:error, term()}
@@ -59,6 +59,20 @@ defmodule Jidoka.Sessions.Store do
 
   def get(_id), do: {:error, :session_not_found}
 
+  @doc "Closes one Session and returns its complete durable value."
+  @spec close(String.t()) :: {:ok, map()} | {:error, term()}
+  def close(id) when is_binary(id) do
+    transact(fn -> close_in_transaction(id) end)
+    |> case do
+      {:ok, session} -> {:ok, session}
+      {:error, reason} -> {:error, reason}
+    end
+  rescue
+    _exception -> {:error, @storage_error}
+  end
+
+  def close(_id), do: {:error, :session_not_found}
+
   @doc "Stores the message entries and terminal status from one AI response."
   @spec append(String.t(), [map()]) :: {:ok, map()} | {:error, term()}
   def append(id, encoded_entries) when is_binary(id) and is_list(encoded_entries) do
@@ -75,10 +89,12 @@ defmodule Jidoka.Sessions.Store do
 
   def append(_id, _entries), do: {:error, :invalid_session_entries}
 
-  defp create_session(actor_id, attrs) do
+  defp create_session(%ActorBoundary{} = boundary, attrs) do
     values = %{
       id: Map.get(attrs, :id, "session_#{Jido.generate_id()}"),
-      actor_id: actor_id,
+      actor_id: boundary.actor_id,
+      actor_stream_version: boundary.stream_version,
+      actor_definition_version: boundary.definition_version,
       title: Map.get(attrs, :title, "New conversation"),
       metadata: Map.get(attrs, :metadata, %{}),
       status: :open,
@@ -111,6 +127,26 @@ defmodule Jidoka.Sessions.Store do
     case message_records(session.id) do
       {:ok, messages} -> {:ok, public_session(session, messages)}
       {:error, _error} -> {:error, @storage_error}
+    end
+  end
+
+  defp close_in_transaction(id) do
+    with {:ok, session} <- read_for_update(id),
+         {:ok, session} <- close_record(session),
+         {:ok, messages} <- message_records(id) do
+      public_session(session, messages)
+    end
+  end
+
+  defp close_record(%Session{status: :closed} = session), do: {:ok, session}
+
+  defp close_record(%Session{status: :open} = session) do
+    session
+    |> Ash.Changeset.for_update(:close, %{})
+    |> Ash.update(domain: Domain, authorize?: false)
+    |> case do
+      {:ok, closed} -> {:ok, closed}
+      {:error, _error} -> halt(@storage_error)
     end
   end
 
@@ -251,8 +287,11 @@ defmodule Jidoka.Sessions.Store do
     %{
       id: session.id,
       actor_id: session.actor_id,
+      actor_stream_version: session.actor_stream_version,
+      actor_definition_version: session.actor_definition_version,
       title: session.title,
       status: session.status,
+      closed_at: session.closed_at,
       metadata: session.metadata,
       last_message_at_ms: session.last_message_at_ms,
       inserted_at: session.inserted_at,

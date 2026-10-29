@@ -1,5 +1,5 @@
-defmodule Jidoka.Capabilities.Registry do
-  @moduledoc "The add-only registry of trusted executable capabilities."
+defmodule Jidoka.Capabilities.Catalog do
+  @moduledoc "The add-only catalog of trusted executable capabilities."
 
   use GenServer
 
@@ -48,6 +48,18 @@ defmodule Jidoka.Capabilities.Registry do
   @spec references(server()) :: [map()]
   def references(server \\ __MODULE__), do: GenServer.call(server, :references)
 
+  @spec list(atom(), server()) :: [{AuthoringRegistry.key(), AuthoringRegistry.entry()}]
+  def list(kind, server \\ __MODULE__) when is_atom(kind),
+    do: GenServer.call(server, {:list, kind})
+
+  @spec resolve(String.t(), pos_integer(), atom(), server()) :: {:ok, term()} | {:error, term()}
+  def resolve(id, vsn, kind, server \\ __MODULE__)
+      when is_binary(id) and is_integer(vsn) and vsn > 0 and is_atom(kind) do
+    server
+    |> registry()
+    |> AuthoringRegistry.resolve({id, vsn}, kind)
+  end
+
   @spec register(entries(), server()) :: :ok | {:error, term()}
   def register(entries, server \\ __MODULE__)
 
@@ -70,6 +82,15 @@ defmodule Jidoka.Capabilities.Registry do
   @impl true
   def handle_call(:registry, _from, state), do: {:reply, state.registry, state}
   def handle_call(:revision, _from, state), do: {:reply, state.revision, state}
+
+  def handle_call({:list, kind}, _from, state) do
+    entries =
+      state.entries
+      |> Enum.filter(fn {_reference, {entry_kind, _target}} -> entry_kind == kind end)
+      |> Enum.sort_by(fn {{id, vsn}, _entry} -> {id, vsn} end)
+
+    {:reply, entries, state}
+  end
 
   def handle_call(:references, _from, state) do
     references =

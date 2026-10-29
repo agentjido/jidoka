@@ -2,15 +2,21 @@ defmodule Jidoka.Capabilities do
   @moduledoc """
   Trusted capabilities that data-defined Actors can use.
 
-  The public API delegates registry state, Action support, and Agent document
+  The public API delegates Catalog state, Action support, and Agent document
   conversion to focused modules.
   """
 
-  alias Jidoka.Capabilities.{Actions, Codec, Registry}
+  alias Jidoka.Capabilities.{Actions, AgentDocuments, Catalog, Codec}
 
-  defdelegate revision(server \\ Registry), to: Registry
-  defdelegate references(server \\ Registry), to: Registry
-  defdelegate register(entries, server \\ Registry), to: Registry
+  defdelegate revision(server \\ Catalog), to: Catalog
+  defdelegate references(server \\ Catalog), to: Catalog
+  defdelegate register(entries, server \\ Catalog), to: Catalog
+
+  defdelegate agents(server \\ Catalog), to: AgentDocuments, as: :list
+
+  defdelegate instantiate_agent(agent_id, attrs, server \\ Catalog),
+    to: AgentDocuments,
+    as: :instantiate
 
   defdelegate entries(), to: Actions
   defdelegate describe(id), to: Actions

@@ -85,11 +85,13 @@ The LiveView is one client of this API. Future HTTP, socket, and DASP endpoints
 must use the same API.
 
 AI conversation history uses durable Sessions and ordered Messages.
-`create_session/2`, `list_sessions/1`, and `get_session/1` manage that history.
-`send_message/3` rebuilds the selected portable `Jido.Session`, calls the
-Actor, and stores the new message entries from the reply. The selected Session
-does not enter Agent state. Runtime Turns and checkpoint bytes remain owned by
-Jido and do not enter the Session tables.
+`create_session/2`, `list_sessions/1`, `get_session/1`, and `close_session/1`
+manage that history. A Session records the Actor stream version and Agent
+definition version that existed when it started. `send_message/3` stops if the
+Actor now uses a different definition. Otherwise, it rebuilds the selected
+portable `Jido.Session`, calls the Actor, and stores the new message entries
+from the reply. The selected Session does not enter Agent state. Runtime Turns
+and checkpoint bytes remain owned by Jido and do not enter the Session tables.
 
 `create_actor/1` validates and stores a disabled definition.
 `enable_actor/1` enables it and materializes enabled definitions in Jido.
@@ -199,16 +201,16 @@ restore with `state_policy: :reset` and that value as
 stay closed while the definition is pending. Do not edit Jido checkpoint bytes
 or add a product event to finish recovery.
 
-On startup, `Jidoka.Startup` checks the schema, imports missing seeds, and asks
-`Jidoka.Actors` to reconcile all enabled Actors through `Jidoka.Runtime`. A lazy
-Actor stays dormant until the first call. Jido then restores its latest
-committed checkpoint.
+On startup, `Jidoka.Startup` checks the schema and asks `Jidoka.Actors` to
+reconcile all enabled Actors through `Jidoka.Runtime`. A lazy Actor stays
+dormant until the first call. Jido then restores its latest committed
+checkpoint.
 
-The JSON Actor definitions in `priv/actors` are startup seeds. Jidoka validates
-the complete seed set before it writes data. Missing seeds create the same
-`actor.created` and `actor.enabled` events as the public API. Existing Actor
-projections are not replaced. The LiveView presets also read these documents.
-There is no separate Elixir template registry.
+`Jidoka.Capabilities.Catalog` stores the trusted Agent, Action, Flow, Plugin,
+schema, and atom references. Catalog Agents are read-only definitions. They do
+not create Actor records. `Jidoka.Capabilities.instantiate_agent/2` builds one
+Actor document from a selected Catalog Agent. The onboarding workflow uses the
+ReAct Agent definition to create `jido` as the first durable Actor.
 
 ## Storage targets
 

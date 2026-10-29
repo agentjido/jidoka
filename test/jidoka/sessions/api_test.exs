@@ -6,23 +6,32 @@ defmodule Jidoka.SessionsTestActorClient do
     |> Application.fetch_env!(:sessions_actor_call)
     |> then(& &1.(actor_id, signal_type, request, opts))
   end
+
+  def get(actor_id) do
+    :jidoka
+    |> Application.fetch_env!(:sessions_actor_get)
+    |> then(& &1.(actor_id))
+  end
 end
 
 defmodule Jidoka.Sessions.ApiTest do
   use Jidoka.StorageCase, async: false
 
   alias Jidoka.Sessions
-  alias Jidoka.Sessions.Store
+  alias Jidoka.Sessions.{ActorBoundary, Store}
 
   setup do
     previous_client = Application.get_env(:jidoka, :sessions_actor_client)
     previous_call = Application.get_env(:jidoka, :sessions_actor_call)
+    previous_get = Application.get_env(:jidoka, :sessions_actor_get)
 
     Application.put_env(:jidoka, :sessions_actor_client, Jidoka.SessionsTestActorClient)
+    Application.put_env(:jidoka, :sessions_actor_get, &matching_actor/1)
 
     on_exit(fn ->
       restore_env(:sessions_actor_client, previous_client)
       restore_env(:sessions_actor_call, previous_call)
+      restore_env(:sessions_actor_get, previous_get)
     end)
 
     :ok
@@ -117,26 +126,37 @@ defmodule Jidoka.Sessions.ApiTest do
     assert {:error, :session_closed} = Sessions.send_message(session.id, "message")
   end
 
+  test "does not send a Session through a different Actor definition" do
+    session = create_session!()
+
+    Application.put_env(:jidoka, :sessions_actor_get, fn actor_id ->
+      {:ok, %{id: actor_id, stored: %{stream_version: 4, definition_version: 2}}}
+    end)
+
+    Application.put_env(:jidoka, :sessions_actor_call, fn _, _, _, _ ->
+      flunk("unexpected call")
+    end)
+
+    assert {:error, :session_actor_definition_changed} =
+             Sessions.send_message(session.id, "message")
+  end
+
   defp create_session! do
     id = unique_id("session_api")
-    assert {:ok, session} = Store.create("actor-api", %{id: id, metadata: %{"source" => "test"}})
+
+    assert {:ok, session} =
+             Store.create(boundary("actor-api"), %{
+               id: id,
+               metadata: %{"source" => "test"}
+             })
+
     session
   end
 
   defp create_closed_session! do
     id = unique_id("session_closed")
-
-    assert {:ok, session} =
-             Jidoka.Sessions.Session
-             |> Ash.Changeset.for_create(:create, %{
-               id: id,
-               actor_id: "actor-api",
-               status: :closed,
-               metadata: %{},
-               last_message_at_ms: 0
-             })
-             |> Ash.create(domain: Jidoka.Sessions.Domain, authorize?: false)
-
+    assert {:ok, _session} = Store.create(boundary("actor-api"), %{id: id})
+    assert {:ok, session} = Store.close(id)
     session
   end
 
@@ -167,6 +187,14 @@ defmodule Jidoka.Sessions.ApiTest do
   end
 
   defp unique_id(prefix), do: "#{prefix}_#{System.unique_integer([:positive])}"
+
+  defp boundary(actor_id) do
+    %ActorBoundary{actor_id: actor_id, stream_version: 3, definition_version: 1}
+  end
+
+  defp matching_actor(actor_id) do
+    {:ok, %{id: actor_id, stored: %{stream_version: 3, definition_version: 1}}}
+  end
 
   defp restore_env(key, nil), do: Application.delete_env(:jidoka, key)
   defp restore_env(key, value), do: Application.put_env(:jidoka, key, value)

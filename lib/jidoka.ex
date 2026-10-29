@@ -76,6 +76,14 @@ defmodule Jidoka do
           {:ok, Jidoka.Actors.actor_view()} | {:error, term()}
   defdelegate get_actor(identity, opts \\ []), to: Jidoka.Actors, as: :get
 
+  @doc "Lists the Agent definitions in the capability Catalog."
+  @spec agent_catalog() :: [map()]
+  defdelegate agent_catalog(), to: Jidoka.Capabilities, as: :agents
+
+  @doc "Builds one Actor document from an Agent in the capability Catalog."
+  @spec instantiate_agent(String.t(), map() | keyword()) :: {:ok, map()} | {:error, term()}
+  defdelegate instantiate_agent(agent_id, attrs), to: Jidoka.Capabilities
+
   @doc "Returns the Actions that product Actor definitions can select."
   @spec actions() :: [map()]
   defdelegate actions(), to: Jidoka.Capabilities, as: :entries
@@ -108,6 +116,10 @@ defmodule Jidoka do
   @doc "Returns one durable AI Session and its ordered Messages."
   @spec get_session(String.t()) :: {:ok, map()} | {:error, term()}
   defdelegate get_session(session_id), to: Jidoka.Sessions, as: :get
+
+  @doc "Closes one durable AI Session."
+  @spec close_session(String.t()) :: {:ok, map()} | {:error, term()}
+  defdelegate close_session(session_id), to: Jidoka.Sessions, as: :close
 
   @doc "Sends one Message through a selected durable AI Session."
   @spec send_message(String.t(), String.t(), keyword()) :: term() | {:error, term()}

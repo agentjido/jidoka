@@ -3,7 +3,7 @@ defmodule Jidoka.Capabilities.Agents.React do
   The trusted Agent module for JSON-authored ReAct examples.
 
   The stored Jido Authoring document can select validated ReAct defaults. The
-  module supplies the stable Registry identity and state schema.
+  module supplies the stable Catalog identity and state schema.
   """
 
   use Jido.AI.Agent,
@@ -16,6 +16,11 @@ defmodule Jidoka.Capabilities.Agents.React do
     reasoning Jido.AI.Reasoning.ReAct do
       instructions("Answer briefly and clearly.")
       model("openai:gpt-6.1-sol")
+    end
+
+    tools do
+      action Jidoka.Capabilities.Actions.Add
+      action Jidoka.Capabilities.Actions.Multiply
     end
   end
 end

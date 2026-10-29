@@ -1,174 +1,175 @@
 {
   "attributes": [
     {
+      "allow_nil?": false,
       "default": "\"global\"",
-      "size": 32,
-      "type": "varchar",
-      "source": "id",
-      "references": null,
+      "generated?": false,
       "primary_key?": true,
-      "allow_nil?": false,
-      "generated?": false
+      "references": null,
+      "size": 32,
+      "source": "id",
+      "type": "varchar"
     },
     {
+      "allow_nil?": false,
       "default": "\"welcome\"",
+      "generated?": false,
+      "primary_key?": false,
+      "references": null,
       "size": 32,
-      "type": "varchar",
       "source": "phase",
-      "references": null,
-      "primary_key?": false,
-      "allow_nil?": false,
-      "generated?": false
+      "type": "varchar"
     },
     {
+      "allow_nil?": false,
       "default": "\"Jido\"",
+      "generated?": false,
+      "primary_key?": false,
+      "references": null,
       "size": 200,
-      "type": "varchar",
       "source": "agent_name",
-      "references": null,
-      "primary_key?": false,
-      "allow_nil?": false,
-      "generated?": false
+      "type": "varchar"
     },
     {
+      "allow_nil?": true,
       "default": "nil",
+      "generated?": false,
+      "primary_key?": false,
+      "references": null,
       "size": null,
-      "type": "utc_datetime_usec",
       "source": "started_at",
-      "references": null,
-      "primary_key?": false,
-      "allow_nil?": true,
-      "generated?": false
+      "type": "utc_datetime_usec"
     },
     {
+      "allow_nil?": true,
       "default": "nil",
+      "generated?": false,
+      "primary_key?": false,
+      "references": null,
       "size": null,
-      "type": "utc_datetime_usec",
       "source": "scan_completed_at",
-      "references": null,
-      "primary_key?": false,
-      "allow_nil?": true,
-      "generated?": false
+      "type": "utc_datetime_usec"
     },
     {
+      "allow_nil?": true,
       "default": "nil",
+      "generated?": false,
+      "primary_key?": false,
+      "references": null,
       "size": 32,
-      "type": "varchar",
       "source": "connection_source",
-      "references": null,
-      "primary_key?": false,
-      "allow_nil?": true,
-      "generated?": false
+      "type": "varchar"
     },
     {
+      "allow_nil?": true,
       "default": "nil",
+      "generated?": false,
+      "primary_key?": false,
+      "references": null,
       "size": 255,
-      "type": "varchar",
       "source": "connection_provider",
-      "references": null,
-      "primary_key?": false,
-      "allow_nil?": true,
-      "generated?": false
+      "type": "varchar"
     },
     {
+      "allow_nil?": true,
       "default": "nil",
+      "generated?": false,
+      "primary_key?": false,
+      "references": null,
       "size": 512,
-      "type": "varchar",
       "source": "connection_model",
-      "references": null,
-      "primary_key?": false,
-      "allow_nil?": true,
-      "generated?": false
+      "type": "varchar"
     },
     {
+      "allow_nil?": true,
       "default": "nil",
+      "generated?": false,
+      "primary_key?": false,
+      "references": null,
       "size": null,
-      "type": "utc_datetime_usec",
       "source": "connection_verified_at",
-      "references": null,
-      "primary_key?": false,
-      "allow_nil?": true,
-      "generated?": false
+      "type": "utc_datetime_usec"
     },
     {
+      "allow_nil?": true,
       "default": "nil",
+      "generated?": false,
+      "primary_key?": false,
+      "references": null,
       "size": null,
-      "type": "utc_datetime_usec",
       "source": "completed_at",
-      "references": null,
-      "primary_key?": false,
-      "allow_nil?": true,
-      "generated?": false
+      "type": "utc_datetime_usec"
     },
     {
+      "allow_nil?": false,
       "default": "nil",
+      "generated?": false,
+      "primary_key?": false,
+      "references": null,
       "size": null,
-      "type": "utc_datetime_usec",
       "source": "inserted_at",
-      "references": null,
-      "primary_key?": false,
-      "allow_nil?": false,
-      "generated?": false
+      "type": "utc_datetime_usec"
     },
     {
+      "allow_nil?": false,
       "default": "nil",
-      "size": null,
-      "type": "utc_datetime_usec",
-      "source": "updated_at",
-      "references": null,
+      "generated?": false,
       "primary_key?": false,
-      "allow_nil?": false,
-      "generated?": false
-    }
-  ],
-  "table": "jidoka_onboarding_states",
-  "hash": "6B1EB6D0E14EB4876C692C30590444DDE43B62052D45515CAAADB478F4F5BA8A",
-  "repo": "Elixir.Jidoka.Repo.Postgres",
-  "schema": null,
-  "check_constraints": [
-    {
-      "name": "jidoka_onboarding_states_global_id",
-      "check": "id = 'global'",
-      "attribute": [
-        "id"
-      ],
-      "base_filter": null
-    },
-    {
-      "name": "jidoka_onboarding_states_phase",
-      "check": "phase IN ('welcome', 'owner_required', 'connection_required', 'provisioning', 'complete')",
-      "attribute": [
-        "phase"
-      ],
-      "base_filter": null
-    },
-    {
-      "name": "jidoka_onboarding_states_connection_source",
-      "check": "connection_source IS NULL OR connection_source IN ('environment', 'stored', 'local')",
-      "attribute": [
-        "connection_source"
-      ],
-      "base_filter": null
-    },
-    {
-      "name": "jidoka_onboarding_states_connection_complete",
-      "check": "(connection_source IS NULL AND connection_provider IS NULL AND connection_model IS NULL) OR (connection_source IS NOT NULL AND connection_provider IS NOT NULL AND connection_model IS NOT NULL)",
-      "attribute": [
-        "connection_source"
-      ],
-      "base_filter": null
+      "references": null,
+      "size": null,
+      "source": "updated_at",
+      "type": "utc_datetime_usec"
     }
   ],
   "base_filter": null,
+  "check_constraints": [
+    {
+      "attribute": [
+        "id"
+      ],
+      "base_filter": null,
+      "check": "id = 'global'",
+      "name": "jidoka_onboarding_states_global_id"
+    },
+    {
+      "attribute": [
+        "phase"
+      ],
+      "base_filter": null,
+      "check": "phase IN ('welcome', 'owner_required', 'connection_required', 'provisioning', 'complete')",
+      "name": "jidoka_onboarding_states_phase"
+    },
+    {
+      "attribute": [
+        "connection_source"
+      ],
+      "base_filter": null,
+      "check": "connection_source IS NULL OR connection_source IN ('environment', 'stored', 'local')",
+      "name": "jidoka_onboarding_states_connection_source"
+    },
+    {
+      "attribute": [
+        "connection_source"
+      ],
+      "base_filter": null,
+      "check": "(connection_source IS NULL AND connection_provider IS NULL AND connection_model IS NULL) OR (connection_source IS NOT NULL AND connection_provider IS NOT NULL AND connection_model IS NOT NULL)",
+      "name": "jidoka_onboarding_states_connection_complete"
+    }
+  ],
+  "create_table_options": null,
   "custom_indexes": [],
   "custom_statements": [],
+  "drop_table_opted_out": true,
+  "has_create_action": true,
+  "hash": "6B1EB6D0E14EB4876C692C30590444DDE43B62052D45515CAAADB478F4F5BA8A",
+  "identities": [],
   "multitenancy": {
-    "global": null,
     "attribute": null,
+    "global": null,
     "strategy": null
   },
-  "identities": [],
-  "create_table_options": null,
-  "has_create_action": true,
+  "repo": "Elixir.Jidoka.Repo.Postgres",
+  "schema": null,
+  "table": "jidoka_onboarding_states",
   "temporal": null
 }

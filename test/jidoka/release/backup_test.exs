@@ -175,7 +175,7 @@ defmodule Jidoka.Release.BackupTest do
 
       start_supervised!(EncryptedRepo)
 
-      assert %{rows: [[7]]} =
+      assert %{rows: [[8]]} =
                Ecto.Adapters.SQL.query!(
                  EncryptedRepo,
                  "SELECT count(*) FROM schema_migrations",

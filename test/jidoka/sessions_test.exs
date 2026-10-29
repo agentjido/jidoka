@@ -20,7 +20,11 @@ defmodule Jidoka.SessionsTest do
 
     assert {:ok, first} = Jidoka.create_session(actor_id)
     assert first.actor_id == actor_id
+    assert first.actor_stream_version == 1
+    assert first.actor_definition_version == 1
     assert first.title == "New conversation"
+    assert first.status == :open
+    assert is_nil(first.closed_at)
     assert first.messages == []
 
     assert {:ok, second} = Jidoka.create_session(actor_id, title: "Second conversation")
@@ -32,6 +36,10 @@ defmodule Jidoka.SessionsTest do
     assert {:ok, selected} = Jidoka.get_session(second.id)
     assert selected.title == "Second conversation"
     assert selected.status == :open
+
+    assert {:ok, closed} = Jidoka.close_session(second.id)
+    assert closed.status == :closed
+    assert %DateTime{} = closed.closed_at
   end
 
   test "validates Session creation against the Actor and accepted options" do
@@ -139,8 +147,13 @@ defmodule Jidoka.SessionsTest do
   end
 
   defp ai_actor_document(id) do
-    {:ok, document} = Jidoka.Actors.Seeds.actor_document("jido")
-    %{document | "id" => id, "name" => "Session Actor"}
+    {:ok, document} =
+      Jidoka.Capabilities.instantiate_agent("jidoka/agents/react", %{
+        id: id,
+        name: "Session Actor"
+      })
+
+    document
   end
 
   defp unique_id(prefix), do: "#{prefix}-#{System.unique_integer([:positive])}"

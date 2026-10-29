@@ -18,7 +18,7 @@ defmodule Jidoka.ApplicationTest do
     assert Enum.at(children, 2) == Jidoka.Storage.repo()
 
     assert {Startup, startup_options} = Enum.at(children, startup_index)
-    refute startup_options[:load_seeds]
+    refute startup_options[:load_development_seed]
     assert is_pid(Process.whereis(JidokaMCP.Supervisor))
     assert is_pid(Process.whereis(JidokaMCP.Runtime))
   end
@@ -30,7 +30,7 @@ defmodule Jidoka.ApplicationTest do
   test "startup stops at the first failed stage" do
     test_process = self()
 
-    assert {:error, {:startup_failed, :seed_import, :seed_failure}} =
+    assert {:error, {:startup_failed, :development_seed, :seed_failure}} =
              Startup.run(
                schema_check: fn ->
                  send(test_process, :schema_check)
@@ -40,8 +40,8 @@ defmodule Jidoka.ApplicationTest do
                  send(test_process, :credential_sync)
                  :ok
                end,
-               seed_import: fn ->
-                 send(test_process, :seed_import)
+               development_seed: fn ->
+                 send(test_process, :development_seed)
                  {:error, :seed_failure}
                end,
                runtime_reconcile: fn ->
@@ -52,11 +52,11 @@ defmodule Jidoka.ApplicationTest do
 
     assert_received :schema_check
     assert_received :credential_sync
-    assert_received :seed_import
+    assert_received :development_seed
     refute_received :runtime_reconcile
   end
 
-  test "startup runs schema, credentials, seeds, and Actor reconciliation in order" do
+  test "startup runs schema, credentials, development setup, and Actor reconciliation in order" do
     test_process = self()
 
     assert :ok =
@@ -70,13 +70,13 @@ defmodule Jidoka.ApplicationTest do
                  send(test_process, :credential_sync)
                  :ok
                end,
-               seed_import: fn ->
+               development_seed: fn ->
                  assert_received :credential_sync
-                 send(test_process, :seed_import)
+                 send(test_process, :development_seed)
                  :ok
                end,
                runtime_reconcile: fn ->
-                 assert_received :seed_import
+                 assert_received :development_seed
                  send(test_process, :runtime_reconcile)
                  :ok
                end
@@ -89,7 +89,7 @@ defmodule Jidoka.ApplicationTest do
     assert {:error, {:startup_failed, :schema_check, :bad_schema}} =
              Startup.start(
                schema_check: fn -> {:error, :bad_schema} end,
-               load_seeds: false,
+               load_development_seed: false,
                reconcile_runtime: false
              )
   end
@@ -103,7 +103,7 @@ defmodule Jidoka.ApplicationTest do
       assert {:error, {:startup_failed, :schema_check, ^expected}} =
                Startup.run(
                  schema_check: operation,
-                 load_seeds: false,
+                 load_development_seed: false,
                  reconcile_runtime: false
                )
     end
@@ -115,7 +115,9 @@ defmodule Jidoka.ApplicationTest do
 
     startup =
       {Startup,
-       schema_check: fn -> {:error, :bad_schema} end, load_seeds: false, reconcile_runtime: false}
+       schema_check: fn -> {:error, :bad_schema} end,
+       load_development_seed: false,
+       reconcile_runtime: false}
 
     endpoint_probe =
       Supervisor.child_spec(

@@ -25,7 +25,7 @@ defmodule Jidoka.Application do
       {DNSCluster, query: Application.get_env(:jidoka, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Jidoka.PubSub},
       {Task.Supervisor, name: Jidoka.RuntimeTaskSupervisor},
-      Jidoka.Capabilities.Registry,
+      Jidoka.Capabilities.Catalog,
       Jidoka.Jido,
       JidokaMCP.Supervisor,
       {Jidoka.Startup, startup_options()},
@@ -43,7 +43,7 @@ defmodule Jidoka.Application do
 
   defp startup_options do
     [
-      load_seeds: Application.get_env(:jidoka, :load_seeds, false),
+      load_development_seed: Application.get_env(:jidoka, :load_development_seed, false),
       reconcile_runtime: Application.get_env(:jidoka, :reconcile_runtime, true)
     ]
   end

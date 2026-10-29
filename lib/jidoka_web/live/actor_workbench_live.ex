@@ -1,7 +1,7 @@
 defmodule JidokaWeb.ActorWorkbenchLive do
   use JidokaWeb, :live_view
 
-  alias Jidoka.Actors.Seeds
+  alias Jidoka.Capabilities
   import JidokaWeb.ActorWorkbenchLive.Components
 
   @panels ~w(stored derived runtime)
@@ -1323,13 +1323,13 @@ defmodule JidokaWeb.ActorWorkbenchLive do
   end
 
   defp default_document_json do
-    with {:ok, document} <- Seeds.actor_document("alice") do
-      document
-      |> Map.put("id", "new-actor")
-      |> Map.put("name", "New Actor")
-      |> Map.put("description", "A new data-defined Actor.")
-      |> put_in(["initial_state", "label"], "New Actor")
-      |> encode_json()
+    with {:ok, document} <-
+           Capabilities.instantiate_agent("jidoka/agents/greeter", %{
+             id: "new-actor",
+             name: "New Actor",
+             description: "A new data-defined Actor."
+           }) do
+      encode_json(document)
     else
       _error -> "{}"
     end

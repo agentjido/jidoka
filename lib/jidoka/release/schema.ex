@@ -1,7 +1,7 @@
 defmodule Jidoka.Release.Schema do
   @moduledoc false
 
-  @desktop_migration 20_261_029_193_546
+  @desktop_migration 20_261_029_215_719
 
   @required_columns %{
     "jidoka_auth_tokens" => ~w(jti subject expires_at purpose extra_data created_at updated_at),
@@ -18,7 +18,7 @@ defmodule Jidoka.Release.Schema do
     "jidoka_settings" =>
       ~w(id scope_type scope_id key value schema_version updated_by inserted_at updated_at),
     "jidoka_sessions" =>
-      ~w(id actor_id title status metadata last_message_at_ms inserted_at updated_at),
+      ~w(id actor_id actor_stream_version actor_definition_version title status metadata last_message_at_ms closed_at inserted_at updated_at),
     "jidoka_users" =>
       ~w(id account_slot email hashed_password onboarding_completed_at inserted_at updated_at)
   }
@@ -110,10 +110,13 @@ defmodule Jidoka.Release.Schema do
       "jidoka_sessions" => %{
         "id" => ["varchar"],
         "actor_id" => ["varchar"],
+        "actor_stream_version" => ["integer"],
+        "actor_definition_version" => ["integer"],
         "title" => ["text"],
         "status" => ["varchar"],
         "metadata" => ["text"],
         "last_message_at_ms" => ["integer"],
+        "closed_at" => ["text"],
         "inserted_at" => ["text"],
         "updated_at" => ["text"]
       },
@@ -213,10 +216,13 @@ defmodule Jidoka.Release.Schema do
       "jidoka_sessions" => %{
         "id" => ["character varying"],
         "actor_id" => ["character varying"],
+        "actor_stream_version" => ["integer"],
+        "actor_definition_version" => ["integer"],
         "title" => ["text"],
         "status" => ["character varying"],
         "metadata" => ["jsonb"],
         "last_message_at_ms" => ["bigint"],
+        "closed_at" => ["timestamp without time zone"],
         "inserted_at" => ["timestamp without time zone"],
         "updated_at" => ["timestamp without time zone"]
       },
@@ -276,6 +282,7 @@ defmodule Jidoka.Release.Schema do
                       {"jidoka_onboarding_states", "connection_model"},
                       {"jidoka_onboarding_states", "connection_verified_at"},
                       {"jidoka_onboarding_states", "completed_at"},
+                      {"jidoka_sessions", "closed_at"},
                       {"jidoka_settings", "updated_by"},
                       {"jidoka_users", "onboarding_completed_at"}
                     ])
@@ -321,6 +328,10 @@ defmodule Jidoka.Release.Schema do
     "jidoka_sessions_actor_activity_index" => %{
       table: "jidoka_sessions",
       tokens: ["actor_id", "updated_at"]
+    },
+    "jidoka_sessions_actor_definition_index" => %{
+      table: "jidoka_sessions",
+      tokens: ["actor_id", "actor_definition_version"]
     },
     "jidoka_users_single_account_index" => %{
       table: "jidoka_users",
@@ -409,6 +420,18 @@ defmodule Jidoka.Release.Schema do
     "jidoka_sessions_last_message_at_nonnegative" => %{
       table: "jidoka_sessions",
       tokens: ["last_message_at_ms", ">= 0"]
+    },
+    "jidoka_sessions_actor_definition_version_positive" => %{
+      table: "jidoka_sessions",
+      tokens: ["actor_definition_version", "> 0"]
+    },
+    "jidoka_sessions_actor_stream_version_positive" => %{
+      table: "jidoka_sessions",
+      tokens: ["actor_stream_version", "> 0"]
+    },
+    "jidoka_sessions_closed_at_status" => %{
+      table: "jidoka_sessions",
+      tokens: ["status", "open", "closed", "closed_at", "is null", "is not null"]
     },
     "jidoka_sessions_status" => %{
       table: "jidoka_sessions",

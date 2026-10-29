@@ -31,15 +31,16 @@ has these durable tables:
 
 - `jidoka_actors`
 - `jidoka_actor_events`
+- `jidoka_sessions`
+- `jidoka_messages`
 - `jido_persistence_records`
 
 The product does not support the old Agent-named product tables or an earlier
-Actor table layout. The edited base migrations are for a fresh database. There
-is no rename migration, added upgrade migration, or data conversion. Do not
-start this version with an old database. Do not restore a backup that lacks
-`stream_version`, `definition_version`, or `definition_status`. Schema checks
-fail closed with a reset-required error when an old base migration is marked as
-complete.
+Actor table layout. Do not start this version with an old Actor database. Do
+not restore a backup that lacks `stream_version`, `definition_version`, or
+`definition_status`. Apply all packaged migrations before startup. Schema
+checks fail closed when a completed migration set does not match the current
+catalog.
 
 The data has three authorities:
 
@@ -50,6 +51,9 @@ The data has three authorities:
   and initial runtime state. It has no table.
 - Runtime data is the observed Jido Agent pool membership, process state, user
   state, errors, and checkpoints. Jido owns it.
+- Session data stores one Actor identity, the Actor stream version at Session
+  creation, the owning Agent definition version, the open or closed boundary,
+  and ordered Messages.
 
 The version fields are not interchangeable:
 
@@ -65,6 +69,22 @@ The version fields are not interchangeable:
 
 The audit reports Actor, event, and checkpoint counts and digests. It never
 reports Actor documents, credentials, or checkpoint bytes.
+
+## Session definition boundary
+
+Each new Session stores `actor_id`, `actor_stream_version`, and
+`actor_definition_version`. The stream version is the exact Actor head at
+Session creation. The definition version is the durable conversation boundary.
+Lifecycle events can increase the Actor stream version without invalidating the
+Session. A definition revision or restore changes the definition version and
+prevents a later message from using the old Session with the new Agent.
+
+`closed_at` is null only for an open Session. `close_session/1` records one
+terminal time and is idempotent. Messages keep their foreign key to the Session
+and are deleted only when the Session is deleted. Sessions do not use a foreign
+key to the active Actor projection because projection rebuild and Actor archive
+can remove and recreate that row. The Actor event history remains the durable
+source for the recorded versions.
 
 ## Server fresh install
 

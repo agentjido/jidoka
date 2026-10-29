@@ -1,11 +1,11 @@
 defmodule Jidoka.Sessions.StoreTest do
   use Jidoka.StorageCase, async: false
 
-  alias Jidoka.Sessions.Store
+  alias Jidoka.Sessions.{ActorBoundary, Store}
 
   test "validates public store inputs and reports missing sessions" do
     assert {:error, :invalid_session} = Store.create(:invalid, %{})
-    assert {:error, :invalid_session} = Store.create("actor", :invalid)
+    assert {:error, :invalid_session} = Store.create(boundary("actor"), :invalid)
     assert {:error, :invalid_actor_id} = Store.list(:invalid)
     assert {:error, :session_not_found} = Store.get(:invalid)
     assert {:error, :invalid_session_entries} = Store.append(:invalid, [])
@@ -29,6 +29,20 @@ defmodule Jidoka.Sessions.StoreTest do
 
     assert {:error, :session_closed} =
              Store.append(session.id, completed_entries("message-closed", "Question"))
+  end
+
+  test "closes a Session once and records its terminal time" do
+    session = create_session!()
+
+    assert {:ok, closed} = Store.close(session.id)
+    assert closed.status == :closed
+    assert %DateTime{} = closed.closed_at
+
+    assert {:ok, repeated} = Store.close(session.id)
+    assert repeated.closed_at == closed.closed_at
+
+    assert {:error, :session_closed} =
+             Store.append(session.id, completed_entries("closed-message", "Question"))
   end
 
   test "derives a bounded title once and preserves an explicit title" do
@@ -57,12 +71,15 @@ defmodule Jidoka.Sessions.StoreTest do
   end
 
   test "uses create defaults and normalizes invalid persistence attributes" do
-    assert {:ok, session} = Store.create("actor-default")
+    assert {:ok, session} = Store.create(boundary("actor-default"))
     assert session.title == "New conversation"
     assert session.metadata == %{}
+    assert session.actor_stream_version == 1
+    assert session.actor_definition_version == 1
+    assert is_nil(session.closed_at)
 
     assert {:error, :session_storage_error} =
-             Store.create("actor-invalid", %{id: nil, metadata: self()})
+             Store.create(boundary("actor-invalid"), %{id: nil, metadata: self()})
   end
 
   test "repeating an identical delta is idempotent" do
@@ -95,24 +112,14 @@ defmodule Jidoka.Sessions.StoreTest do
   defp create_session!(attrs \\ %{}) do
     actor_id = Map.get(attrs, :actor_id, "actor-store")
     attrs = attrs |> Map.delete(:actor_id) |> Map.put(:id, unique_id("session_store"))
-    assert {:ok, session} = Store.create(actor_id, attrs)
+    assert {:ok, session} = Store.create(boundary(actor_id), attrs)
     session
   end
 
   defp create_closed_session! do
     id = unique_id("session_closed")
-
-    assert {:ok, session} =
-             Jidoka.Sessions.Session
-             |> Ash.Changeset.for_create(:create, %{
-               id: id,
-               actor_id: "actor-store",
-               status: :closed,
-               metadata: %{},
-               last_message_at_ms: 0
-             })
-             |> Ash.create(domain: Jidoka.Sessions.Domain, authorize?: false)
-
+    assert {:ok, _session} = Store.create(boundary("actor-store"), %{id: id})
+    assert {:ok, session} = Store.close(id)
     session
   end
 
@@ -139,4 +146,8 @@ defmodule Jidoka.Sessions.StoreTest do
   end
 
   defp unique_id(prefix), do: "#{prefix}_#{System.unique_integer([:positive])}"
+
+  defp boundary(actor_id) do
+    %ActorBoundary{actor_id: actor_id, stream_version: 1, definition_version: 1}
+  end
 end

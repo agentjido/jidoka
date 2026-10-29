@@ -3,7 +3,7 @@ defmodule Jidoka.Actors.Lowerer do
   Lowers one version 1 Jidoka Actor document into trusted Jido runtime data.
 
   The product document contains one standard Jido Authoring Agent definition.
-  Jidoka resolves all executable references through its trusted Registry.
+  Jidoka resolves all executable references through its trusted Catalog.
   """
 
   alias Jido.Agent

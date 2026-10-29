@@ -1,6 +1,6 @@
 import Config
 
-config :jidoka, load_seeds: false
+config :jidoka, load_development_seed: false
 config :jidoka, reconcile_runtime: false
 config :jidoka, dev_routes: true
 config :ash, :disable_async?, true

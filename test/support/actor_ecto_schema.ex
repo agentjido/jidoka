@@ -115,7 +115,10 @@ defmodule JidokaTest.ActorEctoSchema do
         {"metadata", "jsonb", nil, false, :empty_map},
         {"last_message_at_ms", "bigint", nil, false, "0"},
         {"inserted_at", "timestamp without time zone", nil, false, nil},
-        {"updated_at", "timestamp without time zone", nil, false, nil}
+        {"updated_at", "timestamp without time zone", nil, false, nil},
+        {"actor_stream_version", "integer", nil, false, nil},
+        {"actor_definition_version", "integer", nil, false, nil},
+        {"closed_at", "timestamp without time zone", nil, true, nil}
       ]
     }
   end
@@ -140,6 +143,7 @@ defmodule JidokaTest.ActorEctoSchema do
       "jidoka_settings_pkey" => ["id"],
       "jidoka_settings_unique_scope_key_index" => ["scope_type", "scope_id", "key"],
       "jidoka_sessions_actor_activity_index" => ["actor_id", "updated_at"],
+      "jidoka_sessions_actor_definition_index" => ["actor_id", "actor_definition_version"],
       "jidoka_sessions_pkey" => ["id"]
     }
   end
@@ -223,10 +227,13 @@ defmodule JidokaTest.ActorEctoSchema do
       "jidoka_sessions" => [
         {"id", "VARCHAR", true, nil, true},
         {"actor_id", "VARCHAR", true, nil, false},
+        {"actor_stream_version", "INTEGER", true, "1", false},
+        {"actor_definition_version", "INTEGER", true, "1", false},
         {"title", "TEXT", true, "'New conversation'", false},
         {"status", "VARCHAR", true, "'open'", false},
         {"metadata", "TEXT", true, "'{}'", false},
         {"last_message_at_ms", "INTEGER", true, "0", false},
+        {"closed_at", "TEXT", false, nil, false},
         {"inserted_at", "TEXT", true, nil, false},
         {"updated_at", "TEXT", true, nil, false}
       ]

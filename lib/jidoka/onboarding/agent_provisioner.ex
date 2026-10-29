@@ -2,7 +2,7 @@ defmodule Jidoka.Onboarding.AgentProvisioner do
   @moduledoc false
 
   alias Jidoka.Actors
-  alias Jidoka.Actors.Seeds
+  alias Jidoka.Capabilities
 
   @actor_id "jido"
 
@@ -13,7 +13,12 @@ defmodule Jidoka.Onboarding.AgentProvisioner do
   end
 
   defp do_provision(name, model) do
-    with {:ok, document} <- Seeds.jido_document(name, model),
+    with {:ok, document} <-
+           Capabilities.instantiate_agent("jidoka/agents/react", %{
+             id: @actor_id,
+             name: name,
+             model: model
+           }),
          {:ok, actor} <- ensure_definition(document),
          {:ok, actor} <- ensure_enabled(actor) do
       {:ok, actor}

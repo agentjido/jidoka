@@ -23,8 +23,11 @@ defmodule Jidoka.Actors.LowererTest do
   end
 
   test "the ReAct example resolves its extension and derived route" do
-    path = Path.join([:code.priv_dir(:jidoka), "actors", "jido.json"])
-    document = path |> File.read!() |> Jason.decode!()
+    assert {:ok, document} =
+             Jidoka.Capabilities.instantiate_agent("jidoka/agents/react", %{
+               id: "jido",
+               name: "Jido"
+             })
 
     assert {:ok, actor} = Lowerer.lower(document)
     assert actor.jido_definition.module == React

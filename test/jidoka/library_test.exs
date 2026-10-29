@@ -12,8 +12,8 @@ defmodule Jidoka.CapabilitiesTest do
     {"actions/reset-counter/v1", ResetCounter}
   ]
 
-  test "Capabilities owns the complete Authoring Registry" do
-    registry = Jidoka.Capabilities.Registry.registry()
+  test "Capabilities owns the complete Authoring Catalog" do
+    registry = Jidoka.Capabilities.Catalog.registry()
 
     assert {:ok, Jidoka.Capabilities.Agents.Greeter} =
              Jido.Authoring.Registry.resolve(
@@ -39,17 +39,27 @@ defmodule Jidoka.CapabilitiesTest do
     assert Jason.decode!(Jason.encode!(Capabilities.references())) == Capabilities.references()
   end
 
-  test "Capabilities decodes the AI example with its Plugin callback" do
-    document =
-      "priv/actors/jido.json"
-      |> File.read!()
-      |> Jason.decode!()
+  test "the Catalog builds the AI Agent document with its Plugin callback" do
+    assert {:ok, document} =
+             Capabilities.instantiate_agent("jidoka/agents/react", %{
+               id: "jido",
+               name: "Jido",
+               model: "openai:gpt-6.1-sol"
+             })
 
     assert {:ok, %Jido.Agent{}} = Capabilities.decode_agent(document["definition"])
   end
 
+  test "the Catalog lists the predefined Agent definitions" do
+    assert Enum.map(Capabilities.agents(), & &1["id"]) == [
+             "jidoka/agents/counter",
+             "jidoka/agents/greeter",
+             "jidoka/agents/react"
+           ]
+  end
+
   test "trusted entries can be added without changing an existing reference" do
-    library = start_supervised!({Jidoka.Capabilities.Registry, name: nil})
+    library = start_supervised!({Jidoka.Capabilities.Catalog, name: nil})
     entry = %{{"jidoka/keys/generated-tag", 1} => {:atom, :generated_tag}}
 
     assert Capabilities.revision(library) == 0
@@ -58,7 +68,7 @@ defmodule Jidoka.CapabilitiesTest do
 
     assert {:ok, :generated_tag} =
              Jido.Authoring.Registry.resolve(
-               Jidoka.Capabilities.Registry.registry(library),
+               Jidoka.Capabilities.Catalog.registry(library),
                {"jidoka/keys/generated-tag", 1},
                :atom
              )
@@ -80,7 +90,7 @@ defmodule Jidoka.CapabilitiesTest do
   end
 
   test "dynamic entries must implement the contract for their kind" do
-    library = start_supervised!({Jidoka.Capabilities.Registry, name: nil})
+    library = start_supervised!({Jidoka.Capabilities.Catalog, name: nil})
 
     assert {:error,
             {:invalid_capability_target, {"actions/generated-invalid", 1},
@@ -107,12 +117,12 @@ defmodule Jidoka.CapabilitiesTest do
   end
 
   test "the registry rejects invalid entry containers and target kinds" do
-    library = start_supervised!({Jidoka.Capabilities.Registry, name: nil})
+    library = start_supervised!({Jidoka.Capabilities.Catalog, name: nil})
 
     assert {:error, :invalid_capability_entries} =
-             Jidoka.Capabilities.Registry.register([:invalid], library)
+             Jidoka.Capabilities.Catalog.register([:invalid], library)
 
-    assert is_map(Jidoka.Capabilities.Registry.default_entries())
+    assert is_map(Jidoka.Capabilities.Catalog.default_entries())
 
     invalid_entries = [
       %{{"invalid/atom", 1} => {:atom, nil}},
@@ -127,7 +137,7 @@ defmodule Jidoka.CapabilitiesTest do
 
     for entries <- invalid_entries do
       assert {:error, {:invalid_capability_target, _reference, _reason}} =
-               Jidoka.Capabilities.Registry.register(entries, library)
+               Jidoka.Capabilities.Catalog.register(entries, library)
     end
 
     assert Jidoka.Capabilities.revision(library) == 0
@@ -139,7 +149,7 @@ defmodule Jidoka.CapabilitiesTest do
     on_exit(fn -> Process.flag(:trap_exit, previous) end)
 
     assert {:error, {:capability_target_unavailable, {"missing/agent", 1}, _reason}} =
-             Jidoka.Capabilities.Registry.start_link(
+             Jidoka.Capabilities.Catalog.start_link(
                name: nil,
                entries: %{{"missing/agent", 1} => {:agent, target}}
              )

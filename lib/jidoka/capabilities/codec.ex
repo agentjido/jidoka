@@ -3,14 +3,14 @@ defmodule Jidoka.Capabilities.Codec do
 
   alias Jido.Agent
   alias Jido.Authoring.Registry, as: AuthoringRegistry
-  alias Jidoka.Capabilities.Registry
+  alias Jidoka.Capabilities.Catalog
 
   @spec decode_agent(map()) :: {:ok, Agent.definition()} | {:error, term()}
   def decode_agent(document) when is_map(document) and not is_struct(document) do
     with {:ok, document} <- prepare_codec_document(document),
          {:ok, json} <- Jason.encode(document) do
       Jido.Authoring.decode_json(json,
-        registry: Registry.registry(),
+        registry: Catalog.registry(),
         codec: Jido.Agent.Codec
       )
     end
@@ -23,7 +23,7 @@ defmodule Jidoka.Capabilities.Codec do
     with :ok <- portable_definition(definition),
          {:ok, json} <-
            Jido.Authoring.encode_json(definition,
-             registry: Registry.registry(),
+             registry: Catalog.registry(),
              codec: Jido.Agent.Codec
            ),
          {:ok, document} <- Jason.decode(json),
@@ -38,7 +38,7 @@ defmodule Jidoka.Capabilities.Codec do
   def operation(%{path: path, handler: %{kind: kind, target: target}, defaults: defaults})
       when is_binary(path) and kind in [:action, :flow] and is_atom(target) do
     with {:ok, reference} <-
-           AuthoringRegistry.encode_reference(Registry.registry(), kind, target),
+           AuthoringRegistry.encode_reference(Catalog.registry(), kind, target),
          true <- function_exported?(target, :authoring_contract, 0),
          contract <- target.authoring_contract(),
          {:ok, defaults} <- json_safe(defaults) do

@@ -6,7 +6,7 @@ defmodule Jidoka.Sessions do
   stores the returned message entries. Jido runtime Turns remain runtime data.
   """
 
-  alias Jidoka.Sessions.{Store, ThreadCodec}
+  alias Jidoka.Sessions.{ActorBoundary, Store, ThreadCodec}
 
   @request_type "jido.ai.request"
   @allowed_create_keys [:metadata, :title]
@@ -21,8 +21,9 @@ defmodule Jidoka.Sessions do
   def create(actor_id, attrs) do
     with {:ok, attrs} <- create_attributes(attrs),
          {:ok, actor} <- Jidoka.Actors.get(actor_id),
-         true <- Enum.any?(actor.derived.operations, &ai_operation?/1) do
-      Store.create(actor_id, attrs)
+         true <- Enum.any?(actor.derived.operations, &ai_operation?/1),
+         {:ok, boundary} <- ActorBoundary.from_actor(actor) do
+      Store.create(boundary, attrs)
     else
       false -> {:error, :actor_has_no_ai_session}
       {:error, _reason} = error -> error
@@ -36,6 +37,10 @@ defmodule Jidoka.Sessions do
   @doc "Returns one durable Session and its ordered Messages."
   @spec get(String.t()) :: {:ok, session_view()} | {:error, term()}
   def get(session_id), do: Store.get(session_id)
+
+  @doc "Closes one durable Session. A closed Session cannot accept Messages."
+  @spec close(String.t()) :: {:ok, session_view()} | {:error, term()}
+  def close(session_id), do: Store.close(session_id)
 
   @doc "Runs one AI request with the selected Session and stores its new Messages."
   @spec send_message(String.t(), String.t(), keyword()) :: term() | {:error, term()}
@@ -61,6 +66,9 @@ defmodule Jidoka.Sessions do
     with input when input != "" <- String.trim(input),
          {:ok, session} <- Store.get(session_id),
          :open <- session.status,
+         {:ok, boundary} <- ActorBoundary.from_session(session),
+         {:ok, actor} <- actor_client().get(session.actor_id),
+         true <- ActorBoundary.matches_definition?(boundary, actor),
          {:ok, context} <- caller_context(opts),
          selected = ThreadCodec.to_session(session),
          context = Map.put(context, :jido_ai_session, selected),
@@ -75,6 +83,7 @@ defmodule Jidoka.Sessions do
     else
       "" -> {:error, :empty_session_message}
       :closed -> {:error, :session_closed}
+      false -> {:error, :session_actor_definition_changed}
       nil -> {:error, :missing_session_entries}
       {:error, _reason} = error -> error
       _other -> {:error, :invalid_session_response}
