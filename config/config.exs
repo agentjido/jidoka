@@ -73,6 +73,10 @@ config :jidoka, Jidoka.Jido, agent_server: [idle_timeout: 60_000, idle_policy: :
 
 config :ash, default_string_length_count: :codepoints
 
+config :jidoka, Jidoka.Analytics,
+  consent: :denied,
+  reporter: Jidoka.Analytics.Reporters.Telemetry
+
 # Jido AI model roles use ReqLLM model identifiers. Jidoka loads encrypted
 # provider credentials at startup. Process environment variables take priority.
 config :jido_ai,
