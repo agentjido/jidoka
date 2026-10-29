@@ -12,9 +12,15 @@ defmodule JidokaWeb.AuthenticationTest do
     assert Jidoka.Authentication.auth_routes_prefix() == "/auth"
   end
 
-  test "an unauthenticated LiveView redirects to the profile sign-in path", %{conn: conn} do
+  test "an unauthenticated LiveView redirects to onboarding while setup is incomplete", %{
+    conn: conn
+  } do
     assert {:error, {:redirect, %{to: path}}} = live(conn, ~p"/actors")
-    assert path == Jidoka.Authentication.sign_in_path()
+    assert path == ~p"/onboarding"
+  end
+
+  test "onboarding is public before setup", %{conn: conn} do
+    assert {:ok, _view, _html} = live(conn, ~p"/onboarding")
   end
 
   test "the profile sign-in and registration pages are available", %{conn: conn} do
@@ -90,13 +96,10 @@ defmodule JidokaWeb.AuthenticationTest do
         nil
       )
 
-    expected_path =
-      if Jidoka.Authentication.profile() == :desktop, do: ~p"/onboarding", else: ~p"/actors"
-
-    assert redirected_to(conn) == expected_path
+    assert redirected_to(conn) == ~p"/onboarding"
   end
 
-  test "an incomplete desktop account cannot bypass onboarding", %{conn: conn} do
+  test "an incomplete owner cannot bypass onboarding", %{conn: conn} do
     {:ok, user} = JidokaWeb.ConnCase.register_incomplete_user()
 
     conn =
@@ -104,11 +107,26 @@ defmodule JidokaWeb.AuthenticationTest do
       |> init_test_session(%{})
       |> AshAuthentication.Phoenix.Plug.store_in_session(user)
 
-    if Jidoka.Authentication.profile() == :desktop do
-      assert {:error, {:redirect, %{to: path}}} = live(conn, ~p"/actors")
-      assert path == ~p"/onboarding"
-    else
-      assert {:ok, _view, _html} = live(conn, ~p"/actors")
-    end
+    assert {:error, {:redirect, %{to: path}}} = live(conn, ~p"/actors")
+    assert path == ~p"/onboarding"
+  end
+
+  test "registration closes after the owner exists", %{conn: conn} do
+    {:ok, _user} = JidokaWeb.ConnCase.register_incomplete_user()
+
+    assert {:error, {:redirect, %{to: path}}} = live(conn, ~p"/register")
+    assert path == Jidoka.Authentication.sign_in_path()
+
+    strategy = Jidoka.Authentication.strategy()
+
+    conn =
+      post(conn, "/auth/user/#{strategy}/register", %{
+        "user" => %{
+          "email" => "second-owner@example.test",
+          "password" => "correct horse battery staple"
+        }
+      })
+
+    assert redirected_to(conn) == Jidoka.Authentication.sign_in_path()
   end
 end

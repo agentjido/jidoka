@@ -28,7 +28,7 @@
           id="rescan-ai-connections"
           type="button"
           phx-click="rescan"
-          disabled={@scanning}
+          disabled={@scanning or !@can_scan?}
           class="jidoka-button"
         >
           <.icon
@@ -75,7 +75,29 @@
       </div>
     </section>
 
-    <section id="remote-ai-providers" class="jidoka-onboarding-section">
+    <section :if={!@owner?} id="owner-access-required" class="jidoka-onboarding-section">
+      <header>
+        <div class="jidoka-section-title">
+          <h2>{if(@owner_registered?, do: "Owner sign-in", else: "Create the owner")}</h2>
+          <p>Security setup stays outside the guide conversation.</p>
+        </div>
+      </header>
+      <div class="jidoka-onboarding-body">
+        <.link
+          navigate={
+            if(@owner_registered?,
+              do: Jidoka.Authentication.sign_in_path(),
+              else: Jidoka.Authentication.register_path()
+            )
+          }
+          class="jidoka-button primary"
+        >
+          {if(@owner_registered?, do: "Sign in", else: "Register owner")}
+        </.link>
+      </div>
+    </section>
+
+    <section :if={@owner?} id="remote-ai-providers" class="jidoka-onboarding-section">
       <header>
         <div class="jidoka-section-title">
           <h2>Remote provider</h2>
@@ -169,7 +191,7 @@
       </div>
     </section>
 
-    <footer class="jidoka-onboarding-footer">
+    <footer :if={@owner?} class="jidoka-onboarding-footer">
       <p>One available connection is required.</p>
       <button
         id="finish-onboarding"

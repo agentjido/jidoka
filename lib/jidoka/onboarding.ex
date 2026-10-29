@@ -3,7 +3,7 @@ defmodule Jidoka.Onboarding do
 
   alias Jidoka.{AIConnections, Accounts}
   alias Jidoka.Accounts.User
-  alias Jidoka.Onboarding.{Domain, Snapshot, State}
+  alias Jidoka.Onboarding.{Access, Domain, Snapshot, State}
 
   @global_id "global"
   @connection_sources [:environment, :stored, :local]
@@ -76,6 +76,15 @@ defmodule Jidoka.Onboarding do
   @doc "Returns the current safe workflow view and repairs a missed owner milestone."
   @spec snapshot() :: {:ok, Snapshot.t()} | {:error, error()}
   def snapshot, do: initialize()
+
+  @doc "Returns the trusted global access decision for one product surface."
+  @spec access(Access.surface(), User.t() | nil) :: Access.decision()
+  def access(surface, user \\ nil) do
+    case snapshot() do
+      {:ok, snapshot} -> Access.decide(surface, snapshot, user, Jidoka.Authentication.profile())
+      {:error, _reason} -> {:deny, :access_denied}
+    end
+  end
 
   @doc "Starts the guide and stores only the normalized agent name."
   @spec start(String.t() | nil) :: {:ok, Snapshot.t()} | {:error, error()}

@@ -5,6 +5,8 @@ defmodule JidokaWeb.OnboardingLiveTest do
 
   alias Jidoka.Credentials
 
+  @moduletag authenticated: false
+
   setup do
     original_detector = Application.get_env(:jidoka, :ai_connection_detector)
     original_scan = Application.get_env(:jidoka, :ai_connection_scan)
@@ -42,17 +44,19 @@ defmodule JidokaWeb.OnboardingLiveTest do
     :ok
   end
 
-  test "shows one clean connection page and requires a connection", %{conn: conn} do
+  test "shows a public Desktop scan and asks for owner registration", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/onboarding")
     render_async(view)
 
     assert has_element?(view, "#local-ai-connections")
-    assert has_element?(view, "#remote-ai-providers")
     assert has_element?(view, "#no-local-ai-connections")
-    assert has_element?(view, "#finish-onboarding[disabled]")
+    assert has_element?(view, "#owner-access-required", "Register owner")
+    refute has_element?(view, "#remote-ai-providers")
+    refute has_element?(view, "#finish-onboarding")
   end
 
   test "finds a provider from LLMDB and saves its key", %{conn: conn} do
+    conn = log_in_incomplete_owner(conn)
     {:ok, view, _html} = live(conn, ~p"/onboarding")
     render_async(view)
 
@@ -77,15 +81,17 @@ defmodule JidokaWeb.OnboardingLiveTest do
   end
 
   test "reports a detected Harness client but still requires a chat model", %{conn: conn} do
+    secret = "raw-scan-secret"
+
     Application.put_env(:jidoka, :ai_connection_scan, %{
       harnesses: [
         %{
           id: :codex,
-          name: "Codex",
+          name: secret,
           installed: true,
           ready: true,
           authenticated: :unknown,
-          version: "codex 1.0"
+          version: secret
         }
       ],
       local_llms: []
@@ -95,7 +101,35 @@ defmodule JidokaWeb.OnboardingLiveTest do
     render_async(view)
 
     assert has_element?(view, "#connection-codex", "Detected")
-    assert has_element?(view, "#finish-onboarding[disabled]")
+    refute has_element?(view, "#finish-onboarding")
+    refute render(view) =~ secret
+  end
+
+  test "a public client cannot submit a provider key event", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/onboarding")
+
+    html =
+      render_hook(view, "save-provider", %{
+        "connection" => %{"provider" => "mistral", "api_key" => "must-not-save"}
+      })
+
+    assert html =~ "The owner must sign in"
+    assert {:error, _reason} = ReqLLM.Keys.get(:mistral)
+  end
+
+  test "completed setup cannot reopen onboarding", %{conn: conn} do
+    conn = JidokaWeb.ConnCase.register_and_log_in_user(conn)
+
+    assert {:error, {:redirect, %{to: path}}} = live(conn, ~p"/onboarding")
+    assert path == ~p"/actors"
+  end
+
+  defp log_in_incomplete_owner(conn) do
+    {:ok, user} = JidokaWeb.ConnCase.register_incomplete_user()
+
+    conn
+    |> init_test_session(%{})
+    |> AshAuthentication.Phoenix.Plug.store_in_session(user)
   end
 
   defp restore_app_env(key, nil), do: Application.delete_env(:jidoka, key)

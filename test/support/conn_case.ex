@@ -42,7 +42,7 @@ defmodule JidokaWeb.ConnCase do
   @doc "Registers the one test user and stores its AshAuthentication token in the session."
   def register_and_log_in_user(conn) do
     {:ok, user} = register_incomplete_user()
-    {:ok, user} = Jidoka.Accounts.complete_onboarding(user)
+    :ok = complete_global_onboarding()
 
     conn
     |> Phoenix.ConnTest.init_test_session(%{})
@@ -72,5 +72,27 @@ defmodule JidokaWeb.ConnCase do
       end
 
     AshAuthentication.Strategy.action(strategy, :register, params)
+  end
+
+  @doc "Completes the global onboarding state for tests that need the normal product."
+  def complete_global_onboarding do
+    model = "openai:gpt-5-mini"
+
+    with {:ok, _snapshot} <- Jidoka.Onboarding.start("Jido"),
+         {:ok, _snapshot} <-
+           Jidoka.Onboarding.record_scan(%{
+             source: :environment,
+             provider: "openai",
+             model: model
+           }),
+         {:ok, _snapshot} <- Jidoka.Onboarding.reconcile_owner(),
+         {:ok, _snapshot} <-
+           Jidoka.Onboarding.verify_connection(
+             available_models: fn _opts -> [model] end,
+             probe: fn ^model -> :ok end
+           ),
+         {:ok, _snapshot} <- Jidoka.Onboarding.complete() do
+      :ok
+    end
   end
 end

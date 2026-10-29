@@ -6,6 +6,7 @@ defmodule Jidoka.Authentication.MCPTest do
 
   test "issues and authenticates a stored MCP token for the owner" do
     user = register_user()
+    :ok = JidokaWeb.ConnCase.complete_global_onboarding()
 
     assert {:ok, token} = MCP.issue_token(user)
     assert {:ok, %Scope{user: authenticated_user, profile: profile}} = MCP.authenticate(token)
@@ -39,6 +40,7 @@ defmodule Jidoka.Authentication.MCPTest do
 
   test "revocation removes MCP access" do
     user = register_user()
+    :ok = JidokaWeb.ConnCase.complete_global_onboarding()
     assert {:ok, token} = MCP.issue_token(user)
     assert {:ok, %Scope{}} = MCP.authenticate(token)
 
@@ -49,6 +51,11 @@ defmodule Jidoka.Authentication.MCPTest do
   test "rejects invalid tokens and non-owner principals" do
     assert {:error, :invalid_token} = MCP.authenticate("not-a-token")
     assert {:error, :invalid_principal} = MCP.issue_token(%User{account_slot: "member"})
+  end
+
+  test "does not issue an MCP token before global setup is complete" do
+    user = register_user()
+    assert {:error, :setup_required} = MCP.issue_token(user)
   end
 
   defp register_user do

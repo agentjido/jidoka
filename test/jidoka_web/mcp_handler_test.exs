@@ -60,6 +60,37 @@ defmodule JidokaWeb.MCPHandlerTest do
     assert %{"error" => %{"code" => "unauthorized"}} = json_response(conn, 401)
   end
 
+  test "POST /api/mcp returns setup_required before global completion", %{conn: conn} do
+    user = register_incomplete_owner()
+
+    assert {:ok, token, _claims} =
+             AshAuthentication.Jwt.token_for_user(
+               user,
+               %{
+                 "jidoka_api" => "mcp",
+                 "jidoka_profile" => Atom.to_string(Jidoka.Authentication.profile()),
+                 "purpose" => "user",
+                 "scope" => MCP.scope()
+               },
+               purpose: :user
+             )
+
+    conn =
+      conn
+      |> put_bearer(token)
+      |> post_mcp(request(1, "initialize", initialize_params()))
+
+    assert %{
+             "error" => %{
+               "code" => "setup_required",
+               "message" => "Jidoka setup must be completed before MCP can be used."
+             }
+           } = json_response(conn, 503)
+
+    refute conn.resp_body =~ user.id
+    assert ["no-store"] = get_resp_header(conn, "cache-control")
+  end
+
   test "POST /api/mcp publishes only read-only catalog tools", %{conn: conn} do
     user = register_owner()
     assert {:ok, token} = MCP.issue_token(user)
@@ -203,6 +234,12 @@ defmodule JidokaWeb.MCPHandlerTest do
     do: put_req_header(conn, "authorization", "Bearer #{token}")
 
   defp register_owner do
+    user = register_incomplete_owner()
+    :ok = JidokaWeb.ConnCase.complete_global_onboarding()
+    user
+  end
+
+  defp register_incomplete_owner do
     strategy = AshAuthentication.Info.strategy!(User, Jidoka.Authentication.strategy())
 
     params = %{

@@ -15,6 +15,7 @@ defmodule JidokaWeb.Router do
     plug :protect_from_forgery
     plug :put_secure_browser_headers
     plug :load_from_session
+    plug JidokaWeb.Plugs.OnboardingRegistrationGate
   end
 
   pipeline :api do
@@ -42,6 +43,11 @@ defmodule JidokaWeb.Router do
       on_mount: [{JidokaWeb.LiveUserAuth, :live_no_user}]
     )
 
+    ash_authentication_live_session :onboarding,
+      on_mount: {JidokaWeb.LiveUserAuth, :live_onboarding} do
+      live "/onboarding", OnboardingLive, :index
+    end
+
     ash_authentication_live_session :authenticated,
       on_mount: {JidokaWeb.LiveUserAuth, :live_user_required} do
       live "/actors", ActorWorkbenchLive, :index
@@ -51,7 +57,6 @@ defmodule JidokaWeb.Router do
       live "/actions", ActionWorkbenchLive, :index
       live "/actions/:action", ActionWorkbenchLive, :show
       live "/system", SystemWorkbenchLive, :index
-      live "/onboarding", OnboardingLive, :index
       live "/settings", SettingsLive, :index
     end
   end

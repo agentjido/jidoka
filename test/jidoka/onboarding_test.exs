@@ -2,7 +2,7 @@ defmodule Jidoka.OnboardingTest do
   use Jidoka.StorageCase, async: false
 
   alias Jidoka.Onboarding
-  alias Jidoka.Onboarding.{Domain, Snapshot, State}
+  alias Jidoka.Onboarding.{Access, Domain, Snapshot, State}
 
   describe "initialization" do
     test "creates one fixed global state and returns a sanitized snapshot" do
@@ -31,6 +31,51 @@ defmodule Jidoka.OnboardingTest do
 
       assert {:ok, states} = Ash.read(State, domain: Domain, authorize?: false)
       assert [%State{id: "global"}] = states
+    end
+  end
+
+  describe "global access policy" do
+    test "denies product and MCP access until the global workflow is complete" do
+      snapshot = %Snapshot{phase: :welcome, agent_name: "Jido", owner_registered?: false}
+
+      assert {:deny, :setup_required} = Access.decide(:protected, snapshot, nil, :desktop)
+      assert {:deny, :setup_required} = Access.decide(:mcp, snapshot, nil, :desktop)
+      assert :allow = Access.decide(:onboarding, snapshot, nil, :desktop)
+      assert :allow = Access.decide(:registration, snapshot, nil, :desktop)
+    end
+
+    test "allows public Desktop scans but requires the owner for Hosted scans" do
+      snapshot = %Snapshot{phase: :welcome, agent_name: "Jido", owner_registered?: false}
+      owner = %Jidoka.Accounts.User{account_slot: "owner"}
+
+      assert :allow = Access.decide(:scan, snapshot, nil, :desktop)
+      assert {:deny, :owner_required} = Access.decide(:scan, snapshot, nil, :hosted)
+      assert :allow = Access.decide(:scan, snapshot, owner, :hosted)
+    end
+
+    test "closes registration after the one owner exists" do
+      snapshot = %Snapshot{phase: :owner_required, agent_name: "Jido", owner_registered?: true}
+
+      assert {:deny, :registration_closed} =
+               Access.decide(:registration, snapshot, nil, :desktop)
+    end
+
+    test "allows only protected product and MCP access after completion" do
+      snapshot = %Snapshot{phase: :complete, agent_name: "Jido", owner_registered?: true}
+
+      assert :allow = Access.decide(:protected, snapshot, nil, :desktop)
+      assert :allow = Access.decide(:mcp, snapshot, nil, :desktop)
+      assert {:deny, :already_complete} = Access.decide(:onboarding, snapshot, nil, :desktop)
+
+      assert {:deny, :registration_closed} =
+               Access.decide(:registration, snapshot, nil, :desktop)
+    end
+
+    test "fails closed for an unknown access surface or profile" do
+      snapshot = %Snapshot{phase: :welcome, agent_name: "Jido", owner_registered?: false}
+
+      assert {:deny, :access_denied} = Access.decide(:unknown, snapshot, nil, :desktop)
+      assert {:deny, :access_denied} = Access.decide(:scan, snapshot, nil, :unknown)
     end
   end
 

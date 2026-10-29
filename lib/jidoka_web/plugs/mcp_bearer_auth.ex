@@ -29,6 +29,7 @@ defmodule JidokaWeb.Plugs.MCPBearerAuth do
       |> Ash.PlugHelpers.set_actor(scope.user)
       |> Arbor.MCP.HttpPlug.put_auth_info(auth_info)
     else
+      {:error, :setup_required} -> setup_required(conn)
       _error -> unauthorized(conn)
     end
   end
@@ -71,6 +72,22 @@ defmodule JidokaWeb.Plugs.MCPBearerAuth do
     |> put_resp_header("www-authenticate", ~s(Bearer realm="#{@realm}"))
     |> put_resp_content_type("application/json")
     |> send_resp(:unauthorized, body)
+    |> halt()
+  end
+
+  defp setup_required(conn) do
+    body =
+      Jason.encode!(%{
+        "error" => %{
+          "code" => "setup_required",
+          "message" => "Jidoka setup must be completed before MCP can be used."
+        }
+      })
+
+    conn
+    |> put_resp_header("cache-control", "no-store")
+    |> put_resp_content_type("application/json")
+    |> send_resp(:service_unavailable, body)
     |> halt()
   end
 end

@@ -4,9 +4,11 @@ defmodule JidokaWeb.AuthController do
 
   @impl true
   def success(conn, activity, user, _token) do
+    _reconciled = Jidoka.Onboarding.reconcile_owner()
     return_to = return_to(conn, activity, user)
 
     conn
+    |> configure_session(renew: true)
     |> delete_session(:return_to)
     |> store_in_session(user)
     |> assign(:current_user, user)
@@ -28,10 +30,9 @@ defmodule JidokaWeb.AuthController do
   end
 
   defp return_to(conn, _activity, user) when is_struct(user, Jidoka.Accounts.User) do
-    if Jidoka.Accounts.onboarding_required?(user) do
-      ~p"/onboarding"
-    else
-      get_session(conn, :return_to) || ~p"/actors"
+    case Jidoka.Onboarding.access(:protected, user) do
+      :allow -> get_session(conn, :return_to) || ~p"/actors"
+      {:deny, _reason} -> ~p"/onboarding"
     end
   end
 
