@@ -236,7 +236,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
     set_probe(:ok)
     view |> element("#retry-connection") |> render_click()
 
-    assert_redirect(view, ~p"/actors", 2_000)
+    assert_redirect(view, ~p"/", 2_000)
     assert {:ok, actor} = Jidoka.get_actor("jido")
     assert actor.name == "Anchor"
   end

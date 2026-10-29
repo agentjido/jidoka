@@ -1,10 +1,12 @@
 defmodule JidokaWeb.OnboardingLive do
   use JidokaWeb, :live_view
 
+  require Logger
+
   import JidokaWeb.ActorWorkbenchLive.Components, only: [agent_mark: 1]
 
   alias Jidoka.{Credentials, Onboarding}
-  alias Jidoka.Onboarding.{Access, ScanResult, Snapshot}
+  alias Jidoka.Onboarding.{Access, GuideAgent, ScanResult, Snapshot}
 
   @impl true
   def mount(_params, _session, socket) do
@@ -23,7 +25,7 @@ defmodule JidokaWeb.OnboardingLive do
         {:ok,
          socket
          |> assign_initial_state(fallback_snapshot())
-         |> assign(:workflow_error, :state_unavailable)
+         |> set_guide_error(:state_unavailable)
          |> assign(:owner?, false)
          |> assign(:can_scan?, false)
          |> assign(:provider_results, [])}
@@ -39,7 +41,6 @@ defmodule JidokaWeb.OnboardingLive do
            socket
            |> assign(:snapshot, snapshot)
            |> assign(:agent_form, agent_form(snapshot.agent_name))
-           |> assign(:workflow_error, nil)
            |> refresh_access()
            |> start_scan()}
 
@@ -70,8 +71,7 @@ defmodule JidokaWeb.OnboardingLive do
            socket
            |> assign(:snapshot, snapshot)
            |> assign(:selected_provider, nil)
-           |> assign(:workflow_error, nil)
-           |> assign(:activity, :idle)
+           |> reconcile_guide(snapshot)
            |> refresh_access()
            |> load_providers("")}
 
@@ -134,7 +134,6 @@ defmodule JidokaWeb.OnboardingLive do
        socket
        |> assign(:selected_provider, nil)
        |> assign(:provider_form, provider_form())
-       |> assign(:workflow_error, nil)
        |> load_providers("")
        |> start_scan()}
     else
@@ -155,8 +154,7 @@ defmodule JidokaWeb.OnboardingLive do
       socket
       |> assign(:snapshot, result.snapshot)
       |> assign(:scan_result, result)
-      |> assign(:activity, :idle)
-      |> assign(:workflow_error, nil)
+      |> transition_guide(:scan_succeeded, %{phase: result.snapshot.phase})
       |> refresh_access()
       |> load_providers("")
 
@@ -166,38 +164,35 @@ defmodule JidokaWeb.OnboardingLive do
   def handle_async(:scan_system, {:ok, {:error, _reason}}, socket) do
     {:noreply,
      socket
-     |> assign(:activity, :idle)
-     |> assign(:workflow_error, :scan_failed)}
+     |> transition_guide(:scan_failed)}
   end
 
   def handle_async(:scan_system, {:exit, _reason}, socket) do
     {:noreply,
      socket
-     |> assign(:activity, :idle)
-     |> assign(:workflow_error, :scan_failed)}
+     |> transition_guide(:scan_failed)}
   end
 
   def handle_async(:finish_setup, {:ok, {:ok, %Snapshot{} = snapshot}}, socket) do
     {:noreply,
      socket
      |> assign(:snapshot, snapshot)
-     |> assign(:activity, :idle)
-     |> assign(:workflow_error, nil)
-     |> push_navigate(to: ~p"/actors")}
+     |> transition_guide(:completed)
+     |> push_navigate(to: ~p"/")}
   end
 
   def handle_async(:finish_setup, {:ok, {:error, reason}}, socket) do
+    error = finish_error(reason)
+
     {:noreply,
      socket
-     |> assign(:activity, :idle)
-     |> assign(:workflow_error, finish_error(reason))}
+     |> transition_guide(:finish_failed, %{error: error})}
   end
 
   def handle_async(:finish_setup, {:exit, _reason}, socket) do
     {:noreply,
      socket
-     |> assign(:activity, :idle)
-     |> assign(:workflow_error, :connection_unavailable)}
+     |> transition_guide(:finish_failed, %{error: :connection_unavailable})}
   end
 
   defp resume_workflow(socket) do
@@ -214,8 +209,7 @@ defmodule JidokaWeb.OnboardingLive do
 
   defp start_scan(socket) do
     socket
-    |> assign(:activity, :scanning)
-    |> assign(:workflow_error, nil)
+    |> transition_guide(:scan_started)
     |> start_async(:scan_system, fn -> Onboarding.scan(scan_options()) end)
   end
 
@@ -227,8 +221,7 @@ defmodule JidokaWeb.OnboardingLive do
 
   defp start_finish(socket) do
     socket
-    |> assign(:activity, :finishing)
-    |> assign(:workflow_error, nil)
+    |> transition_guide(:finish_started)
     |> start_async(:finish_setup, fn ->
       with {:ok, _snapshot} <- Onboarding.verify_connection(verify_options()) do
         Onboarding.complete()
@@ -273,16 +266,45 @@ defmodule JidokaWeb.OnboardingLive do
   defp verify_options, do: Application.get_env(:jidoka, :onboarding_verify_options, [])
 
   defp assign_initial_state(socket, snapshot) do
+    {:ok, guide_agent} = GuideAgent.from_snapshot(snapshot)
+
     socket
     |> assign(:page_title, "Start your agent")
     |> assign(:snapshot, snapshot)
     |> assign(:scan_result, nil)
-    |> assign(:activity, :idle)
-    |> assign(:workflow_error, nil)
     |> assign(:selected_provider, nil)
     |> assign(:agent_form, agent_form(snapshot.agent_name))
     |> assign(:search_form, search_form())
     |> assign(:provider_form, provider_form())
+    |> put_guide(guide_agent)
+  end
+
+  defp reconcile_guide(socket, %Snapshot{} = snapshot) do
+    transition_guide(socket, :reconcile, %{phase: snapshot.phase})
+  end
+
+  defp transition_guide(socket, event, data \\ %{}) do
+    case GuideAgent.transition(socket.assigns.guide_agent, event, data) do
+      {:ok, guide_agent, []} ->
+        put_guide(socket, guide_agent)
+
+      {:error, reason} ->
+        Logger.error("Onboarding guide transition failed: #{inspect(reason)}")
+        set_guide_error(socket, :state_unavailable)
+    end
+  end
+
+  defp set_guide_error(socket, error) do
+    case Jido.Agent.set(socket.assigns.guide_agent, activity: :idle, error: error) do
+      {:ok, guide_agent} -> put_guide(socket, guide_agent)
+      {:error, _reason} -> socket
+    end
+  end
+
+  defp put_guide(socket, guide_agent) do
+    socket
+    |> assign(:guide_agent, guide_agent)
+    |> assign(:guide, guide_agent.state)
   end
 
   defp agent_form(name), do: to_form(%{"name" => name}, as: :agent)

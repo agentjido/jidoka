@@ -1,7 +1,7 @@
 <Layouts.app flash={@flash} current_scope={@current_scope} onboarding>
   <div id="onboarding" class="jidoka-first-run">
     <section
-      :if={is_nil(@snapshot.started_at)}
+      :if={@guide.fsm.current == :idle}
       id="start-agent"
       class="jidoka-start-agent"
       aria-labelledby="start-agent-title"
@@ -44,12 +44,16 @@
           {if(@snapshot.owner_registered?, do: "Sign in", else: "Register owner")}
         </.link>
       </div>
-      <p :if={@workflow_error} id="start-agent-error" class="jidoka-guide-error" role="alert">
-        {workflow_error_text(@workflow_error)}
+      <p :if={@guide.error} id="start-agent-error" class="jidoka-guide-error" role="alert">
+        {workflow_error_text(@guide.error)}
       </p>
     </section>
 
-    <div :if={@snapshot.started_at} id="onboarding-workbench" class="jidoka-guide-workbench">
+    <div
+      :if={@guide.fsm.current != :idle}
+      id="onboarding-workbench"
+      class="jidoka-guide-workbench"
+    >
       <aside id="onboarding-agent-rail" class="jidoka-guide-rail">
         <div class="jidoka-guide-brand">
           <Layouts.brand_mark />
@@ -85,7 +89,7 @@
           id="onboarding-conversation"
           class="jidoka-guide-conversation"
           aria-live="polite"
-          aria-busy={@activity in [:scanning, :finishing]}
+          aria-busy={@guide.activity in [:scanning, :finishing]}
         >
           <article id="guide-intro" class="jidoka-guide-message">
             <.agent_mark label={@snapshot.agent_name} />
@@ -96,7 +100,7 @@
           </article>
 
           <article
-            :if={@activity == :scanning}
+            :if={@guide.activity == :scanning}
             id="system-scan-running"
             class="jidoka-guide-message"
           >
@@ -151,8 +155,8 @@
 
           <article
             :if={
-              @scan_result && is_nil(@scan_result.recommendation) && @activity == :idle &&
-                is_nil(@workflow_error)
+              @scan_result && is_nil(@scan_result.recommendation) && @guide.activity == :idle &&
+                is_nil(@guide.error)
             }
             id="no-model-found"
             class="jidoka-guide-message"
@@ -164,13 +168,13 @@
             </div>
           </article>
 
-          <article :if={@workflow_error} id="workflow-error" class="jidoka-guide-message error">
+          <article :if={@guide.error} id="workflow-error" class="jidoka-guide-message error">
             <.agent_mark label={@snapshot.agent_name} />
             <div>
               <strong>{@snapshot.agent_name}</strong>
-              <p role="alert">{workflow_error_text(@workflow_error)}</p>
+              <p role="alert">{workflow_error_text(@guide.error)}</p>
               <button
-                :if={@workflow_error == :scan_failed}
+                :if={@guide.error == :scan_failed}
                 id="retry-system-scan"
                 type="button"
                 phx-click="retry-scan"
@@ -179,7 +183,7 @@
                 Try scan again
               </button>
               <button
-                :if={@workflow_error not in [:scan_failed, :state_unavailable]}
+                :if={@guide.error not in [:scan_failed, :state_unavailable]}
                 id="retry-connection"
                 type="button"
                 phx-click="retry-finish"
@@ -188,7 +192,7 @@
                 Retry connection
               </button>
               <button
-                :if={@workflow_error not in [:scan_failed, :state_unavailable]}
+                :if={@guide.error not in [:scan_failed, :state_unavailable]}
                 id="change-provider"
                 type="button"
                 phx-click="change-provider"
@@ -200,7 +204,10 @@
           </article>
 
           <article
-            :if={@snapshot.phase != :welcome && !@owner?}
+            :if={
+              @guide.fsm.current in [:owner_registration, :connection_setup, :model_verification] &&
+                !@owner?
+            }
             id="owner-access-required"
             class="jidoka-guide-message"
           >
@@ -229,7 +236,7 @@
           </article>
 
           <article
-            :if={@snapshot.phase == :connection_required && @owner?}
+            :if={@guide.fsm.current == :connection_setup && @owner?}
             id="model-connection-required"
             class="jidoka-guide-message"
           >
@@ -307,7 +314,11 @@
             </div>
           </article>
 
-          <article :if={@activity == :finishing} id="setup-finishing" class="jidoka-guide-message">
+          <article
+            :if={@guide.activity == :finishing}
+            id="setup-finishing"
+            class="jidoka-guide-message"
+          >
             <.agent_mark label={@snapshot.agent_name} />
             <div>
               <strong>{@snapshot.agent_name}</strong>

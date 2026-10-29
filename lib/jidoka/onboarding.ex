@@ -178,9 +178,15 @@ defmodule Jidoka.Onboarding do
           {:error, :owner_required}
 
         state.phase == :connection_required ->
-          update(state, :select_connection, connection_attributes(connection), owner, fn current ->
-            same_connection?(current, connection)
-          end)
+          update(
+            state,
+            :select_connection,
+            connection_attributes(connection),
+            owner,
+            fn current ->
+              same_connection?(current, connection)
+            end
+          )
 
         state.phase in [:provisioning, :complete] and same_connection?(state, connection) ->
           {:ok, to_snapshot(state, not is_nil(owner))}
