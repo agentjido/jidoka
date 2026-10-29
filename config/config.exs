@@ -58,6 +58,7 @@ config :jidoka,
     Jidoka.Accounts.Domain,
     Jidoka.Actors.Domain,
     Jidoka.Credentials.Domain,
+    Jidoka.Onboarding.Domain,
     Jidoka.Sessions.Domain,
     Jidoka.Storage
   ],

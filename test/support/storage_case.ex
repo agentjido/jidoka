@@ -70,6 +70,7 @@ defmodule Jidoka.StorageCase do
           "jidoka_users",
           "jidoka_messages",
           "jidoka_sessions",
+          "jidoka_onboarding_states",
           "jidoka_provider_credentials",
           "jidoka_actor_events",
           "jidoka_actors",

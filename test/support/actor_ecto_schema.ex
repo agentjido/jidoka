@@ -76,6 +76,20 @@ defmodule JidokaTest.ActorEctoSchema do
         {"occurred_at_ms", "bigint", nil, false, nil},
         {"inserted_at", "timestamp without time zone", nil, false, nil}
       ],
+      "jidoka_onboarding_states" => [
+        {"id", "character varying", 32, false, :global},
+        {"phase", "character varying", 32, false, :welcome},
+        {"agent_name", "character varying", 200, false, :jido},
+        {"started_at", "timestamp without time zone", nil, true, nil},
+        {"scan_completed_at", "timestamp without time zone", nil, true, nil},
+        {"connection_source", "character varying", 32, true, nil},
+        {"connection_provider", "character varying", 255, true, nil},
+        {"connection_model", "character varying", 512, true, nil},
+        {"connection_verified_at", "timestamp without time zone", nil, true, nil},
+        {"completed_at", "timestamp without time zone", nil, true, nil},
+        {"inserted_at", "timestamp without time zone", nil, false, nil},
+        {"updated_at", "timestamp without time zone", nil, false, nil}
+      ],
       "jidoka_provider_credentials" => [
         {"provider", "character varying", 255, false, nil},
         {"inserted_at", "timestamp without time zone", nil, false, :utc_now},
@@ -110,6 +124,7 @@ defmodule JidokaTest.ActorEctoSchema do
       "jidoka_messages_pkey" => ["id"],
       "jidoka_messages_session_position_index" => ["session_id", "position"],
       "jidoka_messages_session_request_index" => ["session_id", "request_id"],
+      "jidoka_onboarding_states_pkey" => ["id"],
       "jidoka_provider_credentials_pkey" => ["provider"],
       "jidoka_sessions_actor_activity_index" => ["actor_id", "updated_at"],
       "jidoka_sessions_pkey" => ["id"]
@@ -160,6 +175,20 @@ defmodule JidokaTest.ActorEctoSchema do
         {"status", "VARCHAR", true, nil, false},
         {"occurred_at_ms", "INTEGER", true, nil, false},
         {"inserted_at", "TEXT", true, nil, false}
+      ],
+      "jidoka_onboarding_states" => [
+        {"id", "VARCHAR", true, "'global'", true},
+        {"phase", "VARCHAR", true, "'welcome'", false},
+        {"agent_name", "VARCHAR", true, "'Jido'", false},
+        {"started_at", "TEXT", false, nil, false},
+        {"scan_completed_at", "TEXT", false, nil, false},
+        {"connection_source", "VARCHAR", false, nil, false},
+        {"connection_provider", "VARCHAR", false, nil, false},
+        {"connection_model", "VARCHAR", false, nil, false},
+        {"connection_verified_at", "TEXT", false, nil, false},
+        {"completed_at", "TEXT", false, nil, false},
+        {"inserted_at", "TEXT", true, nil, false},
+        {"updated_at", "TEXT", true, nil, false}
       ],
       "jidoka_provider_credentials" => [
         {"encrypted_api_key", "BLOB", true, nil, false},

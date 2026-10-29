@@ -1,7 +1,7 @@
 defmodule Jidoka.Release.Schema do
   @moduledoc false
 
-  @desktop_migration 20_261_028_000_755
+  @desktop_migration 20_261_028_210_000
 
   @required_columns %{
     "jidoka_auth_tokens" => ~w(jti subject expires_at purpose extra_data created_at updated_at),
@@ -12,6 +12,8 @@ defmodule Jidoka.Release.Schema do
       ~w(id name description definition initial_state enabled activation stream_version definition_version definition_status inserted_at updated_at),
     "jidoka_messages" =>
       ~w(id session_id position role payload refs request_id run_id status occurred_at_ms inserted_at),
+    "jidoka_onboarding_states" =>
+      ~w(id phase agent_name started_at scan_completed_at connection_source connection_provider connection_model connection_verified_at completed_at inserted_at updated_at),
     "jidoka_provider_credentials" => ~w(provider encrypted_api_key inserted_at updated_at),
     "jidoka_sessions" =>
       ~w(id actor_id title status metadata last_message_at_ms inserted_at updated_at),
@@ -71,6 +73,20 @@ defmodule Jidoka.Release.Schema do
         "status" => ["varchar"],
         "occurred_at_ms" => ["integer"],
         "inserted_at" => ["text"]
+      },
+      "jidoka_onboarding_states" => %{
+        "id" => ["varchar"],
+        "phase" => ["varchar"],
+        "agent_name" => ["varchar"],
+        "started_at" => ["text"],
+        "scan_completed_at" => ["text"],
+        "connection_source" => ["varchar"],
+        "connection_provider" => ["varchar"],
+        "connection_model" => ["varchar"],
+        "connection_verified_at" => ["text"],
+        "completed_at" => ["text"],
+        "inserted_at" => ["text"],
+        "updated_at" => ["text"]
       },
       "jidoka_provider_credentials" => %{
         "provider" => ["varchar"],
@@ -150,6 +166,20 @@ defmodule Jidoka.Release.Schema do
         "occurred_at_ms" => ["bigint"],
         "inserted_at" => ["timestamp without time zone"]
       },
+      "jidoka_onboarding_states" => %{
+        "id" => ["character varying"],
+        "phase" => ["character varying"],
+        "agent_name" => ["character varying"],
+        "started_at" => ["timestamp without time zone"],
+        "scan_completed_at" => ["timestamp without time zone"],
+        "connection_source" => ["character varying"],
+        "connection_provider" => ["character varying"],
+        "connection_model" => ["character varying"],
+        "connection_verified_at" => ["timestamp without time zone"],
+        "completed_at" => ["timestamp without time zone"],
+        "inserted_at" => ["timestamp without time zone"],
+        "updated_at" => ["timestamp without time zone"]
+      },
       "jidoka_provider_credentials" => %{
         "provider" => ["character varying"],
         "encrypted_api_key" => ["bytea"],
@@ -195,6 +225,11 @@ defmodule Jidoka.Release.Schema do
     "jidoka_messages" => %{
       "refs" => ["{}"]
     },
+    "jidoka_onboarding_states" => %{
+      "id" => ["global"],
+      "phase" => ["welcome"],
+      "agent_name" => ["jido"]
+    },
     "jidoka_sessions" => %{
       "title" => ["New conversation"],
       "status" => ["open"],
@@ -207,6 +242,13 @@ defmodule Jidoka.Release.Schema do
   }
 
   @nullable_columns MapSet.new([
+                      {"jidoka_onboarding_states", "started_at"},
+                      {"jidoka_onboarding_states", "scan_completed_at"},
+                      {"jidoka_onboarding_states", "connection_source"},
+                      {"jidoka_onboarding_states", "connection_provider"},
+                      {"jidoka_onboarding_states", "connection_model"},
+                      {"jidoka_onboarding_states", "connection_verified_at"},
+                      {"jidoka_onboarding_states", "completed_at"},
                       {"jidoka_users", "onboarding_completed_at"}
                     ])
 
@@ -216,6 +258,7 @@ defmodule Jidoka.Release.Schema do
     "jidoka_actor_events" => ["id"],
     "jidoka_actors" => ["id"],
     "jidoka_messages" => ["id"],
+    "jidoka_onboarding_states" => ["id"],
     "jidoka_provider_credentials" => ["provider"],
     "jidoka_sessions" => ["id"],
     "jidoka_users" => ["id"]
@@ -292,6 +335,35 @@ defmodule Jidoka.Release.Schema do
     "jidoka_messages_status" => %{
       table: "jidoka_messages",
       tokens: ["status", "completed", "blocked", "failed"]
+    },
+    "jidoka_onboarding_states_connection_complete" => %{
+      table: "jidoka_onboarding_states",
+      tokens: [
+        "connection_source",
+        "connection_provider",
+        "connection_model",
+        "is null",
+        "is not null"
+      ]
+    },
+    "jidoka_onboarding_states_connection_source" => %{
+      table: "jidoka_onboarding_states",
+      tokens: ["connection_source", "environment", "stored", "local"]
+    },
+    "jidoka_onboarding_states_global_id" => %{
+      table: "jidoka_onboarding_states",
+      tokens: ["id", "global"]
+    },
+    "jidoka_onboarding_states_phase" => %{
+      table: "jidoka_onboarding_states",
+      tokens: [
+        "phase",
+        "welcome",
+        "owner_required",
+        "connection_required",
+        "provisioning",
+        "complete"
+      ]
     },
     "jidoka_sessions_last_message_at_nonnegative" => %{
       table: "jidoka_sessions",

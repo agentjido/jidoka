@@ -8,6 +8,8 @@ defmodule Jidoka.Storage.SchemaContractTest do
   alias Jidoka.Actors.Domain, as: ActorsDomain
   alias Jidoka.Credentials.ProviderCredential
   alias Jidoka.Credentials.Domain, as: CredentialsDomain
+  alias Jidoka.Onboarding.State, as: OnboardingState
+  alias Jidoka.Onboarding.Domain, as: OnboardingDomain
   alias Jidoka.Sessions.{Message, Session}
   alias Jidoka.Sessions.Domain, as: SessionsDomain
   alias JidokaTest.{ActorDocuments, ActorEctoSchema}
@@ -69,6 +71,21 @@ defmodule Jidoka.Storage.SchemaContractTest do
 
     assert Ash.Resource.Info.attribute(ProviderCredential, :encrypted_api_key).sensitive?
     assert Ash.Resource.Info.calculation(ProviderCredential, :api_key).sensitive?
+  end
+
+  test "the onboarding resource uses both storage definitions and the global table" do
+    assert Ash.Domain.Info.resources(OnboardingDomain) == [OnboardingState]
+    assert Ash.DataLayer.data_layer(OnboardingState) == Jidoka.Storage.data_layer()
+
+    assert AshPostgres.DataLayer.Info.table(OnboardingState) == "jidoka_onboarding_states"
+    assert AshPostgres.DataLayer.Info.repo(OnboardingState, :read) == Jidoka.Repo.Postgres
+    assert AshSqlite.DataLayer.Info.table(OnboardingState) == "jidoka_onboarding_states"
+    assert AshSqlite.DataLayer.Info.repo(OnboardingState) == Jidoka.Repo.Sqlite
+
+    attributes = OnboardingState |> Ash.Resource.Info.attributes() |> Enum.map(& &1.name)
+    refute :api_key in attributes
+    refute :password in attributes
+    refute :raw_scan in attributes
   end
 
   test "Ecto and Ash round-trip the same final Actor values", %{repo: repo} do
@@ -230,6 +247,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
              "jidoka_actors",
              "jidoka_auth_tokens",
              "jidoka_messages",
+             "jidoka_onboarding_states",
              "jidoka_provider_credentials",
              "jidoka_sessions",
              "jidoka_users"
@@ -261,13 +279,37 @@ defmodule Jidoka.Storage.SchemaContractTest do
     assert constraints["jidoka_actors_definition_status"] =~ "reset_pending"
     assert constraints["jidoka_actors_pending_disabled"] =~ "enabled"
 
+    assert %{rows: onboarding_rows} =
+             Ecto.Adapters.SQL.query!(
+               repo,
+               """
+               SELECT conname, pg_get_constraintdef(oid)
+               FROM pg_constraint
+               WHERE conname LIKE 'jidoka_onboarding_states_%'
+                 AND contype = 'c'
+               ORDER BY conname
+               """,
+               []
+             )
+
+    onboarding_constraints =
+      Map.new(onboarding_rows, fn [name, definition] -> {name, definition} end)
+
+    assert onboarding_constraints["jidoka_onboarding_states_global_id"] =~ "global"
+    assert onboarding_constraints["jidoka_onboarding_states_phase"] =~ "owner_required"
+    assert onboarding_constraints["jidoka_onboarding_states_connection_source"] =~ "environment"
+
+    assert onboarding_constraints["jidoka_onboarding_states_connection_complete"] =~
+             "connection_model"
+
     assert %{
              rows: [
                [202_610_041_806_08],
                [202_610_272_109_22],
                [202_610_272_152_06],
                [202_610_272_318_10],
-               [202_610_280_006_56]
+               [202_610_280_006_56],
+               [202_610_282_100_00]
              ]
            } =
              Ecto.Adapters.SQL.query!(
@@ -284,6 +326,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
              "jidoka_actors",
              "jidoka_auth_tokens",
              "jidoka_messages",
+             "jidoka_onboarding_states",
              "jidoka_provider_credentials",
              "jidoka_sessions",
              "jidoka_users"
@@ -312,13 +355,28 @@ defmodule Jidoka.Storage.SchemaContractTest do
     assert sql =~ "jidoka_actors_pending_disabled"
     assert sql =~ "definition_status <> 'reset_pending' OR enabled = false"
 
+    assert %{rows: [[onboarding_sql]]} =
+             Ecto.Adapters.SQL.query!(
+               repo,
+               "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'jidoka_onboarding_states'",
+               []
+             )
+
+    assert onboarding_sql =~ "jidoka_onboarding_states_global_id"
+    assert onboarding_sql =~ "id = 'global'"
+    assert onboarding_sql =~ "jidoka_onboarding_states_phase"
+    assert onboarding_sql =~ "owner_required"
+    assert onboarding_sql =~ "jidoka_onboarding_states_connection_source"
+    assert onboarding_sql =~ "jidoka_onboarding_states_connection_complete"
+
     assert %{
              rows: [
                [202_610_060_019_04],
                [202_610_272_109_42],
                [202_610_272_152_23],
                [202_610_272_319_00],
-               [202_610_280_007_55]
+               [202_610_280_007_55],
+               [202_610_282_100_00]
              ]
            } =
              Ecto.Adapters.SQL.query!(
@@ -337,7 +395,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
                is_nullable = 'YES', column_default
         FROM information_schema.columns
         WHERE table_schema = current_schema()
-          AND table_name IN ('jidoka_actors', 'jidoka_actor_events', 'jidoka_messages', 'jidoka_provider_credentials', 'jidoka_sessions', 'jido_persistence_records')
+          AND table_name IN ('jidoka_actors', 'jidoka_actor_events', 'jidoka_messages', 'jidoka_onboarding_states', 'jidoka_provider_credentials', 'jidoka_sessions', 'jido_persistence_records')
         ORDER BY table_name, ordinal_position
         """,
         []
@@ -375,6 +433,9 @@ defmodule Jidoka.Storage.SchemaContractTest do
   defp normalize_postgres_default("'ready'::character varying"), do: :ready
   defp normalize_postgres_default("'open'::character varying"), do: :open
   defp normalize_postgres_default("'New conversation'::text"), do: :new_conversation
+  defp normalize_postgres_default("'global'::character varying"), do: :global
+  defp normalize_postgres_default("'welcome'::character varying"), do: :welcome
+  defp normalize_postgres_default("'Jido'::character varying"), do: :jido
   defp normalize_postgres_default("(now() AT TIME ZONE 'utc'::text)"), do: :utc_now
   defp normalize_postgres_default(default), do: default
 
@@ -391,7 +452,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
         FROM pg_indexes
         JOIN pg_index ON indexrelid = indexname::regclass
         WHERE schemaname = current_schema()
-          AND tablename IN ('jidoka_actors', 'jidoka_actor_events', 'jidoka_messages', 'jidoka_provider_credentials', 'jidoka_sessions', 'jido_persistence_records')
+          AND tablename IN ('jidoka_actors', 'jidoka_actor_events', 'jidoka_messages', 'jidoka_onboarding_states', 'jidoka_provider_credentials', 'jidoka_sessions', 'jido_persistence_records')
         ORDER BY indexname
         """,
         []
@@ -410,6 +471,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
         SELECT name FROM sqlite_master
         WHERE type = 'table'
           AND name NOT LIKE 'sqlite_%'
+          AND name NOT LIKE '__turso_internal_%'
           AND name <> 'schema_migrations'
         ORDER BY name
         """,
@@ -426,6 +488,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
         "jidoka_actor_events",
         "jidoka_actors",
         "jidoka_messages",
+        "jidoka_onboarding_states",
         "jidoka_provider_credentials",
         "jidoka_sessions"
       ]
@@ -445,6 +508,9 @@ defmodule Jidoka.Storage.SchemaContractTest do
 
               "sqlite_autoindex_jidoka_messages_1" ->
                 "jidoka_messages_pkey"
+
+              "sqlite_autoindex_jidoka_onboarding_states_1" ->
+                "jidoka_onboarding_states_pkey"
 
               "sqlite_autoindex_jidoka_provider_credentials_1" ->
                 "jidoka_provider_credentials_pkey"
@@ -470,6 +536,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
       "jidoka_actor_events",
       "jidoka_actors",
       "jidoka_messages",
+      "jidoka_onboarding_states",
       "jidoka_provider_credentials",
       "jidoka_sessions"
     ]
