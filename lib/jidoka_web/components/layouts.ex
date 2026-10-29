@@ -43,26 +43,41 @@ defmodule JidokaWeb.Layouts do
     default: nil,
     doc: "the selected section in the compact application shell"
 
+  attr :brand_label, :string,
+    default: "Jidoka",
+    doc: "the label shown beside the brand mark"
+
+  attr :brand_path, :string,
+    default: "/actors",
+    doc: "the path opened from the brand"
+
+  slot :navigation,
+    doc: "optional navigation that replaces the default application links"
+
   slot :inner_block, required: true
 
   def app(assigns) do
     ~H"""
     <div :if={!@agent_workspace && !@onboarding} class="jidoka-utility-shell">
       <aside class="jidoka-utility-rail">
-        <.link navigate={~p"/actors"} class="jidoka-brand" aria-label="Open agents">
+        <.link navigate={@brand_path} class="jidoka-brand" aria-label={"Open #{@brand_label}"}>
           <.brand_mark />
-          <strong>Jidoka</strong>
+          <strong>{@brand_label}</strong>
         </.link>
 
         <nav class="jidoka-utility-nav" aria-label="Application">
-          <.link navigate={~p"/actors"} class={@section == :actors && "selected"}>
-            <.icon name="hero-chat-bubble-left-right" class="size-4" />
-            <span>Agents</span>
-          </.link>
-          <.link navigate={~p"/settings"} class={@section == :settings && "selected"}>
-            <.icon name="hero-cog-6-tooth" class="size-4" />
-            <span>Settings</span>
-          </.link>
+          <%= if @navigation == [] do %>
+            <.link navigate={~p"/actors"} class={@section == :actors && "selected"}>
+              <.icon name="hero-chat-bubble-left-right" class="size-4" />
+              <span class="jidoka-nav-label">Agents</span>
+            </.link>
+            <.link navigate={~p"/settings"} class={@section == :settings && "selected"}>
+              <.icon name="hero-cog-6-tooth" class="size-4" />
+              <span class="jidoka-nav-label">Settings</span>
+            </.link>
+          <% else %>
+            {render_slot(@navigation)}
+          <% end %>
         </nav>
 
         <.profile_menu id="utility-profile" current_scope={@current_scope} />

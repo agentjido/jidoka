@@ -82,6 +82,12 @@ defmodule JidokaWeb.Router do
     # as long as you are also using SSL (which you should anyway).
     import Phoenix.LiveDashboard.Router
 
+    scope "/admin", JidokaWeb.Admin do
+      pipe_through :browser
+
+      live "/", DashboardLive, :index
+    end
+
     scope "/dev" do
       pipe_through :browser
 

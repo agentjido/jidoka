@@ -1,0 +1,237 @@
+<Layouts.app
+  flash={@flash}
+  current_scope={@current_scope}
+  brand_label="Jidoka admin"
+  brand_path={~p"/admin"}
+>
+  <:navigation>
+    <a href="#admin-overview" class="selected">
+      <.icon name="hero-squares-2x2" class="size-4" />
+      <span class="jidoka-nav-label">Overview</span>
+    </a>
+    <a href="#admin-actors">
+      <.icon name="hero-chat-bubble-left-right" class="size-4" />
+      <span class="jidoka-nav-label">Actors</span>
+    </a>
+    <.link href={~p"/dev/dashboard"}>
+      <.icon name="hero-command-line" class="size-4" />
+      <span class="jidoka-nav-label">Runtime</span>
+    </.link>
+    <.link href={~p"/dev/mailbox"}>
+      <.icon name="hero-paper-airplane" class="size-4" />
+      <span class="jidoka-nav-label">Mailbox</span>
+    </.link>
+    <.link navigate={~p"/actors"}>
+      <.icon name="hero-arrow-left" class="size-4" />
+      <span class="jidoka-nav-label">Application</span>
+    </.link>
+  </:navigation>
+
+  <div id="admin-dashboard" class="jidoka-settings">
+    <header class="jidoka-settings-header">
+      <div>
+        <p class="jidoka-eyebrow">Development</p>
+        <h1>Admin</h1>
+        <p>System health and Actor lifecycle controls.</p>
+      </div>
+      <button
+        id="refresh-admin-dashboard"
+        type="button"
+        phx-click="refresh"
+        class="jidoka-button"
+      >
+        <.icon name="hero-arrow-path" class="size-4" /> Refresh
+      </button>
+    </header>
+
+    <section id="admin-overview" class="jidoka-settings-section">
+      <header>
+        <div class="jidoka-section-title">
+          <h2>Overview</h2>
+          <p>Current state from storage and the Jido runtime.</p>
+        </div>
+        <span class="jidoka-status info">Local only</span>
+      </header>
+
+      <div class="jidoka-settings-section-body">
+        <dl id="admin-summary" class="jidoka-metric-strip">
+          <div>
+            <dt>Actors</dt>
+            <dd>{@actor_counts.total}</dd>
+          </div>
+          <div>
+            <dt>Enabled</dt>
+            <dd>{@actor_counts.enabled}</dd>
+          </div>
+          <div>
+            <dt>Running</dt>
+            <dd>{@actor_counts.running}</dd>
+          </div>
+          <div>
+            <dt>Attention</dt>
+            <dd>{@actor_counts.attention}</dd>
+          </div>
+        </dl>
+
+        <div id="admin-system" class="jidoka-status-list">
+          <article id="admin-runtime-health" class="jidoka-status-row">
+            <.icon name="hero-command-line" class="size-4" />
+            <div>
+              <strong>Jido runtime</strong>
+              <p>
+                {health_value(@health.pool, :actors)} registered · {health_value(
+                  @health.pool,
+                  :running_actors
+                )} running
+              </p>
+            </div>
+            <span class={[
+              "jidoka-status",
+              status_class(health_value(@health.pool, :status))
+            ]}>
+              {status_label(health_value(@health.pool, :status))}
+            </span>
+          </article>
+
+          <article id="admin-storage-health" class="jidoka-status-row">
+            <.icon name="hero-squares-2x2" class="size-4" />
+            <div>
+              <strong>Durable storage</strong>
+              <p>
+                {health_value(@health.storage, :target)} · {health_value(
+                  @health.storage,
+                  :migration_count
+                )} migrations
+              </p>
+            </div>
+            <span class={[
+              "jidoka-status",
+              status_class(health_value(@health.storage, :status))
+            ]}>
+              {status_label(health_value(@health.storage, :status))}
+            </span>
+          </article>
+
+          <article id="admin-projection-health" class="jidoka-status-row">
+            <.icon name="hero-arrow-path" class="size-4" />
+            <div>
+              <strong>Actor projection</strong>
+              <p>{health_value(@health.storage, :actor_count)} stored Actors</p>
+            </div>
+            <span class={[
+              "jidoka-status",
+              status_class(projection_status(@health.storage))
+            ]}>
+              {status_label(projection_status(@health.storage))}
+            </span>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section id="admin-actors" class="jidoka-settings-section">
+      <header>
+        <div class="jidoka-section-title">
+          <h2>Actors</h2>
+          <p>Stored intent and current runtime lifecycle.</p>
+        </div>
+        <span class="jidoka-status">{@actor_counts.total} total</span>
+      </header>
+
+      <div :if={@actors == []} id="admin-actors-empty" class="jidoka-settings-section-body">
+        <p class="jidoka-empty-state">No Actors are stored.</p>
+      </div>
+
+      <div :if={@actors != []} class="jidoka-settings-section-body">
+        <div class="jidoka-data-table-wrap">
+          <table class="jidoka-data-table compact-at-small">
+            <thead>
+              <tr>
+                <th>Actor</th>
+                <th>Status</th>
+                <th>Intent</th>
+                <th>Runtime</th>
+                <th>Controls</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr :for={actor <- @actors} id={"admin-actor-#{actor.id}"}>
+                <td>
+                  <.link navigate={~p"/actors/#{actor.id}"}>{actor.name}</.link>
+                  <small><code>{actor.id}</code></small>
+                </td>
+                <td>
+                  <span class={["jidoka-status", status_class(actor.status)]}>
+                    {status_label(actor.status)}
+                  </span>
+                </td>
+                <td>
+                  {if(actor.stored.enabled, do: "Enabled", else: "Disabled")}
+                  <small>{actor.stored.activation} · definition v{actor.stored.definition_version}</small>
+                </td>
+                <td>
+                  {status_label(actor.runtime.lifecycle)}
+                  <small>
+                    {if(actor.runtime.materialized, do: "Materialized", else: "Not materialized")}
+                  </small>
+                </td>
+                <td>
+                  <div class="jidoka-data-table-actions">
+                    <button
+                      :if={command_available?(actor, "enable")}
+                      id={"admin-enable-#{actor.id}"}
+                      type="button"
+                      phx-click="actor-command"
+                      phx-value-actor={actor.id}
+                      phx-value-command="enable"
+                      phx-disable-with="Enabling…"
+                      class="jidoka-button primary compact"
+                    >
+                      Enable
+                    </button>
+                    <button
+                      :if={command_available?(actor, "disable")}
+                      id={"admin-disable-#{actor.id}"}
+                      type="button"
+                      phx-click="actor-command"
+                      phx-value-actor={actor.id}
+                      phx-value-command="disable"
+                      phx-disable-with="Disabling…"
+                      class="jidoka-button compact"
+                    >
+                      Disable
+                    </button>
+                    <button
+                      :if={command_available?(actor, "hibernate")}
+                      id={"admin-hibernate-#{actor.id}"}
+                      type="button"
+                      phx-click="actor-command"
+                      phx-value-actor={actor.id}
+                      phx-value-command="hibernate"
+                      phx-disable-with="Hibernating…"
+                      class="jidoka-button compact"
+                    >
+                      Hibernate
+                    </button>
+                    <button
+                      :if={command_available?(actor, "thaw")}
+                      id={"admin-thaw-#{actor.id}"}
+                      type="button"
+                      phx-click="actor-command"
+                      phx-value-actor={actor.id}
+                      phx-value-command="thaw"
+                      phx-disable-with="Thawing…"
+                      class="jidoka-button primary compact"
+                    >
+                      Thaw
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </div>
+</Layouts.app>

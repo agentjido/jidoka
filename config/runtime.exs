@@ -82,7 +82,9 @@ if config_env() == :dev do
         ~r"priv/gettext/.*\.po$"E,
         # Router, Controllers, LiveViews and LiveComponents
         ~r"lib/jidoka_web/router\.ex$"E,
-        ~r"lib/jidoka_web/(controllers|live|components)/.*\.(ex|heex)$"E
+        ~r"lib/jidoka_web/(controllers|live|components)/.*\.(ex|heex)$"E,
+        # Development-only admin LiveViews
+        ~r"dev/jidoka_web/.*\.(ex|heex)$"E
       ]
     ]
 end

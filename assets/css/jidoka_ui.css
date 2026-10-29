@@ -136,6 +136,12 @@ body {
   color: var(--jidoka-danger);
 }
 
+.jidoka-button.compact {
+  min-height: 28px;
+  padding: 0 9px;
+  font-size: 11px;
+}
+
 .jidoka-button.icon-only {
   width: 34px;
   padding: 0;
@@ -519,6 +525,7 @@ body {
 
 .jidoka-onboarding-section,
 .jidoka-settings-section {
+  min-width: 0;
   border: 1px solid var(--jidoka-line);
   border-radius: 7px;
   background: var(--jidoka-panel);
@@ -549,6 +556,7 @@ body {
 
 .jidoka-onboarding-body,
 .jidoka-settings-section-body {
+  min-width: 0;
   padding: 17px;
 }
 
@@ -646,6 +654,92 @@ body {
 .jidoka-status.info {
   background: var(--jidoka-info-soft);
   color: var(--jidoka-info);
+}
+
+.jidoka-status.warning {
+  background: var(--jidoka-warning-soft);
+  color: var(--jidoka-warning);
+}
+
+.jidoka-status.danger {
+  background: var(--jidoka-danger-soft);
+  color: var(--jidoka-danger);
+}
+
+.jidoka-metric-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  overflow: hidden;
+  margin: 0;
+  border: 1px solid var(--jidoka-line);
+  border-radius: 5px;
+  background: var(--jidoka-panel-raised);
+}
+
+.jidoka-metric-strip > div {
+  min-width: 0;
+  border-right: 1px solid var(--jidoka-line);
+  padding: 14px;
+}
+
+.jidoka-metric-strip > div:last-child {
+  border-right: 0;
+}
+
+.jidoka-metric-strip dt {
+  color: var(--jidoka-muted);
+  font-size: 10px;
+  font-weight: 620;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.jidoka-metric-strip dd {
+  margin: 6px 0 0;
+  color: var(--jidoka-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 21px;
+  font-weight: 620;
+}
+
+.jidoka-status-list {
+  margin-top: 14px;
+  border-top: 1px solid var(--jidoka-line);
+}
+
+.jidoka-status-row {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 14px;
+  border-bottom: 1px solid var(--jidoka-line);
+  padding: 12px 2px;
+}
+
+.jidoka-status-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 0;
+}
+
+.jidoka-status-row > div {
+  min-width: 0;
+  flex: 1;
+}
+
+.jidoka-status-row strong {
+  display: block;
+  color: var(--jidoka-text);
+  font-size: 12px;
+  font-weight: 620;
+}
+
+.jidoka-status-row p {
+  overflow: hidden;
+  margin: 3px 0 0;
+  color: var(--jidoka-muted);
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .jidoka-provider-search {
@@ -757,6 +851,7 @@ body {
 
 .jidoka-settings {
   display: grid;
+  min-width: 0;
   gap: 14px;
 }
 
@@ -910,7 +1005,7 @@ body {
   }
 
   .jidoka-brand strong,
-  .jidoka-utility-nav span,
+  .jidoka-utility-nav .jidoka-nav-label,
   .jidoka-utility-rail .jidoka-profile strong,
   .jidoka-utility-rail .jidoka-profile summary > .hero-chevron-up-down {
     display: none;
@@ -935,6 +1030,18 @@ body {
     bottom: 8px;
     left: 48px;
     width: 190px;
+  }
+
+  .jidoka-metric-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .jidoka-metric-strip > div:nth-child(2) {
+    border-right: 0;
+  }
+
+  .jidoka-metric-strip > div:nth-child(-n + 2) {
+    border-bottom: 1px solid var(--jidoka-line);
   }
 }
 
