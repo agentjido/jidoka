@@ -1,7 +1,7 @@
 defmodule Jidoka.Onboarding do
   @moduledoc "Durable coordinator for the one global Jidoka onboarding workflow."
 
-  alias Jidoka.Accounts
+  alias Jidoka.{AIConnections, Accounts}
   alias Jidoka.Accounts.User
   alias Jidoka.Onboarding.{Domain, Snapshot, State}
 
@@ -41,11 +41,26 @@ defmodule Jidoka.Onboarding do
           }
   end
 
+  defmodule ScanResult do
+    @moduledoc "A transient, display-safe result from the deterministic system scan."
+
+    @enforce_keys [:snapshot, :findings, :recommendation]
+    defstruct [:snapshot, :findings, :recommendation]
+
+    @type t :: %__MODULE__{
+            snapshot: Snapshot.t(),
+            findings: [AIConnections.Assessment.finding()],
+            recommendation: AIConnections.Assessment.recommendation() | nil
+          }
+  end
+
   @type error ::
           :invalid_agent_name
           | :invalid_connection
           | :invalid_transition
           | :owner_required
+          | :scan_failed
+          | AIConnections.probe_error()
           | Ash.Error.t()
 
   @doc "Creates the global workflow record if it does not exist."
@@ -79,6 +94,26 @@ defmodule Jidoka.Onboarding do
           {:error, :invalid_transition}
       end
     end
+  end
+
+  @doc "Runs the transient system scan and stores only its normalized recommendation."
+  @spec scan(keyword()) :: {:ok, ScanResult.t()} | {:error, error()}
+  def scan(opts \\ []) do
+    raw_scan = Keyword.get_lazy(opts, :scan, &AIConnections.scan/0)
+    assessment = AIConnections.assess(raw_scan, opts)
+
+    with {:ok, snapshot} <- persist_scan(assessment.recommendation) do
+      {:ok,
+       %ScanResult{
+         snapshot: snapshot,
+         findings: assessment.findings,
+         recommendation: assessment.recommendation
+       }}
+    end
+  rescue
+    _exception -> {:error, :scan_failed}
+  catch
+    _kind, _reason -> {:error, :scan_failed}
   end
 
   @doc "Stores one normalized scan decision. Raw findings are never accepted or persisted."
@@ -140,9 +175,9 @@ defmodule Jidoka.Onboarding do
     end
   end
 
-  @doc "Records that the selected connection passed its bounded verification."
-  @spec mark_connection_verified() :: {:ok, Snapshot.t()} | {:error, error()}
-  def mark_connection_verified do
+  @doc "Verifies the selected compatible model with one bounded live probe."
+  @spec verify_connection(keyword()) :: {:ok, Snapshot.t()} | {:error, error()}
+  def verify_connection(opts \\ []) do
     with {:ok, state} <- current_state(),
          {:ok, owner} <- owner() do
       cond do
@@ -150,7 +185,9 @@ defmodule Jidoka.Onboarding do
           {:error, :owner_required}
 
         state.phase == :provisioning and is_nil(state.connection_verified_at) ->
-          update(state, :mark_connection_verified, %{}, owner)
+          with :ok <- AIConnections.verify(state.connection_model, opts) do
+            update(state, :mark_connection_verified, %{}, owner)
+          end
 
         state.phase in [:provisioning, :complete] and
             not is_nil(state.connection_verified_at) ->
@@ -190,6 +227,27 @@ defmodule Jidoka.Onboarding do
   @spec complete?() :: boolean()
   def complete? do
     match?({:ok, %Snapshot{phase: :complete}}, snapshot())
+  end
+
+  defp persist_scan(recommendation) do
+    with {:ok, snapshot} <- snapshot() do
+      case {snapshot.phase, recommendation} do
+        {:welcome, recommendation} ->
+          record_scan(recommendation)
+
+        {:connection_required, nil} ->
+          {:ok, snapshot}
+
+        {:connection_required, recommendation} ->
+          select_connection(recommendation)
+
+        {:provisioning, recommendation} when not is_nil(recommendation) ->
+          select_connection(recommendation)
+
+        {_phase, _recommendation} ->
+          {:ok, snapshot}
+      end
+    end
   end
 
   defp initialize_state do

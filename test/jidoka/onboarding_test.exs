@@ -67,7 +67,10 @@ defmodule Jidoka.OnboardingTest do
               }} = Onboarding.snapshot()
 
       assert {:ok, %Snapshot{phase: :provisioning, connection_verified_at: verified_at}} =
-               Onboarding.mark_connection_verified()
+               Onboarding.verify_connection(
+                 available_models: fn _opts -> ["anthropic:claude-sonnet-4-5"] end,
+                 probe: fn "anthropic:claude-sonnet-4-5" -> :ok end
+               )
 
       assert %DateTime{} = verified_at
 
@@ -126,7 +129,7 @@ defmodule Jidoka.OnboardingTest do
                  model: "openai:gpt-5-mini"
                })
 
-      assert {:error, :invalid_transition} = Onboarding.mark_connection_verified()
+      assert {:error, :invalid_transition} = Onboarding.verify_connection()
 
       assert {:ok, _user} = register_owner()
       assert {:ok, %Snapshot{phase: :connection_required}} = Onboarding.snapshot()
@@ -144,6 +147,96 @@ defmodule Jidoka.OnboardingTest do
       assert {:ok, first_scan} = Onboarding.record_scan(nil)
       assert {:ok, second_scan} = Onboarding.record_scan(nil)
       assert first_scan.scan_completed_at == second_scan.scan_completed_at
+    end
+  end
+
+  describe "model selection and verification" do
+    test "a harness-only scan stays incomplete and stores no connection" do
+      secret = "raw-harness-secret"
+      assert {:ok, _snapshot} = Onboarding.start("Jido")
+
+      assert {:ok, result} =
+               Onboarding.scan(
+                 scan: %{
+                   harnesses: [
+                     %{
+                       id: :codex,
+                       name: secret,
+                       installed: true,
+                       ready: true,
+                       authenticated: true,
+                       version: secret
+                     }
+                   ],
+                   local_llms: []
+                 },
+                 available_models: fn _opts -> [] end,
+                 provider_sources: %{}
+               )
+
+      assert result.snapshot.phase == :owner_required
+      assert result.snapshot.connection == nil
+      assert result.recommendation == nil
+      assert [%{kind: :harness, name: "Codex"}] = result.findings
+      refute inspect(result) =~ secret
+    end
+
+    test "the configured capable model is stored and only advances after a live probe" do
+      model = "anthropic:claude-sonnet-4-5"
+      assert {:ok, _snapshot} = Onboarding.start("Jido")
+
+      assert {:ok, result} =
+               Onboarding.scan(
+                 scan: %{harnesses: [], local_llms: []},
+                 available_models: fn _opts -> ["openai:gpt-5-mini", model] end,
+                 model_aliases: %{capable: model},
+                 provider_sources: %{anthropic: :environment, openai: :stored}
+               )
+
+      assert result.snapshot.connection == %{
+               source: :environment,
+               provider: "anthropic",
+               model: model
+             }
+
+      assert {:ok, _user} = register_owner()
+      assert {:ok, %Snapshot{phase: :provisioning}} = Onboarding.snapshot()
+
+      assert {:error, :rate_limited} =
+               Onboarding.verify_connection(
+                 available_models: fn _opts -> [model] end,
+                 probe: fn ^model -> {:error, :rate_limited} end
+               )
+
+      assert {:ok, %Snapshot{connection_verified_at: nil}} = Onboarding.snapshot()
+
+      assert {:ok, %Snapshot{connection_verified_at: %DateTime{}}} =
+               Onboarding.verify_connection(
+                 available_models: fn _opts -> [model] end,
+                 probe: fn ^model -> :ok end
+               )
+    end
+
+    test "an incompatible selected model cannot be marked verified" do
+      assert {:ok, _snapshot} = Onboarding.start("Jido")
+
+      assert {:ok, _snapshot} =
+               Onboarding.record_scan(%{
+                 source: :stored,
+                 provider: "openai",
+                 model: "openai:unknown"
+               })
+
+      assert {:ok, _user} = register_owner()
+      assert {:ok, %Snapshot{phase: :provisioning}} = Onboarding.snapshot()
+
+      assert {:error, :incompatible_model} =
+               Onboarding.verify_connection(
+                 available_models: fn _opts -> [] end,
+                 probe: fn _model -> flunk("probe must not run") end
+               )
+
+      assert {:ok, %Snapshot{connection_verified_at: nil}} = Onboarding.snapshot()
     end
   end
 

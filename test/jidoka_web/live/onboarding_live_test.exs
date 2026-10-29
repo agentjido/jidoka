@@ -3,8 +3,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
 
   import Phoenix.LiveViewTest
 
-  alias Jidoka.{Accounts, Credentials}
-  alias Jidoka.Accounts.{Domain, User}
+  alias Jidoka.Credentials
 
   setup do
     original_detector = Application.get_env(:jidoka, :ai_connection_detector)
@@ -77,7 +76,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
     assert {:ok, "secret-key", :application} = ReqLLM.Keys.get(:mistral)
   end
 
-  test "accepts a detected Harness client", %{conn: conn} do
+  test "reports a detected Harness client but still requires a chat model", %{conn: conn} do
     Application.put_env(:jidoka, :ai_connection_scan, %{
       harnesses: [
         %{
@@ -96,17 +95,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
     render_async(view)
 
     assert has_element?(view, "#connection-codex", "Detected")
-    assert has_element?(view, "#finish-onboarding:not([disabled])")
-
-    view
-    |> element("#finish-onboarding")
-    |> render_click()
-
-    assert_redirect(view, ~p"/actors")
-
-    [user] = Ash.read!(User, domain: Domain, authorize?: false)
-    refute Accounts.onboarding_required?(user)
-    assert %DateTime{} = user.onboarding_completed_at
+    assert has_element?(view, "#finish-onboarding[disabled]")
   end
 
   defp restore_app_env(key, nil), do: Application.delete_env(:jidoka, key)
