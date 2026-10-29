@@ -1,207 +1,327 @@
 <Layouts.app flash={@flash} current_scope={@current_scope} onboarding>
-  <div id="onboarding" class="jidoka-onboarding">
-    <header class="jidoka-onboarding-topbar">
-      <.link navigate={~p"/actors"} class="jidoka-brand">
-        <Layouts.brand_mark />
-        <strong>Jidoka</strong>
-      </.link>
-      <div class="jidoka-onboarding-progress" aria-label="Step 2 of 2">
-        <i class="complete"></i>
-        <i class="current"></i>
-        <span>Step 2 of 2</span>
-      </div>
-    </header>
-
-    <section class="jidoka-onboarding-intro" aria-labelledby="onboarding-title">
-      <p class="jidoka-eyebrow">Connect AI</p>
-      <h1 id="onboarding-title">Choose how Jidoka thinks</h1>
-      <p>Use a service on this computer, or add one remote provider key.</p>
-    </section>
-
-    <section id="local-ai-connections" class="jidoka-onboarding-section">
-      <header>
-        <div class="jidoka-section-title">
-          <h2>On this computer</h2>
-          <p>Coding clients and local model servers.</p>
-        </div>
-        <button
-          id="rescan-ai-connections"
-          type="button"
-          phx-click="rescan"
-          disabled={@scanning or !@can_scan?}
-          class="jidoka-button"
-        >
-          <.icon
-            name="hero-arrow-path"
-            class={["size-4", @scanning && "motion-safe:animate-spin"]}
-          /> Scan
+  <div id="onboarding" class="jidoka-first-run">
+    <section
+      :if={is_nil(@snapshot.started_at)}
+      id="start-agent"
+      class="jidoka-start-agent"
+      aria-labelledby="start-agent-title"
+    >
+      <Layouts.brand_mark class="jidoka-start-mark" />
+      <h1 id="start-agent-title">Start your agent</h1>
+      <.form
+        :if={@can_scan?}
+        for={@agent_form}
+        id="start-agent-form"
+        phx-submit="start-agent"
+      >
+        <.input
+          field={@agent_form[:name]}
+          type="text"
+          label="Agent name"
+          maxlength="200"
+          autocomplete="off"
+          autofocus
+          required
+        />
+        <p>Jido means automation in Japanese.</p>
+        <button id="start-agent-button" type="submit" class="jidoka-button primary">
+          Start agent <.icon name="hero-arrow-right" class="size-4" />
         </button>
-      </header>
-
-      <div class="jidoka-onboarding-body">
-        <div :if={@scanning} id="ai-scan-loading" class="jidoka-connection-state">
-          <.icon name="hero-arrow-path" class="size-4 motion-safe:animate-spin" />
-          Checking local connections…
-        </div>
-
-        <div
-          :if={!@scanning && local_connections(@scan) == []}
-          id="no-local-ai-connections"
-          class="jidoka-empty-state"
-        >
-          No local AI connection was found. Add a remote provider below.
-        </div>
-
-        <div
-          :if={!@scanning && local_connections(@scan) != []}
-          id="detected-ai-connections"
-          class="jidoka-connection-grid"
-        >
-          <article
-            :for={connection <- local_connections(@scan)}
-            id={"connection-#{connection.id}"}
-            class="jidoka-connection-row"
-          >
-            <.icon name="hero-command-line" class="size-4" />
-            <div>
-              <div class="jidoka-row-heading">
-                <strong>{connection.name}</strong>
-                <span class="jidoka-status success">{connection_status(connection)}</span>
-              </div>
-              <p class="jidoka-row-detail">{connection_detail(connection)}</p>
-            </div>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section :if={!@owner?} id="owner-access-required" class="jidoka-onboarding-section">
-      <header>
-        <div class="jidoka-section-title">
-          <h2>{if(@owner_registered?, do: "Owner sign-in", else: "Create the owner")}</h2>
-          <p>Security setup stays outside the guide conversation.</p>
-        </div>
-      </header>
-      <div class="jidoka-onboarding-body">
+      </.form>
+      <div :if={!@can_scan?} id="hosted-owner-required" class="jidoka-start-owner">
+        <p>Sign in as the owner before this server checks its system.</p>
         <.link
           navigate={
-            if(@owner_registered?,
+            if(@snapshot.owner_registered?,
               do: Jidoka.Authentication.sign_in_path(),
               else: Jidoka.Authentication.register_path()
             )
           }
           class="jidoka-button primary"
         >
-          {if(@owner_registered?, do: "Sign in", else: "Register owner")}
+          {if(@snapshot.owner_registered?, do: "Sign in", else: "Register owner")}
         </.link>
       </div>
+      <p :if={@workflow_error} id="start-agent-error" class="jidoka-guide-error" role="alert">
+        {workflow_error_text(@workflow_error)}
+      </p>
     </section>
 
-    <section :if={@owner?} id="remote-ai-providers" class="jidoka-onboarding-section">
-      <header>
-        <div class="jidoka-section-title">
-          <h2>Remote provider</h2>
-          <p>Jidoka encrypts the API key before storage.</p>
-        </div>
-      </header>
-
-      <div class="jidoka-onboarding-body">
-        <div
-          :if={@configured_providers != []}
-          id="configured-ai-providers"
-          class="jidoka-configured-providers"
-        >
-          <span
-            :for={provider <- @configured_providers}
-            id={"configured-provider-#{provider.id}"}
-            class="jidoka-configured-provider"
-          >
-            <i></i>
-            <strong>{provider.name}</strong>
-            <span>{provider_status(provider.source)}</span>
-          </span>
+    <div :if={@snapshot.started_at} id="onboarding-workbench" class="jidoka-guide-workbench">
+      <aside id="onboarding-agent-rail" class="jidoka-guide-rail">
+        <div class="jidoka-guide-brand">
+          <Layouts.brand_mark />
+          <strong>Jidoka</strong>
         </div>
 
-        <div :if={is_nil(@selected_provider)} class="jidoka-provider-search">
-          <.form for={@search_form} id="provider-search-form" phx-change="search-providers">
-            <.input
-              field={@search_form[:query]}
-              type="search"
-              label="Find a provider"
-              placeholder="OpenAI, Anthropic, Google…"
-              phx-debounce="150"
-              autocomplete="off"
-            />
-          </.form>
-
-          <div id="provider-search-results" class="jidoka-provider-grid">
-            <button
-              :for={provider <- @provider_results}
-              id={"select-provider-#{provider.id}"}
-              type="button"
-              phx-click="select-provider"
-              phx-value-provider={provider.id}
-              class="jidoka-provider-row"
-            >
-              <span>
-                <strong>{provider.name}</strong>
-                <span class="jidoka-row-detail">{provider.model_count} catalog models</span>
-              </span>
-              <.icon name="hero-chevron-right" class="size-4" />
-            </button>
+        <section class="jidoka-guide-lead" aria-labelledby="guide-lead-label">
+          <p id="guide-lead-label">Lead agent</p>
+          <div id="guide-agent-jido" class="selected">
+            <span>{@snapshot.agent_name}</span>
+            <span class="jidoka-actor-state starting" aria-label="starting"></span>
           </div>
-        </div>
+        </section>
 
-        <div :if={@selected_provider} id="selected-provider" class="jidoka-selected-provider">
-          <header>
+        <div class="jidoka-guide-rail-space"></div>
+        <Layouts.profile_menu
+          :if={@owner?}
+          id="onboarding-profile"
+          current_scope={@current_scope}
+        />
+      </aside>
+
+      <main id="onboarding-conversation-pane" class="jidoka-guide-chat">
+        <header class="jidoka-guide-chat-header">
+          <.agent_mark label={@snapshot.agent_name} />
+          <div>
+            <strong>{@snapshot.agent_name}</strong>
+            <span>Setting up</span>
+          </div>
+        </header>
+
+        <section
+          id="onboarding-conversation"
+          class="jidoka-guide-conversation"
+          aria-live="polite"
+          aria-busy={@activity in [:scanning, :finishing]}
+        >
+          <article id="guide-intro" class="jidoka-guide-message">
+            <.agent_mark label={@snapshot.agent_name} />
             <div>
-              <h3>{@selected_provider.name}</h3>
-              <p>{@selected_provider.env_var}</p>
+              <strong>{@snapshot.agent_name}</strong>
+              <p>I’ll check this system and find a model I can use.</p>
             </div>
-            <button
-              id="cancel-provider"
-              type="button"
-              phx-click="cancel-provider"
-              class="jidoka-button icon-only"
-              aria-label="Choose another provider"
-            >
-              <.icon name="hero-x-mark" class="size-4" />
-            </button>
-          </header>
+          </article>
 
-          <.form
-            for={@provider_form}
-            id="provider-key-form"
-            phx-submit="save-provider"
-            class="mt-4 grid gap-3"
+          <article
+            :if={@activity == :scanning}
+            id="system-scan-running"
+            class="jidoka-guide-message"
           >
-            <.input field={@provider_form[:provider]} type="hidden" />
-            <.input
-              field={@provider_form[:api_key]}
-              type="password"
-              label="API key"
-              placeholder="Paste key"
-              required
-              autocomplete="new-password"
-              spellcheck="false"
-            />
-            <button type="submit" class="jidoka-button primary justify-self-start">Save key</button>
-          </.form>
-        </div>
-      </div>
-    </section>
+            <.agent_mark label={@snapshot.agent_name} />
+            <div>
+              <strong>{@snapshot.agent_name}</strong>
+              <p>Checking model providers and local tools…</p>
+              <div class="jidoka-guide-wait" role="status">
+                <span></span><span></span><span></span>
+                <span>Scanning this system</span>
+              </div>
+            </div>
+          </article>
 
-    <footer :if={@owner?} class="jidoka-onboarding-footer">
-      <p>One available connection is required.</p>
-      <button
-        id="finish-onboarding"
-        type="button"
-        phx-click="continue"
-        disabled={!can_continue?(@configured_providers, @scan)}
-        class="jidoka-button primary"
-      >
-        Continue <.icon name="hero-arrow-right" class="size-4" />
-      </button>
-    </footer>
+          <article
+            :if={@scan_result && @scan_result.findings != []}
+            id="system-scan-findings"
+            class="jidoka-guide-message"
+          >
+            <.agent_mark label={@snapshot.agent_name} />
+            <div>
+              <strong>{@snapshot.agent_name}</strong>
+              <p>Here’s what I found.</p>
+              <ul class="jidoka-guide-findings">
+                <li
+                  :for={group <- finding_groups(@scan_result.findings)}
+                  id={"finding-group-#{group.id}"}
+                >
+                  <span class="jidoka-guide-finding-state"></span>
+                  <span>
+                    <strong>{group.title}</strong>
+                    <small>{group.detail}</small>
+                  </span>
+                </li>
+              </ul>
+            </div>
+          </article>
+
+          <article
+            :if={@snapshot.connection}
+            id="model-recommendation"
+            class="jidoka-guide-message"
+          >
+            <.agent_mark label={@snapshot.agent_name} />
+            <div>
+              <strong>{@snapshot.agent_name}</strong>
+              <p>
+                I recommend this compatible model: <b>{@snapshot.connection.model}</b>.
+              </p>
+            </div>
+          </article>
+
+          <article
+            :if={
+              @scan_result && is_nil(@scan_result.recommendation) && @activity == :idle &&
+                is_nil(@workflow_error)
+            }
+            id="no-model-found"
+            class="jidoka-guide-message"
+          >
+            <.agent_mark label={@snapshot.agent_name} />
+            <div>
+              <strong>{@snapshot.agent_name}</strong>
+              <p>I didn’t find a compatible chat model yet. We’ll connect one next.</p>
+            </div>
+          </article>
+
+          <article :if={@workflow_error} id="workflow-error" class="jidoka-guide-message error">
+            <.agent_mark label={@snapshot.agent_name} />
+            <div>
+              <strong>{@snapshot.agent_name}</strong>
+              <p role="alert">{workflow_error_text(@workflow_error)}</p>
+              <button
+                :if={@workflow_error == :scan_failed}
+                id="retry-system-scan"
+                type="button"
+                phx-click="retry-scan"
+                class="jidoka-button"
+              >
+                Try scan again
+              </button>
+              <button
+                :if={@workflow_error not in [:scan_failed, :state_unavailable]}
+                id="retry-connection"
+                type="button"
+                phx-click="retry-finish"
+                class="jidoka-button"
+              >
+                Retry connection
+              </button>
+            </div>
+          </article>
+
+          <article
+            :if={@snapshot.phase != :welcome && !@owner?}
+            id="owner-access-required"
+            class="jidoka-guide-message"
+          >
+            <.agent_mark label={@snapshot.agent_name} />
+            <div>
+              <strong>{@snapshot.agent_name}</strong>
+              <p>
+                {if(@snapshot.owner_registered?,
+                  do: "Sign in as the owner so I can continue.",
+                  else: "Create the owner account so this system stays secure."
+                )}
+              </p>
+              <.link
+                id="owner-auth-action"
+                navigate={
+                  if(@snapshot.owner_registered?,
+                    do: Jidoka.Authentication.sign_in_path(),
+                    else: Jidoka.Authentication.register_path()
+                  )
+                }
+                class="jidoka-button primary"
+              >
+                {if(@snapshot.owner_registered?, do: "Sign in", else: "Register owner")}
+              </.link>
+            </div>
+          </article>
+
+          <article
+            :if={@snapshot.phase == :connection_required && @owner?}
+            id="model-connection-required"
+            class="jidoka-guide-message"
+          >
+            <.agent_mark label={@snapshot.agent_name} />
+            <div class="jidoka-guide-provider-step">
+              <strong>{@snapshot.agent_name}</strong>
+              <p>I still need a compatible chat model. Choose a provider to connect.</p>
+
+              <div :if={is_nil(@selected_provider)} class="jidoka-guide-provider-search">
+                <.form for={@search_form} id="provider-search-form" phx-change="search-providers">
+                  <.input
+                    field={@search_form[:query]}
+                    type="search"
+                    label="Find a provider"
+                    placeholder="OpenAI, Anthropic, Google…"
+                    phx-debounce="150"
+                    autocomplete="off"
+                  />
+                </.form>
+                <div id="provider-search-results" class="jidoka-guide-provider-results">
+                  <button
+                    :for={provider <- @provider_results}
+                    id={"select-provider-#{provider.id}"}
+                    type="button"
+                    phx-click="select-provider"
+                    phx-value-provider={provider.id}
+                  >
+                    <span>
+                      <strong>{provider.name}</strong>
+                      <small>{provider.model_count} models</small>
+                    </span>
+                    <.icon name="hero-chevron-right" class="size-4" />
+                  </button>
+                </div>
+                <p
+                  :if={@provider_results == []}
+                  id="provider-no-results"
+                  class="jidoka-guide-empty"
+                >
+                  No matching provider. Try a different name.
+                </p>
+              </div>
+
+              <div :if={@selected_provider} id="selected-provider" class="jidoka-guide-key-form">
+                <div>
+                  <span>
+                    <strong>{@selected_provider.name}</strong>
+                    <small>The key is encrypted before storage.</small>
+                  </span>
+                  <button
+                    id="cancel-provider"
+                    type="button"
+                    phx-click="cancel-provider"
+                    aria-label="Choose another provider"
+                  >
+                    <.icon name="hero-x-mark" class="size-4" />
+                  </button>
+                </div>
+                <.form for={@provider_form} id="provider-key-form" phx-submit="save-provider">
+                  <.input field={@provider_form[:provider]} type="hidden" />
+                  <.input
+                    field={@provider_form[:api_key]}
+                    type="password"
+                    label="API key"
+                    placeholder="Paste key"
+                    required
+                    autocomplete="new-password"
+                    spellcheck="false"
+                  />
+                  <button type="submit" class="jidoka-button primary">Save and continue</button>
+                </.form>
+              </div>
+            </div>
+          </article>
+
+          <article :if={@activity == :finishing} id="setup-finishing" class="jidoka-guide-message">
+            <.agent_mark label={@snapshot.agent_name} />
+            <div>
+              <strong>{@snapshot.agent_name}</strong>
+              <p>Testing the model and preparing your agent…</p>
+              <div class="jidoka-guide-wait" role="status">
+                <span></span><span></span><span></span>
+                <span>Starting {@snapshot.agent_name}</span>
+              </div>
+            </div>
+          </article>
+        </section>
+
+        <div class="jidoka-guide-composer" aria-label="Chat is unavailable during setup">
+          <input type="text" value="Chat opens when setup is ready" disabled />
+          <button type="button" disabled aria-label="Send message">
+            <.icon name="hero-paper-airplane" class="size-4" />
+          </button>
+        </div>
+      </main>
+
+      <aside id="onboarding-workspace" class="jidoka-guide-canvas" aria-label="Agent workspace">
+        <header><span>Workspace</span></header>
+        <div>
+          <Layouts.brand_mark />
+          <p>Your agent’s workspace will open here.</p>
+        </div>
+      </aside>
+    </div>
   </div>
 </Layouts.app>

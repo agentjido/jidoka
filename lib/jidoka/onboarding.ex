@@ -112,7 +112,8 @@ defmodule Jidoka.Onboarding do
     raw_scan = Keyword.get_lazy(opts, :scan, &AIConnections.scan/0)
     assessment = AIConnections.assess(raw_scan, opts)
 
-    with {:ok, snapshot} <- persist_scan(assessment.recommendation) do
+    with {:ok, _snapshot} <- persist_scan(assessment.recommendation),
+         {:ok, snapshot} <- reconcile_owner() do
       {:ok,
        %ScanResult{
          snapshot: snapshot,

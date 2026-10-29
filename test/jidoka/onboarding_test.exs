@@ -197,6 +197,21 @@ defmodule Jidoka.OnboardingTest do
   end
 
   describe "model selection and verification" do
+    test "a scan advances immediately when the owner already exists" do
+      assert {:ok, _snapshot} = Onboarding.start("Jido")
+      assert {:ok, _user} = register_owner()
+
+      assert {:ok, result} =
+               Onboarding.scan(
+                 scan: %{harnesses: [], local_llms: []},
+                 available_models: fn _opts -> [] end,
+                 provider_sources: %{}
+               )
+
+      assert result.snapshot.phase == :connection_required
+      assert result.snapshot.owner_registered?
+    end
+
     test "a harness-only scan stays incomplete and stores no connection" do
       secret = "raw-harness-secret"
       assert {:ok, _snapshot} = Onboarding.start("Jido")

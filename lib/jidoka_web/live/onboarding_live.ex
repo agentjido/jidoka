@@ -1,40 +1,87 @@
 defmodule JidokaWeb.OnboardingLive do
   use JidokaWeb, :live_view
 
-  alias Jidoka.{AIConnections, Credentials, Onboarding}
+  import JidokaWeb.ActorWorkbenchLive.Components, only: [agent_mark: 1]
 
-  @empty_scan %{harnesses: [], local_llms: []}
+  alias Jidoka.{Credentials, Onboarding}
+  alias Jidoka.Onboarding.{ScanResult, Snapshot}
 
   @impl true
   def mount(_params, _session, socket) do
-    user = socket.assigns[:current_user]
-    owner? = Onboarding.access(:owner_mutation, user) == :allow
-    can_scan? = Onboarding.access(:scan, user) == :allow
-    owner_registered? = owner_registered?()
+    case Onboarding.snapshot() do
+      {:ok, snapshot} ->
+        socket =
+          socket
+          |> assign(:page_title, "Start your agent")
+          |> assign(:snapshot, snapshot)
+          |> assign(:scan_result, nil)
+          |> assign(:activity, :idle)
+          |> assign(:workflow_error, nil)
+          |> assign(:selected_provider, nil)
+          |> assign(:agent_form, agent_form(snapshot.agent_name))
+          |> assign(:search_form, search_form())
+          |> assign(:provider_form, provider_form())
+          |> refresh_access()
+          |> load_providers("")
+          |> resume_workflow()
 
-    socket =
-      socket
-      |> assign(:page_title, "Connect AI")
-      |> assign(:scan, @empty_scan)
-      |> assign(:scanning, connected?(socket) and can_scan?)
-      |> assign(:can_scan?, can_scan?)
-      |> assign(:owner?, owner?)
-      |> assign(:owner_registered?, owner_registered?)
-      |> assign(:selected_provider, nil)
-      |> assign(:search_form, to_form(%{"query" => ""}, as: :search))
-      |> assign(:provider_form, provider_form())
-      |> load_providers("")
+        {:ok, socket}
 
-    socket = if connected?(socket) and can_scan?, do: start_scan(socket), else: socket
-    {:ok, socket}
+      {:error, _reason} ->
+        {:ok,
+         socket
+         |> assign(:page_title, "Start your agent")
+         |> assign(:snapshot, fallback_snapshot())
+         |> assign(:scan_result, nil)
+         |> assign(:activity, :idle)
+         |> assign(:workflow_error, :state_unavailable)
+         |> assign(:selected_provider, nil)
+         |> assign(:agent_form, agent_form("Jido"))
+         |> assign(:search_form, search_form())
+         |> assign(:provider_form, provider_form())
+         |> assign(:owner?, false)
+         |> assign(:can_scan?, false)
+         |> assign(:provider_results, [])}
+    end
   end
 
   @impl true
+  def handle_event("start-agent", %{"agent" => %{"name" => name}}, socket) do
+    if scan_authorized?(socket) do
+      case Onboarding.start(name) do
+        {:ok, snapshot} ->
+          {:noreply,
+           socket
+           |> assign(:snapshot, snapshot)
+           |> assign(:agent_form, agent_form(snapshot.agent_name))
+           |> assign(:workflow_error, nil)
+           |> refresh_access()
+           |> start_scan()}
+
+        {:error, :invalid_agent_name} ->
+          {:noreply, put_flash(socket, :error, "Enter a shorter agent name.")}
+
+        {:error, _reason} ->
+          {:noreply, put_flash(socket, :error, "Jidoka could not start the guide.")}
+      end
+    else
+      denied(socket)
+    end
+  end
+
+  def handle_event("retry-scan", _params, socket) do
+    if scan_authorized?(socket), do: {:noreply, start_scan(socket)}, else: denied(socket)
+  end
+
+  def handle_event("retry-finish", _params, socket) do
+    if owner_authorized?(socket), do: {:noreply, start_finish(socket)}, else: denied(socket)
+  end
+
   def handle_event("search-providers", %{"search" => %{"query" => query}}, socket) do
     if owner_authorized?(socket) do
       {:noreply,
        socket
-       |> assign(:search_form, to_form(%{"query" => query}, as: :search))
+       |> assign(:search_form, search_form(query))
        |> load_providers(query)}
     else
       denied(socket)
@@ -81,8 +128,9 @@ defmodule JidokaWeb.OnboardingLive do
        socket
        |> assign(:selected_provider, nil)
        |> assign(:provider_form, provider_form())
+       |> assign(:workflow_error, nil)
        |> load_providers("")
-       |> put_flash(:info, "#{provider.name} key saved.")}
+       |> start_scan()}
     else
       false ->
         denied(socket)
@@ -95,51 +143,103 @@ defmodule JidokaWeb.OnboardingLive do
     end
   end
 
-  def handle_event("rescan", _params, socket) do
-    if scan_authorized?(socket), do: {:noreply, start_scan(socket)}, else: denied(socket)
-  end
-
-  def handle_event("continue", _params, socket) do
-    if owner_authorized?(socket) and can_continue?(socket) do
-      case complete_setup(socket.assigns.scan) do
-        {:ok, _snapshot} ->
-          {:noreply, push_navigate(socket, to: ~p"/actors")}
-
-        {:error, _reason} ->
-          {:noreply, put_flash(socket, :error, "Jidoka could not finish setup.")}
-      end
-    else
-      {:noreply, put_flash(socket, :error, "Sign in and connect one AI service to continue.")}
-    end
-  end
-
   @impl true
-  def handle_async(:scan_ai_connections, {:ok, scan}, socket) do
+  def handle_async(:scan_system, {:ok, {:ok, %ScanResult{} = result}}, socket) do
+    socket =
+      socket
+      |> assign(:snapshot, result.snapshot)
+      |> assign(:scan_result, result)
+      |> assign(:activity, :idle)
+      |> assign(:workflow_error, nil)
+      |> refresh_access()
+      |> load_providers("")
+
+    {:noreply, maybe_finish(socket)}
+  end
+
+  def handle_async(:scan_system, {:ok, {:error, _reason}}, socket) do
     {:noreply,
      socket
-     |> assign(:scan, display_scan(scan))
-     |> assign(:scanning, false)}
+     |> assign(:activity, :idle)
+     |> assign(:workflow_error, :scan_failed)}
   end
 
-  def handle_async(:scan_ai_connections, {:exit, _reason}, socket) do
-    {:noreply, assign(socket, :scanning, false)}
+  def handle_async(:scan_system, {:exit, _reason}, socket) do
+    {:noreply,
+     socket
+     |> assign(:activity, :idle)
+     |> assign(:workflow_error, :scan_failed)}
+  end
+
+  def handle_async(:finish_setup, {:ok, {:ok, %Snapshot{} = snapshot}}, socket) do
+    {:noreply,
+     socket
+     |> assign(:snapshot, snapshot)
+     |> assign(:activity, :idle)
+     |> assign(:workflow_error, nil)
+     |> push_navigate(to: ~p"/actors/jido")}
+  end
+
+  def handle_async(:finish_setup, {:ok, {:error, reason}}, socket) do
+    {:noreply,
+     socket
+     |> assign(:activity, :idle)
+     |> assign(:workflow_error, finish_error(reason))}
+  end
+
+  def handle_async(:finish_setup, {:exit, _reason}, socket) do
+    {:noreply,
+     socket
+     |> assign(:activity, :idle)
+     |> assign(:workflow_error, :connection_unavailable)}
+  end
+
+  defp resume_workflow(socket) do
+    if connected?(socket) do
+      case socket.assigns.snapshot do
+        %Snapshot{phase: :welcome, started_at: %DateTime{}} -> start_scan(socket)
+        %Snapshot{phase: :provisioning} -> maybe_finish(socket)
+        _snapshot -> socket
+      end
+    else
+      socket
+    end
   end
 
   defp start_scan(socket) do
     socket
-    |> assign(:scanning, true)
-    |> start_async(:scan_ai_connections, &AIConnections.scan/0)
+    |> assign(:activity, :scanning)
+    |> assign(:workflow_error, nil)
+    |> start_async(:scan_system, fn -> Onboarding.scan(scan_options()) end)
   end
 
-  defp complete_setup(scan) do
-    with {:ok, _snapshot} <- Onboarding.start("Jido"),
-         {:ok, _result} <- Onboarding.scan(scan: scan),
-         {:ok, _snapshot} <- Onboarding.reconcile_owner(),
-         {:ok, _result} <- Onboarding.scan(scan: scan),
-         {:ok, _snapshot} <- Onboarding.verify_connection(),
-         {:ok, snapshot} <- Onboarding.complete() do
-      {:ok, snapshot}
-    end
+  defp maybe_finish(%{assigns: %{snapshot: %Snapshot{phase: :provisioning}}} = socket) do
+    if owner_authorized?(socket), do: start_finish(socket), else: socket
+  end
+
+  defp maybe_finish(socket), do: socket
+
+  defp start_finish(socket) do
+    socket
+    |> assign(:activity, :finishing)
+    |> assign(:workflow_error, nil)
+    |> start_async(:finish_setup, fn ->
+      with {:ok, _snapshot} <- Onboarding.verify_connection(verify_options()) do
+        Onboarding.complete()
+      end
+    end)
+  end
+
+  defp refresh_access(socket) do
+    user = socket.assigns[:current_user]
+
+    socket
+    |> assign(:owner?, Onboarding.access(:owner_mutation, user) == :allow)
+    |> assign(:can_scan?, Onboarding.access(:scan, user) == :allow)
+  end
+
+  defp load_providers(%{assigns: %{owner?: false}} = socket, _query) do
+    assign(socket, :provider_results, [])
   end
 
   defp load_providers(socket, query) do
@@ -151,10 +251,7 @@ defmodule JidokaWeb.OnboardingLive do
       |> Enum.filter(&matches?(&1, normalized_query))
       |> Enum.take(if(normalized_query == "", do: 6, else: 8))
 
-    socket
-    |> assign(:providers, providers)
-    |> assign(:configured_providers, Enum.reject(providers, &(&1.source == :missing)))
-    |> assign(:provider_results, results)
+    assign(socket, :provider_results, results)
   end
 
   defp matches?(provider, ""), do: provider.preferred
@@ -164,91 +261,115 @@ defmodule JidokaWeb.OnboardingLive do
       provider.id |> Atom.to_string() |> String.contains?(query)
   end
 
+  defp scan_options, do: Application.get_env(:jidoka, :onboarding_scan_options, [])
+  defp verify_options, do: Application.get_env(:jidoka, :onboarding_verify_options, [])
+
+  defp agent_form(name), do: to_form(%{"name" => name}, as: :agent)
+  defp search_form(query \\ ""), do: to_form(%{"query" => query}, as: :search)
+
   defp provider_form(provider \\ nil) do
     provider_id = if provider, do: Atom.to_string(provider.id), else: ""
     to_form(%{"provider" => provider_id, "api_key" => ""}, as: :connection)
-  end
-
-  defp can_continue?(socket) do
-    can_continue?(socket.assigns.configured_providers, socket.assigns.scan)
-  end
-
-  defp can_continue?(configured_providers, scan),
-    do: configured_providers != [] or AIConnections.usable?(scan)
-
-  defp owner_authorized?(socket) do
-    Onboarding.access(:owner_mutation, socket.assigns[:current_user]) == :allow
   end
 
   defp scan_authorized?(socket) do
     Onboarding.access(:scan, socket.assigns[:current_user]) == :allow
   end
 
+  defp owner_authorized?(socket) do
+    Onboarding.access(:owner_mutation, socket.assigns[:current_user]) == :allow
+  end
+
   defp denied(socket) do
     {:noreply, put_flash(socket, :error, "The owner must sign in to make this change.")}
   end
 
-  defp owner_registered? do
-    case Onboarding.snapshot() do
-      {:ok, snapshot} -> snapshot.owner_registered?
-      {:error, _reason} -> true
-    end
+  defp finish_error(:timeout), do: :connection_timeout
+  defp finish_error(:rate_limited), do: :connection_rate_limited
+  defp finish_error(:incompatible_model), do: :connection_incompatible
+  defp finish_error(_reason), do: :connection_unavailable
+
+  defp fallback_snapshot do
+    %Snapshot{phase: :welcome, agent_name: "Jido", owner_registered?: false}
   end
 
-  defp display_scan(scan) do
-    assessment =
-      AIConnections.assess(scan,
-        available_models: fn _opts -> [] end,
-        provider_sources: %{}
-      )
-
-    Enum.reduce(assessment.findings, @empty_scan, fn
-      %{kind: :harness} = finding, safe ->
-        harness = %{
-          id: finding.id,
-          name: finding.name,
-          installed: true,
-          ready: finding.status == :ready,
-          authenticated: :unknown
-        }
-
-        Map.update!(safe, :harnesses, &(&1 ++ [harness]))
-
-      %{kind: :local_model_server} = finding, safe ->
-        local_llm = %{
-          id: finding.id,
-          name: finding.name,
-          ready: finding.status == :ready,
-          models: List.duplicate(:redacted, finding.model_count)
-        }
-
-        Map.update!(safe, :local_llms, &(&1 ++ [local_llm]))
-
-      _finding, safe ->
-        safe
+  def finding_groups(findings) do
+    [:provider, :local_model_server, :harness]
+    |> Enum.map(fn kind ->
+      kind
+      |> finding_group(Enum.filter(findings, &(&1.kind == kind)))
     end)
+    |> Enum.reject(&is_nil/1)
   end
 
-  defp local_connections(scan) do
-    scan.harnesses ++ Enum.filter(scan.local_llms, & &1.ready)
+  defp finding_group(_kind, []), do: nil
+
+  defp finding_group(:provider, findings) do
+    count = length(findings)
+
+    %{
+      id: "providers",
+      title: "#{count} #{plural(count, "provider")} ready",
+      detail: summary_names(findings)
+    }
   end
 
-  defp connection_status(%{authenticated: true, ready: true}), do: "Ready"
-  defp connection_status(%{authenticated: :unknown, ready: true}), do: "Detected"
-  defp connection_status(%{ready: true}), do: "Ready"
-  defp connection_status(_connection), do: "Needs attention"
+  defp finding_group(:harness, findings) do
+    count = length(findings)
 
-  defp connection_detail(%{version: version}) when is_binary(version), do: version
+    %{
+      id: "harnesses",
+      title: "#{count} coding #{plural(count, "harness", "harnesses")} detected",
+      detail: summary_names(findings)
+    }
+  end
 
-  defp connection_detail(%{models: models}) do
-    case length(models) do
-      1 -> "1 local model"
-      count -> "#{count} local models"
+  defp finding_group(:local_model_server, findings) do
+    ready = Enum.filter(findings, &(&1.status == :ready))
+    model_count = Enum.sum(Enum.map(ready, & &1.model_count))
+
+    %{
+      id: "local-models",
+      title: local_model_title(model_count),
+      detail: summary_names(if(ready == [], do: findings, else: ready))
+    }
+  end
+
+  defp local_model_title(0), do: "Local model servers checked"
+  defp local_model_title(1), do: "1 local model found"
+  defp local_model_title(count), do: "#{count} local models found"
+
+  defp summary_names(findings) do
+    names = Enum.map(findings, & &1.name)
+    shown = names |> Enum.take(3) |> Enum.join(", ")
+
+    case length(names) - 3 do
+      remaining when remaining > 0 -> "#{shown}, +#{remaining} more"
+      _remaining -> shown
     end
   end
 
-  defp connection_detail(_connection), do: "Available on this computer"
+  defp plural(1, singular, _plural), do: singular
+  defp plural(_count, _singular, plural), do: plural
+  defp plural(count, singular), do: plural(count, singular, singular <> "s")
 
-  defp provider_status(:environment), do: "From environment"
-  defp provider_status(:stored), do: "Key saved"
+  def workflow_error_text(:state_unavailable),
+    do: "Setup state is unavailable. Restart Jidoka and try again."
+
+  def workflow_error_text(:scan_failed),
+    do: "I could not finish the system check. You can try it again."
+
+  def workflow_error_text(:connection_timeout),
+    do: "The model did not answer in time. Check the connection and retry."
+
+  def workflow_error_text(:connection_rate_limited),
+    do: "The provider is busy or rate limited. Wait a moment and retry."
+
+  def workflow_error_text(:connection_incompatible),
+    do: "This model does not meet the chat requirements. Check the provider and retry."
+
+  def workflow_error_text(:connection_unavailable),
+    do: "I could not verify this model. Check the provider and retry."
+
+  def workflow_error_text(_error), do: "Setup needs attention before it can continue."
 end
