@@ -1,19 +1,13 @@
 defmodule Jidoka.Accounts do
-  @moduledoc "Account state and onboarding operations."
+  @moduledoc "Owner account state and onboarding audit operations."
 
-  alias Jidoka.Accounts.{Domain, User}
+  alias Jidoka.Accounts.{Store, User}
 
-  @spec onboarding_required?(User.t()) :: boolean()
-  def onboarding_required?(%User{onboarding_completed_at: nil}) do
-    Jidoka.Authentication.profile() == :desktop
-  end
+  @doc "Returns the single owner account when it exists."
+  @spec owner() :: {:ok, User.t() | nil} | {:error, :accounts_storage_error}
+  def owner, do: Store.owner()
 
-  def onboarding_required?(%User{}), do: false
-
-  @spec complete_onboarding(User.t()) :: {:ok, User.t()} | {:error, Ash.Error.t()}
-  def complete_onboarding(%User{} = user) do
-    user
-    |> Ash.Changeset.for_update(:complete_onboarding, %{})
-    |> Ash.update(domain: Domain, authorize?: false)
-  end
+  @spec complete_onboarding(User.t()) ::
+          {:ok, User.t()} | {:error, :accounts_storage_error}
+  def complete_onboarding(%User{} = user), do: Store.complete_onboarding(user)
 end

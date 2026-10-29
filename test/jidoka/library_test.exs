@@ -1,8 +1,8 @@
-defmodule Jidoka.LibraryTest do
+defmodule Jidoka.CapabilitiesTest do
   use ExUnit.Case, async: true
 
-  alias Jidoka.Library
-  alias Jidoka.Actions.{Add, Greet, Increment, Multiply, ResetCounter}
+  alias Jidoka.Capabilities
+  alias Jidoka.Capabilities.Actions.{Add, Greet, Increment, Multiply, ResetCounter}
 
   @registrations [
     {"actions/add/v1", Add},
@@ -12,10 +12,10 @@ defmodule Jidoka.LibraryTest do
     {"actions/reset-counter/v1", ResetCounter}
   ]
 
-  test "the Library owns the complete Authoring Registry" do
-    registry = Library.registry()
+  test "Capabilities owns the complete Authoring Registry" do
+    registry = Jidoka.Capabilities.Registry.registry()
 
-    assert {:ok, Jidoka.Agents.Greeter} =
+    assert {:ok, Jidoka.Capabilities.Agents.Greeter} =
              Jido.Authoring.Registry.resolve(
                registry,
                {"jidoka/agents/greeter", 1},
@@ -36,29 +36,29 @@ defmodule Jidoka.LibraryTest do
                :plugin
              )
 
-    assert Jason.decode!(Jason.encode!(Library.references())) == Library.references()
+    assert Jason.decode!(Jason.encode!(Capabilities.references())) == Capabilities.references()
   end
 
-  test "the Library decodes the AI example with its Plugin callback" do
+  test "Capabilities decodes the AI example with its Plugin callback" do
     document =
       "priv/actors/jido.json"
       |> File.read!()
       |> Jason.decode!()
 
-    assert {:ok, %Jido.Agent{}} = Library.decode_agent(document["definition"])
+    assert {:ok, %Jido.Agent{}} = Capabilities.decode_agent(document["definition"])
   end
 
   test "trusted entries can be added without changing an existing reference" do
-    library = start_supervised!({Library, name: nil})
+    library = start_supervised!({Jidoka.Capabilities.Registry, name: nil})
     entry = %{{"jidoka/keys/generated-tag", 1} => {:atom, :generated_tag}}
 
-    assert Library.revision(library) == 0
-    assert :ok = Library.register(entry, library)
-    assert Library.revision(library) == 1
+    assert Capabilities.revision(library) == 0
+    assert :ok = Capabilities.register(entry, library)
+    assert Capabilities.revision(library) == 1
 
     assert {:ok, :generated_tag} =
              Jido.Authoring.Registry.resolve(
-               Library.registry(library),
+               Jidoka.Capabilities.Registry.registry(library),
                {"jidoka/keys/generated-tag", 1},
                :atom
              )
@@ -67,53 +67,93 @@ defmodule Jidoka.LibraryTest do
              "id" => "jidoka/keys/generated-tag",
              "vsn" => 1,
              "kind" => "atom"
-           } in Library.references(library)
+           } in Capabilities.references(library)
 
-    assert :ok = Library.register(entry, library)
-    assert Library.revision(library) == 1
+    assert :ok = Capabilities.register(entry, library)
+    assert Capabilities.revision(library) == 1
 
-    assert {:error, {:library_entry_conflict, {"jidoka/keys/generated-tag", 1}}} =
-             Library.register(
+    assert {:error, {:capability_entry_conflict, {"jidoka/keys/generated-tag", 1}}} =
+             Capabilities.register(
                %{{"jidoka/keys/generated-tag", 1} => {:atom, :different_generated_tag}},
                library
              )
   end
 
   test "dynamic entries must implement the contract for their kind" do
-    library = start_supervised!({Library, name: nil})
+    library = start_supervised!({Jidoka.Capabilities.Registry, name: nil})
 
     assert {:error,
-            {:invalid_library_target, {"actions/generated-invalid", 1},
+            {:invalid_capability_target, {"actions/generated-invalid", 1},
              %Jido.Action.Error.ConfigurationError{}}} =
-             Library.register(
+             Capabilities.register(
                %{{"actions/generated-invalid", 1} => {:action, String}},
                library
              )
 
     assert {:error,
-            {:invalid_library_target, {"schemas/generated-invalid", 1}, :expected_zoi_schema}} =
-             Library.register(
+            {:invalid_capability_target, {"schemas/generated-invalid", 1}, :expected_zoi_schema}} =
+             Capabilities.register(
                %{{"schemas/generated-invalid", 1} => {:schema, %{}}},
                library
              )
 
     assert {:error,
-            {:invalid_library_target, {"generated/invalid-entry", 1}, :invalid_library_entry}} =
-             Library.register(%{{"generated/invalid-entry", 1} => :invalid}, library)
+            {:invalid_capability_target, {"generated/invalid-entry", 1},
+             :invalid_capability_entry}} =
+             Capabilities.register(%{{"generated/invalid-entry", 1} => :invalid}, library)
 
-    assert Library.revision(library) == 0
+    assert Capabilities.revision(library) == 0
     assert Process.alive?(library)
+  end
+
+  test "the registry rejects invalid entry containers and target kinds" do
+    library = start_supervised!({Jidoka.Capabilities.Registry, name: nil})
+
+    assert {:error, :invalid_capability_entries} =
+             Jidoka.Capabilities.Registry.register([:invalid], library)
+
+    assert is_map(Jidoka.Capabilities.Registry.default_entries())
+
+    invalid_entries = [
+      %{{"invalid/atom", 1} => {:atom, nil}},
+      %{{"invalid/kind", 1} => {:unknown, :target}},
+      %{{"invalid/agent", 1} => {:agent, JidokaTest.CapabilityWithoutDefinition}},
+      %{{"invalid/agent-value", 1} => {:agent, JidokaTest.CapabilityInvalidDefinition}},
+      %{{"invalid/agent-struct", 1} => {:agent, JidokaTest.CapabilityFalseDefinition}},
+      %{{"invalid/agent-raise", 1} => {:agent, JidokaTest.CapabilityRaisingDefinition}},
+      %{{"invalid/agent-throw", 1} => {:agent, JidokaTest.CapabilityThrowingDefinition}},
+      %{{"invalid/plugin", 1} => {:plugin, String}}
+    ]
+
+    for entries <- invalid_entries do
+      assert {:error, {:invalid_capability_target, _reference, _reason}} =
+               Jidoka.Capabilities.Registry.register(entries, library)
+    end
+
+    assert Jidoka.Capabilities.revision(library) == 0
+  end
+
+  test "registry initialization fails when a module target is unavailable" do
+    target = Module.concat(JidokaTest, MissingCapabilityTarget)
+    previous = Process.flag(:trap_exit, true)
+    on_exit(fn -> Process.flag(:trap_exit, previous) end)
+
+    assert {:error, {:capability_target_unavailable, {"missing/agent", 1}, _reason}} =
+             Jidoka.Capabilities.Registry.start_link(
+               name: nil,
+               entries: %{{"missing/agent", 1} => {:agent, target}}
+             )
   end
 
   test "stable IDs resolve to the product Action modules" do
     for {id, module} <- @registrations do
-      assert {:ok, ^module} = Library.fetch(id)
+      assert {:ok, ^module} = Capabilities.fetch(id)
       assert :ok = Jido.Instruction.validate(module)
     end
   end
 
   test "entries are JSON-safe Action descriptions" do
-    entries = Library.entries()
+    entries = Capabilities.entries()
     greet = Enum.find(entries, &(&1["id"] == "actions/greet/v1"))
     requirements = Greet.state_requirements()
 
@@ -141,35 +181,35 @@ defmodule Jidoka.LibraryTest do
 
     refute Enum.any?(entries, &Map.has_key?(&1, "state_schema"))
 
-    assert {:ok, ^requirements} = Library.state_requirements("actions/greet/v1")
+    assert {:ok, ^requirements} = Capabilities.state_requirements("actions/greet/v1")
   end
 
   test "defaults map only supplied JSON keys without requiring complete input" do
-    assert {:ok, %{}} = Library.normalize_defaults("actions/greet/v1", %{})
+    assert {:ok, %{}} = Capabilities.normalize_defaults("actions/greet/v1", %{})
 
     assert {:ok, %{message: "Hello"}} =
-             Library.normalize_defaults("actions/greet/v1", %{"message" => "Hello"})
+             Capabilities.normalize_defaults("actions/greet/v1", %{"message" => "Hello"})
 
     assert {:error, {:unknown_action_input, :defaults, "unknown"}} =
-             Library.normalize_defaults("actions/greet/v1", %{"unknown" => true})
+             Capabilities.normalize_defaults("actions/greet/v1", %{"unknown" => true})
 
     assert {:error, {:invalid_action_input, :defaults, :amount, _reason}} =
-             Library.normalize_defaults("actions/increment/v1", %{"amount" => "three"})
+             Capabilities.normalize_defaults("actions/increment/v1", %{"amount" => "three"})
   end
 
   test "input overrides defaults and validates through the Action" do
     assert {:ok, %{amount: 3}} =
-             Library.normalize_input(
+             Capabilities.normalize_input(
                "actions/increment/v1",
                %{"amount" => 3},
                %{"amount" => 2}
              )
 
     assert {:ok, %{amount: 2}} =
-             Library.normalize_input("actions/increment/v1", %{}, %{"amount" => 2})
+             Capabilities.normalize_input("actions/increment/v1", %{}, %{"amount" => 2})
 
     assert {:error, _reason} =
-             Library.normalize_input(
+             Capabilities.normalize_input(
                "actions/increment/v1",
                %{"amount" => "three"},
                %{}
@@ -180,10 +220,10 @@ defmodule Jidoka.LibraryTest do
     unknown = "actions/unknown-#{System.unique_integer([:positive])}/v1"
 
     assert_raise ArgumentError, fn -> String.to_existing_atom(unknown) end
-    assert {:error, {:unknown_action, ^unknown}} = Library.fetch(unknown)
+    assert {:error, {:unknown_action, ^unknown}} = Capabilities.fetch(unknown)
 
     assert {:error, {:unknown_action, ^unknown}} =
-             Library.normalize_input(unknown, %{}, %{})
+             Capabilities.normalize_input(unknown, %{}, %{})
 
     assert_raise ArgumentError, fn -> String.to_existing_atom(unknown) end
   end
@@ -226,7 +266,7 @@ defmodule Jidoka.LibraryTest do
               state_before: %{},
               state_after: %{},
               output: %{value: 7}
-            }} = Library.test_run("actions/add/v1", %{"left" => 3, "right" => 4}, %{})
+            }} = Capabilities.test_run("actions/add/v1", %{"left" => 3, "right" => 4}, %{})
   end
 
   test "the public test runner returns explicit in-memory state before and after" do
@@ -235,10 +275,35 @@ defmodule Jidoka.LibraryTest do
               action_id: "actions/increment/v1",
               state_before: %{"count" => 4},
               state_after: %{"count" => 7, "last_change" => 3}
-            }} = Library.test_run("actions/increment/v1", %{"amount" => 3}, %{"count" => 4})
+            }} = Capabilities.test_run("actions/increment/v1", %{"amount" => 3}, %{"count" => 4})
 
     assert {:error, _reason} =
-             Library.test_run("actions/increment/v1", %{"amount" => "three"}, %{"count" => 4})
+             Capabilities.test_run(
+               "actions/increment/v1",
+               %{"amount" => "three"},
+               %{"count" => 4}
+             )
+  end
+
+  test "Action discovery and input normalization reject malformed callers" do
+    assert {:ok, %{"id" => "actions/greet/v1"}} =
+             Capabilities.describe("actions/greet/v1")
+
+    assert {:error, :invalid_action_test_input} =
+             Capabilities.test_run("actions/greet/v1", [], %{})
+
+    assert {:error, {:invalid_action_input, :defaults, []}} =
+             Capabilities.normalize_defaults("actions/greet/v1", [])
+
+    assert {:error, {:invalid_action_input, :input, []}} =
+             Capabilities.normalize_input("actions/greet/v1", [], %{})
+
+    assert {:error, {:duplicate_action_input, :input, "message"}} =
+             Capabilities.normalize_input(
+               "actions/greet/v1",
+               %{"message" => "one", message: "two"},
+               %{}
+             )
   end
 
   test "declared state requirements cover each Action execution" do

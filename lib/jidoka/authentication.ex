@@ -3,29 +3,38 @@ defmodule Jidoka.Authentication do
 
   @profile Application.compile_env!(:jidoka, :authentication).profile
   @profiles %{
-    desktop: Jidoka.Authentication.Desktop,
-    hosted: Jidoka.Authentication.Hosted
+    desktop: %{
+      strategy: :desktop_password,
+      auth_routes_prefix: "/auth",
+      sign_in_path: "/sign-in",
+      register_path: "/register",
+      sign_out_path: "/sign-out"
+    },
+    hosted: %{
+      strategy: :hosted_password,
+      auth_routes_prefix: "/auth",
+      sign_in_path: "/sign-in",
+      register_path: "/register",
+      sign_out_path: "/sign-out"
+    }
   }
-  @profile_module Map.fetch!(@profiles, @profile)
+  @config Map.fetch!(@profiles, @profile)
 
   @spec profile() :: :desktop | :hosted
-  def profile, do: @profile_module.name()
-
-  @spec profile_module() :: module()
-  def profile_module, do: @profile_module
+  def profile, do: @profile
 
   @spec strategy() :: atom()
-  def strategy, do: @profile_module.strategy()
+  def strategy, do: @config.strategy
 
   @spec auth_routes_prefix() :: String.t()
-  def auth_routes_prefix, do: @profile_module.auth_routes_prefix()
+  def auth_routes_prefix, do: @config.auth_routes_prefix
 
   @spec sign_in_path() :: String.t()
-  def sign_in_path, do: @profile_module.sign_in_path()
+  def sign_in_path, do: @config.sign_in_path
 
   @spec register_path() :: String.t()
-  def register_path, do: @profile_module.register_path()
+  def register_path, do: @config.register_path
 
   @spec sign_out_path() :: String.t()
-  def sign_out_path, do: @profile_module.sign_out_path()
+  def sign_out_path, do: @config.sign_out_path
 end

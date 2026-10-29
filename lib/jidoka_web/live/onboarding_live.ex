@@ -5,7 +5,7 @@ defmodule JidokaWeb.OnboardingLive do
 
   import JidokaWeb.ActorWorkbenchLive.Components, only: [agent_mark: 1]
 
-  alias Jidoka.{Credentials, Onboarding}
+  alias Jidoka.{Inference, Onboarding}
   alias Jidoka.Onboarding.{Access, GuideAgent, ScanResult, Snapshot}
 
   @minimum_scan_time 2_400
@@ -67,7 +67,7 @@ defmodule JidokaWeb.OnboardingLive do
 
   def handle_event("import-environment-keys", _params, socket) do
     if owner_authorized?(socket) do
-      case Credentials.import_environment() do
+      case Inference.import_environment_credentials() do
         {:ok, imported} ->
           {:noreply,
            socket
@@ -141,7 +141,7 @@ defmodule JidokaWeb.OnboardingLive do
 
   def handle_event("select-provider", %{"provider" => provider_id}, socket) do
     if owner_authorized?(socket) do
-      case Credentials.fetch_provider(provider_id) do
+      case Inference.fetch_provider(provider_id) do
         {:ok, provider} ->
           {:noreply,
            socket
@@ -173,8 +173,8 @@ defmodule JidokaWeb.OnboardingLive do
         socket
       ) do
     with true <- owner_authorized?(socket),
-         {:ok, provider} <- Credentials.fetch_provider(provider_id),
-         :ok <- Credentials.put(provider.id, api_key) do
+         {:ok, provider} <- Inference.fetch_provider(provider_id),
+         :ok <- Inference.put_provider_credential(provider.id, api_key) do
       {:noreply,
        socket
        |> assign(:selected_provider, nil)
@@ -274,7 +274,7 @@ defmodule JidokaWeb.OnboardingLive do
   end
 
   defp load_providers(%{assigns: %{owner?: false}} = socket, _query) do
-    statuses = Credentials.statuses()
+    statuses = Inference.provider_statuses()
 
     socket
     |> assign(:environment_provider_count, environment_provider_count(statuses))
@@ -282,7 +282,7 @@ defmodule JidokaWeb.OnboardingLive do
   end
 
   defp load_providers(socket, query) do
-    providers = Credentials.statuses()
+    providers = Inference.provider_statuses()
     normalized_query = query |> String.trim() |> String.downcase()
 
     results =

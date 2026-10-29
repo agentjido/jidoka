@@ -8,7 +8,7 @@ defmodule Jidoka.Actors.DerivedActor do
   """
 
   alias Jido.Agent
-  alias Jidoka.Library
+  alias Jidoka.Capabilities
 
   @enforce_keys [
     :id,
@@ -90,7 +90,7 @@ defmodule Jidoka.Actors.DerivedActor do
   defp validate_public_contract(%__MODULE__{} = actor) do
     operations = operations(actor)
 
-    with {:ok, schema} <- Library.json_schema(actor.jido_definition),
+    with {:ok, schema} <- Capabilities.json_schema(actor.jido_definition),
          {:ok, expected_operations} <- authored_operations(actor.jido_definition.routes) do
       expected = %{
         "type" => "jidoka.actor.contract",
@@ -127,7 +127,7 @@ defmodule Jidoka.Actors.DerivedActor do
          jido_definition: %Agent{id: nil, state: nil} = definition,
          initial_state: initial_state
        }) do
-    with {:ok, encoded} <- Library.encode_agent(definition),
+    with {:ok, encoded} <- Capabilities.encode_agent(definition),
          true <- encoded === document["definition"],
          {:ok, %Agent{id: ^id, state: ^initial_state}} <- Agent.instantiate(definition, id: id) do
       :ok
@@ -147,7 +147,7 @@ defmodule Jidoka.Actors.DerivedActor do
   defp authored_operations(routes) do
     routes
     |> Enum.reduce_while({:ok, []}, fn route, {:ok, items} ->
-      case Library.operation(route) do
+      case Capabilities.operation(route) do
         {:ok, operation} -> {:cont, {:ok, [operation | items]}}
         {:error, _reason} = error -> {:halt, error}
       end

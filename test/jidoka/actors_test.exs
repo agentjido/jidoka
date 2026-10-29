@@ -959,6 +959,14 @@ defmodule Jidoka.ActorsTest do
     assert status == Runtime.status([])
   end
 
+  test "the facade default lifecycle and rebuild APIs keep stable errors" do
+    assert {:error, :actor_not_found} = Jidoka.hibernate_actor("missing")
+    assert {:error, :actor_not_found} = Jidoka.thaw_actor("missing")
+    assert {:error, :actor_not_found} = Jidoka.archive_actor("missing")
+    assert {:error, :session_not_found} = Jidoka.send_message("missing", "Hello")
+    assert {:ok, %{actors: 0, events: 0}} = Jidoka.rebuild_actor_projection()
+  end
+
   test "external Actor IDs stay validated strings" do
     assert {:error, %Jido.Error.ValidationError{}} =
              Actors.create(ActorDocuments.greeter("Not Valid", "Unsafe"), jido: Jidoka.Jido)

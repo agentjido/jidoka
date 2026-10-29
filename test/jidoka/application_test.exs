@@ -13,11 +13,18 @@ defmodule Jidoka.ApplicationTest do
     refute Enum.any?(children, &match?({Task, _operation}, &1))
 
     assert Jidoka.Storage.repo() in children
-    assert Enum.at(children, 1) == Jidoka.Credentials.Vault
+    assert JidokaMCP.Supervisor in children
+    assert Enum.at(children, 1) == Jidoka.Inference.Credentials.Vault
     assert Enum.at(children, 2) == Jidoka.Storage.repo()
 
     assert {Startup, startup_options} = Enum.at(children, startup_index)
     refute startup_options[:load_seeds]
+    assert is_pid(Process.whereis(JidokaMCP.Supervisor))
+    assert is_pid(Process.whereis(JidokaMCP.Runtime))
+  end
+
+  test "forwards runtime configuration changes to the endpoint" do
+    assert :ok = Jidoka.Application.config_change(%{}, %{}, [])
   end
 
   test "startup stops at the first failed stage" do
@@ -85,6 +92,21 @@ defmodule Jidoka.ApplicationTest do
                load_seeds: false,
                reconcile_runtime: false
              )
+  end
+
+  test "startup contains invalid, raised, and thrown stage results" do
+    for {operation, expected} <- [
+          {fn -> :invalid end, {:invalid_result, :invalid}},
+          {fn -> raise "contained" end, {:exception, "contained"}},
+          {fn -> throw(:contained) end, {:throw, :contained}}
+        ] do
+      assert {:error, {:startup_failed, :schema_check, ^expected}} =
+               Startup.run(
+                 schema_check: operation,
+                 load_seeds: false,
+                 reconcile_runtime: false
+               )
+    end
   end
 
   test "a failed startup gate prevents the next child from starting" do

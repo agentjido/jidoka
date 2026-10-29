@@ -11,7 +11,7 @@ defmodule Jidoka.Actors.ActorEvent do
   @definition_prepared_type "actor.definition_prepared"
   @event_version 1
 
-  use Jidoka.Resource, domain: Jidoka.Actors.Domain
+  use Jidoka.Storage.Resource, domain: Jidoka.Actors.Domain
 
   postgres do
     table("jidoka_actor_events")

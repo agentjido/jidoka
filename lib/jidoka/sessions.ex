@@ -6,7 +6,7 @@ defmodule Jidoka.Sessions do
   stores the returned message entries. Jido runtime Turns remain runtime data.
   """
 
-  alias Jidoka.Sessions.Store
+  alias Jidoka.Sessions.{Store, ThreadCodec}
 
   @request_type "jido.ai.request"
   @allowed_create_keys [:metadata, :title]
@@ -62,12 +62,12 @@ defmodule Jidoka.Sessions do
          {:ok, session} <- Store.get(session_id),
          :open <- session.status,
          {:ok, context} <- caller_context(opts),
-         selected = selected_session(session),
+         selected = ThreadCodec.to_session(session),
          context = Map.put(context, :jido_ai_session, selected),
          call_opts = call_options(opts, context),
          request = %{"input" => input, "stream" => Keyword.get(opts, :stream, false)},
          {:ok, response} <-
-           Jidoka.Actors.call(session.actor_id, @request_type, request, call_opts),
+           actor_client().call(session.actor_id, @request_type, request, call_opts),
          ^session_id <- field(response, :session_id),
          entries when is_list(entries) <- field(response, :session_entries),
          {:ok, _session} <- Store.append(session_id, entries) do
@@ -119,61 +119,6 @@ defmodule Jidoka.Sessions do
     |> Keyword.put(:context, context)
   end
 
-  defp selected_session(session) do
-    now = datetime_ms(session.inserted_at)
-    thread = Jido.Thread.new(id: "#{session.id}:thread", now: now)
-
-    thread =
-      session.messages
-      |> Enum.chunk_by(fn message -> message.run_id || {:message, message.id} end)
-      |> Enum.reduce(thread, fn messages, current ->
-        Jido.Thread.append(current, group_entries(messages))
-      end)
-
-    Jido.Session.from_thread(thread,
-      id: session.id,
-      created_at: now,
-      metadata: session.metadata
-    )
-  end
-
-  defp group_entries(messages) do
-    entries =
-      Enum.map(messages, fn message ->
-        Jido.Thread.Entry.new(
-          id: message.id,
-          kind: :ai_message,
-          payload: message.payload,
-          refs: message.refs,
-          at: message.occurred_at_ms
-        )
-      end)
-
-    case List.last(messages) do
-      %{run_id: run_id, request_id: request_id, status: status, occurred_at_ms: at}
-      when is_binary(run_id) ->
-        entries ++
-          [
-            Jido.Thread.Entry.new(
-              id: "outcome:#{run_id}",
-              kind: :ai_request_outcome,
-              payload: %{"status" => Atom.to_string(status)},
-              refs: %{request_id: request_id, run_id: run_id},
-              at: at
-            )
-          ]
-
-      _message ->
-        entries
-    end
-  end
-
-  defp datetime_ms(%DateTime{} = datetime), do: DateTime.to_unix(datetime, :millisecond)
-
-  defp datetime_ms(%NaiveDateTime{} = datetime),
-    do: datetime |> DateTime.from_naive!("Etc/UTC") |> datetime_ms()
-
-  defp datetime_ms(_datetime), do: System.system_time(:millisecond)
   defp ai_operation?(%{"signal_type" => @request_type}), do: true
   defp ai_operation?(_operation), do: false
 
@@ -181,4 +126,8 @@ defmodule Jidoka.Sessions do
     do: Map.get(map, key, Map.get(map, Atom.to_string(key)))
 
   defp field(_value, _key), do: nil
+
+  defp actor_client do
+    Application.get_env(:jidoka, :sessions_actor_client, Jidoka.Actors)
+  end
 end

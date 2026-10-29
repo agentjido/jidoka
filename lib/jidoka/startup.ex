@@ -28,7 +28,7 @@ defmodule Jidoka.Startup do
   @spec run(keyword()) :: :ok | {:error, term()}
   def run(opts \\ []) do
     schema_check = Keyword.get(opts, :schema_check, &Jidoka.Release.Migrator.schema_check/0)
-    credential_sync = Keyword.get(opts, :credential_sync, &Jidoka.Credentials.sync/0)
+    credential_sync = Keyword.get(opts, :credential_sync, &Jidoka.Inference.sync_credentials/0)
     seed_import = Keyword.get(opts, :seed_import, &load_seeds/0)
     actor_reconcile = Keyword.get(opts, :runtime_reconcile, &Jidoka.Actors.reconcile/0)
 
@@ -50,7 +50,7 @@ defmodule Jidoka.Startup do
 
   defp load_seeds do
     with :ok <- Jidoka.Accounts.DevelopmentSeed.load() do
-      Jidoka.Seeds.load()
+      Jidoka.Actors.Seeds.load()
     end
   end
 

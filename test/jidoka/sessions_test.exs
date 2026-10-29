@@ -54,6 +54,8 @@ defmodule Jidoka.SessionsTest do
              Jidoka.create_actor(JidokaTest.ActorDocuments.greeter(non_ai_id, "Greeter"))
 
     assert {:error, :actor_has_no_ai_session} = Jidoka.create_session(non_ai_id)
+    assert {:error, :actor_not_found} = Jidoka.Sessions.create("missing")
+    assert {:error, :invalid_session} = Jidoka.Sessions.create("missing", :invalid)
   end
 
   test "stores ordered Messages from one Jido AI entry delta idempotently" do
@@ -137,7 +139,7 @@ defmodule Jidoka.SessionsTest do
   end
 
   defp ai_actor_document(id) do
-    {:ok, document} = Jidoka.Seeds.actor_document("jido")
+    {:ok, document} = Jidoka.Actors.Seeds.actor_document("jido")
     %{document | "id" => id, "name" => "Session Actor"}
   end
 

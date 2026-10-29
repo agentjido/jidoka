@@ -1,7 +1,7 @@
 defmodule Jidoka.Actors.ReplayTest do
   use Jidoka.StorageCase, async: false
 
-  alias Jidoka.Actors.{Actor, ActorEvent, Lowerer, Store, StoredActor}
+  alias Jidoka.Actors.{Actor, ActorEvent, Lowerer, Replay, Store, StoredActor}
   alias JidokaTest.{ActorDocuments, AshData}
 
   test "create appends a definition event and updates the projection atomically" do
@@ -350,7 +350,121 @@ defmodule Jidoka.Actors.ReplayTest do
     assert event_id == event.id
   end
 
+  test "Actor event constants are the stable replay protocol" do
+    assert ActorEvent.subject_type() == "actor"
+    assert ActorEvent.created_type() == "actor.created"
+    assert ActorEvent.revised_type() == "actor.revised"
+    assert ActorEvent.enabled_type() == "actor.enabled"
+    assert ActorEvent.disabled_type() == "actor.disabled"
+    assert ActorEvent.archived_type() == "actor.archived"
+    assert ActorEvent.activation_changed_type() == "actor.activation_changed"
+    assert ActorEvent.definition_prepared_type() == "actor.definition_prepared"
+    assert ActorEvent.event_version() == 1
+  end
+
+  test "pure replay rejects invalid lifecycle event sequences" do
+    created = created_event("replay-sequence")
+
+    invalid_events = [
+      %{created | id: 2, subject_version: 2},
+      event(created, 2, ActorEvent.enabled_type(), %{"enabled" => false}),
+      event(created, 2, ActorEvent.disabled_type(), %{"enabled" => false}),
+      event(created, 2, ActorEvent.archived_type(), %{"archived" => false}),
+      event(created, 2, ActorEvent.activation_changed_type(), %{"activation" => "invalid"}),
+      event(created, 3, ActorEvent.activation_changed_type(), %{"activation" => "eager"}),
+      event(created, 2, ActorEvent.definition_prepared_type(), %{
+        "definition_version" => 1,
+        "definition_status" => "ready"
+      })
+    ]
+
+    for invalid <- invalid_events do
+      assert {:error, {:invalid_actor_event, invalid_id, _reason}} =
+               Replay.replay([created, invalid])
+
+      assert invalid_id == invalid.id
+    end
+
+    invalid_created = %{created | id: 20, data: %{}}
+
+    assert {:error, {:invalid_actor_event, 20, :invalid_actor_created_event}} =
+             Replay.replay([invalid_created])
+  end
+
+  test "pure replay validates revisions, provenance, and archived streams" do
+    created = created_event("replay-revision")
+    revised_document = Map.put(created.data["definition"], "description", "Revised")
+
+    invalid_transition =
+      event(created, 2, ActorEvent.revised_type(), %{
+        "definition" => revised_document,
+        "definition_version" => 2,
+        "definition_status" => "ready",
+        "state_policy" => "reset"
+      })
+
+    assert {:error, {:invalid_actor_event, _, :invalid_actor_definition_transition}} =
+             Replay.replay([created, invalid_transition])
+
+    valid_revision =
+      event(created, 2, ActorEvent.revised_type(), %{
+        "definition" => revised_document,
+        "definition_version" => 2,
+        "definition_status" => "ready",
+        "state_policy" => "preserve",
+        "restored_from_definition_version" => 1
+      })
+
+    assert {:ok, [%StoredActor{definition_version: 2}]} =
+             Replay.replay([created, valid_revision])
+
+    archived = event(created, 2, ActorEvent.archived_type(), %{"archived" => true})
+    after_archive = event(created, 3, "actor.unknown", %{})
+
+    assert {:error, {:invalid_actor_event, _, :actor_already_archived}} =
+             Replay.replay([created, archived, after_archive])
+
+    bad_activation_created = put_in(created.data["activation"], "invalid")
+
+    assert {:error, {:invalid_actor_event, _, :invalid_actor_activation}} =
+             Replay.replay([bad_activation_created])
+  end
+
   defp create(document) do
     with {:ok, actor} <- Lowerer.lower(document), do: Store.create(actor)
+  end
+
+  defp created_event(id) do
+    struct!(ActorEvent,
+      id: 1,
+      subject_type: ActorEvent.subject_type(),
+      subject_id: id,
+      subject_version: 1,
+      event_type: ActorEvent.created_type(),
+      event_version: ActorEvent.event_version(),
+      data: %{
+        "definition" => ActorDocuments.greeter(id, "Replay"),
+        "definition_version" => 1,
+        "definition_status" => "ready",
+        "enabled" => false,
+        "activation" => "lazy"
+      },
+      metadata: %{},
+      inserted_at: DateTime.utc_now()
+    )
+  end
+
+  defp event(created, subject_version, event_type, data) do
+    struct!(ActorEvent,
+      id: subject_version,
+      subject_type: created.subject_type,
+      subject_id: created.subject_id,
+      subject_version: subject_version,
+      event_type: event_type,
+      event_version: ActorEvent.event_version(),
+      data: data,
+      metadata: %{},
+      inserted_at: DateTime.utc_now()
+    )
   end
 end

@@ -5,9 +5,10 @@ defmodule Jidoka.AuthenticationTest do
 
   test "the compiled profile has its own strategy and shared public routes" do
     profile = Jidoka.Authentication.profile()
+    strategies = %{desktop: :desktop_password, hosted: :hosted_password}
 
     assert profile in [:desktop, :hosted]
-    assert Jidoka.Authentication.strategy() == expected_strategy(profile)
+    assert Jidoka.Authentication.strategy() == Map.fetch!(strategies, profile)
     assert Jidoka.Authentication.sign_in_path() == "/sign-in"
     assert Jidoka.Authentication.register_path() == "/register"
     assert Jidoka.Authentication.sign_out_path() == "/sign-out"
@@ -37,7 +38,4 @@ defmodule Jidoka.AuthenticationTest do
 
     AshAuthentication.Strategy.action(strategy, :register, params)
   end
-
-  defp expected_strategy(:desktop), do: :desktop_password
-  defp expected_strategy(:hosted), do: :hosted_password
 end

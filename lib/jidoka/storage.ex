@@ -1,11 +1,5 @@
 defmodule Jidoka.Storage do
-  @moduledoc "Compile-selected storage configuration and Jido persistence domain."
-
-  use Ash.Domain
-
-  resources do
-    resource Jidoka.Storage.JidoStore
-  end
+  @moduledoc "Compile-selected storage configuration and Jido persistence access."
 
   @storage Application.compile_env!(:jidoka, :storage)
   @persistence {AshJido.Persistence.Adapter, resource: Jidoka.Storage.JidoStore}
@@ -47,7 +41,7 @@ defmodule Jidoka.Storage do
     Jidoka.Storage.JidoStore
     |> Ash.read(
       action: :ash_jido_persistence_read,
-      domain: __MODULE__,
+      domain: Jidoka.Storage.Domain,
       authorize?: false
     )
     |> case do

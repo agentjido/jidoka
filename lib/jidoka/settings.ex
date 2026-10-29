@@ -7,9 +7,8 @@ defmodule Jidoka.Settings do
   do not belong in this store.
   """
 
-  require Ash.Query
-
-  alias Jidoka.Settings.{Domain, Setting}
+  alias Jidoka.Accounts.Scope
+  alias Jidoka.Settings.{Setting, Store}
 
   @system_scope_id "global"
   @value_key "value"
@@ -26,6 +25,32 @@ defmodule Jidoka.Settings do
           | :invalid_updated_by
           | :setting_not_found
           | :settings_storage_error
+
+  @doc "Stores one user setting from an authenticated request scope."
+  @spec put_for_user(Scope.t(), String.t(), term(), keyword()) :: :ok | {:error, error()}
+  def put_for_user(%Scope{user: %{id: user_id}}, key, value, opts \\ []) do
+    put(key, value, Keyword.put(opts, :scope, {:user, user_id}))
+  end
+
+  @doc "Returns one user setting from an authenticated request scope."
+  @spec get_for_user(Scope.t(), String.t()) :: {:ok, term()} | {:error, error()}
+  def get_for_user(%Scope{user: %{id: user_id}}, key), do: get(key, scope: {:user, user_id})
+
+  @doc "Resolves a user override before the system value."
+  @spec resolve_for_user(Scope.t(), String.t(), keyword()) ::
+          {:ok, term()} | {:error, error()}
+  def resolve_for_user(%Scope{user: %{id: user_id}}, key, opts \\ []) do
+    resolve(key, Keyword.put(opts, :user_id, user_id))
+  end
+
+  @doc "Lists user settings from an authenticated request scope."
+  @spec list_for_user(Scope.t()) :: {:ok, map()} | {:error, error()}
+  def list_for_user(%Scope{user: %{id: user_id}}), do: list(scope: {:user, user_id})
+
+  @doc "Deletes one user setting from an authenticated request scope."
+  @spec delete_for_user(Scope.t(), String.t()) :: :ok | {:error, error()}
+  def delete_for_user(%Scope{user: %{id: user_id}}, key),
+    do: delete(key, scope: {:user, user_id})
 
   @doc "Stores one JSON-compatible value under a canonical string key."
   @spec put(String.t(), term(), keyword()) :: :ok | {:error, error()}
@@ -46,19 +71,7 @@ defmodule Jidoka.Settings do
         updated_by: updated_by
       }
 
-      Setting
-      |> Ash.Changeset.for_create(:create, attrs)
-      |> Ash.create(
-        domain: Domain,
-        authorize?: false,
-        upsert?: true,
-        upsert_identity: :unique_scope_key,
-        upsert_fields: [:value, :schema_version, :updated_by]
-      )
-      |> case do
-        {:ok, _setting} -> :ok
-        {:error, _reason} -> {:error, @storage_error}
-      end
+      Store.put(attrs)
     end
   rescue
     _exception -> {:error, @storage_error}
@@ -73,7 +86,7 @@ defmodule Jidoka.Settings do
   def get(key, opts) when is_list(opts) do
     with {:ok, key} <- normalize_key(key),
          {:ok, scope_type, scope_id} <- normalize_scope(Keyword.get(opts, :scope, :system)),
-         {:ok, setting} <- read_setting(scope_type, scope_id, key) do
+         {:ok, setting} <- Store.get(scope_type, scope_id, key) do
       setting_value(setting)
     end
   rescue
@@ -101,7 +114,7 @@ defmodule Jidoka.Settings do
 
   def list(opts) when is_list(opts) do
     with {:ok, scope_type, scope_id} <- normalize_scope(Keyword.get(opts, :scope, :system)),
-         {:ok, settings} <- read_scope(scope_type, scope_id) do
+         {:ok, settings} <- Store.list(scope_type, scope_id) do
       Enum.reduce_while(settings, {:ok, %{}}, fn setting, {:ok, values} ->
         case setting_value(setting) do
           {:ok, value} -> {:cont, {:ok, Map.put(values, setting.key, value)}}
@@ -122,8 +135,8 @@ defmodule Jidoka.Settings do
   def delete(key, opts) when is_list(opts) do
     with {:ok, key} <- normalize_key(key),
          {:ok, scope_type, scope_id} <- normalize_scope(Keyword.get(opts, :scope, :system)) do
-      case read_setting(scope_type, scope_id, key) do
-        {:ok, setting} -> destroy(setting)
+      case Store.get(scope_type, scope_id, key) do
+        {:ok, setting} -> Store.delete(setting)
         {:error, :setting_not_found} -> :ok
         {:error, _reason} = error -> error
       end
@@ -154,36 +167,6 @@ defmodule Jidoka.Settings do
     if Keyword.has_key?(opts, :default),
       do: {:ok, Keyword.fetch!(opts, :default)},
       else: {:error, :setting_not_found}
-  end
-
-  defp read_setting(scope_type, scope_id, key) do
-    Setting
-    |> Ash.Query.filter(scope_type == ^scope_type and scope_id == ^scope_id and key == ^key)
-    |> Ash.read_one(domain: Domain, authorize?: false)
-    |> case do
-      {:ok, nil} -> {:error, :setting_not_found}
-      {:ok, setting} -> {:ok, setting}
-      {:error, _reason} -> {:error, @storage_error}
-    end
-  end
-
-  defp read_scope(scope_type, scope_id) do
-    Setting
-    |> Ash.Query.filter(scope_type == ^scope_type and scope_id == ^scope_id)
-    |> Ash.Query.sort(:key)
-    |> Ash.read(domain: Domain, authorize?: false)
-    |> case do
-      {:ok, settings} -> {:ok, settings}
-      {:error, _reason} -> {:error, @storage_error}
-    end
-  end
-
-  defp destroy(setting) do
-    case Ash.destroy(setting, domain: Domain, authorize?: false) do
-      :ok -> :ok
-      {:ok, _setting} -> :ok
-      {:error, _reason} -> {:error, @storage_error}
-    end
   end
 
   defp setting_value(%Setting{value: %{@value_key => value}}), do: {:ok, value}

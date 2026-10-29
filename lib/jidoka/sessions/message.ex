@@ -1,7 +1,7 @@
 defmodule Jidoka.Sessions.Message do
   @moduledoc false
 
-  use Jidoka.Resource, domain: Jidoka.Sessions.Domain
+  use Jidoka.Storage.Resource, domain: Jidoka.Sessions.Domain
 
   postgres do
     table("jidoka_messages")

@@ -57,11 +57,11 @@ config :jidoka,
   ash_domains: [
     Jidoka.Accounts.Domain,
     Jidoka.Actors.Domain,
-    Jidoka.Credentials.Domain,
+    Jidoka.Inference.Credentials.Domain,
     Jidoka.Onboarding.Domain,
     Jidoka.Sessions.Domain,
     Jidoka.Settings.Domain,
-    Jidoka.Storage
+    Jidoka.Storage.Domain
   ],
   ecto_repos: [storage.repo],
   generators: [timestamp_type: :utc_datetime]
@@ -73,7 +73,7 @@ config :jidoka, Jidoka.Jido, agent_server: [idle_timeout: 60_000, idle_policy: :
 
 config :ash, default_string_length_count: :codepoints
 
-config :jidoka, Jidoka.Analytics,
+config :jidoka, :analytics,
   consent: :denied,
   reporter: Jidoka.Analytics.Reporters.Telemetry
 

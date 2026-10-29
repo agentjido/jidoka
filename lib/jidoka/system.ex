@@ -11,9 +11,15 @@ defmodule Jidoka.System do
   @doc "Returns Agent pool, storage, event stream, and projection health."
   @spec health() :: map()
   def health do
+    health(Jidoka.Runtime.status([]), Audit.run())
+  end
+
+  @doc false
+  @spec health(term(), term()) :: map()
+  def health(runtime_status, storage_audit) do
     %{
-      pool: pool_health(Jidoka.Runtime.status([])),
-      storage: storage_health(Audit.run())
+      pool: pool_health(runtime_status),
+      storage: storage_health(storage_audit)
     }
   end
 

@@ -2,7 +2,7 @@ defmodule Jidoka.AgentPoolTest do
   use ExUnit.Case, async: false
 
   test "the application owns one Agent supervisor and one unique Registry" do
-    assert is_pid(Process.whereis(Jidoka.Library))
+    assert is_pid(Process.whereis(Jidoka.Capabilities.Registry))
     assert is_pid(Process.whereis(Jidoka.Jido))
     assert is_pid(Process.whereis(Jidoka.Jido.agent_supervisor_name()))
     assert is_pid(Process.whereis(Jidoka.Jido.registry_name()))
@@ -21,10 +21,10 @@ defmodule Jidoka.AgentPoolTest do
       |> Enum.map(&elem(&1, 0))
 
     assert Jidoka.Jido in configured_child_ids
-    assert Jidoka.Library in configured_child_ids
+    assert Jidoka.Capabilities.Registry in configured_child_ids
     assert Jidoka.Startup in configured_child_ids
     assert Jidoka.Jido in live_child_ids
-    assert Jidoka.Library in live_child_ids
+    assert Jidoka.Capabilities.Registry in live_child_ids
     refute Jidoka.Runtime in configured_child_ids
   end
 end

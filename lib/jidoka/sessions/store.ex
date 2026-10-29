@@ -7,7 +7,7 @@ defmodule Jidoka.Sessions.Store do
 
   require Ash.Query
 
-  alias Jidoka.Sessions.{Domain, Message, Session}
+  alias Jidoka.Sessions.{Domain, Message, Session, ThreadCodec}
 
   @resources [Message, Session]
   @storage Application.compile_env!(:jidoka, :storage)
@@ -62,7 +62,7 @@ defmodule Jidoka.Sessions.Store do
   @doc "Stores the message entries and terminal status from one AI response."
   @spec append(String.t(), [map()]) :: {:ok, map()} | {:error, term()}
   def append(id, encoded_entries) when is_binary(id) and is_list(encoded_entries) do
-    with {:ok, messages} <- message_delta(encoded_entries) do
+    with {:ok, messages} <- ThreadCodec.message_delta(encoded_entries) do
       transact(fn -> append_in_transaction(id, messages) end)
       |> case do
         {:ok, session} -> {:ok, session}
@@ -245,104 +245,6 @@ defmodule Jidoka.Sessions.Store do
   defp title(content) do
     content = String.trim(content)
     if String.length(content) > 48, do: String.slice(content, 0, 45) <> "…", else: content
-  end
-
-  defp message_delta(encoded_entries) do
-    with {:ok, entries} <- decode_entries(encoded_entries),
-         outcomes = request_outcomes(entries),
-         messages = Enum.filter(entries, &(&1.kind in [:ai_message, "ai_message"])),
-         true <- messages != [] do
-      messages
-      |> Enum.reduce_while({:ok, []}, fn entry, {:ok, values} ->
-        case message_value(entry, outcomes) do
-          {:ok, value} -> {:cont, {:ok, [value | values]}}
-          {:error, reason} -> {:halt, {:error, reason}}
-        end
-      end)
-      |> case do
-        {:ok, values} -> {:ok, Enum.reverse(values)}
-        {:error, _reason} = error -> error
-      end
-    else
-      _other -> {:error, :invalid_session_entries}
-    end
-  end
-
-  defp decode_entries(entries) do
-    Enum.reduce_while(entries, {:ok, []}, fn entry, {:ok, decoded} ->
-      case Jido.Thread.Entry.decode(entry) do
-        {:ok, value} -> {:cont, {:ok, [value | decoded]}}
-        {:error, _reason} -> {:halt, {:error, :invalid_session_entries}}
-      end
-    end)
-    |> case do
-      {:ok, values} -> {:ok, Enum.reverse(values)}
-      {:error, _reason} = error -> error
-    end
-  end
-
-  defp request_outcomes(entries) do
-    entries
-    |> Enum.filter(&(&1.kind in [:ai_request_outcome, "ai_request_outcome"]))
-    |> Map.new(fn entry ->
-      {field(entry.refs, :run_id), status(field(entry.payload, :status))}
-    end)
-  end
-
-  defp message_value(entry, outcomes) do
-    id = entry.id
-    payload = entry.payload
-    refs = entry.refs
-    request_id = field(refs, :request_id)
-    run_id = field(entry.refs, :run_id)
-    role = role(field(payload, :role))
-
-    with true <- is_binary(id) and id != "",
-         true <- is_map(payload) and is_map(refs),
-         true <- is_binary(request_id) and request_id != "",
-         true <- is_binary(run_id) and run_id != "",
-         true <- is_integer(entry.at) and entry.at >= 0,
-         status when status in [:completed, :blocked, :failed] <- Map.get(outcomes, run_id),
-         role when role in [:system, :user, :assistant, :tool] <- role do
-      {:ok,
-       %{
-         id: entry.id,
-         role: role,
-         payload: payload,
-         refs: json_map(refs),
-         request_id: request_id,
-         run_id: run_id,
-         status: status,
-         occurred_at_ms: entry.at
-       }}
-    else
-      _other -> {:error, :invalid_session_entries}
-    end
-  end
-
-  defp role(role) when role in [:system, :user, :assistant, :tool], do: role
-
-  defp role(role) when role in ["system", "user", "assistant", "tool"],
-    do: String.to_existing_atom(role)
-
-  defp role(_role), do: nil
-
-  defp status(status) when status in [:completed, :blocked, :failed], do: status
-
-  defp status(status) when status in ["completed", "blocked", "failed"],
-    do: String.to_existing_atom(status)
-
-  defp status(_status), do: nil
-
-  defp field(map, key) when is_map(map),
-    do: Map.get(map, key, Map.get(map, Atom.to_string(key)))
-
-  defp field(_value, _key), do: nil
-
-  defp json_map(value) do
-    value
-    |> Jason.encode!()
-    |> Jason.decode!()
   end
 
   defp public_session(session, messages) do

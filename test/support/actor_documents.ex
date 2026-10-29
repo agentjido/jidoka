@@ -1,7 +1,7 @@
 defmodule JidokaTest.ActorDocuments do
   @moduledoc false
 
-  alias Jidoka.Agents.{Counter, Greeter}
+  alias Jidoka.Capabilities.Agents.{Counter, Greeter}
 
   def greeter(id, display_name, initial_state \\ %{}) do
     data =
@@ -34,7 +34,7 @@ defmodule JidokaTest.ActorDocuments do
 
   defp document(id, display_name, description, module, state) do
     definition = %{module.definition() | initial_state: state}
-    {:ok, authored} = Jidoka.Library.encode_agent(definition)
+    {:ok, authored} = Jidoka.Capabilities.encode_agent(definition)
     {:ok, initial_state} = json_safe(state)
 
     %{

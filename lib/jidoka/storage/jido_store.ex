@@ -1,8 +1,8 @@
 defmodule Jidoka.Storage.JidoStore do
   @moduledoc false
 
-  use Jidoka.Resource,
-    domain: Jidoka.Storage,
+  use Jidoka.Storage.Resource,
+    domain: Jidoka.Storage.Domain,
     extensions: [AshJido]
 
   postgres do

@@ -14,6 +14,50 @@ defmodule Jidoka.Release.MigratorTest do
 
     assert target == Jidoka.Storage.target()
     assert :ok = Migrator.schema_check()
+    assert %{target: ^target, pending_versions: []} = Migrator.run!()
+  end
+
+  test "schema checks return stable errors for malformed inputs" do
+    assert {:error, {:schema_check_failed, :missing_migrations}} =
+             Migrator.check_schema(migrations: fn -> [] end)
+
+    assert {:error, {:schema_check_failed, :migrations}} =
+             Migrator.check_schema(migrations: fn -> :invalid end)
+
+    assert {:error, {:schema_check_failed, :unavailable}} =
+             Migrator.check_schema(migrations: fn -> raise "not exposed" end)
+
+    query = fn _repo, statement, [] ->
+      if String.contains?(statement, "stream_version"),
+        do: {:ok, %{rows: []}},
+        else: {:error, :missing}
+    end
+
+    assert {:error, {:schema_check_failed, :required_tables}} =
+             Migrator.check_schema(
+               migrations: fn -> [{:up, 1, "current"}] end,
+               query: query
+             )
+  end
+
+  test "schema checks reject a failed desktop integrity result" do
+    query = fn repo, statement, params ->
+      if statement == "PRAGMA quick_check",
+        do: {:ok, %{rows: [["not-ok"]]}},
+        else: Ecto.Adapters.SQL.query(repo, statement, params)
+    end
+
+    assert {:error, {:schema_check_failed, :integrity}} =
+             Migrator.check_schema(query: query)
+  end
+
+  test "raising migration entry points redact Repo startup failures" do
+    assert_raise Jidoka.Release.Migrator.Error, "Jidoka migration failed", fn ->
+      Migrator.run!(repo: JidokaTest.MissingMigrationRepo)
+    end
+
+    assert {:error, {:schema_check_failed, :repo_start}} =
+             Migrator.schema_check(repo: JidokaTest.MissingMigrationRepo)
   end
 
   if Application.compile_env!(:jidoka, :storage).target == :desktop do
@@ -125,6 +169,35 @@ defmodule Jidoka.Release.MigratorTest do
                  repo: LifecycleRepo,
                  migrations: fn -> [{:up, 1, "legacy_base"}] end
                )
+    end
+
+    test "backup and runner failures return stable migration results", context do
+      assert {:error, {:backup_failed, {:insufficient_space, _required}}} =
+               Migrator.run(
+                 repo: LifecycleRepo,
+                 database: context.database,
+                 root: context.root,
+                 migration_path: context.migration_path,
+                 backup_destination: context.backup,
+                 available_bytes: 1,
+                 schema_check: fn -> :ok end
+               )
+
+      invalid_runner = fn _repo, _path -> :invalid end
+
+      assert {:error,
+              {:migration_failed_and_restored, {:invalid_migration_result, :invalid}, _digest}} =
+               run_migrator(context, invalid_runner)
+    end
+
+    test "a missing backup reports both migration and restore failures", context do
+      runner = fn _repo, _path ->
+        File.rm!(context.backup)
+        {:error, :migration_failed}
+      end
+
+      assert {:error, {:migration_and_restore_failed, :migration_failed, :backup_missing}} =
+               run_migrator(context, runner)
     end
 
     defp run_migrator(context, runner) do

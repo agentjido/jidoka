@@ -1,7 +1,7 @@
 defmodule JidokaWeb.ActorWorkbenchLive do
   use JidokaWeb, :live_view
 
-  alias Jidoka.Seeds
+  alias Jidoka.Actors.Seeds
   import JidokaWeb.ActorWorkbenchLive.Components
 
   @panels ~w(stored derived runtime)

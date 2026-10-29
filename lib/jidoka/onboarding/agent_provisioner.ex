@@ -1,7 +1,8 @@
 defmodule Jidoka.Onboarding.AgentProvisioner do
   @moduledoc false
 
-  alias Jidoka.Seeds
+  alias Jidoka.Actors
+  alias Jidoka.Actors.Seeds
 
   @actor_id "jido"
 
@@ -20,9 +21,9 @@ defmodule Jidoka.Onboarding.AgentProvisioner do
   end
 
   defp ensure_definition(document) do
-    case Jidoka.get_actor(@actor_id) do
+    case Actors.get(@actor_id) do
       {:ok, actor} -> align_definition(actor, document)
-      {:error, :actor_not_found} -> Jidoka.create_actor(document, activation: :lazy)
+      {:error, :actor_not_found} -> Actors.create(document, activation: :lazy)
       {:error, _reason} = error -> error
     end
   end
@@ -32,7 +33,7 @@ defmodule Jidoka.Onboarding.AgentProvisioner do
   defp align_definition(actor, document) do
     with {:ok, actor} <- ensure_disabled(actor),
          {:ok, actor} <-
-           Jidoka.revise_actor(@actor_id, document,
+           Actors.revise(@actor_id, document,
              expected_stream_version: actor.stored.stream_version,
              state_policy: :preserve
            ) do
@@ -43,12 +44,12 @@ defmodule Jidoka.Onboarding.AgentProvisioner do
   defp ensure_disabled(%{stored: %{enabled: false}} = actor), do: {:ok, actor}
 
   defp ensure_disabled(actor) do
-    Jidoka.disable_actor(@actor_id, expected_stream_version: actor.stored.stream_version)
+    Actors.disable(@actor_id, expected_stream_version: actor.stored.stream_version)
   end
 
   defp ensure_enabled(%{stored: %{enabled: true}} = actor), do: {:ok, actor}
 
   defp ensure_enabled(actor) do
-    Jidoka.enable_actor(@actor_id, expected_stream_version: actor.stored.stream_version)
+    Actors.enable(@actor_id, expected_stream_version: actor.stored.stream_version)
   end
 end

@@ -1,10 +1,10 @@
-defmodule Jidoka.CredentialsTest do
+defmodule Jidoka.Inference.CredentialsTest do
   use Jidoka.StorageCase, async: false
 
   import Bitwise
 
-  alias Jidoka.Credentials
-  alias Jidoka.Credentials.{Domain, ProviderCredential, Vault}
+  alias Jidoka.Inference.Credentials
+  alias Jidoka.Inference.Credentials.{Domain, ProviderCredential, Vault}
 
   setup do
     original_environment =
@@ -154,6 +154,50 @@ defmodule Jidoka.CredentialsTest do
     key = :crypto.strong_rand_bytes(32)
 
     assert {:ok, ^key} = Vault.init(target: :desktop, key: key)
+  end
+
+  test "rejects invalid credential inputs and synchronizes an empty vault" do
+    assert {:error, :empty_api_key} = Credentials.put(:openai, "   ")
+    assert {:error, :unsupported_provider} = Credentials.put(:unsupported, "secret")
+    assert {:error, :unsupported_provider} = Credentials.delete(:unsupported)
+    assert :ok = Credentials.sync()
+  end
+
+  test "rejects unsupported ciphertext and invalid vault keys" do
+    assert_raise ArgumentError, "unsupported credential ciphertext", fn ->
+      Vault.decrypt!(<<0, 1, 2>>)
+    end
+
+    assert {:stop, :jidoka_vault_key_invalid} = Vault.init(key: "too short")
+
+    original_config = Application.get_env(:jidoka, Vault)
+    Application.delete_env(:jidoka, Vault)
+
+    on_exit(fn ->
+      if original_config,
+        do: Application.put_env(:jidoka, Vault, original_config),
+        else: Application.delete_env(:jidoka, Vault)
+    end)
+
+    assert {:stop, :jidoka_vault_key_missing} = Vault.init(target: :server)
+  end
+
+  test "rejects an invalid key file and an unusable data root" do
+    root =
+      Path.join(System.tmp_dir!(), "jidoka-vault-invalid-#{System.unique_integer([:positive])}")
+
+    File.mkdir_p!(root)
+    on_exit(fn -> File.rm_rf(root) end)
+
+    File.write!(Vault.key_path(root), "not a vault key")
+    assert {:error, :jidoka_vault_key_invalid} = Vault.load_or_create_key(root)
+
+    root_file = root <> "-file"
+    File.write!(root_file, "not a directory")
+    on_exit(fn -> File.rm(root_file) end)
+
+    assert {:error, {:vault_key_directory_failed, _reason}} =
+             Vault.load_or_create_key(root_file)
   end
 
   test "requires the menu app to supply the Keychain key on macOS" do

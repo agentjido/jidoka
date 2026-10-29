@@ -1,7 +1,7 @@
 defmodule JidokaWeb.SettingsLive do
   use JidokaWeb, :live_view
 
-  alias Jidoka.AIConnections
+  alias Jidoka.Inference
 
   @empty_scan %{harnesses: [], local_llms: []}
 
@@ -75,7 +75,7 @@ defmodule JidokaWeb.SettingsLive do
   @impl true
   def handle_event("save-credential", %{"api_key" => api_key, "provider" => provider}, socket) do
     with {:ok, provider} <- parse_provider(provider),
-         :ok <- Jidoka.Credentials.put(provider, api_key) do
+         :ok <- Inference.put_provider_credential(provider, api_key) do
       {:noreply,
        socket
        |> load_credentials()
@@ -91,7 +91,7 @@ defmodule JidokaWeb.SettingsLive do
 
   def handle_event("remove-credential", %{"provider" => provider}, socket) do
     with {:ok, provider} <- parse_provider(provider),
-         :ok <- Jidoka.Credentials.delete(provider) do
+         :ok <- Inference.delete_provider_credential(provider) do
       {:noreply,
        socket
        |> load_credentials()
@@ -119,7 +119,7 @@ defmodule JidokaWeb.SettingsLive do
   end
 
   defp load_credentials(socket) do
-    assign(socket, :providers, Jidoka.Credentials.statuses())
+    assign(socket, :providers, Inference.provider_statuses())
   end
 
   defp configured_providers(providers), do: Enum.reject(providers, &(&1.source == :missing))
@@ -128,13 +128,13 @@ defmodule JidokaWeb.SettingsLive do
   defp start_scan(socket) do
     socket
     |> assign(:scanning, true)
-    |> start_async(:scan_ai_connections, &AIConnections.scan/0)
+    |> start_async(:scan_ai_connections, &Inference.scan/0)
   end
 
   defp local_models(scan) do
     detected = Map.new(scan.local_llms, &{&1.id, &1})
 
-    Enum.map(AIConnections.local_model_servers(), fn server ->
+    Enum.map(Inference.local_model_servers(), fn server ->
       server
       |> Map.merge(%{ready: false, models: []})
       |> Map.merge(Map.get(detected, server.id, %{}))
@@ -160,7 +160,7 @@ defmodule JidokaWeb.SettingsLive do
     do: "Start the LM Studio local server to make models available."
 
   defp parse_provider(value) do
-    case Enum.find(Jidoka.Credentials.providers(), &(Atom.to_string(&1.id) == value)) do
+    case Enum.find(Inference.providers(), &(Atom.to_string(&1.id) == value)) do
       nil -> {:error, :unsupported_provider}
       provider -> {:ok, provider.id}
     end

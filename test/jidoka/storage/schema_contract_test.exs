@@ -6,8 +6,8 @@ defmodule Jidoka.Storage.SchemaContractTest do
   alias Jidoka.Accounts.Domain, as: AccountsDomain
   alias Jidoka.Actors.{Actor, ActorEvent}
   alias Jidoka.Actors.Domain, as: ActorsDomain
-  alias Jidoka.Credentials.ProviderCredential
-  alias Jidoka.Credentials.Domain, as: CredentialsDomain
+  alias Jidoka.Inference.Credentials.ProviderCredential
+  alias Jidoka.Inference.Credentials.Domain, as: CredentialsDomain
   alias Jidoka.Onboarding.State, as: OnboardingState
   alias Jidoka.Onboarding.Domain, as: OnboardingDomain
   alias Jidoka.Sessions.{Message, Session}

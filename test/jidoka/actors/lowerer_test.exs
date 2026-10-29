@@ -2,7 +2,7 @@ defmodule Jidoka.Actors.LowererTest do
   use ExUnit.Case, async: true
 
   alias Jidoka.Actors.{DerivedActor, Lowerer, StoredActor}
-  alias Jidoka.Agents.{Greeter, React}
+  alias Jidoka.Capabilities.Agents.{Greeter, React}
   alias JidokaTest.ActorDocuments
 
   test "a version 1 Authoring document lowers into trusted Jido data" do
@@ -15,7 +15,7 @@ defmodule Jidoka.Actors.LowererTest do
     assert actor.jido_definition.module == Greeter
     assert actor.initial_state.data["label"] == "Greeter"
 
-    assert [%{path: "actor.greet", handler: %{target: Jidoka.Actions.Greet}}] =
+    assert [%{path: "actor.greet", handler: %{target: Jidoka.Capabilities.Actions.Greet}}] =
              actor.jido_definition.routes
 
     assert [%{"kind" => "action", "target_id" => "actions/greet/v1"}] =
@@ -146,5 +146,100 @@ defmodule Jidoka.Actors.LowererTest do
              actor
              |> Map.update!(:invariant_hash, &(&1 + 1))
              |> DerivedActor.validate()
+  end
+
+  test "boundary options and document fields fail with validation errors" do
+    document = ActorDocuments.greeter("boundary", "Boundary")
+    {:ok, derived} = Lowerer.lower(document)
+    stored = StoredActor.from_document(derived.document, :lazy, DateTime.utc_now())
+
+    assert {:error, %Jido.Error.ValidationError{}} = Lowerer.lower(stored, activation: :eager)
+    assert {:error, %Jido.Error.ValidationError{}} = Lowerer.lower(:not_an_object)
+    assert {:error, %Jido.Error.ValidationError{}} = Lowerer.lower(document, [:not_a_keyword])
+    assert {:error, %Jido.Error.ValidationError{}} = Lowerer.lower(document, unknown: true)
+    assert {:error, %Jido.Error.ValidationError{}} = Lowerer.lower(document, activation: :invalid)
+
+    for invalid_id <- [nil, "", "Upper", String.duplicate("a", 65)] do
+      assert {:error, %Jido.Error.ValidationError{}} =
+               document |> Map.put("id", invalid_id) |> Lowerer.lower()
+    end
+
+    assert {:error, %Jido.Error.ValidationError{}} =
+             document |> Map.put("name", 123) |> Lowerer.lower()
+
+    assert {:error, %Jido.Error.ValidationError{}} =
+             document |> Map.put("description", String.duplicate("x", 501)) |> Lowerer.lower()
+  end
+
+  test "missing optional labels use stable defaults" do
+    document =
+      "defaults"
+      |> ActorDocuments.greeter("Defaults")
+      |> Map.delete("name")
+      |> Map.delete("description")
+
+    assert {:ok, derived} = Lowerer.lower(document)
+    assert derived.document["name"] == "defaults"
+    assert derived.document["description"] == ""
+  end
+
+  test "JSON validation rejects invalid strings, keys, and nested values" do
+    document = ActorDocuments.greeter("json", "JSON")
+
+    assert {:error, %Jido.Error.ValidationError{}} =
+             document |> Map.put("name", <<255>>) |> Lowerer.lower()
+
+    assert {:error, %Jido.Error.ValidationError{}} =
+             document |> Map.put(:atom_key, true) |> Lowerer.lower()
+
+    assert {:error, %Jido.Error.ValidationError{}} =
+             document |> Map.put("initial_state", [%{bad: {:tuple, :value}}]) |> Lowerer.lower()
+  end
+
+  test "DerivedActor validates every trusted boundary" do
+    {:ok, actor} = Lowerer.lower(ActorDocuments.greeter("derived", "Derived"))
+
+    assert {:error, {:invalid_derived_actor, :expected_derived_actor}} =
+             DerivedActor.validate(%{})
+
+    assert {:error, {:invalid_derived_actor, :invalid_canonical_document}} =
+             DerivedActor.validate(%{actor | document: :invalid})
+
+    invalid_utf8 = Map.put(actor.document, "name", <<255>>)
+
+    assert {:error, {:invalid_derived_actor, :non_json_public_value}} =
+             DerivedActor.validate(%{actor | document: invalid_utf8})
+
+    assert {:error, {:invalid_derived_actor, :identity_mismatch}} =
+             DerivedActor.validate(%{actor | id: "different"})
+
+    assert {:error, {:invalid_derived_actor, :invalid_runtime_intent}} =
+             DerivedActor.validate(%{actor | activation: :invalid})
+
+    assert {:error, {:invalid_derived_actor, :public_contract_mismatch}} =
+             DerivedActor.validate(%{
+               actor
+               | contract: Map.put(actor.contract, "schema", %{})
+             })
+
+    assert {:error, {:invalid_derived_actor, :initial_state_mismatch}} =
+             DerivedActor.validate(%{actor | initial_state: %{data: %{}}})
+
+    assert {:error, {:invalid_derived_actor, :invalid_canonical_document}} =
+             DerivedActor.validate(%{actor | document: Map.delete(actor.document, "name")})
+
+    assert {:error, {:invalid_derived_actor, :invalid_canonical_document}} =
+             DerivedActor.validate(%{actor | document: Map.put(actor.document, "id", 123)})
+
+    assert {:error, {:invalid_derived_actor, :identity_mismatch}} =
+             DerivedActor.validate(%{actor | contract: :invalid})
+
+    assert {:error, {:invalid_derived_actor, :initial_state_mismatch}} =
+             DerivedActor.validate(%{actor | initial_state: %{data: self()}})
+
+    invalid_routes = %{actor.jido_definition | routes: [%{path: "invalid", handler: %{}}]}
+
+    assert {:error, {:invalid_derived_actor, :public_contract_mismatch}} =
+             DerivedActor.validate(%{actor | jido_definition: invalid_routes})
   end
 end

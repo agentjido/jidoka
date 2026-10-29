@@ -9,7 +9,7 @@ defmodule Jidoka.Actors do
 
   alias Jido.Signal
   alias Jidoka.Actors.{DerivedActor, Lowerer, Store, StoredActor}
-  alias Jidoka.Library
+  alias Jidoka.Capabilities
   alias Jidoka.Runtime
 
   @type actor_status :: :saved | :pending | :dormant | :hibernated | :running | :unavailable
@@ -367,7 +367,7 @@ defmodule Jidoka.Actors do
          signal_type,
          input
        ) do
-    with {:ok, input} <- Library.normalize_agent_input(definition, signal_type, input),
+    with {:ok, input} <- Capabilities.normalize_agent_input(definition, signal_type, input),
          do: Signal.new(signal_type, input, source: definition.signal_source)
   end
 

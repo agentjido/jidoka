@@ -12,6 +12,12 @@ defmodule Jidoka.Release.BackupTest do
         adapter: Ecto.Adapters.Sediment
     end
 
+    defmodule SQLiteRepo do
+      use Ecto.Repo,
+        otp_app: :jidoka,
+        adapter: Ecto.Adapters.SQLite3
+    end
+
     setup do
       root = Path.join(System.tmp_dir!(), "jidoka-backup-#{System.unique_integer([:positive])}")
       File.mkdir_p!(root)
@@ -57,8 +63,59 @@ defmodule Jidoka.Release.BackupTest do
       refute File.exists?(destination)
     end
 
+    test "standard SQLite creates a validated VACUUM snapshot", %{root: root} do
+      database = Path.join(root, "standard.sqlite3")
+      destination = Path.join(root, "standard's-backup.sqlite3")
+
+      Application.put_env(:jidoka, SQLiteRepo,
+        database: database,
+        pool_size: 1,
+        journal_mode: :wal
+      )
+
+      on_exit(fn -> Application.delete_env(:jidoka, SQLiteRepo) end)
+      start_supervised!(SQLiteRepo)
+
+      assert [_ | _] =
+               Ecto.Migrator.run(
+                 SQLiteRepo,
+                 Jidoka.Repo.Sqlite.migrations_path(),
+                 :up,
+                 all: true
+               )
+
+      assert {:ok, manifest} =
+               Backup.create(
+                 repo: SQLiteRepo,
+                 database: database,
+                 destination: destination
+               )
+
+      assert manifest.path == destination
+      assert :ok = Backup.validate(destination, repo: SQLiteRepo)
+    end
+
     test "restore refuses to run while the Jidoka application is running" do
       assert {:error, :application_running} = Backup.restore("not-read")
+    end
+
+    test "missing sources and running custom repos return stable errors", %{root: root} do
+      missing_database = Path.join(root, "missing.sqlite3")
+      destination = Path.join(root, "backup.sqlite3")
+
+      assert {:error, :database_missing} =
+               Backup.create(database: missing_database, destination: destination)
+
+      assert {:error, :backup_missing} = Backup.validate(missing_database)
+
+      repo = JidokaTest.RunningBackupRepo
+      start_supervised!(%{id: repo, start: {Agent, :start_link, [fn -> nil end, [name: repo]]}})
+
+      assert {:error, :repo_running} =
+               Backup.restore(missing_database,
+                 repo: repo,
+                 database: Path.join(root, "restore.sqlite3")
+               )
     end
 
     test "encrypted Turso backup stays encrypted and restores with the same key", %{root: root} do

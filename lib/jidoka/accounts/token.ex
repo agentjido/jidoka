@@ -1,7 +1,7 @@
 defmodule Jidoka.Accounts.Token do
   @moduledoc false
 
-  use Jidoka.Resource,
+  use Jidoka.Storage.Resource,
     domain: Jidoka.Accounts.Domain,
     extensions: [AshAuthentication.TokenResource],
     authorizers: [Ash.Policy.Authorizer]

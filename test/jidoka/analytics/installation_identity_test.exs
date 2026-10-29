@@ -43,4 +43,17 @@ defmodule Jidoka.Analytics.InstallationIdentityTest do
     assert {:error, :installation_identity_unavailable} = InstallationIdentity.fetch(path)
     assert {:ok, "private invalid content"} = File.read(path)
   end
+
+  test "rejects invalid paths and non-regular targets", %{path: path} do
+    assert {:error, :installation_identity_unavailable} = InstallationIdentity.fetch(:invalid)
+
+    File.mkdir_p!(path)
+    assert {:error, :installation_identity_unavailable} = InstallationIdentity.fetch(path)
+
+    parent_file = path <> "-parent"
+    File.write!(parent_file, "not a directory")
+
+    assert {:error, :installation_identity_unavailable} =
+             InstallationIdentity.fetch(Path.join(parent_file, "installation_id"))
+  end
 end

@@ -1,13 +1,54 @@
-defmodule Jidoka.AIConnectionsTest do
+defmodule Jidoka.InferenceTest do
   use ExUnit.Case, async: true
 
-  alias Jidoka.AIConnections
-  alias Jidoka.AIConnections.Assessment
+  alias Jidoka.Inference
+  alias Jidoka.Inference.Assessment
 
   @empty_scan %{harnesses: [], local_llms: []}
 
+  test "lists catalog models with configured and available state" do
+    [model] =
+      Inference.models(
+        catalog_models: fn ->
+          [%{id: "claude-haiku", provider: :anthropic, name: "Claude Haiku", capabilities: %{}}]
+        end,
+        connected_models: fn [] -> ["anthropic:claude-haiku"] end,
+        settings: %{"models.default" => "anthropic:claude-haiku"},
+        available_models: fn opts ->
+          assert opts[:require] != []
+          ["anthropic:claude-haiku"]
+        end
+      )
+
+    assert model == %{
+             id: "anthropic:claude-haiku",
+             provider: "anthropic",
+             name: "Claude Haiku",
+             capabilities: %{},
+             connected?: true,
+             configured?: true,
+             available?: true
+           }
+  end
+
+  test "keeps configured models separate from the required chat contract" do
+    assert Inference.connected_models(
+             connected_models: fn [] -> ["openai:text-embedding-3-small"] end
+           ) == ["openai:text-embedding-3-small"]
+
+    assert Inference.available_models(available_models: fn _opts -> [] end) == []
+  end
+
+  test "merges built-in role aliases with saved model selections" do
+    configured =
+      Inference.configured_models(settings: %{"models.default" => "anthropic:claude-haiku-4-5"})
+
+    assert configured["default"] == "anthropic:claude-haiku-4-5"
+    assert is_binary(configured["fast"])
+  end
+
   test "lists the supported local model servers" do
-    assert Enum.map(AIConnections.local_model_servers(), & &1.id) == [:ollama, :lmstudio]
+    assert Enum.map(Inference.local_model_servers(), & &1.id) == [:ollama, :lmstudio]
   end
 
   test "reports a ready harness but does not accept it as a chat model" do
@@ -29,10 +70,10 @@ defmodule Jidoka.AIConnectionsTest do
 
     opts = [available_models: fn _opts -> [] end, provider_sources: %{}]
 
-    refute AIConnections.usable?(scan, opts)
+    refute Inference.usable?(scan, opts)
 
     assert %Assessment{recommendation: nil, findings: [finding]} =
-             AIConnections.assess(scan, opts)
+             Inference.assess(scan, opts)
 
     assert finding == %{kind: :harness, id: :codex, name: "Codex", status: :ready}
     refute inspect(finding) =~ secret
@@ -45,7 +86,7 @@ defmodule Jidoka.AIConnectionsTest do
     }
 
     assessment =
-      AIConnections.assess(scan,
+      Inference.assess(scan,
         available_models: fn _opts -> ["ollama:llama3.2"] end,
         provider_sources: %{}
       )
@@ -72,7 +113,7 @@ defmodule Jidoka.AIConnectionsTest do
              },
              models: [%{id: "ollama:qwen3", provider: "ollama", source: :local}]
            } =
-             AIConnections.assess(scan,
+             Inference.assess(scan,
                available_models: fn opts ->
                  assert opts[:require] == [
                           chat: true,
@@ -89,7 +130,7 @@ defmodule Jidoka.AIConnectionsTest do
 
   test "selects the configured capable alias before another compatible model" do
     assessment =
-      AIConnections.assess(@empty_scan,
+      Inference.assess(@empty_scan,
         available_models: fn opts ->
           assert List.first(opts[:prefer]) == :anthropic
           ["openai:gpt-5-mini", "anthropic:claude-sonnet-4-5"]
@@ -118,7 +159,7 @@ defmodule Jidoka.AIConnectionsTest do
 
   test "uses the provider-ordered fallback when the capable alias is unavailable" do
     assessment =
-      AIConnections.assess(@empty_scan,
+      Inference.assess(@empty_scan,
         available_models: fn _opts -> ["openai:gpt-5-mini", "groq:llama-3.3-70b-versatile"] end,
         model_aliases: %{capable: "anthropic:claude-sonnet-4-5"},
         provider_sources: %{openai: :stored, groq: :environment}
@@ -131,7 +172,7 @@ defmodule Jidoka.AIConnectionsTest do
 
   test "returns no recommendation when no compatible provider is configured" do
     assessment =
-      AIConnections.assess(@empty_scan,
+      Inference.assess(@empty_scan,
         available_models: fn _opts -> [] end,
         provider_sources: %{}
       )
@@ -145,7 +186,7 @@ defmodule Jidoka.AIConnectionsTest do
     secret = "raw-local-model-secret"
 
     assessment =
-      AIConnections.assess(
+      Inference.assess(
         %{
           harnesses: [],
           local_llms: [%{id: :ollama, name: secret, ready: true, models: [secret]}]
@@ -171,7 +212,7 @@ defmodule Jidoka.AIConnectionsTest do
     parent = self()
 
     assert :ok =
-             AIConnections.verify("openai:gpt-5-mini",
+             Inference.verify("openai:gpt-5-mini",
                available_models: fn _opts -> ["openai:gpt-5-mini"] end,
                probe: fn model ->
                  send(parent, {:probed, model})
@@ -184,7 +225,7 @@ defmodule Jidoka.AIConnectionsTest do
 
   test "the bounded probe reports a timeout without exposing a result" do
     assert {:error, :timeout} =
-             AIConnections.verify("openai:gpt-5-mini",
+             Inference.verify("openai:gpt-5-mini",
                available_models: fn _opts -> ["openai:gpt-5-mini"] end,
                probe_timeout: 5,
                probe: fn _model ->
@@ -200,7 +241,7 @@ defmodule Jidoka.AIConnectionsTest do
 
     assert {:error, :rate_limited} =
              result =
-             AIConnections.verify("openai:gpt-5-mini",
+             Inference.verify("openai:gpt-5-mini",
                available_models: fn _opts -> ["openai:gpt-5-mini"] end,
                probe: fn _model -> {:error, %{status: 429, response_body: secret}} end
              )
@@ -209,12 +250,12 @@ defmodule Jidoka.AIConnectionsTest do
   end
 
   test "an incompatible model never reaches the probe" do
-    refute AIConnections.compatible?("openai:unknown",
+    refute Inference.compatible?("openai:unknown",
              available_models: fn _opts -> [] end
            )
 
     assert {:error, :incompatible_model} =
-             AIConnections.verify("openai:unknown",
+             Inference.verify("openai:unknown",
                available_models: fn _opts -> [] end,
                probe: fn _model -> flunk("probe must not run") end
              )

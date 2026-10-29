@@ -1,7 +1,7 @@
 defmodule Jidoka.Actors.Actor do
   @moduledoc false
 
-  use Jidoka.Resource, domain: Jidoka.Actors.Domain
+  use Jidoka.Storage.Resource, domain: Jidoka.Actors.Domain
 
   postgres do
     table("jidoka_actors")

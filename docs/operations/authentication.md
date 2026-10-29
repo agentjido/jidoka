@@ -34,7 +34,7 @@ All workbench and settings LiveViews require both an authenticated session and
 complete global onboarding. Jidoka stores every issued session token and
 requires the token to exist in the token table.
 
-The MCP endpoint uses separate bearer tokens. `Jidoka.Authentication.MCP`
+The MCP endpoint uses separate bearer tokens. `JidokaMCP.Authentication`
 issues and revokes these tokens. A valid MCP token must:
 
 - resolve to the stored `owner` user;
@@ -69,6 +69,5 @@ Keep the shared `Jidoka.Accounts.User`, `Jidoka.Accounts.Token`, and
   the exact `mcp:catalog:read` bearer scope for the compiled profile.
 
 Do not branch on the storage adapter inside controllers or LiveViews. Add the
-new behavior to `Jidoka.Authentication.Desktop` or
-`Jidoka.Authentication.Hosted`, then compile the correct profile into its
-artifact.
+new behavior to the compile-selected profile in `Jidoka.Authentication`, then
+compile the correct profile into its artifact.

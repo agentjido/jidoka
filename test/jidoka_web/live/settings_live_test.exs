@@ -4,18 +4,18 @@ defmodule JidokaWeb.SettingsLiveTest do
   import Phoenix.LiveViewTest
 
   setup do
-    original_detector = Application.get_env(:jidoka, :ai_connection_detector)
-    original_scan = Application.get_env(:jidoka, :ai_connection_scan)
+    original_detector = Application.get_env(:jidoka, :inference_scanner)
+    original_scan = Application.get_env(:jidoka, :inference_scan)
     original_openai_env = System.get_env("OPENAI_API_KEY")
 
-    Application.put_env(:jidoka, :ai_connection_detector, Jidoka.AIConnectionDetectorStub)
-    Application.put_env(:jidoka, :ai_connection_scan, %{harnesses: [], local_llms: []})
+    Application.put_env(:jidoka, :inference_scanner, Jidoka.InferenceScannerStub)
+    Application.put_env(:jidoka, :inference_scan, %{harnesses: [], local_llms: []})
     System.delete_env("OPENAI_API_KEY")
     Application.delete_env(:req_llm, :openai_api_key)
 
     on_exit(fn ->
-      restore_app_env(:ai_connection_detector, original_detector)
-      restore_app_env(:ai_connection_scan, original_scan)
+      restore_app_env(:inference_scanner, original_detector)
+      restore_app_env(:inference_scan, original_scan)
       restore_env("OPENAI_API_KEY", original_openai_env)
       Application.delete_env(:req_llm, :openai_api_key)
     end)
@@ -37,7 +37,7 @@ defmodule JidokaWeb.SettingsLiveTest do
   end
 
   test "shows models from a detected local server", %{conn: conn} do
-    Application.put_env(:jidoka, :ai_connection_scan, %{
+    Application.put_env(:jidoka, :inference_scan, %{
       harnesses: [],
       local_llms: [
         %{id: :ollama, name: "Ollama", ready: true, models: ["qwen3", "llama3.2"]}

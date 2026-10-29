@@ -1,8 +1,8 @@
-defmodule Jidoka.SeedsTest do
+defmodule Jidoka.Actors.SeedsTest do
   use Jidoka.StorageCase, async: false
 
-  alias Jidoka.{Actors, Seeds}
-  alias Jidoka.Actors.{Actor, ActorEvent, Store}
+  alias Jidoka.Actors
+  alias Jidoka.Actors.{Actor, ActorEvent, Seeds, Store}
   alias JidokaTest.AshData
 
   test "Alice, Bob, and Jido are valid JSON Actor definitions" do
@@ -148,6 +148,25 @@ defmodule Jidoka.SeedsTest do
 
     assert AshData.count(Actor) == 0
     assert AshData.count(ActorEvent) == 0
+  end
+
+  test "seed readers normalize missing, malformed, and scalar JSON files" do
+    missing = Path.join(System.tmp_dir!(), "jidoka-missing-seed.json")
+    scalar = temporary_seed!(~s(["not", "an", "object"]))
+    malformed = temporary_seed!("{")
+
+    assert {:error, :unknown_actor_template} = Seeds.actor_document(:invalid)
+    assert {:error, :invalid_jido_actor_configuration} = Seeds.jido_document(:invalid, "model")
+    assert {:error, :invalid_jido_actor_configuration} = Seeds.jido_document("Jido", :invalid)
+
+    assert {:error, {:invalid_seed_file, ^missing, :enoent}} =
+             Seeds.actor_documents(paths: [missing])
+
+    assert {:error, {:invalid_seed_file, ^scalar, :expected_json_object}} =
+             Seeds.actor_documents(paths: [scalar])
+
+    assert {:error, {:invalid_seed_file, ^malformed, %Jason.DecodeError{}}} =
+             Seeds.actor_documents(paths: [malformed])
   end
 
   defp seed_path(name), do: Path.join([:code.priv_dir(:jidoka), "actors", name])

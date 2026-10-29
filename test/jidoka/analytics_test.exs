@@ -1,11 +1,13 @@
 defmodule Jidoka.AnalyticsTest do
-  use ExUnit.Case, async: false
+  use Jidoka.StorageCase, async: false
 
   alias Jidoka.Analytics
+  alias Jidoka.Analytics.Config
   alias Jidoka.Analytics.Reporters.Telemetry
+  alias Jidoka.Settings
 
   setup do
-    original_config = Application.get_env(:jidoka, Analytics)
+    original_config = Application.get_env(:jidoka, :analytics)
 
     root =
       Path.join(System.tmp_dir!(), "jidoka-analytics-#{System.unique_integer([:positive])}")
@@ -16,15 +18,15 @@ defmodule Jidoka.AnalyticsTest do
       installation_identity_path: Path.join(root, "installation_id")
     ]
 
-    Application.put_env(:jidoka, Analytics, config)
+    Application.put_env(:jidoka, :analytics, config)
 
     on_exit(fn ->
       File.rm_rf(root)
 
       if is_nil(original_config) do
-        Application.delete_env(:jidoka, Analytics)
+        Application.delete_env(:jidoka, :analytics)
       else
-        Application.put_env(:jidoka, Analytics, original_config)
+        Application.put_env(:jidoka, :analytics, original_config)
       end
     end)
 
@@ -109,7 +111,7 @@ defmodule Jidoka.AnalyticsTest do
 
     Application.put_env(
       :jidoka,
-      Analytics,
+      :analytics,
       Keyword.put(analytics_config(), :reporter, Jidoka.FailingAnalyticsReporter)
     )
 
@@ -121,15 +123,83 @@ defmodule Jidoka.AnalyticsTest do
     refute Map.has_key?(metadata, :reason)
   end
 
-  defp grant_consent do
-    Application.put_env(
-      :jidoka,
-      Analytics,
-      Keyword.put(analytics_config(), :consent, :granted)
-    )
+  test "publishes the closed event catalog and schema API" do
+    assert Analytics.events() == [
+             :actor_created,
+             :ai_request_completed,
+             :application_started,
+             :onboarding_completed
+           ]
+
+    assert {:ok, %{version: 1}} = Analytics.schema(:application_started)
+    assert {:error, :unknown_event} = Analytics.schema("application_started")
+    assert {:error, {:missing_properties, [:target]}} = Analytics.emit(:application_started)
   end
 
-  defp analytics_config, do: Application.fetch_env!(:jidoka, Analytics)
+  test "validates non-map properties and non-binary semantic versions" do
+    assert {:error, :invalid_properties} =
+             Jidoka.Analytics.Schema.validate(:application_started, :invalid)
+
+    assert {:error, :unknown_event} =
+             Jidoka.Analytics.Schema.validate(:unknown, :invalid)
+
+    assert {:error, {:invalid_property, :app_version}} =
+             Analytics.emit(:application_started, %{target: :desktop, app_version: 1})
+
+    assert {:error, :prohibited_properties} =
+             Analytics.emit(:application_started, %{"raw-error" => "hidden", target: :desktop})
+
+    assert {:error, :unknown_properties} =
+             Analytics.emit(:application_started, %{123 => true, target: :desktop})
+  end
+
+  test "contains missing, raising, and throwing reporter implementations" do
+    grant_consent()
+
+    for reporter <- [
+          JidokaTest.MissingAnalyticsReporter,
+          JidokaTest.RaisingAnalyticsReporter,
+          JidokaTest.ThrowingAnalyticsReporter
+        ] do
+      Application.put_env(
+        :jidoka,
+        :analytics,
+        Keyword.put(analytics_config(), :reporter, reporter)
+      )
+
+      assert {:error, :reporter_failed} =
+               Analytics.emit(:actor_created, %{source: :api, enabled?: false})
+    end
+  end
+
+  test "uses the data root fallback for an invalid analytics configuration" do
+    original_data_root = Application.get_env(:jidoka, :data_root)
+    data_root = Path.join(System.tmp_dir!(), "jidoka-analytics-config")
+
+    on_exit(fn ->
+      if is_nil(original_data_root),
+        do: Application.delete_env(:jidoka, :data_root),
+        else: Application.put_env(:jidoka, :data_root, original_data_root)
+    end)
+
+    Application.put_env(:jidoka, :analytics, :invalid)
+    Application.put_env(:jidoka, :data_root, data_root)
+
+    assert Config.reporter(:default_reporter) == :default_reporter
+    refute Config.consent_default?()
+
+    expected_path = Path.join([data_root, "analytics", "installation_id"])
+    assert {:ok, ^expected_path} = Config.installation_identity_path()
+
+    Application.delete_env(:jidoka, :data_root)
+    assert {:error, :installation_identity_unavailable} = Config.installation_identity_path()
+  end
+
+  defp grant_consent do
+    assert :ok = Settings.put("privacy.analytics.enabled", true)
+  end
+
+  defp analytics_config, do: Application.fetch_env!(:jidoka, :analytics)
 
   defp attach_handler(event_name) do
     test_process = self()
@@ -150,4 +220,14 @@ defmodule Jidoka.AnalyticsTest do
   def handle_telemetry(_event_name, measurements, metadata, test_process) do
     send(test_process, {:telemetry_event, measurements, metadata})
   end
+end
+
+defmodule JidokaTest.RaisingAnalyticsReporter do
+  @moduledoc false
+  def report(_event), do: raise("contained reporter failure")
+end
+
+defmodule JidokaTest.ThrowingAnalyticsReporter do
+  @moduledoc false
+  def report(_event), do: throw(:contained_reporter_failure)
 end

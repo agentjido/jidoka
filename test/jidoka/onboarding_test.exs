@@ -2,7 +2,7 @@ defmodule Jidoka.OnboardingTest do
   use Jidoka.StorageCase, async: false
 
   alias Jidoka.Onboarding
-  alias Jidoka.Onboarding.{Access, Domain, Snapshot, State}
+  alias Jidoka.Onboarding.{Access, Connection, Domain, Snapshot, State}
   alias Jidoka.Sessions.Session
 
   describe "initialization" do
@@ -80,7 +80,84 @@ defmodule Jidoka.OnboardingTest do
     end
   end
 
+  describe "connection value contract" do
+    test "normalizes supported sources and compares durable attributes" do
+      assert {:ok, local} =
+               Connection.normalize(%{
+                 "source" => " LOCAL ",
+                 "provider" => :OLLAMA,
+                 "model" => :llama3
+               })
+
+      assert local == %{source: :local, provider: "ollama", model: "llama3"}
+
+      state = struct(State, Connection.attributes(local))
+      assert Connection.present?(state)
+      assert Connection.matches?(state, local)
+      refute Connection.matches?(state, nil)
+
+      empty = struct(State, Connection.attributes(nil))
+      refute Connection.present?(empty)
+      assert Connection.matches?(empty, nil)
+    end
+
+    test "rejects unsupported and malformed connection values" do
+      for value <- [
+            :invalid,
+            %{source: :unknown, provider: "openai", model: "model"},
+            %{source: 1, provider: "openai", model: "model"},
+            %{source: :stored, provider: "", model: "model"},
+            %{source: :stored, provider: 1, model: "model"},
+            %{source: :stored, provider: "openai", model: ""},
+            %{
+              source: :stored,
+              provider: String.duplicate("p", 256),
+              model: "model"
+            },
+            %{
+              source: :stored,
+              provider: "openai",
+              model: String.duplicate("m", 513)
+            }
+          ] do
+        assert {:error, :invalid_connection} = Connection.normalize(value)
+      end
+    end
+  end
+
   describe "durable workflow" do
+    test "normalizes the default name and rejects invalid names" do
+      assert {:ok, %Snapshot{agent_name: "Jido"}} = Onboarding.start()
+      assert {:ok, %Snapshot{agent_name: "Jido"}} = Onboarding.start(nil)
+
+      assert {:error, :invalid_transition} = Onboarding.start("Another")
+      assert {:error, :invalid_agent_name} = Onboarding.start(String.duplicate("a", 201))
+      assert {:error, :invalid_agent_name} = Onboarding.start(:invalid)
+    end
+
+    test "contains scanner exceptions and throws" do
+      assert {:error, :scan_failed} =
+               Onboarding.scan(
+                 scan: %{harnesses: [], local_llms: []},
+                 available_models: fn _opts -> raise "contained" end,
+                 provider_sources: %{}
+               )
+
+      assert {:error, :scan_failed} =
+               Onboarding.scan(
+                 scan: %{harnesses: [], local_llms: []},
+                 available_models: fn _opts -> throw(:contained) end,
+                 provider_sources: %{}
+               )
+    end
+
+    test "connection commands reject missing and malformed choices" do
+      assert {:error, :invalid_connection} = Onboarding.select_connection(nil)
+      assert {:error, :invalid_connection} = Onboarding.select_connection(%{})
+      assert {:error, :owner_required} = Onboarding.reset_connection()
+      assert {:error, :invalid_transition} = Onboarding.provision_agent()
+    end
+
     test "advances through a configured connection and preserves durable progress" do
       assert {:ok, %Snapshot{phase: :welcome, started_at: started_at}} =
                Onboarding.start("  Ada  ")
@@ -193,6 +270,62 @@ defmodule Jidoka.OnboardingTest do
       assert {:ok, first_scan} = Onboarding.record_scan(nil)
       assert {:ok, second_scan} = Onboarding.record_scan(nil)
       assert first_scan.scan_completed_at == second_scan.scan_completed_at
+    end
+
+    test "connection reset is idempotent and verified choices are immutable" do
+      model = "openai:gpt-5-mini"
+      assert :ok = prepare_selected_onboarding("Jido", model)
+
+      assert {:ok, %Snapshot{phase: :provisioning}} =
+               Onboarding.select_connection(%{
+                 source: :environment,
+                 provider: "openai",
+                 model: model
+               })
+
+      assert {:ok, %Snapshot{phase: :connection_required}} = Onboarding.reset_connection()
+      assert {:ok, %Snapshot{phase: :connection_required}} = Onboarding.reset_connection()
+
+      selected = %{source: :stored, provider: "openai", model: model}
+      assert {:ok, %Snapshot{phase: :provisioning}} = Onboarding.select_connection(selected)
+
+      assert {:error, :invalid_transition} = Onboarding.provision_agent()
+
+      assert {:ok, %Snapshot{connection_verified_at: %DateTime{}}} =
+               Onboarding.verify_connection(
+                 available_models: fn _opts -> [model] end,
+                 probe: fn ^model -> :ok end
+               )
+
+      assert {:ok, %Snapshot{phase: :provisioning}} =
+               Onboarding.select_connection(selected)
+
+      assert {:error, :invalid_transition} =
+               Onboarding.select_connection(%{
+                 source: :stored,
+                 provider: "openai",
+                 model: "openai:different"
+               })
+
+      assert {:error, :invalid_transition} = Onboarding.reset_connection()
+    end
+
+    test "owner loss is reported at each protected connection milestone" do
+      assert {:ok, _snapshot} = Onboarding.start("Jido")
+      assert {:ok, _snapshot} = Onboarding.record_scan(nil)
+      assert {:ok, _owner} = register_owner()
+      assert {:ok, %Snapshot{phase: :connection_required}} = Onboarding.snapshot()
+
+      assert {:ok, _result} =
+               Ecto.Adapters.SQL.query(
+                 Jidoka.Storage.repo(),
+                 "DELETE FROM jidoka_users",
+                 []
+               )
+
+      connection = %{source: :stored, provider: "openai", model: "openai:gpt-5-mini"}
+      assert {:error, :owner_required} = Onboarding.select_connection(connection)
+      assert {:error, :owner_required} = Onboarding.reset_connection()
     end
 
     test "concurrent repeated transitions return the durable milestone" do
@@ -458,7 +591,7 @@ defmodule Jidoka.OnboardingTest do
     test "a retry enables a matching Actor left by a partial provision" do
       model = "openai:gpt-5-mini"
       assert :ok = prepare_verified_onboarding("Jido", model)
-      assert {:ok, document} = Jidoka.Seeds.jido_document("Jido", model)
+      assert {:ok, document} = Jidoka.Actors.Seeds.jido_document("Jido", model)
       assert {:ok, %{stored: %{enabled: false}}} = Jidoka.create_actor(document)
 
       assert {:ok, %{stored: %{enabled: true}}} = Onboarding.provision_agent()
@@ -473,7 +606,10 @@ defmodule Jidoka.OnboardingTest do
     test "a stale disabled Jido definition is revised before completion" do
       model = "openai:gpt-5-mini"
       assert :ok = prepare_verified_onboarding("Anchor", model)
-      assert {:ok, stale} = Jidoka.Seeds.jido_document("Old name", "openai:gpt-4o-mini")
+
+      assert {:ok, stale} =
+               Jidoka.Actors.Seeds.jido_document("Old name", "openai:gpt-4o-mini")
+
       assert {:ok, _actor} = Jidoka.create_actor(stale)
 
       assert {:ok, %Snapshot{phase: :complete}} = Onboarding.complete()

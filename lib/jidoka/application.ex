@@ -19,22 +19,15 @@ defmodule Jidoka.Application do
   def children do
     [
       JidokaWeb.Telemetry,
-      Jidoka.Credentials.Vault,
+      Jidoka.Inference.Credentials.Vault,
       Jidoka.Storage.repo(),
       {AshAuthentication.Supervisor, otp_app: :jidoka},
       {DNSCluster, query: Application.get_env(:jidoka, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Jidoka.PubSub},
       {Task.Supervisor, name: Jidoka.RuntimeTaskSupervisor},
-      Jidoka.Library,
+      Jidoka.Capabilities.Registry,
       Jidoka.Jido,
-      {Arbor.MCP.Server.Runtime,
-       name: Jidoka.MCP.Runtime,
-       handler: JidokaWeb.MCPHandler,
-       handler_args: [],
-       transport: :mounted_http,
-       protocol_mode: :prefer_modern,
-       server_info: %{name: "jidoka", version: "0.1.0"},
-       request_timeout_ms: 10_000},
+      JidokaMCP.Supervisor,
       {Jidoka.Startup, startup_options()},
       JidokaWeb.Endpoint
     ]

@@ -3,4 +3,4 @@
 #     mix run priv/repo/seeds.exs
 #
 :ok = Jidoka.Accounts.DevelopmentSeed.load()
-:ok = Jidoka.Seeds.load()
+:ok = Jidoka.Actors.Seeds.load()

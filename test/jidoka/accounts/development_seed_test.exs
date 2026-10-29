@@ -38,4 +38,22 @@ defmodule Jidoka.Accounts.DevelopmentSeedTest do
     assert {:ok, [user]} = Ash.read(User, domain: Domain, authorize?: false)
     assert to_string(user.email) == "first@jidoka.local"
   end
+
+  test "loads only a configured development owner seed" do
+    original_seed = Application.get_env(:jidoka, :development_owner_seed)
+
+    on_exit(fn ->
+      if is_nil(original_seed),
+        do: Application.delete_env(:jidoka, :development_owner_seed),
+        else: Application.put_env(:jidoka, :development_owner_seed, original_seed)
+    end)
+
+    Application.delete_env(:jidoka, :development_owner_seed)
+    assert :ok = DevelopmentSeed.load()
+    assert {:ok, []} = Ash.read(User, domain: Domain, authorize?: false)
+
+    Application.put_env(:jidoka, :development_owner_seed, @config)
+    assert :ok = DevelopmentSeed.load()
+    assert {:ok, [%User{}]} = Ash.read(User, domain: Domain, authorize?: false)
+  end
 end

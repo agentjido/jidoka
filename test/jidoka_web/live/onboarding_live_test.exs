@@ -4,13 +4,13 @@ defmodule JidokaWeb.OnboardingLiveTest do
   import ExUnit.CaptureLog
   import Phoenix.LiveViewTest
 
-  alias Jidoka.{Credentials, Onboarding}
+  alias Jidoka.{Inference, Onboarding}
 
   @moduletag authenticated: false
   @model "openai:gpt-5-mini"
 
   defmodule NotifyingDetector do
-    @behaviour Jidoka.AIConnections
+    @behaviour Jidoka.Inference.Scanner
 
     @impl true
     def scan do
@@ -21,20 +21,20 @@ defmodule JidokaWeb.OnboardingLiveTest do
 
   setup do
     original = %{
-      detector: Application.get_env(:jidoka, :ai_connection_detector),
-      scan: Application.get_env(:jidoka, :ai_connection_scan),
+      detector: Application.get_env(:jidoka, :inference_scanner),
+      scan: Application.get_env(:jidoka, :inference_scan),
       scan_options: Application.get_env(:jidoka, :onboarding_scan_options),
       minimum_scan_time: Application.get_env(:jidoka, :onboarding_minimum_scan_time),
       verify_options: Application.get_env(:jidoka, :onboarding_verify_options)
     }
 
-    Application.put_env(:jidoka, :ai_connection_detector, Jidoka.AIConnectionDetectorStub)
-    Application.put_env(:jidoka, :ai_connection_scan, %{harnesses: [], local_llms: []})
+    Application.put_env(:jidoka, :inference_scanner, Jidoka.InferenceScannerStub)
+    Application.put_env(:jidoka, :inference_scan, %{harnesses: [], local_llms: []})
     set_scan_models([])
     set_probe(:ok)
     Application.put_env(:jidoka, :onboarding_minimum_scan_time, 0)
 
-    providers = Credentials.providers()
+    providers = Inference.providers()
 
     original_environment =
       Map.new(providers, fn provider ->
@@ -51,8 +51,8 @@ defmodule JidokaWeb.OnboardingLiveTest do
     Enum.each(original_req_llm, fn {key, _value} -> Application.delete_env(:req_llm, key) end)
 
     on_exit(fn ->
-      restore_app_env(:ai_connection_detector, original.detector)
-      restore_app_env(:ai_connection_scan, original.scan)
+      restore_app_env(:inference_scanner, original.detector)
+      restore_app_env(:inference_scan, original.scan)
       restore_app_env(:onboarding_scan_options, original.scan_options)
       restore_app_env(:onboarding_minimum_scan_time, original.minimum_scan_time)
       restore_app_env(:onboarding_verify_options, original.verify_options)
@@ -122,7 +122,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
   test "shows sanitized findings and never renders raw scan output", %{conn: conn} do
     secret = "raw-scan-secret"
 
-    Application.put_env(:jidoka, :ai_connection_scan, %{
+    Application.put_env(:jidoka, :inference_scan, %{
       harnesses: [
         %{
           id: :codex,
@@ -190,7 +190,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
   end
 
   test "shows a stable scan error and retries without losing the agent name", %{conn: conn} do
-    Application.put_env(:jidoka, :ai_connection_scan, :invalid_raw_scan)
+    Application.put_env(:jidoka, :inference_scan, :invalid_raw_scan)
 
     {:ok, view, _html} = live(conn, ~p"/")
 
@@ -203,7 +203,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
     assert has_element?(view, "#workflow-error", "could not finish")
     assert has_element?(view, "#retry-system-scan")
 
-    Application.put_env(:jidoka, :ai_connection_scan, %{harnesses: [], local_llms: []})
+    Application.put_env(:jidoka, :inference_scan, %{harnesses: [], local_llms: []})
     view |> element("#retry-system-scan") |> render_click()
     render_async(view)
 
@@ -212,7 +212,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
   end
 
   test "does not scan before the durable onboarding workflow starts", %{conn: conn} do
-    Application.put_env(:jidoka, :ai_connection_detector, NotifyingDetector)
+    Application.put_env(:jidoka, :inference_scanner, NotifyingDetector)
     Application.put_env(:jidoka, :onboarding_test_pid, self())
     on_exit(fn -> Application.delete_env(:jidoka, :onboarding_test_pid) end)
 
@@ -324,7 +324,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
     assert has_element?(view, "#environment-key-policy", "Imported 1 key")
 
     System.delete_env("OPENAI_API_KEY")
-    assert :ok = Credentials.sync()
+    assert :ok = Inference.sync_credentials()
     assert {:ok, ^key, :application} = ReqLLM.Keys.get(:openai)
   end
 

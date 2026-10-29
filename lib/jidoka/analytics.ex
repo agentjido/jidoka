@@ -6,10 +6,12 @@ defmodule Jidoka.Analytics do
   bus. It does not make a network request.
   """
 
-  alias Jidoka.Analytics.{Event, InstallationIdentity, Schema}
+  alias Jidoka.Analytics.{Config, Event, InstallationIdentity, Schema}
   alias Jidoka.Analytics.Reporters.Telemetry
+  alias Jidoka.Settings
 
   @reporter_error_event [:jidoka, :analytics, :reporter, :error]
+  @consent_key "privacy.analytics.enabled"
 
   @type emit_result :: {:ok, :reported | :consent_denied} | {:error, term()}
 
@@ -23,12 +25,18 @@ defmodule Jidoka.Analytics do
 
   @doc "Returns true only when anonymous product analytics consent is explicit."
   @spec consent?() :: boolean()
-  def consent?, do: Keyword.get(config(), :consent, :denied) == :granted
+  def consent? do
+    match?({:ok, true}, Settings.resolve(@consent_key, default: Config.consent_default?()))
+  end
 
   @doc "Returns the stable anonymous identity for this installation."
   @spec installation_id() ::
           {:ok, String.t()} | {:error, :installation_identity_unavailable}
-  def installation_id, do: InstallationIdentity.fetch()
+  def installation_id do
+    with {:ok, path} <- Config.installation_identity_path() do
+      InstallationIdentity.fetch(path)
+    end
+  end
 
   @doc "Validates and reports one product event when consent is present."
   @spec emit(atom(), map()) :: emit_result()
@@ -57,7 +65,7 @@ defmodule Jidoka.Analytics do
   end
 
   defp call_reporter(event) do
-    reporter = Keyword.get(config(), :reporter, Telemetry)
+    reporter = Config.reporter(Telemetry)
 
     if Code.ensure_loaded?(reporter) and function_exported?(reporter, :report, 1) do
       case reporter.report(event) do
@@ -76,12 +84,5 @@ defmodule Jidoka.Analytics do
   defp reporter_failed(event_name) do
     :telemetry.execute(@reporter_error_event, %{count: 1}, %{event_name: event_name})
     {:error, :reporter_failed}
-  end
-
-  defp config do
-    case Application.get_env(:jidoka, __MODULE__, []) do
-      config when is_list(config) -> config
-      _invalid -> []
-    end
   end
 end

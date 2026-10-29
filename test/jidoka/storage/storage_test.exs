@@ -3,6 +3,7 @@ defmodule Jidoka.StorageTest do
 
   alias Jidoka.Actors.{Actor, ActorEvent}
   alias Jidoka.Storage
+  alias Jidoka.Storage.Domain
   alias Jidoka.Storage.JidoStore
 
   test "one compile target selects one data layer and Repo" do
@@ -28,7 +29,7 @@ defmodule Jidoka.StorageTest do
              Jidoka.Jido.__jido_persistence__()
 
     assert :ok = AshJido.Persistence.StoreInfo.validate(JidoStore)
-    assert Ash.Domain.Info.resources(Storage) == [JidoStore]
+    assert Ash.Domain.Info.resources(Domain) == [JidoStore]
     assert Storage.migration_path() == Ecto.Migrator.migrations_path(repo)
 
     assert resource_repo(Actor, Storage.data_layer()) == repo

@@ -22,6 +22,14 @@ defmodule Jidoka.Actors.StoreContractTest do
 
   test "the selected resources use one transactional Repo" do
     assert :ok = Store.transaction_contract()
+    assert [] = Jidoka.Actors.Store.Sqlite.read_lock_options()
+    assert [lock: "FOR UPDATE"] = Jidoka.Actors.Store.Postgres.read_lock_options()
+
+    assert Jidoka.Actors.Store.Sqlite.transaction_contract?(
+             Actor,
+             ActorEvent,
+             Jidoka.Storage.repo()
+           )
   end
 
   test "create rejects a raw Actor document before storage effects" do
@@ -434,6 +442,148 @@ defmodule Jidoka.Actors.StoreContractTest do
     assert [%StoredActor{enabled: true, stream_version: 2}] = snapshot.actors
     assert [%StoredActor{enabled: true, stream_version: 2}] = snapshot.replayed
     assert Enum.map(snapshot.events, & &1.subject_version) == [1, 2]
+  end
+
+  test "definition commands contain callback failures and invalid arguments" do
+    assert {:error, :actor_storage_error} =
+             Store.with_definition_command("valid", [], fn -> raise "contained" end)
+
+    assert {:error, :actor_storage_error} =
+             Store.with_definition_command("valid", [], fn -> throw(:contained) end)
+
+    assert {:error, :actor_not_found} =
+             Store.with_definition_command("Invalid", [], fn -> :ok end)
+
+    assert {:error, :actor_storage_error} =
+             Store.with_definition_command(:invalid, [], fn -> :ok end)
+  end
+
+  test "store callbacks must return the explicit step contract" do
+    actor = derived(ActorDocuments.greeter("invalid-step", "Invalid Step"))
+
+    assert {:error, {:invalid_store_step_result, :after_event, :invalid}} =
+             Store.create(actor,
+               on_step: fn
+                 :after_event -> :invalid
+                 _step -> :ok
+               end
+             )
+
+    assert AshData.count(Actor) == 0
+    assert AshData.count(ActorEvent) == 0
+  end
+
+  test "definition changes require a disabled Actor and a supported state policy" do
+    id = "definition-guards"
+    original = ActorDocuments.greeter(id, "Original")
+    revised = Map.put(original, "name", "Revised")
+
+    assert {:ok, _actor} = Store.create(derived(original))
+
+    assert {:error, {:unsupported_actor_state_policy, :unknown}} =
+             Store.revise(derived(revised), state_policy: :unknown)
+
+    assert {:ok, _actor} = Store.enable(id)
+    assert {:error, :actor_must_be_disabled} = Store.revise(derived(revised))
+    assert {:error, :actor_must_be_disabled} = Store.restore(id, 1, derived(original))
+    assert {:error, :actor_must_be_disabled} = Store.archive(id)
+  end
+
+  test "reset revisions are retryable only for the same pending definition" do
+    id = "pending-retry"
+    original = ActorDocuments.greeter(id, "Original")
+    revised = Map.put(original, "name", "Revised")
+
+    assert {:ok, _actor} = Store.create(derived(original))
+
+    assert {:ok, pending} =
+             Store.revise(derived(revised), expected_stream_version: 1, state_policy: :reset)
+
+    assert pending.definition_status == :reset_pending
+
+    assert {:ok, same} =
+             Store.revise(derived(revised),
+               expected_stream_version: pending.stream_version,
+               state_policy: :reset
+             )
+
+    assert same.stream_version == pending.stream_version
+
+    different = Map.put(revised, "description", "Different")
+
+    assert {:error, :actor_definition_reset_conflict} =
+             Store.revise(derived(different),
+               expected_stream_version: pending.stream_version,
+               state_policy: :reset
+             )
+  end
+
+  test "restore source validates identity, version, and exact document" do
+    id = "restore-source"
+    original = ActorDocuments.greeter(id, "Original")
+    revised = Map.put(original, "name", "Revised")
+
+    assert {:ok, _actor} = Store.create(derived(original))
+    assert {:ok, _actor} = Store.revise(derived(revised))
+
+    assert {:ok, {%StoredActor{definition_version: 2}, ^original}} =
+             Store.restore_source(id, 1)
+
+    assert {:error, {:actor_definition_not_found, ^id, 99}} =
+             Store.restore_source(id, 99)
+
+    mismatched = Map.put(original, "description", "Not the stored source")
+
+    assert {:error, :actor_definition_restore_conflict} =
+             Store.restore(id, 1, derived(mismatched))
+  end
+
+  test "empty and interrupted imports preserve stream rules" do
+    assert :ok = Store.import_missing([])
+
+    pending_id = "pending-import"
+    original = ActorDocuments.greeter(pending_id, "Pending")
+    revised = Map.put(original, "name", "Pending revised")
+    assert {:ok, _actor} = Store.create(derived(original))
+    assert {:ok, _actor} = Store.revise(derived(revised), state_policy: :reset)
+
+    assert {:error, {:actor_import_failed, ^pending_id, :actor_definition_pending}} =
+             Store.import_missing([derived(revised)])
+
+    missing_id = "projection-missing"
+    missing = ActorDocuments.greeter(missing_id, "Missing")
+    assert {:ok, _actor} = Store.create(derived(missing))
+    assert AshData.delete_actors!() == 2
+
+    assert {:error, {:actor_import_failed, ^missing_id, :actor_projection_missing}} =
+             Store.import_missing([derived(missing)])
+  end
+
+  test "archived retries enforce the optional stream token" do
+    id = "archived-retry"
+    assert {:ok, _actor} = Store.create(derived(ActorDocuments.greeter(id, "Archived")))
+    assert :ok = Store.archive(id)
+    assert :ok = Store.archive(id, expected_stream_version: 1)
+
+    assert {:error, {:actor_stream_version_conflict, ^id, 2, 2}} =
+             Store.archive(id, expected_stream_version: 2)
+  end
+
+  test "definition history fails closed for a malformed accepted event" do
+    id = "malformed-history"
+
+    AshData.create_event!(%{
+      subject_type: ActorEvent.subject_type(),
+      subject_id: id,
+      subject_version: 1,
+      event_type: ActorEvent.created_type(),
+      event_version: ActorEvent.event_version(),
+      data: %{"definition" => %{}, "definition_version" => 2},
+      metadata: %{}
+    })
+
+    assert {:error, :invalid_actor_definition_history} = Store.definition_history(id)
+    assert {:ok, [%{stream_version: 1}]} = Store.event_history(id)
   end
 
   defp insert_actor(id, enabled) do

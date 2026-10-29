@@ -117,7 +117,7 @@ idempotent.
 
 An Actor creation request is one versioned JSON document. The document contains
 an inline JSON Schema, initial state, and routes. Each route selects one Action
-with a stable string ID. `Jidoka.Library` maps that ID to an approved
+with a stable string ID. `Jidoka.Capabilities` maps that ID to an approved
 Elixir Action module. An unknown Action ID makes the request fail. The Action
 owns its input schema and execution. The Actor document owns its state schema.
 Each approved Action also declares the state fields that it reads and writes.

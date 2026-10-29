@@ -7,7 +7,8 @@ defmodule Jidoka.Accounts.DevelopmentSeed do
 
   require Logger
 
-  alias Jidoka.Accounts.{Domain, User}
+  alias Jidoka.Accounts
+  alias Jidoka.Accounts.User
 
   @doc "Creates the configured development owner when the database is empty."
   @spec load() :: :ok | {:error, term()}
@@ -21,12 +22,12 @@ defmodule Jidoka.Accounts.DevelopmentSeed do
   @doc false
   @spec ensure_owner(keyword()) :: :ok | {:error, term()}
   def ensure_owner(config) do
-    with {:ok, users} <- Ash.read(User, domain: Domain, authorize?: false) do
-      seed_empty_database(users, config)
+    with {:ok, owner} <- Accounts.owner() do
+      seed_empty_database(owner, config)
     end
   end
 
-  defp seed_empty_database([], config) do
+  defp seed_empty_database(nil, config) do
     email = Keyword.fetch!(config, :email)
     password = Keyword.fetch!(config, :password)
     strategy = AshAuthentication.Info.strategy!(User, Jidoka.Authentication.strategy())
@@ -36,13 +37,13 @@ defmodule Jidoka.Accounts.DevelopmentSeed do
       |> maybe_confirm_password(strategy, password)
 
     with {:ok, user} <- AshAuthentication.Strategy.action(strategy, :register, params),
-         {:ok, _user} <- Jidoka.Accounts.complete_onboarding(user) do
+         {:ok, _user} <- Accounts.complete_onboarding(user) do
       Logger.info("Created the local development owner #{email}")
       :ok
     end
   end
 
-  defp seed_empty_database([_owner | _], _config), do: :ok
+  defp seed_empty_database(%User{}, _config), do: :ok
 
   defp maybe_confirm_password(params, strategy, password) do
     if strategy.confirmation_required? do

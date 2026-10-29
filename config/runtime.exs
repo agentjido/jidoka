@@ -145,7 +145,7 @@ if config_env() == :prod do
             raise "environment variable JIDOKA_VAULT_KEY must contain a 32-byte base64 key"
         end
 
-      config :jidoka, Jidoka.Credentials.Vault, key: vault_key
+      config :jidoka, Jidoka.Inference.Credentials.Vault, key: vault_key
       System.delete_env("JIDOKA_VAULT_KEY")
   end
 
