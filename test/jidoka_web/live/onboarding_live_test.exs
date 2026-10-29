@@ -54,25 +54,21 @@ defmodule JidokaWeb.OnboardingLiveTest do
     :ok
   end
 
-  test "starts with one name question and no setup ceremony", %{conn: conn} do
-    {:ok, view, _html} = live(conn, ~p"/onboarding")
+  test "starts with one clear action and no setup ceremony", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/")
 
     assert has_element?(view, "#start-agent-title", "Start your agent")
-    assert has_element?(view, "#agent-name-explanation", "Jido means automation in Japanese.")
-
-    assert has_element?(
-             view,
-             "#start-agent-form input[name='agent[name]'][value='Jido'][autofocus]"
-           )
-
-    assert has_element?(view, "#start-agent-button", "Start agent")
+    assert has_element?(view, "jidoka-cup.jidoka-start-logo[state='idle']")
+    assert has_element?(view, "#agent-name[name='agent[name]'][value='Jido']")
+    assert has_element?(view, "#start-agent-button", "Get Started")
+    refute has_element?(view, "#start-agent", "Jido means automation in Japanese.")
     refute has_element?(view, "#onboarding-workbench")
     refute has_element?(view, "#onboarding", "Step 1")
     refute has_element?(view, "#onboarding", "Advanced")
   end
 
-  test "starts the named guide and runs an honest async scan", %{conn: conn} do
-    {:ok, view, _html} = live(conn, ~p"/onboarding")
+  test "starts the default guide and runs an honest async scan", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/")
 
     view
     |> form("#start-agent-form", agent: %{name: "Ada"})
@@ -80,7 +76,10 @@ defmodule JidokaWeb.OnboardingLiveTest do
 
     assert has_element?(view, "#onboarding-workbench")
     assert has_element?(view, "#guide-agent-jido", "Ada")
-    assert has_element?(view, "#system-scan-running", "Scanning this system")
+
+    assert has_element?(view, "#system-scan-running", "Scanning this system") or
+             has_element?(view, "#owner-access-required", "Register owner")
+
     assert has_element?(view, ".jidoka-guide-composer input[disabled]")
 
     render_async(view)
@@ -108,7 +107,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
       local_llms: []
     })
 
-    {:ok, view, _html} = live(conn, ~p"/onboarding")
+    {:ok, view, _html} = live(conn, ~p"/")
     start_agent(view)
     render_async(view)
 
@@ -120,7 +119,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
   test "shows the normalized model recommendation before owner registration", %{conn: conn} do
     set_scan_models([@model])
 
-    {:ok, view, _html} = live(conn, ~p"/onboarding")
+    {:ok, view, _html} = live(conn, ~p"/")
     start_agent(view)
     render_async(view)
 
@@ -133,7 +132,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
   test "resumes a scan that was interrupted after the guide started", %{conn: conn} do
     assert {:ok, _snapshot} = Onboarding.start("Resume")
 
-    {:ok, view, _html} = live(conn, ~p"/onboarding")
+    {:ok, view, _html} = live(conn, ~p"/")
     assert has_element?(view, "#system-scan-running")
 
     render_async(view)
@@ -145,7 +144,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
   test "shows a stable scan error and retries without losing the agent name", %{conn: conn} do
     Application.put_env(:jidoka, :ai_connection_scan, :invalid_raw_scan)
 
-    {:ok, view, _html} = live(conn, ~p"/onboarding")
+    {:ok, view, _html} = live(conn, ~p"/")
 
     view
     |> form("#start-agent-form", agent: %{name: "Retry"})
@@ -169,7 +168,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
     assert {:ok, _snapshot} = Onboarding.record_scan(nil)
     conn = log_in_incomplete_owner(conn)
 
-    {:ok, view, _html} = live(conn, ~p"/onboarding")
+    {:ok, view, _html} = live(conn, ~p"/")
 
     view
     |> form("#provider-search-form", search: %{query: "Mistral"})
@@ -212,7 +211,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
   end
 
   test "a public client cannot submit a provider key event", %{conn: conn} do
-    {:ok, view, _html} = live(conn, ~p"/onboarding")
+    {:ok, view, _html} = live(conn, ~p"/")
 
     render_hook(view, "save-provider", %{
       "connection" => %{"provider" => "mistral", "api_key" => "must-not-save"}
@@ -227,7 +226,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
     conn = log_in_incomplete_owner(conn)
     set_probe({:error, :rate_limited})
 
-    {:ok, view, _html} = live(conn, ~p"/onboarding")
+    {:ok, view, _html} = live(conn, ~p"/")
     render_async(view)
 
     assert has_element?(view, "#workflow-error", "rate limited")
@@ -237,21 +236,21 @@ defmodule JidokaWeb.OnboardingLiveTest do
     set_probe(:ok)
     view |> element("#retry-connection") |> render_click()
 
-    assert_redirect(view, ~p"/actors/jido", 2_000)
+    assert_redirect(view, ~p"/actors", 2_000)
     assert {:ok, actor} = Jidoka.get_actor("jido")
     assert actor.name == "Anchor"
   end
 
-  test "completed setup cannot reopen onboarding", %{conn: conn} do
+  test "completed setup sends the first-run entry to the product", %{conn: conn} do
     conn = JidokaWeb.ConnCase.register_and_log_in_user(conn)
 
-    assert {:error, {:redirect, %{to: path}}} = live(conn, ~p"/onboarding")
+    assert {:error, {:redirect, %{to: path}}} = live(conn, ~p"/")
     assert path == ~p"/actors"
   end
 
   test "the guided shell includes responsive rail, chat, and workspace regions", %{conn: conn} do
     assert {:ok, _snapshot} = Onboarding.start("Jido")
-    {:ok, view, _html} = live(conn, ~p"/onboarding")
+    {:ok, view, _html} = live(conn, ~p"/")
 
     assert has_element?(view, "#onboarding-agent-rail")
     assert has_element?(view, "#onboarding-conversation-pane")

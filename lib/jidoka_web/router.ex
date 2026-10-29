@@ -15,7 +15,7 @@ defmodule JidokaWeb.Router do
     plug :protect_from_forgery
     plug :put_secure_browser_headers
     plug :load_from_session
-    plug JidokaWeb.Plugs.OnboardingRegistrationGate
+    plug JidokaWeb.Plugs.OnboardingGate
   end
 
   pipeline :api do
@@ -29,7 +29,7 @@ defmodule JidokaWeb.Router do
   scope "/", JidokaWeb do
     pipe_through :browser
 
-    get "/", PageController, :home
+    get "/onboarding", PageController, :legacy_onboarding
 
     auth_routes AuthController, Jidoka.Accounts.User, path: @auth_routes_prefix
     sign_out_route AuthController, @sign_out_path, overrides: [JidokaWeb.AuthOverrides]
@@ -44,8 +44,8 @@ defmodule JidokaWeb.Router do
     )
 
     ash_authentication_live_session :onboarding,
-      on_mount: {JidokaWeb.LiveUserAuth, :live_onboarding} do
-      live "/onboarding", OnboardingLive, :index
+      on_mount: {JidokaWeb.LiveUserAuth, :live_optional_user} do
+      live "/", OnboardingLive, :index
     end
 
     ash_authentication_live_session :authenticated,

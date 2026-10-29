@@ -32,7 +32,7 @@ defmodule JidokaWeb.AuthController do
   defp return_to(conn, _activity, user) when is_struct(user, Jidoka.Accounts.User) do
     case Jidoka.Onboarding.access(:protected, user) do
       :allow -> get_session(conn, :return_to) || ~p"/actors"
-      {:deny, _reason} -> ~p"/onboarding"
+      {:deny, _reason} -> ~p"/"
     end
   end
 

@@ -11,14 +11,14 @@ defmodule JidokaWeb.LiveUserAuth do
       %User{} = user ->
         case Onboarding.access(:protected, user) do
           :allow -> {:cont, assign(socket, :current_scope, Scope.for_user(user))}
-          {:deny, _reason} -> {:halt, Phoenix.LiveView.redirect(socket, to: "/onboarding")}
+          {:deny, _reason} -> {:halt, Phoenix.LiveView.redirect(socket, to: "/")}
         end
 
       _missing ->
         path =
           case Onboarding.access(:protected) do
             :allow -> Jidoka.Authentication.sign_in_path()
-            {:deny, _reason} -> "/onboarding"
+            {:deny, _reason} -> "/"
           end
 
         {:halt, Phoenix.LiveView.redirect(socket, to: path)}
@@ -28,8 +28,7 @@ defmodule JidokaWeb.LiveUserAuth do
   def on_mount(:live_no_user, _params, _session, socket) do
     case socket.assigns[:current_user] do
       %User{} = user ->
-        path =
-          if Onboarding.access(:protected, user) == :allow, do: "/actors", else: "/onboarding"
+        path = if Onboarding.access(:protected, user) == :allow, do: "/actors", else: "/"
 
         {:halt, Phoenix.LiveView.redirect(socket, to: path)}
 
@@ -43,20 +42,9 @@ defmodule JidokaWeb.LiveUserAuth do
     end
   end
 
-  def on_mount(:live_onboarding, _params, _session, socket) do
+  def on_mount(:live_optional_user, _params, _session, socket) do
     user = socket.assigns[:current_user]
-
-    case Onboarding.access(:onboarding, user) do
-      :allow ->
-        scope = if is_struct(user, User), do: Scope.for_user(user), else: nil
-        {:cont, assign(socket, :current_scope, scope)}
-
-      {:deny, :already_complete} ->
-        path = if is_struct(user, User), do: "/actors", else: Jidoka.Authentication.sign_in_path()
-        {:halt, Phoenix.LiveView.redirect(socket, to: path)}
-
-      {:deny, _reason} ->
-        {:halt, Phoenix.LiveView.redirect(socket, to: Jidoka.Authentication.sign_in_path())}
-    end
+    scope = if is_struct(user, User), do: Scope.for_user(user), else: nil
+    {:cont, assign(socket, :current_scope, scope)}
   end
 end

@@ -183,7 +183,7 @@ defmodule JidokaWeb.OnboardingLive do
      |> assign(:snapshot, snapshot)
      |> assign(:activity, :idle)
      |> assign(:workflow_error, nil)
-     |> push_navigate(to: ~p"/actors/jido")}
+     |> push_navigate(to: ~p"/actors")}
   end
 
   def handle_async(:finish_setup, {:ok, {:error, reason}}, socket) do

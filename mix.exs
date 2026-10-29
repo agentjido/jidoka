@@ -72,10 +72,10 @@ defmodule Jidoka.MixProject do
       {:arbor_mcp, "== 2.0.0-rc.6"},
       # {:dasp_ex, path: "../dasp/clients/elixir"},
 
-      # Shared source overrides for the local Jido packages
-      {:jido_action, path: "../jido_action", override: true},
+      # Shared source overrides for the Jido packages
+      {:jido_action, github: "agentjido/jido_action", branch: "release/v3", override: true},
       {:jido_signal, path: "../jido_signal", override: true},
-      {:runic, "~> 0.1.0-alpha.13", override: true},
+      {:runic, github: "zblanco/runic", branch: "main", override: true},
       {:zoi,
        git: "https://github.com/mikehostetler/zoi.git",
        ref: "2fff2a23e23e7ac0b26f62f49bbc1b12f7818ac9",

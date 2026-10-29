@@ -40,38 +40,44 @@ body:has(#onboarding-workbench) {
   width: min(360px, calc(100% - 36px));
   min-height: 100dvh;
   margin: 0 auto;
-  align-items: flex-start;
+  align-items: stretch;
   flex-direction: column;
   justify-content: center;
   padding: 48px 0;
 }
 
-.jidoka-start-mark {
-  width: 36px;
-  height: 36px;
-  margin-bottom: 24px;
+.jidoka-start-logo {
+  --jidoka-cup-size: 82px;
+  --jidoka-cup-color: var(--jidoka-text-soft);
+  --jidoka-cup-highlight: var(--jidoka-text);
+  --jidoka-steam-color: var(--jidoka-accent);
+  --jidoka-steam-highlight: var(--jidoka-accent-strong);
+  --jidoka-tea-color: var(--jidoka-bg);
+
+  display: block;
+  align-self: center;
+  margin: 0 auto 28px;
+}
+
+:root[data-theme="light"] .jidoka-start-logo {
+  --jidoka-cup-color: #263130;
+  --jidoka-cup-highlight: #465352;
+  --jidoka-tea-color: #f7f5f2;
 }
 
 .jidoka-start-agent h1 {
+  width: 100%;
   max-width: 18ch;
-  margin: 0 0 24px;
+  margin: 0 auto 24px;
   color: var(--jidoka-text);
   font-size: 25px;
   font-weight: 650;
   letter-spacing: -0.03em;
   line-height: 1.15;
+  text-align: center;
+  text-wrap: balance;
 }
 
-.jidoka-start-agent form,
-.jidoka-start-agent .fieldset {
-  width: 100%;
-}
-
-.jidoka-start-agent .fieldset {
-  gap: 0;
-}
-
-.jidoka-start-agent .fieldset-legend,
 .jidoka-guide-provider-step .fieldset-legend {
   margin-bottom: 7px;
   color: var(--jidoka-muted);
@@ -80,7 +86,6 @@ body:has(#onboarding-workbench) {
   font-weight: 600;
 }
 
-.jidoka-start-agent .input,
 .jidoka-guide-provider-step .input {
   width: 100%;
   height: 42px;
@@ -92,15 +97,41 @@ body:has(#onboarding-workbench) {
   padding: 0 11px;
 }
 
-.jidoka-start-agent form > p {
-  margin: 8px 0 20px;
-  color: var(--jidoka-muted);
-  font-size: 12px;
-  line-height: 1.45;
+.jidoka-start-agent form {
+  display: grid;
+  width: 100%;
+  gap: 12px;
 }
 
-.jidoka-start-agent .jidoka-button {
+.jidoka-start-name {
   width: 100%;
+  height: 44px;
+  border: 1px solid var(--jidoka-line-strong);
+  border-radius: 4px;
+  outline: 0;
+  background: var(--jidoka-panel-raised);
+  caret-color: var(--jidoka-accent-strong);
+  color: var(--jidoka-text);
+  padding: 0 11px;
+  transition: border-color 140ms ease, background-color 140ms ease, box-shadow 140ms ease;
+}
+
+.jidoka-start-name:hover {
+  border-color: var(--jidoka-muted);
+}
+
+.jidoka-start-name:focus {
+  border-color: var(--jidoka-accent-strong);
+}
+
+.jidoka-first-run .jidoka-start-name:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px var(--jidoka-accent-strong);
+}
+
+.jidoka-start-agent form .jidoka-button {
+  width: 100%;
+  min-height: 44px;
 }
 
 .jidoka-start-owner {

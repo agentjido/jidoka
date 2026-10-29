@@ -12,15 +12,16 @@ defmodule JidokaWeb.AuthenticationTest do
     assert Jidoka.Authentication.auth_routes_prefix() == "/auth"
   end
 
-  test "an unauthenticated LiveView redirects to onboarding while setup is incomplete", %{
-    conn: conn
-  } do
+  test "an unauthenticated LiveView redirects to the first-run entry while setup is incomplete",
+       %{
+         conn: conn
+       } do
     assert {:error, {:redirect, %{to: path}}} = live(conn, ~p"/actors")
-    assert path == ~p"/onboarding"
+    assert path == ~p"/"
   end
 
-  test "onboarding is public before setup", %{conn: conn} do
-    assert {:ok, _view, _html} = live(conn, ~p"/onboarding")
+  test "the first-run entry is public before setup", %{conn: conn} do
+    assert {:ok, _view, _html} = live(conn, ~p"/")
   end
 
   test "the profile sign-in and registration pages are available", %{conn: conn} do
@@ -84,7 +85,9 @@ defmodule JidokaWeb.AuthenticationTest do
     assert html =~ ~s(id="new-actor-control")
   end
 
-  test "the sign-in callback sends an incomplete desktop account to onboarding", %{conn: conn} do
+  test "the sign-in callback sends an incomplete desktop account to the first-run entry", %{
+    conn: conn
+  } do
     {:ok, user} = JidokaWeb.ConnCase.register_incomplete_user()
 
     conn =
@@ -96,7 +99,7 @@ defmodule JidokaWeb.AuthenticationTest do
         nil
       )
 
-    assert redirected_to(conn) == ~p"/onboarding"
+    assert redirected_to(conn) == ~p"/"
   end
 
   test "an incomplete owner cannot bypass onboarding", %{conn: conn} do
@@ -108,7 +111,7 @@ defmodule JidokaWeb.AuthenticationTest do
       |> AshAuthentication.Phoenix.Plug.store_in_session(user)
 
     assert {:error, {:redirect, %{to: path}}} = live(conn, ~p"/actors")
-    assert path == ~p"/onboarding"
+    assert path == ~p"/"
   end
 
   test "registration closes after the owner exists", %{conn: conn} do

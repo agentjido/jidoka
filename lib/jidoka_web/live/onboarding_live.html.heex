@@ -6,7 +6,7 @@
       class="jidoka-start-agent"
       aria-labelledby="start-agent-title"
     >
-      <Layouts.brand_mark class="jidoka-start-mark" />
+      <jidoka-cup class="jidoka-start-logo" state="idle" aria-label="Jidoka"></jidoka-cup>
       <h1 id="start-agent-title">Start your agent</h1>
       <.form
         :if={@can_scan?}
@@ -14,18 +14,20 @@
         id="start-agent-form"
         phx-submit="start-agent"
       >
-        <.input
-          field={@agent_form[:name]}
+        <input
+          id="agent-name"
+          name={@agent_form[:name].name}
+          value={@agent_form[:name].value}
           type="text"
-          label="Agent name"
+          class="jidoka-start-name"
+          aria-label="Agent name"
           maxlength="200"
           autocomplete="off"
-          autofocus
+          spellcheck="false"
           required
         />
-        <p id="agent-name-explanation">Jido means automation in Japanese.</p>
         <button id="start-agent-button" type="submit" class="jidoka-button primary">
-          Start agent <.icon name="hero-arrow-right" class="size-4" />
+          Get Started <.icon name="hero-arrow-right" class="size-4" />
         </button>
       </.form>
       <div :if={!@can_scan?} id="hosted-owner-required" class="jidoka-start-owner">
