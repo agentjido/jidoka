@@ -14,9 +14,10 @@ mix setup
 mix phx.server
 ```
 
-Open [localhost:4000/actors](http://localhost:4000/actors). Create a sample
-Actor and call it. Stop and start the server. The next call restores its
-committed state and starts its process.
+Open [localhost:4000](http://localhost:4000). A new database opens the guided
+first-run flow. Start the default Jido agent, review the system scan, register
+the owner, and connect a model if the scan does not find one. Jidoka then opens
+the normal workbench with Jido selected.
 
 Use the Server target only when you want to develop against PostgreSQL:
 
@@ -43,9 +44,10 @@ restart it, and open its log or data directory. See
 
 ## Provider credentials
 
-Open `/settings` to add OpenAI, Anthropic, Google, or Groq API keys. Jidoka uses
-AshCloak to encrypt each key with AES-256-GCM before it writes the key to the
-selected database. The UI does not return a saved key to the browser.
+The first-run guide asks for a provider key only when it cannot use a compatible
+configured model. After setup, open `/settings` to replace or remove a key.
+Jidoka uses AshCloak to encrypt each key with AES-256-GCM before it writes the
+key to the selected database. The UI does not return a saved key to the browser.
 
 On macOS, the Desktop menu app creates two keys in the login Keychain and
 passes them only to the packaged BEAM process. Both entries use service
@@ -67,21 +69,13 @@ releases do not depend on a terminal environment or `.env` file.
 
 ## Authentication
 
-Jidoka is single-user. On the first run, register the owner account and then
-sign in. Desktop and hosted artifacts use `/sign-in`. Both profiles use
-AshAuthentication password sessions now. Their public routes and callback
-prefix are shared. Their strategy names stay separate so each profile can
-change independently. See [authentication profiles](docs/operations/authentication.md).
-
-Local development seeds an owner when the database is empty:
-
-```text
-Email: owner@jidoka.local
-Password: jidoka local development
-```
-
-Set `JIDOKA_DEV_EMAIL` and `JIDOKA_DEV_PASSWORD` before startup to use other
-local credentials. The seed does not replace an owner that already exists.
+Jidoka is single-user. The guided first-run flow registers the owner before it
+saves provider credentials or creates the permanent Jido Actor. Local
+development does not seed an owner or sample Actors. Desktop and hosted
+artifacts use `/sign-in`. Both profiles use AshAuthentication password
+sessions. Their public routes and callback prefix are shared. Their strategy
+names stay separate so each profile can change independently. See
+[authentication profiles](docs/operations/authentication.md).
 
 ## Public server API
 

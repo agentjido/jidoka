@@ -11,6 +11,18 @@ Registration writes a fixed `owner` account slot. A unique database index makes
 the application single-user even if two registration requests run at the same
 time.
 
+One global onboarding record gates the product. Before setup completes, Jidoka
+allows only onboarding, registration, sign-in, sign-out, authentication
+callbacks, required static assets, and development diagnostics. Protected
+LiveViews redirect to `/onboarding`. MCP returns `setup_required` and does not
+disclose owner data. Registration closes as soon as the owner exists.
+
+Desktop permits the unauthenticated system scan because the packaged service is
+bound to loopback. Hosted deployments require an authenticated owner before the
+scan. The current hosted registration flow does not prove that the first
+claimant is an operator. Deploy a hosted instance only behind an operator-owned
+access control until a separate bootstrap proof is available.
+
 The profiles use these paths:
 
 | Artifact | Strategy | Sign in | Registration | Auth callback prefix |
@@ -18,9 +30,9 @@ The profiles use these paths:
 | Desktop | `desktop_password` | `/sign-in` | `/register` | `/auth` |
 | Hosted | `hosted_password` | `/sign-in` | `/register` | `/auth` |
 
-All workbench and settings LiveViews require an authenticated session. Jidoka
-stores every issued session token and requires the token to exist in the token
-table.
+All workbench and settings LiveViews require both an authenticated session and
+complete global onboarding. Jidoka stores every issued session token and
+requires the token to exist in the token table.
 
 The MCP endpoint uses separate bearer tokens. `Jidoka.Authentication.MCP`
 issues and revokes these tokens. A valid MCP token must:
