@@ -19,16 +19,6 @@ defmodule Jidoka.Onboarding.AgentProvisioner do
     end
   end
 
-  @spec ready?(String.t(), String.t()) :: boolean()
-  def ready?(name, model) when is_binary(name) and is_binary(model) do
-    with {:ok, document} <- Seeds.jido_document(name, model),
-         {:ok, actor} <- Jidoka.get_actor(@actor_id) do
-      actor.stored.enabled and actor.stored.document == document
-    else
-      _error -> false
-    end
-  end
-
   defp ensure_definition(document) do
     case Jidoka.get_actor(@actor_id) do
       {:ok, actor} -> align_definition(actor, document)

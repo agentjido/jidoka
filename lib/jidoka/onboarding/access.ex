@@ -15,19 +15,13 @@ defmodule Jidoka.Onboarding.Access do
 
   @spec decide(surface() | term(), Snapshot.t(), User.t() | nil, :desktop | :hosted | term()) ::
           decision()
-  def decide(:protected, %Snapshot{phase: :complete}, _user, profile)
-      when profile in [:desktop, :hosted],
+  def decide(surface, %Snapshot{phase: :complete}, _user, profile)
+      when surface in [:protected, :mcp] and profile in [:desktop, :hosted],
       do: :allow
 
-  def decide(:protected, %Snapshot{}, _user, profile) when profile in [:desktop, :hosted],
-    do: {:deny, :setup_required}
-
-  def decide(:mcp, %Snapshot{phase: :complete}, _user, profile)
-      when profile in [:desktop, :hosted],
-      do: :allow
-
-  def decide(:mcp, %Snapshot{}, _user, profile) when profile in [:desktop, :hosted],
-    do: {:deny, :setup_required}
+  def decide(surface, %Snapshot{}, _user, profile)
+      when surface in [:protected, :mcp] and profile in [:desktop, :hosted],
+      do: {:deny, :setup_required}
 
   def decide(:onboarding, %Snapshot{phase: :complete}, _user, profile)
       when profile in [:desktop, :hosted],

@@ -57,7 +57,9 @@ defmodule Jidoka.Seeds do
   @doc "Builds the permanent Jido Actor document with the selected name and model."
   @spec jido_document(String.t(), String.t()) :: {:ok, map()} | {:error, term()}
   def jido_document(name, model) when is_binary(name) and is_binary(model) do
-    with {:ok, document} <- actor_document("jido") do
+    path = Path.join([priv_dir(), "actors", "jido.json"])
+
+    with {:ok, document} <- read_jido_template(path) do
       document =
         document
         |> Map.put("name", name)
@@ -88,6 +90,13 @@ defmodule Jidoka.Seeds do
   end
 
   defp priv_dir, do: :jidoka |> :code.priv_dir() |> to_string()
+
+  defp read_jido_template(path) do
+    case read(path) do
+      {:ok, document} -> {:ok, document}
+      {:error, reason} -> {:error, {:invalid_seed_file, path, reason}}
+    end
+  end
 
   defp read(path) do
     with {:ok, bytes} <- File.read(path),

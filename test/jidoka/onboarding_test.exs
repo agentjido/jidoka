@@ -442,27 +442,7 @@ defmodule Jidoka.OnboardingTest do
     end
   end
 
-  defp register_owner do
-    strategy =
-      AshAuthentication.Info.strategy!(
-        Jidoka.Accounts.User,
-        Jidoka.Authentication.strategy()
-      )
-
-    params = %{
-      "email" => "owner-#{System.unique_integer([:positive])}@example.test",
-      "password" => "correct horse battery staple"
-    }
-
-    params =
-      if strategy.confirmation_required? do
-        Map.put(params, "password_confirmation", "correct horse battery staple")
-      else
-        params
-      end
-
-    AshAuthentication.Strategy.action(strategy, :register, params)
-  end
+  defp register_owner, do: JidokaWeb.ConnCase.register_incomplete_user()
 
   defp prepare_verified_onboarding(name, model) do
     with {:ok, _snapshot} <- Onboarding.start(name),
@@ -472,7 +452,7 @@ defmodule Jidoka.OnboardingTest do
              provider: model |> String.split(":", parts: 2) |> hd(),
              model: model
            }),
-         {:ok, _owner} <- register_owner(),
+         {:ok, _owner} <- JidokaWeb.ConnCase.register_incomplete_user(),
          {:ok, _snapshot} <- Onboarding.reconcile_owner(),
          {:ok, _snapshot} <-
            Onboarding.verify_connection(

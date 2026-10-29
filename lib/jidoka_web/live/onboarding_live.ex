@@ -4,7 +4,7 @@ defmodule JidokaWeb.OnboardingLive do
   import JidokaWeb.ActorWorkbenchLive.Components, only: [agent_mark: 1]
 
   alias Jidoka.{Credentials, Onboarding}
-  alias Jidoka.Onboarding.{ScanResult, Snapshot}
+  alias Jidoka.Onboarding.{Access, ScanResult, Snapshot}
 
   @impl true
   def mount(_params, _session, socket) do
@@ -12,15 +12,7 @@ defmodule JidokaWeb.OnboardingLive do
       {:ok, snapshot} ->
         socket =
           socket
-          |> assign(:page_title, "Start your agent")
-          |> assign(:snapshot, snapshot)
-          |> assign(:scan_result, nil)
-          |> assign(:activity, :idle)
-          |> assign(:workflow_error, nil)
-          |> assign(:selected_provider, nil)
-          |> assign(:agent_form, agent_form(snapshot.agent_name))
-          |> assign(:search_form, search_form())
-          |> assign(:provider_form, provider_form())
+          |> assign_initial_state(snapshot)
           |> refresh_access()
           |> load_providers("")
           |> resume_workflow()
@@ -30,15 +22,8 @@ defmodule JidokaWeb.OnboardingLive do
       {:error, _reason} ->
         {:ok,
          socket
-         |> assign(:page_title, "Start your agent")
-         |> assign(:snapshot, fallback_snapshot())
-         |> assign(:scan_result, nil)
-         |> assign(:activity, :idle)
+         |> assign_initial_state(fallback_snapshot())
          |> assign(:workflow_error, :state_unavailable)
-         |> assign(:selected_provider, nil)
-         |> assign(:agent_form, agent_form("Jido"))
-         |> assign(:search_form, search_form())
-         |> assign(:provider_form, provider_form())
          |> assign(:owner?, false)
          |> assign(:can_scan?, false)
          |> assign(:provider_results, [])}
@@ -232,10 +217,12 @@ defmodule JidokaWeb.OnboardingLive do
 
   defp refresh_access(socket) do
     user = socket.assigns[:current_user]
+    snapshot = socket.assigns.snapshot
+    profile = Jidoka.Authentication.profile()
 
     socket
-    |> assign(:owner?, Onboarding.access(:owner_mutation, user) == :allow)
-    |> assign(:can_scan?, Onboarding.access(:scan, user) == :allow)
+    |> assign(:owner?, Access.decide(:owner_mutation, snapshot, user, profile) == :allow)
+    |> assign(:can_scan?, Access.decide(:scan, snapshot, user, profile) == :allow)
   end
 
   defp load_providers(%{assigns: %{owner?: false}} = socket, _query) do
@@ -263,6 +250,19 @@ defmodule JidokaWeb.OnboardingLive do
 
   defp scan_options, do: Application.get_env(:jidoka, :onboarding_scan_options, [])
   defp verify_options, do: Application.get_env(:jidoka, :onboarding_verify_options, [])
+
+  defp assign_initial_state(socket, snapshot) do
+    socket
+    |> assign(:page_title, "Start your agent")
+    |> assign(:snapshot, snapshot)
+    |> assign(:scan_result, nil)
+    |> assign(:activity, :idle)
+    |> assign(:workflow_error, nil)
+    |> assign(:selected_provider, nil)
+    |> assign(:agent_form, agent_form(snapshot.agent_name))
+    |> assign(:search_form, search_form())
+    |> assign(:provider_form, provider_form())
+  end
 
   defp agent_form(name), do: to_form(%{"name" => name}, as: :agent)
   defp search_form(query \\ ""), do: to_form(%{"query" => query}, as: :search)
@@ -293,7 +293,7 @@ defmodule JidokaWeb.OnboardingLive do
     %Snapshot{phase: :welcome, agent_name: "Jido", owner_registered?: false}
   end
 
-  def finding_groups(findings) do
+  defp finding_groups(findings) do
     [:provider, :local_model_server, :harness]
     |> Enum.map(fn kind ->
       kind
@@ -353,23 +353,23 @@ defmodule JidokaWeb.OnboardingLive do
   defp plural(_count, _singular, plural), do: plural
   defp plural(count, singular), do: plural(count, singular, singular <> "s")
 
-  def workflow_error_text(:state_unavailable),
+  defp workflow_error_text(:state_unavailable),
     do: "Setup state is unavailable. Restart Jidoka and try again."
 
-  def workflow_error_text(:scan_failed),
+  defp workflow_error_text(:scan_failed),
     do: "I could not finish the system check. You can try it again."
 
-  def workflow_error_text(:connection_timeout),
+  defp workflow_error_text(:connection_timeout),
     do: "The model did not answer in time. Check the connection and retry."
 
-  def workflow_error_text(:connection_rate_limited),
+  defp workflow_error_text(:connection_rate_limited),
     do: "The provider is busy or rate limited. Wait a moment and retry."
 
-  def workflow_error_text(:connection_incompatible),
+  defp workflow_error_text(:connection_incompatible),
     do: "This model does not meet the chat requirements. Check the provider and retry."
 
-  def workflow_error_text(:connection_unavailable),
+  defp workflow_error_text(:connection_unavailable),
     do: "I could not verify this model. Check the provider and retry."
 
-  def workflow_error_text(_error), do: "Setup needs attention before it can continue."
+  defp workflow_error_text(_error), do: "Setup needs attention before it can continue."
 end

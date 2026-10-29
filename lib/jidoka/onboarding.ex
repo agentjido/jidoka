@@ -67,16 +67,18 @@ defmodule Jidoka.Onboarding do
   @doc "Creates the global workflow record if it does not exist."
   @spec initialize() :: {:ok, Snapshot.t()} | {:error, error()}
   def initialize do
-    with {:ok, state} <- initialize_state(),
-         {:ok, owner} <- owner(),
-         {:ok, state} <- reconcile_owner(state, owner) do
-      {:ok, to_snapshot(state, not is_nil(owner))}
+    with {:ok, state} <- initialize_state() do
+      snapshot_from(state)
     end
   end
 
   @doc "Returns the current safe workflow view and repairs a missed owner milestone."
   @spec snapshot() :: {:ok, Snapshot.t()} | {:error, error()}
-  def snapshot, do: initialize()
+  def snapshot do
+    with {:ok, state} <- current_state() do
+      snapshot_from(state)
+    end
+  end
 
   @doc "Returns the trusted global access decision for one product surface."
   @spec access(Access.surface(), User.t() | nil) :: Access.decision()
@@ -247,11 +249,9 @@ defmodule Jidoka.Onboarding do
         state.phase == :provisioning and not is_nil(state.connection_verified_at) ->
           with {:ok, _actor} <-
                  AgentProvisioner.provision(state.agent_name, state.connection_model),
-               true <- AgentProvisioner.ready?(state.agent_name, state.connection_model),
                {:ok, _owner} <- complete_owner_audit(owner) do
             complete_state(state, owner)
           else
-            false -> {:error, :actor_not_ready}
             {:error, _reason} = error -> error
           end
 
@@ -302,18 +302,34 @@ defmodule Jidoka.Onboarding do
   end
 
   defp current_state do
-    with {:ok, _state} <- initialize_state() do
-      Ash.get(State, @global_id, domain: Domain, authorize?: false)
+    case Ash.get(State, @global_id,
+           domain: Domain,
+           authorize?: false,
+           not_found_error?: false
+         ) do
+      {:ok, nil} -> initialize_state()
+      {:ok, %State{} = state} -> {:ok, state}
+      {:error, _reason} = error -> error
     end
   end
 
   defp owner do
-    query = Ash.Query.select(User, [:id, :onboarding_completed_at])
+    query =
+      User
+      |> Ash.Query.select([:id, :onboarding_completed_at])
+      |> Ash.Query.limit(1)
 
     case Ash.read(query, domain: Jidoka.Accounts.Domain, authorize?: false) do
       {:ok, []} -> {:ok, nil}
       {:ok, [owner | _rest]} -> {:ok, owner}
       {:error, reason} -> {:error, reason}
+    end
+  end
+
+  defp snapshot_from(state) do
+    with {:ok, owner} <- owner(),
+         {:ok, state} <- reconcile_owner(state, owner) do
+      {:ok, to_snapshot(state, not is_nil(owner))}
     end
   end
 
