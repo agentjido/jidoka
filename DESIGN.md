@@ -145,7 +145,7 @@ Use 4 px corners for controls and 7 px corners for small surfaces. Use circles f
 
 ## Components
 
-- Agent rail: compact names only, with one small availability dot. Charlie is the fixed lead agent.
+- Agent rail: compact names only, with one small availability dot. Jido is the fixed lead agent.
 - Chat header: one floating agent control at the upper left and one settings control at the upper right.
 - Composer: one low input field and one primary send action.
 - App canvas: one 48 px navigation bar followed by an open work area.

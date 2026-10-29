@@ -137,7 +137,7 @@ defmodule Jidoka.SessionsTest do
   end
 
   defp ai_actor_document(id) do
-    {:ok, document} = Jidoka.Seeds.actor_document("charlie")
+    {:ok, document} = Jidoka.Seeds.actor_document("jido")
     %{document | "id" => id, "name" => "Session Actor"}
   end
 

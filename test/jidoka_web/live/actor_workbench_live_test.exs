@@ -26,20 +26,23 @@ defmodule JidokaWeb.ActorWorkbenchLiveTest do
     refute has_element?(view, "#actor-profile a[href='/actions']")
     refute has_element?(view, "#actor-profile a[href='/system']")
     assert has_element?(view, "#actor-operation-runner")
+    assert has_element?(view, "#actor-jido.selected")
+    assert has_element?(view, "#actor-chat")
+    assert has_element?(view, "#lead-agent", "Jido")
+    refute has_element?(view, "#actors-empty")
+
+    view |> element("#new-actor-control") |> render_click()
+    assert_patch(view, ~p"/actors/new")
     assert has_element?(view, "#actor-document-form[phx-submit='create-actor']")
     assert has_element?(view, "#create-actor", "Validate, create, and enable")
-    assert has_element?(view, "#actors-empty")
     assert get(conn, "/agents").status == 404
   end
 
   test "opens the lead Actor from the Actor index", %{conn: conn} do
-    assert {:ok, document} = Jidoka.Seeds.actor_document("charlie")
-    assert {:ok, _actor} = Jidoka.create_actor(document)
-
     {:ok, view, _html} = live(conn, ~p"/actors")
 
-    assert page_title(view) == "Charlie · Jidoka"
-    assert has_element?(view, "#actor-charlie.selected")
+    assert page_title(view) == "Jido · Jidoka"
+    assert has_element?(view, "#actor-jido.selected")
     assert has_element?(view, "#actor-chat")
   end
 
@@ -54,16 +57,13 @@ defmodule JidokaWeb.ActorWorkbenchLiveTest do
   end
 
   test "renders AI routes as conversations with visible sessions", %{conn: conn} do
-    assert {:ok, document} = Jidoka.Seeds.actor_document("charlie")
-    assert {:ok, _actor} = Jidoka.create_actor(document)
+    {:ok, view, _html} = live(conn, ~p"/actors/jido")
 
-    {:ok, view, _html} = live(conn, ~p"/actors/charlie")
-
-    assert page_title(view) == "Charlie · Jidoka"
+    assert page_title(view) == "Jido · Jidoka"
     assert has_element?(view, "#actor-session-menu")
     assert has_element?(view, "#sessions")
-    assert has_element?(view, "#actor-message-form-charlie[phx-submit='send-message']")
-    assert has_element?(view, "textarea[aria-label='Message Charlie']")
+    assert has_element?(view, "#actor-message-form-jido[phx-submit='send-message']")
+    assert has_element?(view, "textarea[aria-label='Message Jido']")
     refute has_element?(view, "button[aria-label='Add context']")
     assert has_element?(view, "#conversation-empty", "Start a new conversation")
     refute has_element?(view, "#direct-interaction")
@@ -101,7 +101,7 @@ defmodule JidokaWeb.ActorWorkbenchLiveTest do
     assert has_element?(view, "#sessions button", "Conversation 2")
     assert has_element?(view, "#sessions button:nth-child(2)")
 
-    {:ok, remounted, _html} = live(conn, ~p"/actors/charlie")
+    {:ok, remounted, _html} = live(conn, ~p"/actors/jido")
     assert has_element?(remounted, "#sessions button", "Conversation 2")
     assert has_element?(remounted, "#sessions button:nth-child(2)")
   end

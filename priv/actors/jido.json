@@ -1,9 +1,9 @@
 {
   "type": "jidoka.actor",
   "version": 1,
-  "id": "charlie",
-  "name": "Charlie",
-  "description": "A live JSON-authored assistant that uses the ReAct reasoning strategy.",
+  "id": "jido",
+  "name": "Jido",
+  "description": "The permanent guide and lead agent for this Jidoka system.",
   "initial_state": {
     "session": null
   },
@@ -13,7 +13,7 @@
     "definition": {
       "module": {"id": "jidoka/agents/react", "vsn": 1},
       "name": "jidoka_react",
-      "description": "A JSON-authored ReAct assistant.",
+      "description": "The permanent Jidoka ReAct assistant.",
       "vsn": 1,
       "schema": {"id": "jidoka/schemas/react-agent-state", "vsn": 1},
       "initial_state": {"$type": "map", "entries": []},
@@ -29,7 +29,7 @@
             "reasoning": {"id": "jido.ai/reasoning/react", "vsn": 1},
             "config": {
               "instructions": "Answer clearly. Use concise Markdown headings, lists, tables, and code blocks when they improve the response.",
-              "model": "openai:gpt-4o-mini",
+              "model": "anthropic:claude-sonnet-4-5",
               "stream": true
             },
             "tools": [

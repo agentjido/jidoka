@@ -3,7 +3,7 @@ defmodule Jidoka.Onboarding do
 
   alias Jidoka.{AIConnections, Accounts}
   alias Jidoka.Accounts.User
-  alias Jidoka.Onboarding.{Access, Domain, Snapshot, State}
+  alias Jidoka.Onboarding.{Access, AgentProvisioner, Domain, Snapshot, State}
 
   @global_id "global"
   @connection_sources [:environment, :stored, :local]
@@ -55,7 +55,8 @@ defmodule Jidoka.Onboarding do
   end
 
   @type error ::
-          :invalid_agent_name
+          :actor_not_ready
+          | :invalid_agent_name
           | :invalid_connection
           | :invalid_transition
           | :owner_required
@@ -208,7 +209,28 @@ defmodule Jidoka.Onboarding do
     end
   end
 
-  @doc "Completes the global workflow and updates the legacy owner audit timestamp."
+  @doc "Provisions the permanent Jido Actor from the verified onboarding decision."
+  @spec provision_agent() :: {:ok, Jidoka.Actors.actor_view()} | {:error, error() | term()}
+  def provision_agent do
+    with {:ok, state} <- current_state(),
+         {:ok, owner} <- owner() do
+      cond do
+        state.phase not in [:provisioning, :complete] ->
+          {:error, :invalid_transition}
+
+        is_nil(owner) ->
+          {:error, :owner_required}
+
+        is_nil(state.connection_verified_at) ->
+          {:error, :invalid_transition}
+
+        true ->
+          AgentProvisioner.provision(state.agent_name, state.connection_model)
+      end
+    end
+  end
+
+  @doc "Completes the global workflow after the permanent Jido Actor is ready."
   @spec complete() :: {:ok, Snapshot.t()} | {:error, error()}
   def complete do
     with {:ok, state} <- current_state(),
@@ -222,8 +244,14 @@ defmodule Jidoka.Onboarding do
           {:error, :owner_required}
 
         state.phase == :provisioning and not is_nil(state.connection_verified_at) ->
-          with {:ok, _owner} <- complete_owner_audit(owner) do
-            update(state, :complete, %{}, owner)
+          with {:ok, _actor} <-
+                 AgentProvisioner.provision(state.agent_name, state.connection_model),
+               true <- AgentProvisioner.ready?(state.agent_name, state.connection_model),
+               {:ok, _owner} <- complete_owner_audit(owner) do
+            complete_state(state, owner)
+          else
+            false -> {:error, :actor_not_ready}
+            {:error, _reason} = error -> error
           end
 
         true ->
@@ -313,6 +341,20 @@ defmodule Jidoka.Onboarding do
     case update_state(state, action, attrs) do
       {:ok, state} -> {:ok, to_snapshot(state, not is_nil(owner))}
       {:error, _reason} -> {:error, :invalid_transition}
+    end
+  end
+
+  defp complete_state(state, owner) do
+    case update_state(state, :complete, %{}) do
+      {:ok, state} ->
+        {:ok, to_snapshot(state, true)}
+
+      {:error, _reason} ->
+        with {:ok, current} <- Ash.get(State, @global_id, domain: Domain, authorize?: false) do
+          if current.phase == :complete,
+            do: {:ok, to_snapshot(current, not is_nil(owner))},
+            else: {:error, :invalid_transition}
+        end
     end
   end
 

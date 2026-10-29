@@ -5,9 +5,9 @@ defmodule Jidoka.SeedsTest do
   alias Jidoka.Actors.{Actor, ActorEvent, Store}
   alias JidokaTest.AshData
 
-  test "Alice, Bob, and Charlie are valid JSON Actor definitions" do
+  test "Alice, Bob, and Jido are valid JSON Actor definitions" do
     assert {:ok, documents} = Seeds.actor_documents()
-    assert Enum.map(documents, & &1["id"]) == ["alice", "bob", "charlie"]
+    assert Enum.map(documents, & &1["id"]) == ["alice", "bob", "jido"]
     assert {:ok, alice} = Seeds.actor_document("alice")
     assert alice == hd(documents)
     assert {:error, :unknown_actor_template} = Seeds.actor_document("missing")
@@ -18,12 +18,12 @@ defmodule Jidoka.SeedsTest do
     end
 
     bob = Enum.find(documents, &(&1["id"] == "bob"))
-    charlie = Enum.find(documents, &(&1["id"] == "charlie"))
+    jido = Enum.find(documents, &(&1["id"] == "jido"))
 
     assert get_in(bob, ["definition", "definition", "routes", Access.at(0), "path"]) ==
              "actor.greet"
 
-    assert get_in(charlie, [
+    assert get_in(jido, [
              "definition",
              "definition",
              "extensions",
@@ -32,7 +32,7 @@ defmodule Jidoka.SeedsTest do
              "reasoning"
            ]) == %{"id" => "jido.ai/reasoning/react", "vsn" => 1}
 
-    assert get_in(charlie, [
+    assert get_in(jido, [
              "definition",
              "definition",
              "extensions",
@@ -42,7 +42,7 @@ defmodule Jidoka.SeedsTest do
              "stream"
            ]) == true
 
-    assert get_in(charlie, [
+    assert get_in(jido, [
              "definition",
              "definition",
              "extensions",
@@ -53,6 +53,22 @@ defmodule Jidoka.SeedsTest do
              %{"id" => "actions/add/v1", "vsn" => 1},
              %{"id" => "actions/multiply/v1", "vsn" => 1}
            ]
+  end
+
+  test "the Jido template injects the selected name and exact model" do
+    assert {:ok, document} = Seeds.jido_document("Anchor", "openai:gpt-5-mini")
+    assert document["id"] == "jido"
+    assert document["name"] == "Anchor"
+
+    assert get_in(document, [
+             "definition",
+             "definition",
+             "extensions",
+             Access.at(0),
+             "data",
+             "config",
+             "model"
+           ]) == "openai:gpt-5-mini"
   end
 
   test "startup import records definition and enable events for missing Actors" do
@@ -109,8 +125,8 @@ defmodule Jidoka.SeedsTest do
              {"alice", "actor.archived"},
              {"bob", "actor.created"},
              {"bob", "actor.enabled"},
-             {"charlie", "actor.created"},
-             {"charlie", "actor.enabled"}
+             {"jido", "actor.created"},
+             {"jido", "actor.enabled"}
            ]
   end
 

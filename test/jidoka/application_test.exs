@@ -15,6 +15,9 @@ defmodule Jidoka.ApplicationTest do
     assert Jidoka.Storage.repo() in children
     assert Enum.at(children, 1) == Jidoka.Credentials.Vault
     assert Enum.at(children, 2) == Jidoka.Storage.repo()
+
+    assert {Startup, startup_options} = Enum.at(children, startup_index)
+    refute startup_options[:load_seeds]
   end
 
   test "startup stops at the first failed stage" do

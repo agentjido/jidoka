@@ -34,7 +34,7 @@ defmodule Jidoka.LibraryTest do
 
   test "the Library decodes the AI example with its provider callback" do
     document =
-      "priv/actors/charlie.json"
+      "priv/actors/jido.json"
       |> File.read!()
       |> Jason.decode!()
 

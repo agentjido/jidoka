@@ -50,7 +50,7 @@ defmodule Jidoka.Application do
 
   defp startup_options do
     [
-      load_seeds: Application.get_env(:jidoka, :load_seeds, true),
+      load_seeds: Application.get_env(:jidoka, :load_seeds, false),
       reconcile_runtime: Application.get_env(:jidoka, :reconcile_runtime, true)
     ]
   end

@@ -733,7 +733,7 @@ defmodule JidokaWeb.ActorWorkbenchLive do
   defp ai_actor?(nil), do: false
   defp ai_actor?(actor), do: Enum.any?(actor.derived.operations, &ai_operation?/1)
 
-  defp lead_actor(actors), do: Enum.find(actors, &(&1.id == "charlie")) || List.first(actors)
+  defp lead_actor(actors), do: Enum.find(actors, &(&1.id == "jido")) || List.first(actors)
 
   defp supporting_actors(actors) do
     case lead_actor(actors) do

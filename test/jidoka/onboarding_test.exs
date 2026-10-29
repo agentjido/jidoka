@@ -3,6 +3,7 @@ defmodule Jidoka.OnboardingTest do
 
   alias Jidoka.Onboarding
   alias Jidoka.Onboarding.{Access, Domain, Snapshot, State}
+  alias Jidoka.Sessions.Session
 
   describe "initialization" do
     test "creates one fixed global state and returns a sanitized snapshot" do
@@ -285,6 +286,110 @@ defmodule Jidoka.OnboardingTest do
     end
   end
 
+  describe "permanent Jido Actor provisioning" do
+    test "completion creates the selected Jido Actor once without a session or checkpoint" do
+      model = "anthropic:claude-sonnet-4-5"
+      assert :ok = prepare_verified_onboarding("Ada", model)
+
+      assert {:ok, %Snapshot{phase: :complete}} = Onboarding.complete()
+      assert {:ok, actor} = Jidoka.get_actor("jido")
+      assert actor.name == "Ada"
+      assert actor.stored.enabled
+      assert actor.stored.activation == :lazy
+
+      assert get_in(actor.stored.document, [
+               "definition",
+               "definition",
+               "extensions",
+               Elixir.Access.at(0),
+               "data",
+               "config",
+               "model"
+             ]) == model
+
+      assert {:ok, events} = Jidoka.actor_event_history("jido")
+      assert Enum.map(events, & &1.event_type) == ["actor.created", "actor.enabled"]
+      assert {:ok, [_definition]} = Jidoka.actor_definition_history("jido")
+      assert Ash.count!(Session, domain: Jidoka.Sessions.Domain, authorize?: false) == 0
+      assert {:ok, []} = Jidoka.Storage.checkpoint_records()
+
+      assert {:ok, %Snapshot{phase: :complete}} = Onboarding.complete()
+      assert {:ok, ^events} = Jidoka.actor_event_history("jido")
+      assert Ash.count!(Session, domain: Jidoka.Sessions.Domain, authorize?: false) == 0
+      assert {:ok, []} = Jidoka.Storage.checkpoint_records()
+    end
+
+    test "a retry enables a matching Actor left by a partial provision" do
+      model = "openai:gpt-5-mini"
+      assert :ok = prepare_verified_onboarding("Jido", model)
+      assert {:ok, document} = Jidoka.Seeds.jido_document("Jido", model)
+      assert {:ok, %{stored: %{enabled: false}}} = Jidoka.create_actor(document)
+
+      assert {:ok, %{stored: %{enabled: true}}} = Onboarding.provision_agent()
+      assert {:ok, %Snapshot{phase: :complete}} = Onboarding.complete()
+
+      assert {:ok, events} = Jidoka.actor_event_history("jido")
+      assert Enum.map(events, & &1.event_type) == ["actor.created", "actor.enabled"]
+      assert {:ok, [_definition]} = Jidoka.actor_definition_history("jido")
+      assert {:ok, []} = Jidoka.Storage.checkpoint_records()
+    end
+
+    test "a stale disabled Jido definition is revised before completion" do
+      model = "openai:gpt-5-mini"
+      assert :ok = prepare_verified_onboarding("Anchor", model)
+      assert {:ok, stale} = Jidoka.Seeds.jido_document("Old name", "openai:gpt-4o-mini")
+      assert {:ok, _actor} = Jidoka.create_actor(stale)
+
+      assert {:ok, %Snapshot{phase: :complete}} = Onboarding.complete()
+      assert {:ok, actor} = Jidoka.get_actor("jido")
+      assert actor.name == "Anchor"
+      assert actor.stored.enabled
+
+      assert get_in(actor.stored.document, [
+               "definition",
+               "definition",
+               "extensions",
+               Elixir.Access.at(0),
+               "data",
+               "config",
+               "model"
+             ]) == model
+
+      assert {:ok, events} = Jidoka.actor_event_history("jido")
+
+      assert Enum.map(events, & &1.event_type) == [
+               "actor.created",
+               "actor.revised",
+               "actor.enabled"
+             ]
+
+      assert {:ok, [_original, _selected]} = Jidoka.actor_definition_history("jido")
+      assert {:ok, []} = Jidoka.Storage.checkpoint_records()
+    end
+
+    test "concurrent completion creates one Jido event stream" do
+      assert :ok = prepare_verified_onboarding("Jido", "openai:gpt-5-mini")
+
+      results =
+        1..4
+        |> Task.async_stream(fn _index -> Onboarding.complete() end,
+          ordered: false,
+          max_concurrency: 4
+        )
+        |> Enum.to_list()
+
+      assert Enum.all?(results, fn
+               {:ok, {:ok, %Snapshot{phase: :complete}}} -> true
+               _other -> false
+             end)
+
+      assert {:ok, events} = Jidoka.actor_event_history("jido")
+      assert Enum.map(events, & &1.event_type) == ["actor.created", "actor.enabled"]
+      assert {:ok, [_definition]} = Jidoka.actor_definition_history("jido")
+      assert {:ok, []} = Jidoka.Storage.checkpoint_records()
+    end
+  end
+
   test "serialized coordinator state has no secret or raw scan fields" do
     secret = "u1-unique-secret-value"
 
@@ -342,5 +447,24 @@ defmodule Jidoka.OnboardingTest do
       end
 
     AshAuthentication.Strategy.action(strategy, :register, params)
+  end
+
+  defp prepare_verified_onboarding(name, model) do
+    with {:ok, _snapshot} <- Onboarding.start(name),
+         {:ok, _snapshot} <-
+           Onboarding.record_scan(%{
+             source: :environment,
+             provider: model |> String.split(":", parts: 2) |> hd(),
+             model: model
+           }),
+         {:ok, _owner} <- register_owner(),
+         {:ok, _snapshot} <- Onboarding.reconcile_owner(),
+         {:ok, _snapshot} <-
+           Onboarding.verify_connection(
+             available_models: fn _opts -> [model] end,
+             probe: fn ^model -> :ok end
+           ) do
+      :ok
+    end
   end
 end

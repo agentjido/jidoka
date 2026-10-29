@@ -54,6 +54,32 @@ defmodule Jidoka.Seeds do
 
   def actor_document(_id, _opts), do: {:error, :unknown_actor_template}
 
+  @doc "Builds the permanent Jido Actor document with the selected name and model."
+  @spec jido_document(String.t(), String.t()) :: {:ok, map()} | {:error, term()}
+  def jido_document(name, model) when is_binary(name) and is_binary(model) do
+    with {:ok, document} <- actor_document("jido") do
+      document =
+        document
+        |> Map.put("name", name)
+        |> put_in(
+          [
+            "definition",
+            "definition",
+            "extensions",
+            Access.at(0),
+            "data",
+            "config",
+            "model"
+          ],
+          model
+        )
+
+      Actors.validate(document)
+    end
+  end
+
+  def jido_document(_name, _model), do: {:error, :invalid_jido_actor_configuration}
+
   defp paths(opts) do
     case Keyword.get(opts, :paths) do
       nil -> Path.wildcard(Path.join([priv_dir(), "actors", "*.json"]))
