@@ -306,6 +306,11 @@ defmodule Jidoka.OnboardingTest do
                model: model
              }
 
+      assert result.models == [
+               %{id: "openai:gpt-5-mini", provider: "openai", source: :stored},
+               %{id: model, provider: "anthropic", source: :environment}
+             ]
+
       assert {:ok, _user} = register_owner()
       assert {:ok, %Snapshot{phase: :provisioning}} = Onboarding.snapshot()
 
@@ -366,6 +371,29 @@ defmodule Jidoka.OnboardingTest do
       assert {:ok, %Snapshot{phase: :complete}} = Onboarding.complete()
     end
 
+    test "the owner can choose another model before verification" do
+      assert {:ok, _snapshot} = Onboarding.start("Jido")
+
+      assert {:ok, _snapshot} =
+               Onboarding.record_scan(%{
+                 source: :environment,
+                 provider: "anthropic",
+                 model: "anthropic:claude-sonnet-4-5"
+               })
+
+      assert {:ok, _user} = register_owner()
+      assert {:ok, %Snapshot{phase: :provisioning}} = Onboarding.snapshot()
+
+      replacement = %{
+        source: :stored,
+        provider: "openai",
+        model: "openai:gpt-5-mini"
+      }
+
+      assert {:ok, %Snapshot{phase: :provisioning, connection: ^replacement}} =
+               Onboarding.select_connection(replacement)
+    end
+
     test "concurrent verification probes the selected model once" do
       parent = self()
       model = "openai:gpt-5-mini"
@@ -408,7 +436,7 @@ defmodule Jidoka.OnboardingTest do
       assert get_in(actor.stored.document, [
                "definition",
                "definition",
-               "extensions",
+               "plugins",
                Elixir.Access.at(0),
                "data",
                "config",
@@ -456,7 +484,7 @@ defmodule Jidoka.OnboardingTest do
       assert get_in(actor.stored.document, [
                "definition",
                "definition",
-               "extensions",
+               "plugins",
                Elixir.Access.at(0),
                "data",
                "config",

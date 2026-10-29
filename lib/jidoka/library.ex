@@ -3,7 +3,7 @@ defmodule Jidoka.Library do
   Owns the trusted, dynamic capability library for data-defined Actors.
 
   Stable references select approved Agents, Actions, schemas, flows,
-  extensions, and values. The Library is add-only while the application runs,
+  Plugins, and values. The Library is add-only while the application runs,
   so accepted Actor documents keep their meaning.
 
   Generated JSON can use Library references. Only trusted application code can
@@ -28,7 +28,7 @@ defmodule Jidoka.Library do
     {"actions/reset-counter/v1", 1} => {:action, Jidoka.Actions.ResetCounter},
     {"jidoka/keys/amount", 1} => {:atom, :amount},
     {"jidoka/keys/data", 1} => {:atom, :data},
-    {"jido.ai/agent", 1} => {:extension, Jido.AI.Agent.Extension},
+    {"jido.ai/agent", 1} => {:plugin, Jido.AI.Agent.Plugin},
     {"jido.ai/reasoning/react", 1} => {:flow, Jido.AI.Reasoning.ReAct},
     {"jidoka/schemas/counter-state", 1} => {:schema, Counter.definition().schema},
     {"jidoka/schemas/greeter-state", 1} => {:schema, Greeter.definition().schema},
@@ -300,7 +300,7 @@ defmodule Jidoka.Library do
   defp load_targets(entries) do
     Enum.reduce_while(entries, :ok, fn
       {reference, {kind, target}}, :ok
-      when kind in [:action, :agent, :extension, :flow, :plugin] and is_atom(target) ->
+      when kind in [:action, :agent, :flow, :plugin] and is_atom(target) ->
         case Code.ensure_loaded(target) do
           {:module, ^target} -> {:cont, :ok}
           {:error, reason} -> {:halt, {:error, {:library_target_unavailable, reference, reason}}}
@@ -352,9 +352,9 @@ defmodule Jidoka.Library do
     kind, reason -> {:error, {:agent_definition_failure, kind, reason}}
   end
 
-  defp validate_target(kind, target) when kind in [:extension, :plugin] do
-    case Jido.Agent.Extension.provider(target) do
-      {:ok, ^target} -> :ok
+  defp validate_target(:plugin, target) do
+    case Jido.Plugin.Normalizer.normalize_all([target]) do
+      {:ok, [_spec]} -> :ok
       {:error, reason} -> {:error, reason}
     end
   end

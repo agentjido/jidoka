@@ -60,6 +60,7 @@ config :jidoka,
     Jidoka.Credentials.Domain,
     Jidoka.Onboarding.Domain,
     Jidoka.Sessions.Domain,
+    Jidoka.Settings.Domain,
     Jidoka.Storage
   ],
   ecto_repos: [storage.repo],
@@ -77,10 +78,10 @@ config :ash, default_string_length_count: :codepoints
 config :jido_ai,
   model_aliases: %{
     fast: "anthropic:claude-haiku-4-5",
-    capable: "anthropic:claude-sonnet-4-5",
-    thinking: "anthropic:claude-sonnet-4-5",
-    reasoning: "anthropic:claude-sonnet-4-5",
-    planning: "anthropic:claude-sonnet-4-5",
+    capable: "openai:gpt-6.1-sol",
+    thinking: "openai:gpt-6.1-sol",
+    reasoning: "openai:gpt-6.1-sol",
+    planning: "openai:gpt-6.1-sol",
     image: "openai:gpt-image-1",
     embedding: "openai:text-embedding-3-small"
   }

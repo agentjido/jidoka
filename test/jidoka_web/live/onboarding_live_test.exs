@@ -9,11 +9,22 @@ defmodule JidokaWeb.OnboardingLiveTest do
   @moduletag authenticated: false
   @model "openai:gpt-5-mini"
 
+  defmodule NotifyingDetector do
+    @behaviour Jidoka.AIConnections
+
+    @impl true
+    def scan do
+      send(Application.fetch_env!(:jidoka, :onboarding_test_pid), :onboarding_scan_started)
+      %{harnesses: [], local_llms: []}
+    end
+  end
+
   setup do
     original = %{
       detector: Application.get_env(:jidoka, :ai_connection_detector),
       scan: Application.get_env(:jidoka, :ai_connection_scan),
       scan_options: Application.get_env(:jidoka, :onboarding_scan_options),
+      minimum_scan_time: Application.get_env(:jidoka, :onboarding_minimum_scan_time),
       verify_options: Application.get_env(:jidoka, :onboarding_verify_options)
     }
 
@@ -21,6 +32,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
     Application.put_env(:jidoka, :ai_connection_scan, %{harnesses: [], local_llms: []})
     set_scan_models([])
     set_probe(:ok)
+    Application.put_env(:jidoka, :onboarding_minimum_scan_time, 0)
 
     providers = Credentials.providers()
 
@@ -42,6 +54,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
       restore_app_env(:ai_connection_detector, original.detector)
       restore_app_env(:ai_connection_scan, original.scan)
       restore_app_env(:onboarding_scan_options, original.scan_options)
+      restore_app_env(:onboarding_minimum_scan_time, original.minimum_scan_time)
       restore_app_env(:onboarding_verify_options, original.verify_options)
       Enum.each(original_environment, fn {name, value} -> restore_system_env(name, value) end)
 
@@ -77,17 +90,33 @@ defmodule JidokaWeb.OnboardingLiveTest do
     assert has_element?(view, "#onboarding-workbench")
     assert has_element?(view, "#guide-agent-jido", "Ada")
 
-    assert has_element?(view, "#system-scan-running", "Scanning this system") or
-             has_element?(view, "#owner-access-required", "Register owner")
+    assert has_element?(view, "#system-scan-running", "Building your starting loadout") or
+             has_element?(view, "#owner-access-required", "Create owner account")
 
     assert has_element?(view, ".jidoka-guide-composer input[disabled]")
 
     render_async(view)
 
-    assert has_element?(view, "#owner-access-required", "Register owner")
+    assert has_element?(view, "#owner-access-required", "Create owner account")
     assert {:ok, snapshot} = Onboarding.snapshot()
     assert snapshot.agent_name == "Ada"
     assert snapshot.phase == :owner_required
+  end
+
+  test "holds the scan scene long enough to show the discovery sequence", %{conn: conn} do
+    Application.put_env(:jidoka, :onboarding_minimum_scan_time, 80)
+
+    {:ok, view, _html} = live(conn, ~p"/")
+    start_agent(view)
+    render_async(view)
+
+    assert has_element?(view, "#system-scan-running", "Probe local model servers")
+    refute has_element?(view, "#owner-access-required")
+
+    Process.sleep(100)
+    render(view)
+
+    assert has_element?(view, "#owner-access-required", "Create owner account")
   end
 
   test "shows sanitized findings and never renders raw scan output", %{conn: conn} do
@@ -117,16 +146,35 @@ defmodule JidokaWeb.OnboardingLiveTest do
   end
 
   test "shows the normalized model recommendation before owner registration", %{conn: conn} do
+    System.put_env("OPENAI_API_KEY", "environment-openai-key")
     set_scan_models([@model])
 
     {:ok, view, _html} = live(conn, ~p"/")
     start_agent(view)
     render_async(view)
 
-    assert has_element?(view, "#model-recommendation", "recommend this compatible model")
+    assert has_element?(view, "#compatible-models", "1 compatible model")
+    assert has_element?(view, "#compatible-models", @model)
+    assert has_element?(view, "#compatible-models", "Provider key from the process environment")
+    assert has_element?(view, "#model-recommendation", "My recommendation is")
     assert has_element?(view, "#model-recommendation", @model)
-    assert has_element?(view, "#owner-auth-action[href='/register']", "Register owner")
+    assert has_element?(view, "#model-recommendation", "configured capable-model preference")
+    assert has_element?(view, "#environment-key-policy", "will not copy them automatically")
+    assert has_element?(view, "#finding-group-providers", "Process environment")
+    assert has_element?(view, "#owner-auth-action[href='/register']", "Create owner account")
+    refute has_element?(view, "#owner-auth-action[data-phx-link]")
     refute has_element?(view, "#provider-key-form")
+  end
+
+  test "keeps the completed scan visible after a remount", %{conn: conn} do
+    assert :ok = prepare_selected_model("Resume", @model)
+
+    {:ok, view, _html} = live(conn, ~p"/")
+
+    assert has_element?(view, "#system-scan-summary", "detailed report was transient")
+    assert has_element?(view, "#model-recommendation", @model)
+    assert has_element?(view, "#model-recommendation", "required chat, tool-use, and streaming")
+    refute has_element?(view, "#system-scan-findings")
   end
 
   test "resumes a scan that was interrupted after the guide started", %{conn: conn} do
@@ -161,6 +209,20 @@ defmodule JidokaWeb.OnboardingLiveTest do
 
     assert has_element?(view, "#guide-agent-jido", "Retry")
     assert has_element?(view, "#owner-access-required")
+  end
+
+  test "does not scan before the durable onboarding workflow starts", %{conn: conn} do
+    Application.put_env(:jidoka, :ai_connection_detector, NotifyingDetector)
+    Application.put_env(:jidoka, :onboarding_test_pid, self())
+    on_exit(fn -> Application.delete_env(:jidoka, :onboarding_test_pid) end)
+
+    {:ok, view, _html} = live(conn, ~p"/")
+
+    render_hook(view, "retry-scan", %{})
+
+    refute_receive :onboarding_scan_started, 100
+    assert has_element?(view, "#start-agent")
+    refute has_element?(view, "#start-agent-error")
   end
 
   test "lets only the signed-in owner enter an encrypted provider key", %{conn: conn} do
@@ -224,9 +286,14 @@ defmodule JidokaWeb.OnboardingLiveTest do
   test "retries a failed bounded probe and hands off to Jido", %{conn: conn} do
     assert :ok = prepare_selected_model("Anchor", @model)
     conn = log_in_incomplete_owner(conn)
+    set_scan_models([@model])
     set_probe({:error, :rate_limited})
 
     {:ok, view, _html} = live(conn, ~p"/")
+    render_async(view)
+
+    assert has_element?(view, "#start-recommended-model", "Start with this model")
+    view |> element("#start-recommended-model") |> render_click()
     render_async(view)
 
     assert has_element?(view, "#workflow-error", "rate limited")
@@ -241,6 +308,26 @@ defmodule JidokaWeb.OnboardingLiveTest do
     assert actor.name == "Anchor"
   end
 
+  test "the owner can import all environment keys into the vault", %{conn: conn} do
+    key = "environment-openai-import"
+    System.put_env("OPENAI_API_KEY", key)
+    assert :ok = prepare_selected_model("Vault", @model)
+    conn = log_in_incomplete_owner(conn)
+    set_scan_models([@model])
+
+    {:ok, view, _html} = live(conn, ~p"/")
+    render_async(view)
+
+    assert has_element?(view, "#import-environment-keys", "Import all")
+    view |> element("#import-environment-keys") |> render_click()
+
+    assert has_element?(view, "#environment-key-policy", "Imported 1 key")
+
+    System.delete_env("OPENAI_API_KEY")
+    assert :ok = Credentials.sync()
+    assert {:ok, ^key, :application} = ReqLLM.Keys.get(:openai)
+  end
+
   test "completed setup sends the first-run entry to the product", %{conn: conn} do
     conn = JidokaWeb.ConnCase.register_and_log_in_user(conn)
 
@@ -248,13 +335,13 @@ defmodule JidokaWeb.OnboardingLiveTest do
     assert path == ~p"/actors"
   end
 
-  test "the guided shell includes responsive rail, chat, and workspace regions", %{conn: conn} do
+  test "the guided shell includes the rail and full-width chat", %{conn: conn} do
     assert {:ok, _snapshot} = Onboarding.start("Jido")
     {:ok, view, _html} = live(conn, ~p"/")
 
     assert has_element?(view, "#onboarding-agent-rail")
     assert has_element?(view, "#onboarding-conversation-pane")
-    assert has_element?(view, "#onboarding-workspace")
+    refute has_element?(view, "#onboarding-workspace")
     assert has_element?(view, "#onboarding-send-button[disabled]")
   end
 

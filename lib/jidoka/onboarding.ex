@@ -45,12 +45,13 @@ defmodule Jidoka.Onboarding do
   defmodule ScanResult do
     @moduledoc "A transient, display-safe result from the deterministic system scan."
 
-    @enforce_keys [:snapshot, :findings, :recommendation]
-    defstruct [:snapshot, :findings, :recommendation]
+    @enforce_keys [:snapshot, :findings, :models, :recommendation]
+    defstruct [:snapshot, :findings, :models, :recommendation]
 
     @type t :: %__MODULE__{
             snapshot: Snapshot.t(),
             findings: [AIConnections.Assessment.finding()],
+            models: [AIConnections.Assessment.model()],
             recommendation: AIConnections.Assessment.recommendation() | nil
           }
   end
@@ -122,6 +123,7 @@ defmodule Jidoka.Onboarding do
        %ScanResult{
          snapshot: snapshot,
          findings: assessment.findings,
+         models: assessment.models,
          recommendation: assessment.recommendation
        }}
     end
@@ -181,6 +183,20 @@ defmodule Jidoka.Onboarding do
           update(
             state,
             :select_connection,
+            connection_attributes(connection),
+            owner,
+            fn current ->
+              same_connection?(current, connection)
+            end
+          )
+
+        state.phase == :provisioning and is_nil(owner) ->
+          {:error, :owner_required}
+
+        state.phase == :provisioning and is_nil(state.connection_verified_at) ->
+          update(
+            state,
+            :choose_connection,
             connection_attributes(connection),
             owner,
             fn current ->

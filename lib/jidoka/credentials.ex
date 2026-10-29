@@ -68,6 +68,30 @@ defmodule Jidoka.Credentials do
     end
   end
 
+  @doc "Copies all supported process-environment keys into the encrypted Jidoka vault."
+  @spec import_environment() ::
+          {:ok, [provider()]} | {:error, {:import_failed, provider(), term(), [provider()]}}
+  def import_environment do
+    statuses()
+    |> Enum.filter(&(&1.source == :environment))
+    |> Enum.reduce_while({:ok, []}, fn provider, {:ok, imported} ->
+      with {:ok, api_key, :system} <- ReqLLM.Keys.get(provider.id),
+           :ok <- put(provider.id, api_key) do
+        {:cont, {:ok, [provider.id | imported]}}
+      else
+        {:error, reason} ->
+          {:halt, {:error, {:import_failed, provider.id, reason, Enum.reverse(imported)}}}
+
+        unexpected ->
+          {:halt, {:error, {:import_failed, provider.id, unexpected, Enum.reverse(imported)}}}
+      end
+    end)
+    |> case do
+      {:ok, imported} -> {:ok, Enum.reverse(imported)}
+      {:error, _reason} = error -> error
+    end
+  end
+
   @spec delete(provider()) :: :ok | {:error, term()}
   def delete(provider) when is_atom(provider) do
     with :ok <- validate_provider(provider),

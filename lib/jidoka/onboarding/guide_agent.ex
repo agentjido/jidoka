@@ -9,7 +9,6 @@ defmodule Jidoka.Onboarding.GuideAgent do
 
   alias Jidoka.Onboarding.Snapshot
 
-  @version 1
   @activities [:idle, :scanning, :finishing]
   @errors [
     :state_unavailable,
@@ -50,7 +49,7 @@ defmodule Jidoka.Onboarding.GuideAgent do
           | :connection_incompatible
           | :connection_unavailable
   @type event ::
-          :reconcile
+          :connection_reset
           | :scan_started
           | :scan_succeeded
           | :scan_failed
@@ -136,11 +135,11 @@ defmodule Jidoka.Onboarding.GuideAgent do
   end
 
   use Jido.Agent,
-    id: "jidoka/onboarding/guide",
-    vsn: 1,
     name: "jidoka_onboarding_guide",
     description: "Guides the owner through first-run setup.",
-    extensions: [Jido.Plugin.FSM]
+    id: "jidoka/onboarding/guide",
+    vsn: 1,
+    plugins: [{Jido.Agent.Plugin.FSM, %{definition_vsn: 1}}]
 
   state do
     schema(
@@ -152,13 +151,18 @@ defmodule Jidoka.Onboarding.GuideAgent do
   end
 
   state_machine do
-    version(@version)
     initial(:idle)
     terminal(:ready)
 
     transition(:start_scan, from: :idle, route: :start_scan, to: :scanning)
     transition(:retry_scan, from: :scanning, route: :retry_scan, to: :scanning)
     transition(:rescan, from: :connection_setup, route: :rescan, to: :scanning)
+
+    transition(:refresh_models,
+      from: :model_verification,
+      route: :refresh_models,
+      to: :scanning
+    )
 
     transition(:require_owner,
       from: :scanning,
@@ -208,6 +212,7 @@ defmodule Jidoka.Onboarding.GuideAgent do
     route(@signals.scan_started, BeginScan, as: :start_scan)
     route(@signals.scan_started, BeginScan, as: :retry_scan)
     route(@signals.scan_started, BeginScan, as: :rescan)
+    route(@signals.scan_started, BeginScan, as: :refresh_models)
     route(@signals.scan_owner_required, FinishWork, as: :require_owner)
     route(@signals.scan_connection_required, FinishWork, as: :require_connection)
     route(@signals.scan_provisioning, FinishWork, as: :verify_model)
@@ -226,7 +231,7 @@ defmodule Jidoka.Onboarding.GuideAgent do
     id = Keyword.get(opts, :id, "global-onboarding-guide")
 
     state = %{
-      fsm: %{version: @version, current: scene_for(snapshot)},
+      fsm: %{current: scene_for(snapshot)},
       activity: Keyword.get(opts, :activity, :idle),
       error: Keyword.get(opts, :error)
     }
@@ -262,9 +267,6 @@ defmodule Jidoka.Onboarding.GuideAgent do
 
   defp signal_type(:scan_succeeded, %{phase: :complete}),
     do: {:ok, @signals.scan_completed}
-
-  defp signal_type(:reconcile, %{phase: :connection_required}),
-    do: {:ok, @signals.connection_reset}
 
   defp signal_type(event, _data) do
     case Map.fetch(@signals, event) do

@@ -8,6 +8,8 @@ defmodule JidokaWeb.OnboardingLive do
   alias Jidoka.{Credentials, Onboarding}
   alias Jidoka.Onboarding.{Access, GuideAgent, ScanResult, Snapshot}
 
+  @minimum_scan_time 2_400
+
   @impl true
   def mount(_params, _session, socket) do
     case Onboarding.snapshot() do
@@ -63,6 +65,49 @@ defmodule JidokaWeb.OnboardingLive do
     if owner_authorized?(socket), do: {:noreply, start_finish(socket)}, else: denied(socket)
   end
 
+  def handle_event("import-environment-keys", _params, socket) do
+    if owner_authorized?(socket) do
+      case Credentials.import_environment() do
+        {:ok, imported} ->
+          {:noreply,
+           socket
+           |> assign(:vault_imported_count, length(imported))
+           |> load_providers("")
+           |> put_flash(:info, imported_keys_message(imported))}
+
+        {:error, _reason} ->
+          {:noreply, put_flash(socket, :error, "Jidoka could not import all environment keys.")}
+      end
+    else
+      denied(socket)
+    end
+  end
+
+  def handle_event("choose-model", %{"model" => model_id}, socket) do
+    with true <- owner_authorized?(socket),
+         %{} = model <- scan_model(socket.assigns.scan_result, model_id),
+         {:ok, snapshot} <-
+           Onboarding.select_connection(%{
+             source: model.source,
+             provider: model.provider,
+             model: model.id
+           }) do
+      {:noreply,
+       socket
+       |> assign(:snapshot, snapshot)
+       |> start_finish()}
+    else
+      false ->
+        denied(socket)
+
+      nil ->
+        {:noreply, put_flash(socket, :error, "Choose a model from this system scan.")}
+
+      {:error, _reason} ->
+        {:noreply, put_flash(socket, :error, "Jidoka could not select this model.")}
+    end
+  end
+
   def handle_event("change-provider", _params, socket) do
     if owner_authorized?(socket) do
       case Onboarding.reset_connection() do
@@ -71,7 +116,7 @@ defmodule JidokaWeb.OnboardingLive do
            socket
            |> assign(:snapshot, snapshot)
            |> assign(:selected_provider, nil)
-           |> reconcile_guide(snapshot)
+           |> apply_guide_transition(:connection_reset)
            |> refresh_access()
            |> load_providers("")}
 
@@ -149,35 +194,19 @@ defmodule JidokaWeb.OnboardingLive do
   end
 
   @impl true
-  def handle_async(:scan_system, {:ok, {:ok, %ScanResult{} = result}}, socket) do
-    socket =
-      socket
-      |> assign(:snapshot, result.snapshot)
-      |> assign(:scan_result, result)
-      |> transition_guide(:scan_succeeded, %{phase: result.snapshot.phase})
-      |> refresh_access()
-      |> load_providers("")
-
-    {:noreply, maybe_finish(socket)}
-  end
-
-  def handle_async(:scan_system, {:ok, {:error, _reason}}, socket) do
-    {:noreply,
-     socket
-     |> transition_guide(:scan_failed)}
+  def handle_async(:scan_system, {:ok, {token, outcome}}, socket) do
+    {:noreply, defer_scan_outcome(socket, token, outcome)}
   end
 
   def handle_async(:scan_system, {:exit, _reason}, socket) do
-    {:noreply,
-     socket
-     |> transition_guide(:scan_failed)}
+    {:noreply, defer_scan_outcome(socket, socket.assigns.scan_token, {:error, :scan_failed})}
   end
 
   def handle_async(:finish_setup, {:ok, {:ok, %Snapshot{} = snapshot}}, socket) do
     {:noreply,
      socket
      |> assign(:snapshot, snapshot)
-     |> transition_guide(:completed)
+     |> apply_guide_transition(:completed)
      |> push_navigate(to: ~p"/")}
   end
 
@@ -186,20 +215,25 @@ defmodule JidokaWeb.OnboardingLive do
 
     {:noreply,
      socket
-     |> transition_guide(:finish_failed, %{error: error})}
+     |> apply_guide_transition(:finish_failed, %{error: error})}
   end
 
   def handle_async(:finish_setup, {:exit, _reason}, socket) do
     {:noreply,
      socket
-     |> transition_guide(:finish_failed, %{error: :connection_unavailable})}
+     |> apply_guide_transition(:finish_failed, %{error: :connection_unavailable})}
+  end
+
+  @impl true
+  def handle_info({:present_scan_outcome, token, outcome}, socket) do
+    {:noreply, present_scan_outcome(socket, token, outcome)}
   end
 
   defp resume_workflow(socket) do
     if connected?(socket) do
       case socket.assigns.snapshot do
         %Snapshot{phase: :welcome, started_at: %DateTime{}} -> start_scan(socket)
-        %Snapshot{phase: :provisioning} -> maybe_finish(socket)
+        %Snapshot{phase: :provisioning} -> start_scan(socket)
         _snapshot -> socket
       end
     else
@@ -207,22 +241,22 @@ defmodule JidokaWeb.OnboardingLive do
     end
   end
 
-  defp start_scan(socket) do
+  defp start_scan(%{assigns: %{snapshot: %Snapshot{started_at: %DateTime{}}}} = socket) do
+    token = System.unique_integer([:positive, :monotonic])
+
     socket
-    |> transition_guide(:scan_started)
-    |> start_async(:scan_system, fn -> Onboarding.scan(scan_options()) end)
+    |> assign(:scan_started_at, System.monotonic_time(:millisecond))
+    |> assign(:scan_token, token)
+    |> assign(:scan_result, nil)
+    |> start_guide_async(:scan_started, :scan_system, fn ->
+      {token, Onboarding.scan(scan_options())}
+    end)
   end
 
-  defp maybe_finish(%{assigns: %{snapshot: %Snapshot{phase: :provisioning}}} = socket) do
-    if owner_authorized?(socket), do: start_finish(socket), else: socket
-  end
-
-  defp maybe_finish(socket), do: socket
+  defp start_scan(socket), do: socket
 
   defp start_finish(socket) do
-    socket
-    |> transition_guide(:finish_started)
-    |> start_async(:finish_setup, fn ->
+    start_guide_async(socket, :finish_started, :finish_setup, fn ->
       with {:ok, _snapshot} <- Onboarding.verify_connection(verify_options()) do
         Onboarding.complete()
       end
@@ -240,7 +274,11 @@ defmodule JidokaWeb.OnboardingLive do
   end
 
   defp load_providers(%{assigns: %{owner?: false}} = socket, _query) do
-    assign(socket, :provider_results, [])
+    statuses = Credentials.statuses()
+
+    socket
+    |> assign(:environment_provider_count, environment_provider_count(statuses))
+    |> assign(:provider_results, [])
   end
 
   defp load_providers(socket, query) do
@@ -252,7 +290,9 @@ defmodule JidokaWeb.OnboardingLive do
       |> Enum.filter(&matches?(&1, normalized_query))
       |> Enum.take(if(normalized_query == "", do: 6, else: 8))
 
-    assign(socket, :provider_results, results)
+    socket
+    |> assign(:environment_provider_count, environment_provider_count(providers))
+    |> assign(:provider_results, results)
   end
 
   defp matches?(provider, ""), do: provider.preferred
@@ -262,8 +302,29 @@ defmodule JidokaWeb.OnboardingLive do
       provider.id |> Atom.to_string() |> String.contains?(query)
   end
 
+  defp environment_provider_count(providers) do
+    Enum.count(providers, &(&1.source == :environment))
+  end
+
+  defp scan_model(%ScanResult{models: models}, model_id) do
+    Enum.find(models, &(&1.id == model_id))
+  end
+
+  defp scan_model(_scan_result, _model_id), do: nil
+
+  defp imported_keys_message([]), do: "No environment keys needed import."
+  defp imported_keys_message([_provider]), do: "Imported 1 key into the encrypted Jidoka vault."
+
+  defp imported_keys_message(providers) do
+    "Imported #{length(providers)} keys into the encrypted Jidoka vault."
+  end
+
   defp scan_options, do: Application.get_env(:jidoka, :onboarding_scan_options, [])
   defp verify_options, do: Application.get_env(:jidoka, :onboarding_verify_options, [])
+
+  defp minimum_scan_time do
+    Application.get_env(:jidoka, :onboarding_minimum_scan_time, @minimum_scan_time)
+  end
 
   defp assign_initial_state(socket, snapshot) do
     {:ok, guide_agent} = GuideAgent.from_snapshot(snapshot)
@@ -272,6 +333,10 @@ defmodule JidokaWeb.OnboardingLive do
     |> assign(:page_title, "Start your agent")
     |> assign(:snapshot, snapshot)
     |> assign(:scan_result, nil)
+    |> assign(:scan_started_at, nil)
+    |> assign(:scan_token, nil)
+    |> assign(:environment_provider_count, 0)
+    |> assign(:vault_imported_count, nil)
     |> assign(:selected_provider, nil)
     |> assign(:agent_form, agent_form(snapshot.agent_name))
     |> assign(:search_form, search_form())
@@ -279,23 +344,62 @@ defmodule JidokaWeb.OnboardingLive do
     |> put_guide(guide_agent)
   end
 
-  defp reconcile_guide(socket, %Snapshot{} = snapshot) do
-    transition_guide(socket, :reconcile, %{phase: snapshot.phase})
+  defp start_guide_async(socket, event, name, function) do
+    case transition_guide(socket, event) do
+      {:ok, socket} -> start_async(socket, name, function)
+      {:error, socket} -> socket
+    end
+  end
+
+  defp defer_scan_outcome(socket, token, outcome) do
+    elapsed = System.monotonic_time(:millisecond) - socket.assigns.scan_started_at
+    delay = max(minimum_scan_time() - elapsed, 0)
+
+    if delay == 0 do
+      present_scan_outcome(socket, token, outcome)
+    else
+      Process.send_after(self(), {:present_scan_outcome, token, outcome}, delay)
+      socket
+    end
+  end
+
+  defp present_scan_outcome(%{assigns: %{scan_token: token}} = socket, token, outcome) do
+    case outcome do
+      {:ok, %ScanResult{} = result} ->
+        socket
+        |> assign(:snapshot, result.snapshot)
+        |> assign(:scan_result, result)
+        |> apply_guide_transition(:scan_succeeded, %{phase: result.snapshot.phase})
+        |> refresh_access()
+        |> load_providers("")
+
+      {:error, _reason} ->
+        apply_guide_transition(socket, :scan_failed)
+    end
+  end
+
+  defp present_scan_outcome(socket, _stale_token, _outcome), do: socket
+
+  defp apply_guide_transition(socket, event, data \\ %{}) do
+    {_result, socket} = transition_guide(socket, event, data)
+    socket
   end
 
   defp transition_guide(socket, event, data \\ %{}) do
     case GuideAgent.transition(socket.assigns.guide_agent, event, data) do
       {:ok, guide_agent, []} ->
-        put_guide(socket, guide_agent)
+        {:ok, put_guide(socket, guide_agent)}
 
       {:error, reason} ->
         Logger.error("Onboarding guide transition failed: #{inspect(reason)}")
-        set_guide_error(socket, :state_unavailable)
+        {:error, set_guide_error(socket, :state_unavailable)}
     end
   end
 
   defp set_guide_error(socket, error) do
-    case Jido.Agent.set(socket.assigns.guide_agent, activity: :idle, error: error) do
+    opts = [id: socket.assigns.guide_agent.id, error: error]
+
+    case GuideAgent.from_snapshot(socket.assigns.snapshot, opts) do
       {:ok, guide_agent} -> put_guide(socket, guide_agent)
       {:error, _reason} -> socket
     end
@@ -352,8 +456,12 @@ defmodule JidokaWeb.OnboardingLive do
 
     %{
       id: "providers",
-      title: "#{count} #{plural(count, "provider")} ready",
-      detail: summary_names(findings)
+      title: "#{count} #{plural(count, "provider connection")}",
+      detail: "Keys stay in their current source until the owner approves an import.",
+      items:
+        Enum.map(findings, fn finding ->
+          %{name: finding.name, detail: provider_source_text(finding.source)}
+        end)
     }
   end
 
@@ -363,7 +471,11 @@ defmodule JidokaWeb.OnboardingLive do
     %{
       id: "harnesses",
       title: "#{count} coding #{plural(count, "harness", "harnesses")} detected",
-      detail: summary_names(findings)
+      detail: "Checked installed coding harnesses. These are tools, not direct chat models.",
+      items:
+        Enum.map(findings, fn finding ->
+          %{name: finding.name, detail: harness_status_text(finding.status)}
+        end)
     }
   end
 
@@ -374,7 +486,11 @@ defmodule JidokaWeb.OnboardingLive do
     %{
       id: "local-models",
       title: local_model_title(model_count),
-      detail: summary_names(if(ready == [], do: findings, else: ready))
+      detail: "Checked local model endpoints on this computer.",
+      items:
+        Enum.map(findings, fn finding ->
+          %{name: finding.name, detail: local_model_status_text(finding)}
+        end)
     }
   end
 
@@ -382,15 +498,34 @@ defmodule JidokaWeb.OnboardingLive do
   defp local_model_title(1), do: "1 local model found"
   defp local_model_title(count), do: "#{count} local models found"
 
-  defp summary_names(findings) do
-    names = Enum.map(findings, & &1.name)
-    shown = names |> Enum.take(3) |> Enum.join(", ")
+  defp provider_source_text(:stored), do: "Jidoka vault"
+  defp provider_source_text(:environment), do: "Process environment"
+  defp provider_source_text(_source), do: "Provider configuration detected"
 
-    case length(names) - 3 do
-      remaining when remaining > 0 -> "#{shown}, +#{remaining} more"
-      _remaining -> shown
-    end
-  end
+  defp harness_status_text(:ready), do: "Installed and ready"
+  defp harness_status_text(:detected), do: "Installed, but not ready"
+  defp harness_status_text(_status), do: "Detected"
+
+  defp local_model_status_text(%{status: :ready, model_count: 1}),
+    do: "Answered with 1 model"
+
+  defp local_model_status_text(%{status: :ready, model_count: count}),
+    do: "Answered with #{count} models"
+
+  defp local_model_status_text(_finding), do: "No model endpoint answered"
+
+  defp shown_models(models), do: Enum.take(models, 8)
+  defp hidden_model_count(models), do: max(length(models) - 8, 0)
+
+  defp model_source_text(:stored), do: "Saved encrypted provider key"
+  defp model_source_text(:environment), do: "Provider key from the process environment"
+  defp model_source_text(:local), do: "Local model server"
+
+  defp recommendation_reason_text(:capable_alias),
+    do: "It matches the configured capable-model preference."
+
+  defp recommendation_reason_text(:provider_preference),
+    do: "It is the highest-priority compatible model available."
 
   defp plural(1, singular, _plural), do: singular
   defp plural(_count, _singular, plural), do: plural

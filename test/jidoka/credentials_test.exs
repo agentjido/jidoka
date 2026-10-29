@@ -81,6 +81,38 @@ defmodule Jidoka.CredentialsTest do
              Enum.find(Credentials.statuses(), &(&1.id == :groq))
   end
 
+  test "imports process environment keys into the encrypted vault" do
+    openai = "environment-openai-key"
+    groq = "environment-groq-key"
+    System.put_env("OPENAI_API_KEY", openai)
+    System.put_env("GROQ_API_KEY", groq)
+
+    assert {:ok, imported} = Credentials.import_environment()
+    assert :openai in imported
+    assert :groq in imported
+
+    assert {:ok, openai_credential} =
+             Ash.get(ProviderCredential, :openai, domain: Domain, authorize?: false)
+
+    assert {:ok, openai_credential} =
+             Ash.load(openai_credential, :api_key, domain: Domain)
+
+    assert openai_credential.api_key == openai
+    assert {:ok, ^openai, :system} = ReqLLM.Keys.get(:openai)
+
+    assert %{rows: rows} =
+             Ecto.Adapters.SQL.query!(
+               Jidoka.Storage.repo(),
+               "SELECT encrypted_api_key FROM jidoka_provider_credentials",
+               []
+             )
+
+    refute Enum.any?(rows, fn [encrypted] ->
+             :binary.match(encrypted, openai) != :nomatch or
+               :binary.match(encrypted, groq) != :nomatch
+           end)
+  end
+
   test "uses the LLMDB catalog for supported remote providers" do
     assert {:ok, provider} = Credentials.fetch_provider("mistral")
     assert provider.name == "Mistral"

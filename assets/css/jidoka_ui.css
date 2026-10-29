@@ -264,7 +264,7 @@ body {
 }
 
 .jidoka-auth-intro strong,
-.jidoka-auth-intro span {
+.jidoka-auth-title {
   display: block;
 }
 
@@ -274,10 +274,12 @@ body {
   font-weight: 650;
 }
 
-.jidoka-auth-intro span {
-  margin-top: 2px;
+.jidoka-auth-title {
+  margin: 2px 0 0;
   color: var(--jidoka-muted);
   font-size: 11px;
+  font-weight: 400;
+  line-height: inherit;
 }
 
 .jidoka-auth-banner {

@@ -77,6 +77,14 @@ defmodule Jidoka.Onboarding.GuideAgentTest do
       assert connection_setup.state.fsm.current == :connection_setup
       assert {:ok, rescanning, []} = GuideAgent.transition(connection_setup, :scan_started)
       assert rescanning.state.fsm.current == :scanning
+
+      assert {:ok, model_verification} =
+               GuideAgent.from_snapshot(snapshot(:provisioning, started_at: DateTime.utc_now()))
+
+      assert {:ok, refreshing, []} =
+               GuideAgent.transition(model_verification, :scan_started)
+
+      assert refreshing.state.fsm.current == :scanning
     end
 
     test "keeps the current scene when recoverable work fails" do
@@ -112,9 +120,7 @@ defmodule Jidoka.Onboarding.GuideAgentTest do
                GuideAgent.from_snapshot(snapshot(:provisioning, started_at: DateTime.utc_now()))
 
       assert {:ok, connection_setup, []} =
-               GuideAgent.transition(verifying, :reconcile, %{
-                 phase: :connection_required
-               })
+               GuideAgent.transition(verifying, :connection_reset)
 
       assert connection_setup.state == guide_state(:connection_setup)
     end
@@ -138,7 +144,7 @@ defmodule Jidoka.Onboarding.GuideAgentTest do
   end
 
   defp guide_state(scene) do
-    %{fsm: %{version: 1, current: scene}, activity: :idle, error: nil}
+    %{fsm: %{definition_vsn: 1, current: scene}, activity: :idle, error: nil}
   end
 
   defp snapshot(phase, attrs \\ []) do

@@ -26,7 +26,7 @@ defmodule Jidoka.SeedsTest do
     assert get_in(jido, [
              "definition",
              "definition",
-             "extensions",
+             "plugins",
              Access.at(0),
              "data",
              "reasoning"
@@ -35,7 +35,7 @@ defmodule Jidoka.SeedsTest do
     assert get_in(jido, [
              "definition",
              "definition",
-             "extensions",
+             "plugins",
              Access.at(0),
              "data",
              "config",
@@ -45,7 +45,7 @@ defmodule Jidoka.SeedsTest do
     assert get_in(jido, [
              "definition",
              "definition",
-             "extensions",
+             "plugins",
              Access.at(0),
              "data",
              "tools"
@@ -63,7 +63,7 @@ defmodule Jidoka.SeedsTest do
     assert get_in(document, [
              "definition",
              "definition",
-             "extensions",
+             "plugins",
              Access.at(0),
              "data",
              "config",

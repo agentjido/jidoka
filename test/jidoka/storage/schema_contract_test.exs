@@ -12,6 +12,8 @@ defmodule Jidoka.Storage.SchemaContractTest do
   alias Jidoka.Onboarding.Domain, as: OnboardingDomain
   alias Jidoka.Sessions.{Message, Session}
   alias Jidoka.Sessions.Domain, as: SessionsDomain
+  alias Jidoka.Settings.Setting
+  alias Jidoka.Settings.Domain, as: SettingsDomain
   alias JidokaTest.{ActorDocuments, ActorEctoSchema}
   alias JidokaTest.ActorFixture.Actor, as: EctoActor
   alias JidokaTest.ActorFixture.ActorEvent, as: EctoActorEvent
@@ -86,6 +88,18 @@ defmodule Jidoka.Storage.SchemaContractTest do
     refute :api_key in attributes
     refute :password in attributes
     refute :raw_scan in attributes
+  end
+
+  test "the settings resource uses both storage definitions and string keys" do
+    assert Ash.Domain.Info.resources(SettingsDomain) == [Setting]
+    assert Ash.DataLayer.data_layer(Setting) == Jidoka.Storage.data_layer()
+
+    assert AshPostgres.DataLayer.Info.table(Setting) == "jidoka_settings"
+    assert AshPostgres.DataLayer.Info.repo(Setting, :read) == Jidoka.Repo.Postgres
+    assert AshSqlite.DataLayer.Info.table(Setting) == "jidoka_settings"
+    assert AshSqlite.DataLayer.Info.repo(Setting) == Jidoka.Repo.Sqlite
+
+    assert Ash.Resource.Info.attribute(Setting, :key).type == Ash.Type.String
   end
 
   test "Ecto and Ash round-trip the same final Actor values", %{repo: repo} do
@@ -250,6 +264,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
              "jidoka_onboarding_states",
              "jidoka_provider_credentials",
              "jidoka_sessions",
+             "jidoka_settings",
              "jidoka_users"
            ]
 
@@ -309,7 +324,8 @@ defmodule Jidoka.Storage.SchemaContractTest do
                [202_610_272_152_06],
                [202_610_272_318_10],
                [202_610_280_006_56],
-               [202_610_282_100_00]
+               [202_610_282_100_00],
+               [202_610_291_936_03]
              ]
            } =
              Ecto.Adapters.SQL.query!(
@@ -329,6 +345,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
              "jidoka_onboarding_states",
              "jidoka_provider_credentials",
              "jidoka_sessions",
+             "jidoka_settings",
              "jidoka_users"
            ]
 
@@ -369,6 +386,17 @@ defmodule Jidoka.Storage.SchemaContractTest do
     assert onboarding_sql =~ "jidoka_onboarding_states_connection_source"
     assert onboarding_sql =~ "jidoka_onboarding_states_connection_complete"
 
+    assert %{rows: [[settings_sql]]} =
+             Ecto.Adapters.SQL.query!(
+               repo,
+               "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'jidoka_settings'",
+               []
+             )
+
+    assert settings_sql =~ "jidoka_settings_scope_type"
+    assert settings_sql =~ "scope_type IN ('system', 'user')"
+    assert settings_sql =~ "jidoka_settings_schema_version_positive"
+
     assert %{
              rows: [
                [202_610_060_019_04],
@@ -376,7 +404,8 @@ defmodule Jidoka.Storage.SchemaContractTest do
                [202_610_272_152_23],
                [202_610_272_319_00],
                [202_610_280_007_55],
-               [202_610_282_100_00]
+               [202_610_282_100_00],
+               [202_610_291_935_46]
              ]
            } =
              Ecto.Adapters.SQL.query!(
@@ -395,7 +424,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
                is_nullable = 'YES', column_default
         FROM information_schema.columns
         WHERE table_schema = current_schema()
-          AND table_name IN ('jidoka_actors', 'jidoka_actor_events', 'jidoka_messages', 'jidoka_onboarding_states', 'jidoka_provider_credentials', 'jidoka_sessions', 'jido_persistence_records')
+          AND table_name IN ('jidoka_actors', 'jidoka_actor_events', 'jidoka_messages', 'jidoka_onboarding_states', 'jidoka_provider_credentials', 'jidoka_sessions', 'jidoka_settings', 'jido_persistence_records')
         ORDER BY table_name, ordinal_position
         """,
         []
@@ -452,7 +481,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
         FROM pg_indexes
         JOIN pg_index ON indexrelid = indexname::regclass
         WHERE schemaname = current_schema()
-          AND tablename IN ('jidoka_actors', 'jidoka_actor_events', 'jidoka_messages', 'jidoka_onboarding_states', 'jidoka_provider_credentials', 'jidoka_sessions', 'jido_persistence_records')
+          AND tablename IN ('jidoka_actors', 'jidoka_actor_events', 'jidoka_messages', 'jidoka_onboarding_states', 'jidoka_provider_credentials', 'jidoka_sessions', 'jidoka_settings', 'jido_persistence_records')
         ORDER BY indexname
         """,
         []
@@ -490,6 +519,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
         "jidoka_messages",
         "jidoka_onboarding_states",
         "jidoka_provider_credentials",
+        "jidoka_settings",
         "jidoka_sessions"
       ]
       |> Enum.flat_map(fn table ->
@@ -515,6 +545,9 @@ defmodule Jidoka.Storage.SchemaContractTest do
               "sqlite_autoindex_jidoka_provider_credentials_1" ->
                 "jidoka_provider_credentials_pkey"
 
+              "sqlite_autoindex_jidoka_settings_1" ->
+                "jidoka_settings_pkey"
+
               "sqlite_autoindex_jidoka_sessions_1" ->
                 "jidoka_sessions_pkey"
 
@@ -538,6 +571,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
       "jidoka_messages",
       "jidoka_onboarding_states",
       "jidoka_provider_credentials",
+      "jidoka_settings",
       "jidoka_sessions"
     ]
     |> Map.new(fn table ->

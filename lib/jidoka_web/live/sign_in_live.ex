@@ -43,11 +43,13 @@ defmodule JidokaWeb.SignInLive do
         <Layouts.theme_toggle />
       </div>
 
-      <header class="jidoka-auth-intro">
+      <header class="jidoka-auth-intro" aria-labelledby="auth-title">
         <Layouts.brand_mark />
         <div>
           <strong>Jidoka</strong>
-          <span>{if(@live_action == :register, do: "Create the owner account", else: "Sign in")}</span>
+          <h1 id="auth-title" class="jidoka-auth-title">
+            {if(@live_action == :register, do: "Create the owner account", else: "Sign in")}
+          </h1>
         </div>
       </header>
 

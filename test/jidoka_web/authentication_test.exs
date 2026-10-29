@@ -32,6 +32,7 @@ defmodule JidokaWeb.AuthenticationTest do
 
     assert sign_in_html =~ "Sign in"
     assert sign_in_html =~ "jidoka-auth-page"
+    assert sign_in_html =~ ~s(<h1 id="auth-title" class="jidoka-auth-title">)
 
     register_html =
       conn
@@ -41,6 +42,7 @@ defmodule JidokaWeb.AuthenticationTest do
 
     assert register_html =~ "Continue"
     assert register_html =~ "Create the owner account"
+    assert register_html =~ ~s(<h1 id="auth-title" class="jidoka-auth-title">)
     assert register_html =~ ~s(type="email")
     assert register_html =~ ~s(type="password")
 

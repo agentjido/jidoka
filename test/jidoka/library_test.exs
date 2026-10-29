@@ -29,10 +29,17 @@ defmodule Jidoka.LibraryTest do
                :flow
              )
 
+    assert {:ok, Jido.AI.Agent.Plugin} =
+             Jido.Authoring.Registry.resolve(
+               registry,
+               {"jido.ai/agent", 1},
+               :plugin
+             )
+
     assert Jason.decode!(Jason.encode!(Library.references())) == Library.references()
   end
 
-  test "the Library decodes the AI example with its provider callback" do
+  test "the Library decodes the AI example with its Plugin callback" do
     document =
       "priv/actors/jido.json"
       |> File.read!()

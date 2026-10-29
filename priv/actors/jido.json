@@ -20,7 +20,7 @@
       "metadata": {"$type": "map", "entries": []},
       "signal_source": "/jidoka/agents/react",
       "routes": [],
-      "extensions": [
+      "plugins": [
         {
           "id": "jido.ai/agent",
           "vsn": 1,
@@ -29,7 +29,7 @@
             "reasoning": {"id": "jido.ai/reasoning/react", "vsn": 1},
             "config": {
               "instructions": "Answer clearly. Use concise Markdown headings, lists, tables, and code blocks when they improve the response.",
-              "model": "anthropic:claude-sonnet-4-5",
+              "model": "openai:gpt-6.1-sol",
               "stream": true
             },
             "tools": [

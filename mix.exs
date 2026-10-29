@@ -60,9 +60,9 @@ defmodule Jidoka.MixProject do
   # Type `mix help deps` for examples and options.
   defp deps do
     [
-      # Local Jido packages
+      # Jido packages
       {:jido, path: "../jido", override: true},
-      {:jido_ai, path: "../jido_ai"},
+      {:jido_ai, github: "agentjido/jido_ai", branch: "release/v3"},
       # Integrations
       # {:jido_browser, path: "../jido_browser"},
       # {:jido_cluster, path: "../jido_cluster"},
@@ -75,7 +75,7 @@ defmodule Jidoka.MixProject do
       # Shared source overrides for the Jido packages
       {:jido_action, github: "agentjido/jido_action", branch: "release/v3", override: true},
       {:jido_signal, path: "../jido_signal", override: true},
-      {:runic, github: "zblanco/runic", branch: "main", override: true},
+      {:runic, "~> 0.1.0-alpha.12", override: true},
       {:zoi,
        git: "https://github.com/mikehostetler/zoi.git",
        ref: "2fff2a23e23e7ac0b26f62f49bbc1b12f7818ac9",

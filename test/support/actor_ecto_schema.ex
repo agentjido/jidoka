@@ -96,6 +96,17 @@ defmodule JidokaTest.ActorEctoSchema do
         {"updated_at", "timestamp without time zone", nil, false, :utc_now},
         {"encrypted_api_key", "bytea", nil, false, nil}
       ],
+      "jidoka_settings" => [
+        {"id", "character varying", 36, false, nil},
+        {"scope_type", "character varying", 32, false, nil},
+        {"scope_id", "character varying", 255, false, nil},
+        {"key", "character varying", 255, false, nil},
+        {"value", "jsonb", nil, false, nil},
+        {"schema_version", "bigint", nil, false, "1"},
+        {"updated_by", "character varying", 255, true, nil},
+        {"inserted_at", "timestamp without time zone", nil, false, nil},
+        {"updated_at", "timestamp without time zone", nil, false, nil}
+      ],
       "jidoka_sessions" => [
         {"id", "character varying", 255, false, nil},
         {"actor_id", "character varying", 255, false, nil},
@@ -126,6 +137,8 @@ defmodule JidokaTest.ActorEctoSchema do
       "jidoka_messages_session_request_index" => ["session_id", "request_id"],
       "jidoka_onboarding_states_pkey" => ["id"],
       "jidoka_provider_credentials_pkey" => ["provider"],
+      "jidoka_settings_pkey" => ["id"],
+      "jidoka_settings_unique_scope_key_index" => ["scope_type", "scope_id", "key"],
       "jidoka_sessions_actor_activity_index" => ["actor_id", "updated_at"],
       "jidoka_sessions_pkey" => ["id"]
     }
@@ -195,6 +208,17 @@ defmodule JidokaTest.ActorEctoSchema do
         {"updated_at", "TEXT", true, nil, false},
         {"inserted_at", "TEXT", true, nil, false},
         {"provider", "VARCHAR", true, nil, true}
+      ],
+      "jidoka_settings" => [
+        {"updated_at", "TEXT", true, nil, false},
+        {"inserted_at", "TEXT", true, nil, false},
+        {"updated_by", "VARCHAR", false, nil, false},
+        {"schema_version", "INTEGER", true, "1", false},
+        {"value", "TEXT", true, nil, false},
+        {"key", "VARCHAR", true, nil, false},
+        {"scope_id", "VARCHAR", true, nil, false},
+        {"scope_type", "VARCHAR", true, nil, false},
+        {"id", "VARCHAR", true, nil, true}
       ],
       "jidoka_sessions" => [
         {"id", "VARCHAR", true, nil, true},

@@ -30,26 +30,35 @@ defmodule Jidoka.AIConnections do
   defmodule Assessment do
     @moduledoc "A display-safe summary of one transient connection scan."
 
-    @enforce_keys [:findings, :recommendation]
-    defstruct [:findings, :recommendation]
+    @enforce_keys [:findings, :models, :recommendation]
+    defstruct [:findings, :models, :recommendation]
 
     @type finding :: %{
             required(:kind) => :provider | :harness | :local_model_server,
             required(:id) => atom(),
             required(:name) => String.t(),
             required(:status) => :configured | :ready | :detected | :unavailable,
+            optional(:source) => :environment | :stored,
             optional(:model_count) => non_neg_integer()
+          }
+
+    @type model :: %{
+            required(:id) => String.t(),
+            required(:provider) => String.t(),
+            required(:source) => :environment | :stored | :local
           }
 
     @type recommendation :: %{
             required(:source) => :environment | :stored | :local,
             required(:provider) => String.t(),
             required(:model) => String.t(),
-            required(:label) => String.t()
+            required(:label) => String.t(),
+            required(:reason) => :capable_alias | :provider_preference
           }
 
     @type t :: %__MODULE__{
             findings: [finding()],
+            models: [model()],
             recommendation: recommendation() | nil
           }
   end
@@ -95,9 +104,12 @@ defmodule Jidoka.AIConnections do
       |> Keyword.get_lazy(:provider_sources, &provider_sources/0)
       |> include_available_provider_sources(models)
 
+    eligible = eligible_models(scan, models, provider_sources)
+
     %Assessment{
       findings: findings(scan, provider_sources),
-      recommendation: recommend(scan, models, provider_sources, opts)
+      models: Enum.map(eligible, &model_summary(&1, provider_sources)),
+      recommendation: recommend(eligible, provider_sources, opts)
     }
   end
 
@@ -131,8 +143,7 @@ defmodule Jidoka.AIConnections do
     |> Enum.uniq()
   end
 
-  defp recommend(scan, models, provider_sources, opts) do
-    eligible = Enum.filter(models, &eligible?(&1, scan, provider_sources))
+  defp recommend(eligible, provider_sources, opts) do
     capable = opts |> model_aliases() |> fetch_alias(:capable)
     model = if capable in eligible, do: capable, else: List.first(eligible)
 
@@ -143,9 +154,24 @@ defmodule Jidoka.AIConnections do
         source: recommendation_source(provider, provider_sources),
         provider: Atom.to_string(provider),
         model: model,
-        label: "Recommended"
+        label: "Recommended",
+        reason: if(model == capable, do: :capable_alias, else: :provider_preference)
       }
     end
+  end
+
+  defp eligible_models(scan, models, provider_sources) do
+    Enum.filter(models, &eligible?(&1, scan, provider_sources))
+  end
+
+  defp model_summary(model, provider_sources) do
+    {provider, _model_id} = split_model(model)
+
+    %{
+      id: model,
+      provider: Atom.to_string(provider),
+      source: recommendation_source(provider, provider_sources)
+    }
   end
 
   defp eligible?(model, scan, _provider_sources) do
@@ -180,8 +206,14 @@ defmodule Jidoka.AIConnections do
   defp provider_findings(provider_sources) do
     provider_sources
     |> Enum.filter(fn {_provider, source} -> source in [:environment, :stored] end)
-    |> Enum.map(fn {provider, _source} ->
-      %{kind: :provider, id: provider, name: provider_name(provider), status: :configured}
+    |> Enum.map(fn {provider, source} ->
+      %{
+        kind: :provider,
+        id: provider,
+        name: provider_name(provider),
+        status: :configured,
+        source: source
+      }
     end)
     |> Enum.sort_by(& &1.name)
   end

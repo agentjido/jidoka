@@ -2,10 +2,10 @@ defmodule Jidoka.Agents.Greeter do
   @moduledoc "The trusted Agent module for JSON-authored greeter examples."
 
   use Jido.Agent,
-    id: "jidoka/agents/greeter",
-    vsn: 1,
     name: "jidoka_greeter",
-    description: "A JSON-authored greeter."
+    description: "A JSON-authored greeter.",
+    id: "jidoka/agents/greeter",
+    vsn: 1
 
   state do
     schema(

@@ -7,15 +7,15 @@ defmodule Jidoka.Agents.React do
   """
 
   use Jido.AI.Agent,
-    id: "jidoka/agents/react",
-    vsn: 1,
     name: "jidoka_react",
-    description: "A JSON-authored ReAct assistant."
+    description: "A JSON-authored ReAct assistant.",
+    id: "jidoka/agents/react",
+    vsn: 1
 
   ai do
     reasoning Jido.AI.Reasoning.ReAct do
       instructions("Answer briefly and clearly.")
-      model("openai:gpt-4o-mini")
+      model("openai:gpt-6.1-sol")
     end
   end
 end

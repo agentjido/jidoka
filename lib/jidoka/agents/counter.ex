@@ -2,10 +2,10 @@ defmodule Jidoka.Agents.Counter do
   @moduledoc "The trusted Agent module for JSON-authored counter definitions."
 
   use Jido.Agent,
-    id: "jidoka/agents/counter",
-    vsn: 1,
     name: "jidoka_counter",
-    description: "A JSON-authored counter."
+    description: "A JSON-authored counter.",
+    id: "jidoka/agents/counter",
+    vsn: 1
 
   state do
     schema(

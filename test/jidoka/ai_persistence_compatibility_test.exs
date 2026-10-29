@@ -13,9 +13,9 @@ end
 
 defmodule Jidoka.AIPersistenceCompatibilityTest.Agent do
   use Jido.AI.Agent,
+    name: "jidoka_ai_persistence_agent",
     id: "jidoka/tests/ai-persistence-agent",
-    vsn: 1,
-    name: "jidoka_ai_persistence_agent"
+    vsn: 1
 
   ai do
     reasoning Jido.AI.Reasoning.ReAct
@@ -176,7 +176,7 @@ defmodule Jidoka.AIPersistenceCompatibilityTest do
   defp registry do
     Jido.Authoring.Registry.new!(%{
       {"jidoka/tests/ai-persistence-agent", 1} => {:agent, Agent},
-      {"jido.ai/agent", 1} => {:extension, Jido.AI.Agent.Extension},
+      {"jido.ai/agent", 1} => {:plugin, Jido.AI.Agent.Plugin},
       {"jido.ai/reasoning/react", 1} => {:flow, Jido.AI.Reasoning.ReAct},
       {"jidoka/tests/tools/add", 1} => {:action, Add},
       {"jidoka/tests/schemas/ai-persistence-agent-state", 1} =>

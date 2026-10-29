@@ -130,6 +130,14 @@ defmodule Jidoka.Onboarding.State do
       change(set_attribute(:connection_verified_at, &DateTime.utc_now/0))
     end
 
+    update :choose_connection do
+      accept([:connection_source, :connection_provider, :connection_model])
+      validate(attribute_equals(:phase, :provisioning))
+      validate(absent(:connection_verified_at))
+      validate(present([:connection_source, :connection_provider, :connection_model]))
+      change(filter(expr(phase == :provisioning and is_nil(connection_verified_at))))
+    end
+
     update :reset_connection do
       accept([])
       validate(attribute_equals(:phase, :provisioning))

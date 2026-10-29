@@ -53,7 +53,7 @@
           "state": {"source": "output", "path": []}
         }
       ],
-      "extensions": []
+      "plugins": []
     }
   }
 }

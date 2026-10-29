@@ -68,6 +68,7 @@ defmodule Jidoka.StorageCase do
     for table <- [
           "jidoka_auth_tokens",
           "jidoka_users",
+          "jidoka_settings",
           "jidoka_messages",
           "jidoka_sessions",
           "jidoka_onboarding_states",

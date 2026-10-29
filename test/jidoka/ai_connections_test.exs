@@ -67,8 +67,10 @@ defmodule Jidoka.AIConnectionsTest do
                source: :local,
                provider: "ollama",
                model: "ollama:qwen3",
-               label: "Recommended"
-             }
+               label: "Recommended",
+               reason: :provider_preference
+             },
+             models: [%{id: "ollama:qwen3", provider: "ollama", source: :local}]
            } =
              AIConnections.assess(scan,
                available_models: fn opts ->
@@ -100,8 +102,18 @@ defmodule Jidoka.AIConnectionsTest do
              source: :environment,
              provider: "anthropic",
              model: "anthropic:claude-sonnet-4-5",
-             label: "Recommended"
+             label: "Recommended",
+             reason: :capable_alias
            }
+
+    assert assessment.models == [
+             %{id: "openai:gpt-5-mini", provider: "openai", source: :stored},
+             %{
+               id: "anthropic:claude-sonnet-4-5",
+               provider: "anthropic",
+               source: :environment
+             }
+           ]
   end
 
   test "uses the provider-ordered fallback when the capable alias is unavailable" do
@@ -114,6 +126,7 @@ defmodule Jidoka.AIConnectionsTest do
 
     assert assessment.recommendation.model == "openai:gpt-5-mini"
     assert assessment.recommendation.source == :stored
+    assert assessment.recommendation.reason == :provider_preference
   end
 
   test "returns no recommendation when no compatible provider is configured" do
@@ -125,6 +138,7 @@ defmodule Jidoka.AIConnectionsTest do
 
     assert assessment.recommendation == nil
     assert assessment.findings == []
+    assert assessment.models == []
   end
 
   test "keeps raw local model names out of display-safe findings" do

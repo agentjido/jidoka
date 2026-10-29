@@ -1,7 +1,7 @@
 defmodule Jidoka.Release.Schema do
   @moduledoc false
 
-  @desktop_migration 20_261_028_210_000
+  @desktop_migration 20_261_029_193_546
 
   @required_columns %{
     "jidoka_auth_tokens" => ~w(jti subject expires_at purpose extra_data created_at updated_at),
@@ -15,6 +15,8 @@ defmodule Jidoka.Release.Schema do
     "jidoka_onboarding_states" =>
       ~w(id phase agent_name started_at scan_completed_at connection_source connection_provider connection_model connection_verified_at completed_at inserted_at updated_at),
     "jidoka_provider_credentials" => ~w(provider encrypted_api_key inserted_at updated_at),
+    "jidoka_settings" =>
+      ~w(id scope_type scope_id key value schema_version updated_by inserted_at updated_at),
     "jidoka_sessions" =>
       ~w(id actor_id title status metadata last_message_at_ms inserted_at updated_at),
     "jidoka_users" =>
@@ -91,6 +93,17 @@ defmodule Jidoka.Release.Schema do
       "jidoka_provider_credentials" => %{
         "provider" => ["varchar"],
         "encrypted_api_key" => ["blob"],
+        "inserted_at" => ["text"],
+        "updated_at" => ["text"]
+      },
+      "jidoka_settings" => %{
+        "id" => ["varchar"],
+        "scope_type" => ["varchar"],
+        "scope_id" => ["varchar"],
+        "key" => ["varchar"],
+        "value" => ["text"],
+        "schema_version" => ["integer"],
+        "updated_by" => ["varchar"],
         "inserted_at" => ["text"],
         "updated_at" => ["text"]
       },
@@ -186,6 +199,17 @@ defmodule Jidoka.Release.Schema do
         "inserted_at" => ["timestamp without time zone"],
         "updated_at" => ["timestamp without time zone"]
       },
+      "jidoka_settings" => %{
+        "id" => ["character varying"],
+        "scope_type" => ["character varying"],
+        "scope_id" => ["character varying"],
+        "key" => ["character varying"],
+        "value" => ["jsonb"],
+        "schema_version" => ["bigint"],
+        "updated_by" => ["character varying"],
+        "inserted_at" => ["timestamp without time zone"],
+        "updated_at" => ["timestamp without time zone"]
+      },
       "jidoka_sessions" => %{
         "id" => ["character varying"],
         "actor_id" => ["character varying"],
@@ -230,6 +254,9 @@ defmodule Jidoka.Release.Schema do
       "phase" => ["welcome"],
       "agent_name" => ["jido"]
     },
+    "jidoka_settings" => %{
+      "schema_version" => ["1"]
+    },
     "jidoka_sessions" => %{
       "title" => ["New conversation"],
       "status" => ["open"],
@@ -249,6 +276,7 @@ defmodule Jidoka.Release.Schema do
                       {"jidoka_onboarding_states", "connection_model"},
                       {"jidoka_onboarding_states", "connection_verified_at"},
                       {"jidoka_onboarding_states", "completed_at"},
+                      {"jidoka_settings", "updated_by"},
                       {"jidoka_users", "onboarding_completed_at"}
                     ])
 
@@ -260,6 +288,7 @@ defmodule Jidoka.Release.Schema do
     "jidoka_messages" => ["id"],
     "jidoka_onboarding_states" => ["id"],
     "jidoka_provider_credentials" => ["provider"],
+    "jidoka_settings" => ["id"],
     "jidoka_sessions" => ["id"],
     "jidoka_users" => ["id"]
   }
@@ -284,6 +313,10 @@ defmodule Jidoka.Release.Schema do
     "jidoka_messages_session_request_index" => %{
       table: "jidoka_messages",
       tokens: ["session_id", "request_id"]
+    },
+    "jidoka_settings_unique_scope_key_index" => %{
+      table: "jidoka_settings",
+      tokens: ["unique", "scope_type", "scope_id", "key"]
     },
     "jidoka_sessions_actor_activity_index" => %{
       table: "jidoka_sessions",
@@ -364,6 +397,14 @@ defmodule Jidoka.Release.Schema do
         "provisioning",
         "complete"
       ]
+    },
+    "jidoka_settings_schema_version_positive" => %{
+      table: "jidoka_settings",
+      tokens: ["schema_version", "> 0"]
+    },
+    "jidoka_settings_scope_type" => %{
+      table: "jidoka_settings",
+      tokens: ["scope_type", "system", "user"]
     },
     "jidoka_sessions_last_message_at_nonnegative" => %{
       table: "jidoka_sessions",

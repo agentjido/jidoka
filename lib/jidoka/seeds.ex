@@ -67,7 +67,7 @@ defmodule Jidoka.Seeds do
           [
             "definition",
             "definition",
-            "extensions",
+            "plugins",
             Access.at(0),
             "data",
             "config",
