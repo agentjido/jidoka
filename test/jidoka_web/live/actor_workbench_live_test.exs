@@ -66,6 +66,8 @@ defmodule JidokaWeb.ActorWorkbenchLiveTest do
     assert has_element?(view, "textarea[aria-label='Message Jido']")
     refute has_element?(view, "button[aria-label='Add context']")
     assert has_element?(view, "#conversation-empty", "Start a new conversation")
+    assert has_element?(view, "#conversation-empty", "Actor definition sets the tools")
+    refute has_element?(view, "#conversation-empty", "research, act, or build")
     refute has_element?(view, "#direct-interaction")
     assert has_element?(view, "#actor-workspace-canvas")
     assert has_element?(view, "#workspace-customer-table")

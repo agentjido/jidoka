@@ -23,7 +23,7 @@
           autofocus
           required
         />
-        <p>Jido means automation in Japanese.</p>
+        <p id="agent-name-explanation">Jido means automation in Japanese.</p>
         <button id="start-agent-button" type="submit" class="jidoka-button primary">
           Start agent <.icon name="hero-arrow-right" class="size-4" />
         </button>
@@ -185,6 +185,15 @@
               >
                 Retry connection
               </button>
+              <button
+                :if={@workflow_error not in [:scan_failed, :state_unavailable]}
+                id="change-provider"
+                type="button"
+                phx-click="change-provider"
+                class="jidoka-button"
+              >
+                Choose another provider
+              </button>
             </div>
           </article>
 
@@ -288,7 +297,9 @@
                     autocomplete="new-password"
                     spellcheck="false"
                   />
-                  <button type="submit" class="jidoka-button primary">Save and continue</button>
+                  <button id="save-provider-button" type="submit" class="jidoka-button primary">
+                    Save and continue
+                  </button>
                 </.form>
               </div>
             </div>
@@ -309,7 +320,7 @@
 
         <div class="jidoka-guide-composer" aria-label="Chat is unavailable during setup">
           <input type="text" value="Chat opens when setup is ready" disabled />
-          <button type="button" disabled aria-label="Send message">
+          <button id="onboarding-send-button" type="button" disabled aria-label="Send message">
             <.icon name="hero-paper-airplane" class="size-4" />
           </button>
         </div>

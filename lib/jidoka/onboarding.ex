@@ -7,6 +7,7 @@ defmodule Jidoka.Onboarding do
 
   @global_id "global"
   @connection_sources [:environment, :stored, :local]
+  @verification_lock :connection_verification
 
   defmodule Snapshot do
     @moduledoc "A safe view of the global onboarding workflow."
@@ -55,8 +56,7 @@ defmodule Jidoka.Onboarding do
   end
 
   @type error ::
-          :actor_not_ready
-          | :invalid_agent_name
+          :invalid_agent_name
           | :invalid_connection
           | :invalid_transition
           | :owner_required
@@ -97,7 +97,9 @@ defmodule Jidoka.Onboarding do
          {:ok, owner} <- owner() do
       cond do
         state.phase == :welcome and is_nil(state.started_at) ->
-          update(state, :start, %{agent_name: agent_name}, owner)
+          update(state, :start, %{agent_name: agent_name}, owner, fn current ->
+            current.agent_name == agent_name and not is_nil(current.started_at)
+          end)
 
         state.agent_name == agent_name and not is_nil(state.started_at) ->
           {:ok, to_snapshot(state, not is_nil(owner))}
@@ -139,7 +141,9 @@ defmodule Jidoka.Onboarding do
 
       cond do
         state.phase == :welcome and not is_nil(state.started_at) ->
-          update(state, :record_scan, attrs, owner)
+          update(state, :record_scan, attrs, owner, fn current ->
+            not is_nil(current.scan_completed_at)
+          end)
 
         not is_nil(state.scan_completed_at) and same_connection?(state, connection) ->
           with {:ok, state} <- reconcile_owner(state, owner) do
@@ -174,7 +178,9 @@ defmodule Jidoka.Onboarding do
           {:error, :owner_required}
 
         state.phase == :connection_required ->
-          update(state, :select_connection, connection_attributes(connection), owner)
+          update(state, :select_connection, connection_attributes(connection), owner, fn current ->
+            same_connection?(current, connection)
+          end)
 
         state.phase in [:provisioning, :complete] and same_connection?(state, connection) ->
           {:ok, to_snapshot(state, not is_nil(owner))}
@@ -191,20 +197,27 @@ defmodule Jidoka.Onboarding do
   @doc "Verifies the selected compatible model with one bounded live probe."
   @spec verify_connection(keyword()) :: {:ok, Snapshot.t()} | {:error, error()}
   def verify_connection(opts \\ []) do
+    :global.trans({{__MODULE__, @verification_lock}, self()}, fn ->
+      verify_connection_locked(opts)
+    end)
+  end
+
+  @doc "Returns an unverified connection to provider selection."
+  @spec reset_connection() :: {:ok, Snapshot.t()} | {:error, error()}
+  def reset_connection do
     with {:ok, state} <- current_state(),
          {:ok, owner} <- owner() do
       cond do
-        state.phase == :provisioning and is_nil(state.connection_verified_at) and is_nil(owner) ->
+        is_nil(owner) ->
           {:error, :owner_required}
 
         state.phase == :provisioning and is_nil(state.connection_verified_at) ->
-          with :ok <- AIConnections.verify(state.connection_model, opts) do
-            update(state, :mark_connection_verified, %{}, owner)
-          end
+          update(state, :reset_connection, %{}, owner, fn current ->
+            current.phase == :connection_required and not has_connection?(current)
+          end)
 
-        state.phase in [:provisioning, :complete] and
-            not is_nil(state.connection_verified_at) ->
-          {:ok, to_snapshot(state, not is_nil(owner))}
+        state.phase == :connection_required ->
+          {:ok, to_snapshot(state, true)}
 
         true ->
           {:error, :invalid_transition}
@@ -354,10 +367,46 @@ defmodule Jidoka.Onboarding do
 
   defp reconcile_owner(state, %User{}), do: {:ok, state}
 
-  defp update(state, action, attrs, owner) do
+  defp verify_connection_locked(opts) do
+    with {:ok, state} <- current_state(),
+         {:ok, owner} <- owner() do
+      cond do
+        state.phase == :provisioning and is_nil(state.connection_verified_at) and is_nil(owner) ->
+          {:error, :owner_required}
+
+        state.phase == :provisioning and is_nil(state.connection_verified_at) ->
+          with :ok <- AIConnections.verify(state.connection_model, opts) do
+            update(state, :mark_connection_verified, %{}, owner, fn current ->
+              not is_nil(current.connection_verified_at)
+            end)
+          end
+
+        state.phase in [:provisioning, :complete] and
+            not is_nil(state.connection_verified_at) ->
+          {:ok, to_snapshot(state, not is_nil(owner))}
+
+        true ->
+          {:error, :invalid_transition}
+      end
+    end
+  end
+
+  defp update(state, action, attrs, owner, completed?) do
     case update_state(state, action, attrs) do
       {:ok, state} -> {:ok, to_snapshot(state, not is_nil(owner))}
-      {:error, _reason} -> {:error, :invalid_transition}
+      {:error, _reason} -> recover_update(owner, completed?)
+    end
+  end
+
+  defp recover_update(owner, completed?) do
+    case Ash.get(State, @global_id, domain: Domain, authorize?: false) do
+      {:ok, %State{} = current} ->
+        if completed?.(current),
+          do: {:ok, to_snapshot(current, not is_nil(owner))},
+          else: {:error, :invalid_transition}
+
+      _error ->
+        {:error, :invalid_transition}
     end
   end
 

@@ -173,7 +173,11 @@ defmodule Jidoka.AIConnectionsTest do
              AIConnections.verify("openai:gpt-5-mini",
                available_models: fn _opts -> ["openai:gpt-5-mini"] end,
                probe_timeout: 5,
-               probe: fn _model -> Process.sleep(100) end
+               probe: fn _model ->
+                 receive do
+                   :continue -> :ok
+                 end
+               end
              )
   end
 

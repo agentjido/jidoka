@@ -62,6 +62,27 @@ defmodule JidokaWeb.OnboardingLive do
     if owner_authorized?(socket), do: {:noreply, start_finish(socket)}, else: denied(socket)
   end
 
+  def handle_event("change-provider", _params, socket) do
+    if owner_authorized?(socket) do
+      case Onboarding.reset_connection() do
+        {:ok, snapshot} ->
+          {:noreply,
+           socket
+           |> assign(:snapshot, snapshot)
+           |> assign(:selected_provider, nil)
+           |> assign(:workflow_error, nil)
+           |> assign(:activity, :idle)
+           |> refresh_access()
+           |> load_providers("")}
+
+        {:error, _reason} ->
+          {:noreply, put_flash(socket, :error, "Jidoka could not change the provider.")}
+      end
+    else
+      denied(socket)
+    end
+  end
+
   def handle_event("search-providers", %{"search" => %{"query" => query}}, socket) do
     if owner_authorized?(socket) do
       {:noreply,

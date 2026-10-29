@@ -1,6 +1,7 @@
 defmodule JidokaWeb.OnboardingLiveTest do
   use JidokaWeb.ConnCase, async: false
 
+  import ExUnit.CaptureLog
   import Phoenix.LiveViewTest
 
   alias Jidoka.{Credentials, Onboarding}
@@ -54,10 +55,10 @@ defmodule JidokaWeb.OnboardingLiveTest do
   end
 
   test "starts with one name question and no setup ceremony", %{conn: conn} do
-    {:ok, view, html} = live(conn, ~p"/onboarding")
+    {:ok, view, _html} = live(conn, ~p"/onboarding")
 
-    assert html =~ "Start your agent"
-    assert html =~ "Jido means automation in Japanese."
+    assert has_element?(view, "#start-agent-title", "Start your agent")
+    assert has_element?(view, "#agent-name-explanation", "Jido means automation in Japanese.")
 
     assert has_element?(
              view,
@@ -66,8 +67,8 @@ defmodule JidokaWeb.OnboardingLiveTest do
 
     assert has_element?(view, "#start-agent-button", "Start agent")
     refute has_element?(view, "#onboarding-workbench")
-    refute html =~ "Step 1"
-    refute html =~ "Advanced"
+    refute has_element?(view, "#onboarding", "Step 1")
+    refute has_element?(view, "#onboarding", "Advanced")
   end
 
   test "starts the named guide and runs an honest async scan", %{conn: conn} do
@@ -113,7 +114,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
 
     assert has_element?(view, "#finding-group-harnesses", "Codex")
     assert has_element?(view, "#finding-group-harnesses", "1 coding harness detected")
-    refute render(view) =~ secret
+    refute has_element?(view, "#onboarding", secret)
   end
 
   test "shows the normalized model recommendation before owner registration", %{conn: conn} do
@@ -180,26 +181,44 @@ defmodule JidokaWeb.OnboardingLiveTest do
     |> element("#select-provider-mistral")
     |> render_click()
 
-    view
-    |> form("#provider-key-form", connection: %{provider: "mistral", api_key: "secret-key"})
-    |> render_submit()
+    assert has_element?(view, "#save-provider-button", "Save and continue")
+
+    logs =
+      capture_log([level: :debug], fn ->
+        view
+        |> form("#provider-key-form",
+          connection: %{provider: "mistral", api_key: "secret-key"}
+        )
+        |> render_submit()
+      end)
 
     render_async(view)
 
-    refute render(view) =~ "secret-key"
+    refute logs =~ "secret-key"
+    refute has_element?(view, "#onboarding", "secret-key")
     assert {:ok, "secret-key", :application} = ReqLLM.Keys.get(:mistral)
     assert has_element?(view, "#model-connection-required")
+  end
+
+  test "Phoenix filters provider secrets from logged parameters" do
+    secret = "unique-filter-secret"
+
+    filtered =
+      Phoenix.Logger.filter_values(%{
+        "connection" => %{"api_key" => secret, "provider" => "mistral"}
+      })
+
+    refute inspect(filtered) =~ secret
   end
 
   test "a public client cannot submit a provider key event", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/onboarding")
 
-    html =
-      render_hook(view, "save-provider", %{
-        "connection" => %{"provider" => "mistral", "api_key" => "must-not-save"}
-      })
+    render_hook(view, "save-provider", %{
+      "connection" => %{"provider" => "mistral", "api_key" => "must-not-save"}
+    })
 
-    assert html =~ "The owner must sign in"
+    assert has_element?(view, "#flash-error", "The owner must sign in")
     assert {:error, _reason} = ReqLLM.Keys.get(:mistral)
   end
 
@@ -213,6 +232,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
 
     assert has_element?(view, "#workflow-error", "rate limited")
     assert has_element?(view, "#retry-connection")
+    assert has_element?(view, "#change-provider", "Choose another provider")
 
     set_probe(:ok)
     view |> element("#retry-connection") |> render_click()
@@ -236,6 +256,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
     assert has_element?(view, "#onboarding-agent-rail")
     assert has_element?(view, "#onboarding-conversation-pane")
     assert has_element?(view, "#onboarding-workspace")
+    assert has_element?(view, "#onboarding-send-button[disabled]")
   end
 
   defp start_agent(view) do

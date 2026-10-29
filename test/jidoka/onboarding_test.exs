@@ -194,6 +194,52 @@ defmodule Jidoka.OnboardingTest do
       assert {:ok, second_scan} = Onboarding.record_scan(nil)
       assert first_scan.scan_completed_at == second_scan.scan_completed_at
     end
+
+    test "concurrent repeated transitions return the durable milestone" do
+      start_results =
+        1..8
+        |> Task.async_stream(fn _index -> Onboarding.start("Jido") end,
+          ordered: false,
+          max_concurrency: 8
+        )
+        |> Enum.to_list()
+
+      assert Enum.all?(start_results, fn
+               {:ok, {:ok, %Snapshot{started_at: %DateTime{}}}} -> true
+               _other -> false
+             end)
+
+      scan_results =
+        1..8
+        |> Task.async_stream(fn _index -> Onboarding.record_scan(nil) end,
+          ordered: false,
+          max_concurrency: 8
+        )
+        |> Enum.to_list()
+
+      assert Enum.all?(scan_results, fn
+               {:ok, {:ok, %Snapshot{scan_completed_at: %DateTime{}}}} -> true
+               _other -> false
+             end)
+
+      assert {:ok, _user} = register_owner()
+      assert {:ok, %Snapshot{phase: :connection_required}} = Onboarding.snapshot()
+
+      connection = %{source: :stored, provider: "openai", model: "openai:gpt-5-mini"}
+
+      selection_results =
+        1..8
+        |> Task.async_stream(fn _index -> Onboarding.select_connection(connection) end,
+          ordered: false,
+          max_concurrency: 8
+        )
+        |> Enum.to_list()
+
+      assert Enum.all?(selection_results, fn
+               {:ok, {:ok, %Snapshot{phase: :provisioning, connection: ^connection}}} -> true
+               _other -> false
+             end)
+    end
   end
 
   describe "model selection and verification" do
@@ -278,7 +324,7 @@ defmodule Jidoka.OnboardingTest do
                )
     end
 
-    test "an incompatible selected model cannot be marked verified" do
+    test "an incompatible selected model can be replaced and completed" do
       assert {:ok, _snapshot} = Onboarding.start("Jido")
 
       assert {:ok, _snapshot} =
@@ -298,6 +344,53 @@ defmodule Jidoka.OnboardingTest do
                )
 
       assert {:ok, %Snapshot{connection_verified_at: nil}} = Onboarding.snapshot()
+
+      assert {:ok, %Snapshot{phase: :connection_required, connection: nil}} =
+               Onboarding.reset_connection()
+
+      replacement = %{
+        source: :stored,
+        provider: "openai",
+        model: "openai:gpt-5-mini"
+      }
+
+      assert {:ok, %Snapshot{phase: :provisioning, connection: ^replacement}} =
+               Onboarding.select_connection(replacement)
+
+      assert {:ok, %Snapshot{connection_verified_at: %DateTime{}}} =
+               Onboarding.verify_connection(
+                 available_models: fn _opts -> [replacement.model] end,
+                 probe: fn model when model == replacement.model -> :ok end
+               )
+
+      assert {:ok, %Snapshot{phase: :complete}} = Onboarding.complete()
+    end
+
+    test "concurrent verification probes the selected model once" do
+      parent = self()
+      model = "openai:gpt-5-mini"
+      assert :ok = prepare_selected_onboarding("Jido", model)
+
+      options = [
+        available_models: fn _opts -> [model] end,
+        probe: fn ^model ->
+          send(parent, {:probe_started, self()})
+
+          receive do
+            :release_probe -> :ok
+          end
+        end
+      ]
+
+      tasks = for _index <- 1..2, do: Task.async(fn -> Onboarding.verify_connection(options) end)
+
+      assert_receive {:probe_started, probe_pid}
+      refute_receive {:probe_started, _other_pid}, 50
+      send(probe_pid, :release_probe)
+
+      assert Enum.all?(tasks, fn task ->
+               match?({:ok, %Snapshot{connection_verified_at: %DateTime{}}}, Task.await(task))
+             end)
     end
   end
 
@@ -444,7 +537,7 @@ defmodule Jidoka.OnboardingTest do
 
   defp register_owner, do: JidokaWeb.ConnCase.register_incomplete_user()
 
-  defp prepare_verified_onboarding(name, model) do
+  defp prepare_selected_onboarding(name, model) do
     with {:ok, _snapshot} <- Onboarding.start(name),
          {:ok, _snapshot} <-
            Onboarding.record_scan(%{
@@ -453,7 +546,13 @@ defmodule Jidoka.OnboardingTest do
              model: model
            }),
          {:ok, _owner} <- JidokaWeb.ConnCase.register_incomplete_user(),
-         {:ok, _snapshot} <- Onboarding.reconcile_owner(),
+         {:ok, %Snapshot{phase: :provisioning}} <- Onboarding.reconcile_owner() do
+      :ok
+    end
+  end
+
+  defp prepare_verified_onboarding(name, model) do
+    with :ok <- prepare_selected_onboarding(name, model),
          {:ok, _snapshot} <-
            Onboarding.verify_connection(
              available_models: fn _opts -> [model] end,
