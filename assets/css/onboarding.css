@@ -68,12 +68,21 @@ body:has(#onboarding-workbench) {
 .jidoka-start-agent h1 {
   width: 100%;
   max-width: 18ch;
-  margin: 0 auto 24px;
+  margin: 0 auto 10px;
   color: var(--jidoka-text);
   font-size: 25px;
   font-weight: 650;
   letter-spacing: -0.03em;
   line-height: 1.15;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.jidoka-start-intro {
+  margin: 0 0 26px;
+  color: var(--jidoka-muted);
+  font-size: 14px;
+  line-height: 1.55;
   text-align: center;
   text-wrap: balance;
 }
@@ -100,7 +109,13 @@ body:has(#onboarding-workbench) {
 .jidoka-start-agent form {
   display: grid;
   width: 100%;
-  gap: 12px;
+  gap: 10px;
+}
+
+.jidoka-start-agent form label {
+  color: var(--jidoka-text-soft);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .jidoka-start-name {
@@ -189,7 +204,7 @@ body:has(#onboarding-workbench) {
 .jidoka-guide-lead > p {
   margin: 0 10px 7px;
   color: var(--jidoka-muted);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 650;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -226,7 +241,7 @@ body:has(#onboarding-workbench) {
   display: grid;
   min-width: 0;
   min-height: 0;
-  grid-template-rows: 64px minmax(0, 1fr) auto;
+  grid-template-rows: 64px minmax(0, 1fr);
   background: var(--jidoka-bg);
 }
 
@@ -235,7 +250,8 @@ body:has(#onboarding-workbench) {
   align-items: center;
   gap: 10px;
   border-bottom: 1px solid transparent;
-  padding: 12px 18px;
+  padding-block: 12px;
+  padding-inline: max(20px, calc((100% - 680px) / 2));
 }
 
 .jidoka-guide-chat-header .jidoka-agent-mark {
@@ -257,23 +273,23 @@ body:has(#onboarding-workbench) {
 .jidoka-guide-chat-header span {
   margin-top: 2px;
   color: var(--jidoka-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .jidoka-guide-conversation {
   min-height: 0;
   overflow-y: auto;
-  padding: 12px 20px 30px;
+  padding: 18px 20px 40px;
   scrollbar-color: var(--jidoka-line-strong) transparent;
   scrollbar-width: thin;
 }
 
 .jidoka-guide-message {
   display: grid;
-  max-width: 68ch;
+  width: min(100%, 680px);
   grid-template-columns: 32px minmax(0, 1fr);
   gap: 10px;
-  margin-bottom: 22px;
+  margin: 0 auto 22px;
 }
 
 .jidoka-guide-message > .jidoka-agent-mark {
@@ -292,7 +308,7 @@ body:has(#onboarding-workbench) {
 
 .jidoka-guide-message > div > strong {
   color: var(--jidoka-text);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 650;
 }
 
@@ -324,7 +340,7 @@ body:has(#onboarding-workbench) {
   gap: 4px;
   margin-top: 11px;
   color: var(--jidoka-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .jidoka-guide-wait > span:nth-child(-n + 3) {
@@ -353,13 +369,24 @@ body:has(#onboarding-workbench) {
 }
 
 .jidoka-guide-scan-steps li {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 8px;
   color: var(--jidoka-muted);
-  font-size: 11px;
+  font-size: 12px;
   opacity: 0;
   animation: jidoka-scan-step-in 360ms ease-out var(--scan-delay) forwards;
+}
+
+.jidoka-guide-scan-steps li:not(:last-child)::after {
+  position: absolute;
+  top: 12px;
+  bottom: -8px;
+  left: 3px;
+  width: 1px;
+  background: var(--jidoka-line-strong);
+  content: "";
 }
 
 .jidoka-guide-scan-steps li::before {
@@ -450,7 +477,7 @@ body:has(#onboarding-workbench) {
 .jidoka-guide-findings small {
   margin-top: 2px;
   color: var(--jidoka-muted);
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .jidoka-guide-finding-details,
@@ -501,7 +528,7 @@ body:has(#onboarding-workbench) {
   min-width: 0;
   overflow-wrap: anywhere;
   color: var(--jidoka-text-soft);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 560;
 }
 
@@ -509,7 +536,7 @@ body:has(#onboarding-workbench) {
 .jidoka-guide-models small {
   margin: 0;
   color: var(--jidoka-muted);
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .jidoka-guide-models {
@@ -532,7 +559,7 @@ body:has(#onboarding-workbench) {
   background: transparent;
   color: var(--jidoka-accent-strong);
   padding: 3px 6px;
-  font-size: 10px;
+  font-size: 12px;
   font-weight: 650;
   cursor: pointer;
 }
@@ -541,24 +568,54 @@ body:has(#onboarding-workbench) {
   background: var(--jidoka-accent-soft);
 }
 
-.jidoka-guide-message p.jidoka-guide-more,
-.jidoka-guide-message p.jidoka-guide-rationale {
+.jidoka-guide-message p.jidoka-guide-more {
   color: var(--jidoka-muted);
-  font-size: 11px;
-}
-
-.jidoka-guide-message p.jidoka-guide-action-note {
-  color: var(--jidoka-muted);
-  font-size: 10px;
-}
-
-.jidoka-guide-message-note > div {
-  border-left: 2px solid var(--jidoka-accent);
-  padding-left: 12px;
+  font-size: 12px;
 }
 
 .jidoka-guide-provider-step {
   width: 100%;
+}
+
+.jidoka-guide-key-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin-top: 14px;
+  border-top: 1px solid var(--jidoka-line);
+  color: var(--jidoka-muted);
+  padding-top: 10px;
+  font-size: 12px;
+}
+
+.jidoka-guide-key-note button {
+  cursor: pointer;
+  border: 0;
+  background: transparent;
+  color: var(--jidoka-accent-strong);
+  padding: 2px 0;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.jidoka-guide-key-note button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.jidoka-guide-alternatives {
+  margin-top: 14px;
+  border-top: 1px solid var(--jidoka-line);
+  padding-top: 10px;
+}
+
+.jidoka-guide-alternatives > summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--jidoka-muted);
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .jidoka-guide-provider-search,
@@ -606,18 +663,18 @@ body:has(#onboarding-workbench) {
 .jidoka-guide-empty {
   margin: 10px 0 0;
   color: var(--jidoka-muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .jidoka-guide-provider-results strong {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 620;
 }
 
 .jidoka-guide-provider-results small {
   margin-top: 2px;
   color: var(--jidoka-muted);
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .jidoka-guide-key-form {
@@ -646,7 +703,7 @@ body:has(#onboarding-workbench) {
 .jidoka-guide-key-form small {
   margin-top: 2px;
   color: var(--jidoka-muted);
-  font-size: 10px;
+  font-size: 12px;
 }
 
 .jidoka-guide-key-form > div > button {
@@ -663,42 +720,6 @@ body:has(#onboarding-workbench) {
 
 .jidoka-guide-key-form form > .jidoka-button {
   margin-top: 12px;
-}
-
-.jidoka-guide-composer {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 34px;
-  gap: 8px;
-  border-top: 1px solid var(--jidoka-line);
-  padding: 14px 18px 18px;
-}
-
-.jidoka-guide-composer input {
-  min-width: 0;
-  height: 38px;
-  border: 1px solid var(--jidoka-line);
-  border-radius: 4px;
-  background: var(--jidoka-panel);
-  color: var(--jidoka-muted);
-  padding: 0 10px;
-}
-
-.jidoka-guide-composer button {
-  display: grid;
-  width: 34px;
-  height: 34px;
-  place-items: center;
-  align-self: center;
-  border: 0;
-  border-radius: 50%;
-  background: var(--jidoka-accent);
-  color: var(--jidoka-accent-text);
-}
-
-.jidoka-guide-composer input:disabled,
-.jidoka-guide-composer button:disabled {
-  cursor: not-allowed;
-  opacity: 0.46;
 }
 
 @media (max-width: 1040px) {
@@ -772,8 +793,8 @@ body:has(#onboarding-workbench) {
     grid-template-columns: 1fr;
   }
 
-  .jidoka-guide-composer {
-    padding: 12px 14px 14px;
+  .jidoka-guide-chat-header {
+    padding-inline: 14px;
   }
 }
 
@@ -785,6 +806,7 @@ body:has(#onboarding-workbench) {
 
   .jidoka-guide-scan-steps li,
   .jidoka-guide-scan-steps li::before,
+  .jidoka-guide-scan-steps li::after,
   .jidoka-guide-findings > li {
     animation: none;
     opacity: 1;

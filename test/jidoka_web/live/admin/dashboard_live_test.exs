@@ -3,6 +3,7 @@ defmodule JidokaWeb.Admin.DashboardLiveTest do
 
   import Phoenix.LiveViewTest
 
+  alias Jido.Signal
   alias JidokaTest.AgentDocuments
 
   setup do
@@ -28,8 +29,9 @@ defmodule JidokaWeb.Admin.DashboardLiveTest do
     assert has_element?(view, "#admin-enable-#{agent_id}")
     assert has_element?(view, "nav a[href='#admin-overview'].selected", "Overview")
     assert has_element?(view, "nav a[href='#admin-agents']", "Agents")
+    assert has_element?(view, "nav a[href='#admin-ingress']", "Ingress")
     assert has_element?(view, "nav a[href='/dev/dashboard']", "Runtime")
-    assert has_element?(view, "nav a[href='/dev/mailbox']", "Mailbox")
+    assert has_element?(view, "nav a[href='/dev/mailbox']", "Email")
     refute render(view) =~ ~s(class="btn)
 
     view |> element("#admin-enable-#{agent_id}") |> render_click()
@@ -44,6 +46,41 @@ defmodule JidokaWeb.Admin.DashboardLiveTest do
 
     view |> element("#refresh-admin-dashboard") |> render_click()
     assert has_element?(view, "#flash-info", "Admin data refreshed")
+  end
+
+  test "shows the selected Agent ingress mailbox and complete Signal envelope", %{conn: conn} do
+    suffix = System.unique_integer([:positive])
+    empty_id = "admin-empty-#{suffix}"
+    inbox_id = "admin-inbox-#{suffix}"
+
+    assert {:ok, _agent} = Jidoka.create_agent(AgentDocuments.greeter(empty_id, "A Empty"))
+    assert {:ok, _agent} = Jidoka.create_agent(AgentDocuments.greeter(inbox_id, "Z Inbox"))
+
+    signal =
+      Signal.new!("agent.greet", %{"message" => "Inspect this Signal"},
+        source: "/tests/admin",
+        subject: "customer/42"
+      )
+
+    assert {:ok, {:created, item}} = Jidoka.put_inbox_signal(inbox_id, signal)
+
+    {:ok, view, _html} = live(conn, ~p"/admin")
+
+    assert has_element?(view, "#admin-inbox-agent-#{empty_id}.primary")
+    assert has_element?(view, "#admin-inbox-items-empty")
+
+    view |> element("#admin-view-inbox-#{inbox_id}") |> render_click()
+
+    assert has_element?(view, "#admin-inbox-agent-#{inbox_id}.primary")
+    assert has_element?(view, "#admin-inbox-state", "jidoka://agents/#{inbox_id}/ingress")
+    assert has_element?(view, "#admin-inbox-item-#{item.id}", "agent.greet")
+    assert has_element?(view, "#admin-inbox-item-#{item.id}", "available")
+    assert has_element?(view, "#admin-inbox-item-#{item.id}", "/tests/admin")
+
+    view |> element("#admin-inspect-inbox-item-#{item.id}") |> render_click()
+
+    assert has_element?(view, "#admin-inbox-envelope", "Inspect this Signal")
+    assert has_element?(view, "#admin-inbox-envelope", "customer/42")
   end
 
   @tag authenticated: false

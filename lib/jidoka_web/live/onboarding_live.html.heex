@@ -7,27 +7,30 @@
       aria-labelledby="start-agent-title"
     >
       <jidoka-cup class="jidoka-start-logo" state="idle" aria-label="Jidoka"></jidoka-cup>
-      <h1 id="start-agent-title">Start your agent</h1>
+      <h1 id="start-agent-title">Welcome to Jidoka</h1>
+      <p class="jidoka-start-intro">
+        Jidoka gives Agents a place to run. Start by connecting a model for your first Agent.
+      </p>
       <.form
         :if={@can_scan?}
         for={@agent_form}
         id="start-agent-form"
         phx-submit="start-agent"
       >
+        <label for="agent-name">Name your first Agent</label>
         <input
           id="agent-name"
           name={@agent_form[:name].name}
           value={@agent_form[:name].value}
           type="text"
           class="jidoka-start-name"
-          aria-label="Agent name"
           maxlength="200"
           autocomplete="off"
           spellcheck="false"
           required
         />
         <button id="start-agent-button" type="submit" class="jidoka-button primary">
-          Get Started <.icon name="hero-arrow-right" class="size-4" />
+          Find a model <.icon name="hero-arrow-right" class="size-4" />
         </button>
       </.form>
       <div :if={!@can_scan?} id="hosted-owner-required" class="jidoka-start-owner">
@@ -81,7 +84,7 @@
           <.agent_mark label={@snapshot.agent_name} />
           <div>
             <strong>{@snapshot.agent_name}</strong>
-            <span>Setting up</span>
+            <span>{guide_status(@guide, @snapshot)}</span>
           </div>
         </header>
 
@@ -91,59 +94,51 @@
           aria-live="polite"
           aria-busy={@guide.activity in [:scanning, :finishing]}
         >
-          <article id="guide-intro" class="jidoka-guide-message">
+          <article :if={@presentation_stage < 2} id="guide-intro" class="jidoka-guide-message">
             <.agent_mark label={@snapshot.agent_name} />
             <div>
               <strong>{@snapshot.agent_name}</strong>
-              <p>
-                I’ll check configured providers, local model servers, and installed coding
-                harnesses. Then I’ll compare the available models with the chat capabilities I
-                need.
-              </p>
+              <p>Hi, I’m {@snapshot.agent_name}. I’ll help connect the model I need to work.</p>
             </div>
           </article>
 
           <article
-            :if={@guide.activity == :scanning}
+            :if={@guide.activity == :scanning && @presentation_stage >= 1}
             id="system-scan-running"
             class="jidoka-guide-message"
           >
             <.agent_mark label={@snapshot.agent_name} />
             <div>
               <strong>{@snapshot.agent_name}</strong>
-              <p>
-                Checking provider keys, local model endpoints, harness status, and the ReqLLM
-                model catalog…
-              </p>
+              <p>Looking for available models.</p>
               <ol class="jidoka-guide-scan-steps" aria-label="System scan progress">
-                <li style="--scan-delay: 100ms">Map configured provider access</li>
-                <li style="--scan-delay: 600ms">Probe local model servers</li>
-                <li style="--scan-delay: 1100ms">Inspect installed coding harnesses</li>
-                <li style="--scan-delay: 1600ms">Rank compatible chat models</li>
+                <li style="--scan-delay: 200ms">Check provider access</li>
+                <li style="--scan-delay: 1500ms">Check local model servers</li>
+                <li style="--scan-delay: 2800ms">Match chat and tool support</li>
               </ol>
               <div class="jidoka-guide-wait" role="status">
                 <span></span><span></span><span></span>
-                <span>Building your starting loadout</span>
+                <span>Scanning this system</span>
               </div>
             </div>
           </article>
 
           <article
-            :if={@scan_result && @scan_result.findings != []}
+            :if={@presentation_stage >= 2 && @scan_result && @scan_result.findings != []}
             id="system-scan-findings"
             class="jidoka-guide-message"
           >
             <.agent_mark label={@snapshot.agent_name} />
             <div>
               <strong>{@snapshot.agent_name}</strong>
-              <p>System scan complete. Here’s your starting loadout.</p>
+              <p>Found on this system:</p>
               <ul class="jidoka-guide-findings">
                 <li
                   :for={{group, index} <- Enum.with_index(finding_groups(@scan_result.findings))}
                   id={"finding-group-#{group.id}"}
                   style={"--reveal-delay: #{index * 180}ms"}
                 >
-                  <details open={group.id == "providers"}>
+                  <details>
                     <summary>
                       <span class="jidoka-guide-finding-state"></span>
                       <span>
@@ -165,113 +160,27 @@
           </article>
 
           <article
-            :if={@environment_provider_count > 0}
-            id="environment-key-policy"
-            class="jidoka-guide-message jidoka-guide-message-note"
-          >
-            <.agent_mark label={@snapshot.agent_name} />
-            <div>
-              <strong>{@snapshot.agent_name}</strong>
-              <p>
-                I found provider keys in the process environment. I’ll use them in place and will
-                not copy them automatically. After you create the owner account, you can import
-                all detected keys into the encrypted Jidoka vault.
-              </p>
-              <button
-                :if={@owner? && is_nil(@vault_imported_count)}
-                id="import-environment-keys"
-                type="button"
-                phx-click="import-environment-keys"
-                class="jidoka-button"
-              >
-                Import all
-              </button>
-              <p :if={!@owner?} class="jidoka-guide-action-note">
-                Owner approval is required before any key is copied.
-              </p>
-              <p :if={is_integer(@vault_imported_count)} class="jidoka-guide-action-note">
-                Imported {@vault_imported_count} {plural(@vault_imported_count, "key")} into the
-                vault.
-              </p>
-            </div>
-          </article>
-
-          <article
-            :if={@scan_result && @scan_result.models != []}
-            id="compatible-models"
-            class="jidoka-guide-message"
-          >
-            <.agent_mark label={@snapshot.agent_name} />
-            <div>
-              <strong>{@snapshot.agent_name}</strong>
-              <p>
-                I found {length(@scan_result.models)} compatible {plural(
-                  length(@scan_result.models),
-                  "model"
-                )}. Each one supports chat, tools,
-                text streaming, and streamed tool calls.
-              </p>
-              <ul class="jidoka-guide-models">
-                <li :for={model <- shown_models(@scan_result.models)}>
-                  <code>{model.id}</code>
-                  <small>{model_source_text(model.source)}</small>
-                  <button
-                    :if={@owner?}
-                    type="button"
-                    phx-click="choose-model"
-                    phx-value-model={model.id}
-                    class="jidoka-model-choice"
-                  >
-                    Choose
-                  </button>
-                </li>
-              </ul>
-              <p :if={hidden_model_count(@scan_result.models) > 0} class="jidoka-guide-more">
-                {hidden_model_count(@scan_result.models)} more compatible {plural(
-                  hidden_model_count(@scan_result.models),
-                  "model"
-                )} are available.
-              </p>
-            </div>
-          </article>
-
-          <article
-            :if={
-              is_nil(@scan_result) && @snapshot.scan_completed_at && @guide.activity == :idle &&
-                is_nil(@guide.error)
-            }
-            id="system-scan-summary"
-            class="jidoka-guide-message"
-          >
-            <.agent_mark label={@snapshot.agent_name} />
-            <div>
-              <strong>{@snapshot.agent_name}</strong>
-              <p>
-                I finished the system scan. I checked provider keys, local model endpoints,
-                installed harnesses, and the ReqLLM capability catalog. The detailed report was
-                transient, so I did not store the system inventory.
-              </p>
-            </div>
-          </article>
-
-          <article
-            :if={@snapshot.connection}
+            :if={@presentation_stage >= 3 && @snapshot.connection}
             id="model-recommendation"
             class="jidoka-guide-message"
           >
             <.agent_mark label={@snapshot.agent_name} />
             <div>
               <strong>{@snapshot.agent_name}</strong>
-              <p>
-                My recommendation is <b>{@snapshot.connection.model}</b>.
-              </p>
-              <p class="jidoka-guide-rationale">
-                {model_source_text(@snapshot.connection.source)}. {if(
-                  @scan_result && @scan_result.recommendation,
-                  do: recommendation_reason_text(@scan_result.recommendation.reason),
-                  else: "It met the required chat, tool-use, and streaming capabilities."
-                )} I’ll send a small test request after the owner account is ready.
-              </p>
+              <p>Best match: <b>{@snapshot.connection.model}</b></p>
+              <.link
+                :if={!@owner?}
+                id="owner-auth-action"
+                href={
+                  if(@snapshot.owner_registered?,
+                    do: Jidoka.Authentication.sign_in_path(),
+                    else: Jidoka.Authentication.register_path()
+                  )
+                }
+                class="jidoka-button primary"
+              >
+                Use this model
+              </.link>
               <button
                 :if={@owner? && @scan_result}
                 id="start-recommended-model"
@@ -280,23 +189,72 @@
                 phx-value-model={@snapshot.connection.model}
                 class="jidoka-button primary"
               >
-                Start with this model
+                Use this model
               </button>
+              <div
+                :if={@owner? && @environment_provider_count > 0}
+                class="jidoka-guide-key-note"
+              >
+                <button
+                  :if={is_nil(@vault_imported_count)}
+                  id="import-environment-keys"
+                  type="button"
+                  phx-click="import-environment-keys"
+                >
+                  Save keys to vault
+                </button>
+                <span :if={is_integer(@vault_imported_count)}>
+                  Imported {@vault_imported_count} {plural(@vault_imported_count, "key")}.
+                </span>
+              </div>
+              <details
+                :if={@owner? && @scan_result && length(@scan_result.models) > 1}
+                class="jidoka-guide-alternatives"
+              >
+                <summary>Choose another model</summary>
+                <ul class="jidoka-guide-models">
+                  <li :for={model <- shown_models(@scan_result.models)}>
+                    <code>{model.id}</code>
+                    <small>{model_source_text(model.source)}</small>
+                    <button
+                      type="button"
+                      phx-click="choose-model"
+                      phx-value-model={model.id}
+                      class="jidoka-model-choice"
+                    >
+                      Choose
+                    </button>
+                  </li>
+                </ul>
+                <p :if={hidden_model_count(@scan_result.models) > 0} class="jidoka-guide-more">
+                  {hidden_model_count(@scan_result.models)} more available.
+                </p>
+              </details>
             </div>
           </article>
 
           <article
-            :if={
-              @scan_result && is_nil(@scan_result.recommendation) && @guide.activity == :idle &&
-                is_nil(@guide.error)
-            }
+            :if={@presentation_stage >= 3 && no_model_found?(@scan_result, @snapshot, @guide)}
             id="no-model-found"
             class="jidoka-guide-message"
           >
             <.agent_mark label={@snapshot.agent_name} />
             <div>
               <strong>{@snapshot.agent_name}</strong>
-              <p>I didn’t find a compatible chat model yet. We’ll connect one next.</p>
+              <p>No compatible model found.</p>
+              <.link
+                :if={!@owner?}
+                id="owner-auth-action"
+                href={
+                  if(@snapshot.owner_registered?,
+                    do: Jidoka.Authentication.sign_in_path(),
+                    else: Jidoka.Authentication.register_path()
+                  )
+                }
+                class="jidoka-button primary"
+              >
+                Connect a provider
+              </.link>
             </div>
           </article>
 
@@ -336,47 +294,14 @@
           </article>
 
           <article
-            :if={
-              @guide.fsm.current in [:owner_registration, :connection_setup, :model_verification] &&
-                !@owner?
-            }
-            id="owner-access-required"
-            class="jidoka-guide-message"
-          >
-            <.agent_mark label={@snapshot.agent_name} />
-            <div>
-              <strong>{@snapshot.agent_name}</strong>
-              <p>
-                {if(@snapshot.owner_registered?,
-                  do: "Sign in as the owner so I can continue.",
-                  else:
-                    "I have enough information to continue. Create the owner account before I test the model or save security-sensitive setup."
-                )}
-              </p>
-              <.link
-                id="owner-auth-action"
-                href={
-                  if(@snapshot.owner_registered?,
-                    do: Jidoka.Authentication.sign_in_path(),
-                    else: Jidoka.Authentication.register_path()
-                  )
-                }
-                class="jidoka-button primary"
-              >
-                {if(@snapshot.owner_registered?, do: "Sign in", else: "Create owner account")}
-              </.link>
-            </div>
-          </article>
-
-          <article
-            :if={@guide.fsm.current == :connection_setup && @owner?}
+            :if={@presentation_stage >= 3 && @guide.fsm.current == :connection_setup && @owner?}
             id="model-connection-required"
             class="jidoka-guide-message"
           >
             <.agent_mark label={@snapshot.agent_name} />
             <div class="jidoka-guide-provider-step">
               <strong>{@snapshot.agent_name}</strong>
-              <p>I still need a compatible chat model. Choose a provider to connect.</p>
+              <p>Choose a provider and add its API key.</p>
 
               <div :if={is_nil(@selected_provider)} class="jidoka-guide-provider-search">
                 <.form for={@search_form} id="provider-search-form" phx-change="search-providers">
@@ -463,13 +388,6 @@
             </div>
           </article>
         </section>
-
-        <div class="jidoka-guide-composer" aria-label="Chat is unavailable during setup">
-          <input type="text" value="Chat opens when setup is ready" disabled />
-          <button id="onboarding-send-button" type="button" disabled aria-label="Send message">
-            <.icon name="hero-paper-airplane" class="size-4" />
-          </button>
-        </div>
       </main>
     </div>
   </div>

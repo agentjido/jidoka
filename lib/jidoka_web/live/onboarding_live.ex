@@ -8,7 +8,8 @@ defmodule JidokaWeb.OnboardingLive do
   alias Jidoka.{Inference, Onboarding}
   alias Jidoka.Onboarding.{Access, GuideAgent, ScanResult, Snapshot}
 
-  @minimum_scan_time 2_400
+  @minimum_scan_time 4_800
+  @message_delay 1_200
 
   @impl true
   def mount(_params, _session, socket) do
@@ -229,6 +230,14 @@ defmodule JidokaWeb.OnboardingLive do
     {:noreply, present_scan_outcome(socket, token, outcome)}
   end
 
+  def handle_info({:show_scan_progress, token}, socket) do
+    {:noreply, show_scan_progress(socket, token)}
+  end
+
+  def handle_info({:advance_presentation, token, stage}, socket) do
+    {:noreply, advance_presentation(socket, token, stage)}
+  end
+
   defp resume_workflow(socket) do
     if connected?(socket) do
       case socket.assigns.snapshot do
@@ -248,6 +257,8 @@ defmodule JidokaWeb.OnboardingLive do
     |> assign(:scan_started_at, System.monotonic_time(:millisecond))
     |> assign(:scan_token, token)
     |> assign(:scan_result, nil)
+    |> assign(:presentation_stage, 0)
+    |> schedule_scan_progress(token)
     |> start_guide_async(:scan_started, :scan_system, fn ->
       {token, Onboarding.scan(scan_options())}
     end)
@@ -326,15 +337,20 @@ defmodule JidokaWeb.OnboardingLive do
     Application.get_env(:jidoka, :onboarding_minimum_scan_time, @minimum_scan_time)
   end
 
+  defp message_delay do
+    Application.get_env(:jidoka, :onboarding_message_delay, @message_delay)
+  end
+
   defp assign_initial_state(socket, snapshot) do
     {:ok, guide_agent} = GuideAgent.from_snapshot(snapshot)
 
     socket
-    |> assign(:page_title, "Start your agent")
+    |> assign(:page_title, "Welcome to Jidoka")
     |> assign(:snapshot, snapshot)
     |> assign(:scan_result, nil)
     |> assign(:scan_started_at, nil)
     |> assign(:scan_token, nil)
+    |> assign(:presentation_stage, initial_presentation_stage(snapshot))
     |> assign(:environment_provider_count, 0)
     |> assign(:vault_imported_count, nil)
     |> assign(:selected_provider, nil)
@@ -372,6 +388,7 @@ defmodule JidokaWeb.OnboardingLive do
         |> apply_guide_transition(:scan_succeeded, %{phase: result.snapshot.phase})
         |> refresh_access()
         |> load_providers("")
+        |> start_result_presentation(token)
 
       {:error, _reason} ->
         apply_guide_transition(socket, :scan_failed)
@@ -379,6 +396,50 @@ defmodule JidokaWeb.OnboardingLive do
   end
 
   defp present_scan_outcome(socket, _stale_token, _outcome), do: socket
+
+  defp schedule_scan_progress(socket, token) do
+    case message_delay() do
+      0 ->
+        assign(socket, :presentation_stage, 1)
+
+      delay ->
+        Process.send_after(self(), {:show_scan_progress, token}, delay)
+        socket
+    end
+  end
+
+  defp show_scan_progress(%{assigns: %{scan_token: token}} = socket, token) do
+    assign(socket, :presentation_stage, max(socket.assigns.presentation_stage, 1))
+  end
+
+  defp show_scan_progress(socket, _stale_token), do: socket
+
+  defp start_result_presentation(socket, token) do
+    socket = assign(socket, :presentation_stage, 2)
+
+    case message_delay() do
+      0 ->
+        assign(socket, :presentation_stage, 3)
+
+      delay ->
+        Process.send_after(self(), {:advance_presentation, token, 3}, delay)
+        socket
+    end
+  end
+
+  defp advance_presentation(
+         %{assigns: %{scan_token: token, presentation_stage: current}} = socket,
+         token,
+         stage
+       )
+       when stage > current do
+    assign(socket, :presentation_stage, stage)
+  end
+
+  defp advance_presentation(socket, _stale_token, _stage), do: socket
+
+  defp initial_presentation_stage(%Snapshot{scan_completed_at: %DateTime{}}), do: 3
+  defp initial_presentation_stage(_snapshot), do: 0
 
   defp apply_guide_transition(socket, event, data \\ %{}) do
     {_result, socket} = transition_guide(socket, event, data)
@@ -457,7 +518,7 @@ defmodule JidokaWeb.OnboardingLive do
     %{
       id: "providers",
       title: "#{count} #{plural(count, "provider connection")}",
-      detail: "Keys stay in their current source until the owner approves an import.",
+      detail: "Provider access is ready.",
       items:
         Enum.map(findings, fn finding ->
           %{name: finding.name, detail: provider_source_text(finding.source)}
@@ -471,7 +532,7 @@ defmodule JidokaWeb.OnboardingLive do
     %{
       id: "harnesses",
       title: "#{count} coding #{plural(count, "harness", "harnesses")} detected",
-      detail: "Checked installed coding harnesses. These are tools, not direct chat models.",
+      detail: "Agent tools found on this system.",
       items:
         Enum.map(findings, fn finding ->
           %{name: finding.name, detail: harness_status_text(finding.status)}
@@ -486,7 +547,7 @@ defmodule JidokaWeb.OnboardingLive do
     %{
       id: "local-models",
       title: local_model_title(model_count),
-      detail: "Checked local model endpoints on this computer.",
+      detail: "Local model servers checked.",
       items:
         Enum.map(findings, fn finding ->
           %{name: finding.name, detail: local_model_status_text(finding)}
@@ -521,11 +582,19 @@ defmodule JidokaWeb.OnboardingLive do
   defp model_source_text(:environment), do: "Provider key from the process environment"
   defp model_source_text(:local), do: "Local model server"
 
-  defp recommendation_reason_text(:capable_alias),
-    do: "It matches the configured capable-model preference."
+  defp no_model_found?(scan_result, snapshot, guide) do
+    guide.activity == :idle and is_nil(guide.error) and is_nil(snapshot.connection) and
+      match?(%DateTime{}, snapshot.scan_completed_at) and
+      (is_nil(scan_result) or is_nil(scan_result.recommendation))
+  end
 
-  defp recommendation_reason_text(:provider_preference),
-    do: "It is the highest-priority compatible model available."
+  defp guide_status(%{activity: :scanning}, _snapshot), do: "Finding a model"
+  defp guide_status(%{activity: :finishing}, _snapshot), do: "Starting up"
+
+  defp guide_status(_guide, %Snapshot{connection: connection}) when not is_nil(connection),
+    do: "Model ready"
+
+  defp guide_status(_guide, _snapshot), do: "Connecting a model"
 
   defp plural(1, singular, _plural), do: singular
   defp plural(_count, _singular, plural), do: plural

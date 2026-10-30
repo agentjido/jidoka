@@ -13,13 +13,17 @@
       <.icon name="hero-chat-bubble-left-right" class="size-4" />
       <span class="jidoka-nav-label">Agents</span>
     </a>
+    <a href="#admin-ingress">
+      <.icon name="hero-inbox-stack" class="size-4" />
+      <span class="jidoka-nav-label">Ingress</span>
+    </a>
     <.link href={~p"/dev/dashboard"}>
       <.icon name="hero-command-line" class="size-4" />
       <span class="jidoka-nav-label">Runtime</span>
     </.link>
     <.link href={~p"/dev/mailbox"}>
-      <.icon name="hero-paper-airplane" class="size-4" />
-      <span class="jidoka-nav-label">Mailbox</span>
+      <.icon name="hero-envelope" class="size-4" />
+      <span class="jidoka-nav-label">Email</span>
     </.link>
     <.link navigate={~p"/agents"}>
       <.icon name="hero-arrow-left" class="size-4" />
@@ -178,6 +182,17 @@
                 <td>
                   <div class="jidoka-data-table-actions">
                     <button
+                      id={"admin-view-inbox-#{agent.id}"}
+                      type="button"
+                      phx-click={
+                        JS.push("select-inbox", value: %{agent: agent.id})
+                        |> JS.focus(to: "#admin-ingress")
+                      }
+                      class="jidoka-button compact"
+                    >
+                      Mailbox
+                    </button>
+                    <button
                       :if={command_available?(agent, "enable")}
                       id={"admin-enable-#{agent.id}"}
                       type="button"
@@ -230,6 +245,163 @@
               </tr>
             </tbody>
           </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="admin-ingress" class="jidoka-settings-section" tabindex="-1">
+      <header>
+        <div class="jidoka-section-title">
+          <h2>Ingress mailbox</h2>
+          <p>Durable Signals received for one Agent.</p>
+        </div>
+        <span :if={@inbox} class={["jidoka-status", status_class(@inbox.status)]}>
+          {status_label(@inbox.status)}
+        </span>
+      </header>
+
+      <div
+        :if={is_nil(@selected_inbox_agent)}
+        id="admin-inbox-empty"
+        class="jidoka-settings-section-body"
+      >
+        <p class="jidoka-empty-state">Create an Agent to inspect its ingress mailbox.</p>
+      </div>
+
+      <div :if={@selected_inbox_agent} class="jidoka-settings-section-body">
+        <div class="jidoka-data-table-actions">
+          <button
+            :for={agent <- @agents}
+            id={"admin-inbox-agent-#{agent.id}"}
+            type="button"
+            phx-click="select-inbox"
+            phx-value-agent={agent.id}
+            class={[
+              "jidoka-button compact",
+              agent.id == @selected_inbox_agent_id && "primary"
+            ]}
+          >
+            {agent.name}
+          </button>
+        </div>
+
+        <p :if={@inbox_error} id="admin-inbox-error" class="jidoka-empty-state">
+          Inbox data could not load: {@inbox_error}
+        </p>
+
+        <div :if={@inbox}>
+          <dl id="admin-inbox-summary" class="jidoka-metric-strip">
+            <div>
+              <dt>Recent</dt>
+              <dd>{length(@inbox_items)}</dd>
+            </div>
+            <div>
+              <dt>Available</dt>
+              <dd>{inbox_state_count(@inbox_state_counts, :available)}</dd>
+            </div>
+            <div>
+              <dt>Claimed</dt>
+              <dd>{inbox_state_count(@inbox_state_counts, :claimed)}</dd>
+            </div>
+            <div>
+              <dt>Dead letter</dt>
+              <dd>{inbox_state_count(@inbox_state_counts, :dead_letter)}</dd>
+            </div>
+          </dl>
+
+          <div id="admin-inbox-state" class="jidoka-status-list">
+            <article class="jidoka-status-row">
+              <.icon name="hero-inbox-stack" class="size-4" />
+              <div>
+                <strong>{@selected_inbox_agent.name}</strong>
+                <p><code>{@inbox.address}</code></p>
+              </div>
+              <span class={["jidoka-status", status_class(@inbox.status)]}>
+                {status_label(@inbox.status)}
+              </span>
+            </article>
+            <article class="jidoka-status-row">
+              <.icon name="hero-clock" class="size-4" />
+              <div>
+                <strong>Last received</strong>
+                <p>{format_datetime(@inbox.last_received_at)}</p>
+              </div>
+              <span class="jidoka-status">
+                {if(@inbox.current_item_id, do: "processing", else: "idle")}
+              </span>
+            </article>
+          </div>
+
+          <p :if={@inbox_items == []} id="admin-inbox-items-empty" class="jidoka-empty-state">
+            This inbox has no Signal items.
+          </p>
+
+          <div :if={@inbox_items != []} class="jidoka-data-table-wrap">
+            <table id="admin-inbox-items" class="jidoka-data-table compact-at-small">
+              <thead>
+                <tr>
+                  <th>Signal</th>
+                  <th>State</th>
+                  <th>Source</th>
+                  <th>Received</th>
+                  <th>Inspect</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr :for={item <- @inbox_items} id={"admin-inbox-item-#{item.id}"}>
+                  <td>
+                    {item.signal_type}
+                    <small>{item.signal_subject || item.signal_id}</small>
+                  </td>
+                  <td>
+                    <span class={["jidoka-status", status_class(item.state)]}>
+                      {status_label(item.state)}
+                    </span>
+                    <small>{item.attempt_count} attempts</small>
+                  </td>
+                  <td>
+                    <code>{item.signal_source}</code>
+                  </td>
+                  <td>{format_datetime(item.received_at)}</td>
+                  <td>
+                    <button
+                      id={"admin-inspect-inbox-item-#{item.id}"}
+                      type="button"
+                      phx-click="select-inbox-item"
+                      phx-value-item={item.id}
+                      class={[
+                        "jidoka-button compact",
+                        item.id == @selected_inbox_item_id && "primary"
+                      ]}
+                    >
+                      Inspect
+                    </button>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <details
+            :if={@selected_inbox_item}
+            id="admin-inbox-envelope"
+            class="jidoka-settings-disclosure"
+            open
+          >
+            <summary>
+              <div>
+                <strong>Signal envelope</strong>
+                <small>{@selected_inbox_item.signal_id}</small>
+              </div>
+              <.icon name="hero-chevron-down" class="size-4" />
+            </summary>
+            <p :if={@selected_inbox_item.failure_code} class="jidoka-settings-note">
+              Last failure: {@selected_inbox_item.failure_code}
+            </p>
+            <div class="jidoka-markdown">
+              <pre><code>{@selected_inbox_item_json}</code></pre>
+            </div>
+          </details>
         </div>
       </div>
     </section>

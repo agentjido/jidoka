@@ -126,6 +126,10 @@ defmodule Jidoka do
     to: Jidoka.Ingress,
     as: :list
 
+  @doc "Returns one Inbox item with its complete Signal envelope."
+  @spec get_inbox_item(String.t()) :: {:ok, map()} | {:error, term()}
+  defdelegate get_inbox_item(item_id), to: Jidoka.Ingress, as: :get_item
+
   @doc "Pauses consumption for one Agent Inbox."
   @spec pause_inbox(String.t()) :: {:ok, map()} | {:error, term()}
   defdelegate pause_inbox(agent_id), to: Jidoka.Ingress, as: :pause

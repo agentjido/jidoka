@@ -9,6 +9,8 @@ defmodule JidokaWeb.Admin.DashboardLive do
      socket
      |> assign(:page_title, "Admin")
      |> assign(:current_scope, nil)
+     |> assign(:selected_inbox_agent_id, nil)
+     |> assign(:selected_inbox_item_id, nil)
      |> load_dashboard()}
   end
 
@@ -41,24 +43,145 @@ defmodule JidokaWeb.Admin.DashboardLive do
     {:noreply, put_flash(socket, :error, "The Agent command is invalid.")}
   end
 
+  def handle_event("select-inbox", %{"agent" => agent_id}, socket) do
+    case Enum.find(socket.assigns.agents, &(&1.id == agent_id)) do
+      nil ->
+        {:noreply, put_flash(socket, :error, "The Agent inbox is unavailable.")}
+
+      agent ->
+        {:noreply,
+         socket
+         |> assign(:selected_inbox_agent_id, agent.id)
+         |> assign(:selected_inbox_item_id, nil)
+         |> load_inbox(agent)}
+    end
+  end
+
+  def handle_event("select-inbox", _params, socket) do
+    {:noreply, put_flash(socket, :error, "The Agent inbox selection is invalid.")}
+  end
+
+  def handle_event("select-inbox-item", %{"item" => item_id}, socket) do
+    if Enum.any?(socket.assigns.inbox_items, &(&1.id == item_id)) do
+      {:noreply, load_inbox_item(socket, item_id)}
+    else
+      {:noreply, put_flash(socket, :error, "The Inbox item is unavailable.")}
+    end
+  end
+
+  def handle_event("select-inbox-item", _params, socket) do
+    {:noreply, put_flash(socket, :error, "The Inbox item selection is invalid.")}
+  end
+
   defp load_dashboard(socket) do
     health = Jidoka.system_health()
 
     case Jidoka.list_agents() do
       {:ok, agents} ->
         agents = Enum.sort_by(agents, &{String.downcase(&1.name), &1.id})
+        selected_agent = selected_inbox_agent(agents, socket.assigns.selected_inbox_agent_id)
 
         socket
         |> assign(:health, health)
         |> assign(:agents, agents)
         |> assign(:agent_counts, agent_counts(agents))
+        |> assign(:selected_inbox_agent_id, selected_agent && selected_agent.id)
+        |> load_inbox(selected_agent)
 
       {:error, reason} ->
         socket
         |> assign(:health, health)
         |> assign(:agents, [])
         |> assign(:agent_counts, agent_counts([]))
+        |> clear_inbox()
         |> put_flash(:error, "Agents could not load: #{error_message(reason)}")
+    end
+  end
+
+  defp selected_inbox_agent([], _selected_id), do: nil
+
+  defp selected_inbox_agent(agents, selected_id) do
+    Enum.find(agents, &(&1.id == selected_id)) || List.first(agents)
+  end
+
+  defp load_inbox(socket, nil), do: clear_inbox(socket)
+
+  defp load_inbox(socket, agent) do
+    with {:ok, inbox} <- Jidoka.get_inbox(agent.id),
+         {:ok, items} <- Jidoka.list_inbox_items(agent.id, limit: 50) do
+      selected_item =
+        Enum.find(items, &(&1.id == socket.assigns.selected_inbox_item_id)) || List.first(items)
+
+      socket
+      |> assign(:selected_inbox_agent, agent)
+      |> assign(:selected_inbox_agent_id, agent.id)
+      |> assign(:inbox, inbox)
+      |> assign(:inbox_items, items)
+      |> assign(:inbox_state_counts, inbox_state_counts(items))
+      |> assign(:inbox_error, nil)
+      |> load_inbox_item(selected_item && selected_item.id)
+    else
+      {:error, reason} ->
+        socket
+        |> assign(:selected_inbox_agent, agent)
+        |> assign(:selected_inbox_agent_id, agent.id)
+        |> assign(:inbox, nil)
+        |> assign(:inbox_items, [])
+        |> assign(:inbox_state_counts, inbox_state_counts([]))
+        |> assign(:selected_inbox_item, nil)
+        |> assign(:selected_inbox_item_id, nil)
+        |> assign(:selected_inbox_item_json, nil)
+        |> assign(:inbox_error, error_message(reason))
+    end
+  end
+
+  defp load_inbox_item(socket, nil) do
+    socket
+    |> assign(:selected_inbox_item, nil)
+    |> assign(:selected_inbox_item_id, nil)
+    |> assign(:selected_inbox_item_json, nil)
+  end
+
+  defp load_inbox_item(socket, item_id) do
+    case Jidoka.get_inbox_item(item_id) do
+      {:ok, item} ->
+        socket
+        |> assign(:selected_inbox_item, item)
+        |> assign(:selected_inbox_item_id, item.id)
+        |> assign(:selected_inbox_item_json, encode_envelope(item.envelope))
+
+      {:error, reason} ->
+        socket
+        |> assign(:selected_inbox_item, nil)
+        |> assign(:selected_inbox_item_id, nil)
+        |> assign(:selected_inbox_item_json, nil)
+        |> assign(:inbox_error, error_message(reason))
+    end
+  end
+
+  defp clear_inbox(socket) do
+    socket
+    |> assign(:selected_inbox_agent, nil)
+    |> assign(:selected_inbox_agent_id, nil)
+    |> assign(:inbox, nil)
+    |> assign(:inbox_items, [])
+    |> assign(:inbox_state_counts, inbox_state_counts([]))
+    |> assign(:selected_inbox_item, nil)
+    |> assign(:selected_inbox_item_id, nil)
+    |> assign(:selected_inbox_item_json, nil)
+    |> assign(:inbox_error, nil)
+  end
+
+  defp inbox_state_counts(items) do
+    Enum.frequencies_by(items, & &1.state)
+  end
+
+  defp inbox_state_count(counts, state), do: Map.get(counts, state, 0)
+
+  defp encode_envelope(envelope) do
+    case Jason.encode(envelope, pretty: true) do
+      {:ok, json} -> json
+      {:error, _reason} -> inspect(envelope, pretty: true, limit: :infinity)
     end
   end
 
@@ -128,13 +251,23 @@ defmodule JidokaWeb.Admin.DashboardLive do
   defp status_label(value) when is_binary(value), do: String.replace(value, "_", " ")
   defp status_label(_value), do: "unknown"
 
-  defp status_class(value) when value in [:healthy, :running, "healthy", "ready"],
-    do: "success"
+  defp status_class(value)
+       when value in [:healthy, :running, :active, :available, :completed, "healthy", "ready"],
+       do: "success"
 
-  defp status_class(value) when value in [:degraded, :pending, :dormant, "degraded", "pending"],
-    do: "warning"
+  defp status_class(value)
+       when value in [
+              :degraded,
+              :pending,
+              :dormant,
+              :paused,
+              :dead_letter,
+              "degraded",
+              "pending"
+            ],
+       do: "warning"
 
-  defp status_class(value) when value in [:saved, :hibernated],
+  defp status_class(value) when value in [:saved, :hibernated, :claimed],
     do: "info"
 
   defp status_class(_value), do: "danger"
@@ -152,6 +285,13 @@ defmodule JidokaWeb.Admin.DashboardLive do
 
   defp command_error_message(agent_id, reason),
     do: "Agent #{agent_id} command failed: #{error_message(reason)}"
+
+  defp format_datetime(nil), do: "Never"
+
+  defp format_datetime(%DateTime{} = datetime),
+    do: Calendar.strftime(datetime, "%Y-%m-%d %H:%M:%S UTC")
+
+  defp format_datetime(value), do: to_string(value)
 
   defp error_message(error) when is_exception(error), do: Exception.message(error)
   defp error_message(reason) when is_binary(reason), do: reason
