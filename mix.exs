@@ -64,6 +64,8 @@ defmodule Jidoka.MixProject do
       # Jido packages
       {:jido, path: "../jido", override: true},
       {:jido_ai, github: "agentjido/jido_ai", branch: "release/v3"},
+      beamloom_dep(:jido_vfs, "ae702fca9d78b81d9c8e7cf7ee624e8c819362c9"),
+      beamloom_dep(:jido_workspace, "740ec401e4a4c68c5d4297f647a5d097def21478"),
       # Integrations
       {:jido_chat, path: "../../proj_jido_chat/jido_chat", override: true},
       # {:jido_browser, path: "../jido_browser"},
@@ -132,6 +134,7 @@ defmodule Jidoka.MixProject do
       # Application services
       {:swoosh, "~> 1.16"},
       {:req, "~> 0.5"},
+      {:ex_aws, "~> 2.7"},
       {:gettext, "~> 1.0"},
       {:jason, "~> 1.2"},
 
@@ -144,6 +147,17 @@ defmodule Jidoka.MixProject do
   end
 
   defp desktop_target?, do: build_target() == :desktop
+
+  defp beamloom_dep(name, ref) do
+    env_name = String.upcase(Atom.to_string(name)) <> "_PATH"
+    local_path = System.get_env(env_name) || Path.expand("../../../BeamLoom/#{name}", __DIR__)
+
+    if File.regular?(Path.join(local_path, "mix.exs")) do
+      {name, path: local_path, override: true}
+    else
+      {name, github: "agentjido/#{name}", ref: ref, override: true}
+    end
+  end
 
   # Aliases are shortcuts or tasks specific to the current project.
   # For example, to install project dependencies and perform other setup tasks, run:

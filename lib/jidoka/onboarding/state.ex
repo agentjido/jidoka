@@ -1,7 +1,7 @@
 defmodule Jidoka.Onboarding.State do
   @moduledoc false
 
-  use Jidoka.Storage.Resource,
+  use Jidoka.Storage.Database.Resource,
     domain: Jidoka.Onboarding.Domain,
     authorizers: [Ash.Policy.Authorizer]
 

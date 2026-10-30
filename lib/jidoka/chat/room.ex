@@ -1,7 +1,7 @@
 defmodule Jidoka.Chat.Room do
   @moduledoc false
 
-  use Jidoka.Storage.Resource, domain: Jidoka.Chat.Domain
+  use Jidoka.Storage.Database.Resource, domain: Jidoka.Chat.Domain
 
   postgres do
     table("jidoka_chat_rooms")

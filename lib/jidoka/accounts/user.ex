@@ -3,7 +3,7 @@ defmodule Jidoka.Accounts.User do
 
   @authentication_profile Application.compile_env!(:jidoka, :authentication).profile
 
-  use Jidoka.Storage.Resource,
+  use Jidoka.Storage.Database.Resource,
     domain: Jidoka.Accounts.Domain,
     extensions: [AshAuthentication],
     authorizers: [Ash.Policy.Authorizer]

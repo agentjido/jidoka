@@ -55,7 +55,7 @@ defmodule Jidoka.Inference.CredentialsTest do
 
     assert %{rows: [[encrypted]]} =
              Ecto.Adapters.SQL.query!(
-               Jidoka.Storage.repo(),
+               Jidoka.Storage.Database.repo(),
                "SELECT encrypted_api_key FROM jidoka_provider_credentials WHERE provider = 'openai'",
                []
              )
@@ -102,7 +102,7 @@ defmodule Jidoka.Inference.CredentialsTest do
 
     assert %{rows: rows} =
              Ecto.Adapters.SQL.query!(
-               Jidoka.Storage.repo(),
+               Jidoka.Storage.Database.repo(),
                "SELECT encrypted_api_key FROM jidoka_provider_credentials",
                []
              )

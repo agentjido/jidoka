@@ -324,7 +324,7 @@ defmodule Jidoka.OnboardingTest do
 
       assert {:ok, _result} =
                Ecto.Adapters.SQL.query(
-                 Jidoka.Storage.repo(),
+                 Jidoka.Storage.Database.repo(),
                  "DELETE FROM jidoka_users",
                  []
                )
@@ -694,12 +694,12 @@ defmodule Jidoka.OnboardingTest do
       assert Enum.map(events, & &1.event_type) == ["agent.created", "agent.enabled"]
       assert {:ok, [_definition]} = Jidoka.agent_definition_history("jido")
       assert Ash.count!(Session, domain: Jidoka.Sessions.Domain, authorize?: false) == 0
-      assert {:ok, []} = Jidoka.Storage.checkpoint_records()
+      assert {:ok, []} = Jidoka.Storage.Checkpoints.records()
 
       assert {:ok, %Snapshot{phase: :complete}} = Onboarding.complete()
       assert {:ok, ^events} = Jidoka.agent_event_history("jido")
       assert Ash.count!(Session, domain: Jidoka.Sessions.Domain, authorize?: false) == 0
-      assert {:ok, []} = Jidoka.Storage.checkpoint_records()
+      assert {:ok, []} = Jidoka.Storage.Checkpoints.records()
     end
 
     test "a retry enables a matching Agent left by a partial provision" do
@@ -721,7 +721,7 @@ defmodule Jidoka.OnboardingTest do
       assert {:ok, events} = Jidoka.agent_event_history("jido")
       assert Enum.map(events, & &1.event_type) == ["agent.created", "agent.enabled"]
       assert {:ok, [_definition]} = Jidoka.agent_definition_history("jido")
-      assert {:ok, []} = Jidoka.Storage.checkpoint_records()
+      assert {:ok, []} = Jidoka.Storage.Checkpoints.records()
     end
 
     test "a stale disabled Jido definition is revised before completion" do
@@ -761,7 +761,7 @@ defmodule Jidoka.OnboardingTest do
              ]
 
       assert {:ok, [_original, _selected]} = Jidoka.agent_definition_history("jido")
-      assert {:ok, []} = Jidoka.Storage.checkpoint_records()
+      assert {:ok, []} = Jidoka.Storage.Checkpoints.records()
     end
 
     test "concurrent completion creates one Jido event stream" do
@@ -783,7 +783,7 @@ defmodule Jidoka.OnboardingTest do
       assert {:ok, events} = Jidoka.agent_event_history("jido")
       assert Enum.map(events, & &1.event_type) == ["agent.created", "agent.enabled"]
       assert {:ok, [_definition]} = Jidoka.agent_definition_history("jido")
-      assert {:ok, []} = Jidoka.Storage.checkpoint_records()
+      assert {:ok, []} = Jidoka.Storage.Checkpoints.records()
     end
   end
 

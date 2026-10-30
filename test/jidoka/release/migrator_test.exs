@@ -12,7 +12,7 @@ defmodule Jidoka.Release.MigratorTest do
               backup: nil
             }} = Migrator.run()
 
-    assert target == Jidoka.Storage.target()
+    assert target == Jidoka.Storage.Profile.target()
     assert :ok = Migrator.schema_check()
     assert %{target: ^target, pending_versions: []} = Migrator.run!()
   end

@@ -1,7 +1,7 @@
 defmodule Jidoka.Ingress.Credential do
   @moduledoc false
 
-  use Jidoka.Storage.Resource, domain: Jidoka.Ingress.Domain
+  use Jidoka.Storage.Database.Resource, domain: Jidoka.Ingress.Domain
 
   postgres do
     table("jidoka_ingress_credentials")

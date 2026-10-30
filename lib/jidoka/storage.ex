@@ -1,60 +1,14 @@
 defmodule Jidoka.Storage do
-  @moduledoc "Compile-selected storage configuration and Jido persistence access."
+  @moduledoc """
+  Coordinates Jidoka durable storage without hiding each data shape.
 
-  @storage Application.compile_env!(:jidoka, :storage)
-  @persistence {AshJido.Persistence.Adapter, resource: Jidoka.Storage.JidoStore}
+  SQL records, Jido checkpoints, object bytes, and virtual files keep separate
+  contracts. `Jidoka.Storage.Profile` selects their providers for the compiled
+  product target.
+  """
 
-  @spec config_target() :: map()
-  def config_target, do: @storage
+  alias Jidoka.Storage.Profile
 
-  @spec target() :: :desktop | :server
-  def target, do: @storage.target
-
-  @spec data_layer() :: module()
-  def data_layer, do: @storage.data_layer
-
-  @spec repo() :: module()
-  def repo, do: @storage.repo
-
-  @spec migration_path() :: String.t()
-  def migration_path, do: Application.app_dir(:jidoka, @storage.migration_path)
-
-  @spec snapshot_path() :: String.t()
-  def snapshot_path, do: Application.app_dir(:jidoka, @storage.snapshot_path)
-
-  @spec release() :: atom()
-  def release, do: @storage.release
-
-  @spec persistence() :: {module(), keyword()}
-  def persistence, do: @persistence
-
-  @spec database_path() :: Path.t()
-  def database_path do
-    :jidoka
-    |> Application.fetch_env!(@storage.repo)
-    |> Keyword.fetch!(:database)
-  end
-
-  @doc false
-  @spec checkpoint_records() :: {:ok, [map()]} | {:error, term()}
-  def checkpoint_records do
-    Jidoka.Storage.JidoStore
-    |> Ash.read(
-      action: :ash_jido_persistence_read,
-      domain: Jidoka.Storage.Domain,
-      authorize?: false
-    )
-    |> case do
-      {:ok, records} ->
-        records =
-          records
-          |> Enum.map(&Map.take(&1, [:key, :value, :write_token]))
-          |> Enum.sort_by(& &1.key)
-
-        {:ok, records}
-
-      {:error, error} ->
-        {:error, error}
-    end
-  end
+  @spec profile() :: Profile.t()
+  def profile, do: Profile.current()
 end

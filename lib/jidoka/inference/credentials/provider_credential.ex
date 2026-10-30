@@ -1,7 +1,7 @@
 defmodule Jidoka.Inference.Credentials.ProviderCredential do
   @moduledoc false
 
-  use Jidoka.Storage.Resource,
+  use Jidoka.Storage.Database.Resource,
     domain: Jidoka.Inference.Credentials.Domain,
     extensions: [AshCloak]
 

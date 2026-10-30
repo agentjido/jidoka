@@ -1,7 +1,7 @@
 defmodule Jidoka.Settings.Setting do
   @moduledoc false
 
-  use Jidoka.Storage.Resource,
+  use Jidoka.Storage.Database.Resource,
     domain: Jidoka.Settings.Domain,
     authorizers: [Ash.Policy.Authorizer]
 

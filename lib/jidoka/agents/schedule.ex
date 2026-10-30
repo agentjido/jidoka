@@ -1,7 +1,7 @@
 defmodule Jidoka.Agents.Schedule do
   @moduledoc false
 
-  use Jidoka.Storage.Resource, domain: Jidoka.Agents.Domain
+  use Jidoka.Storage.Database.Resource, domain: Jidoka.Agents.Domain
 
   @kinds [:cron, :once]
   @misfire_policies [:fire_once, :skip]

@@ -2,6 +2,16 @@ import Config
 
 storage = Application.fetch_env!(:jidoka, :storage)
 
+local_filesystems = fn root ->
+  %{
+    workspace: %{adapter: Jido.VFS.Adapter.InMemory, adapter_opts: []},
+    objects: %{
+      adapter: Jido.VFS.Adapter.Local,
+      adapter_opts: [prefix: Path.join([root, "stores", "objects"])]
+    }
+  }
+end
+
 # The storage target is already compiled. This file only loads values that can
 # change for each run, such as paths, ports, connection data, and secrets.
 if System.get_env("PHX_SERVER") do
@@ -16,6 +26,11 @@ config :jidoka, JidokaWeb.Endpoint,
 
 case {config_env(), storage.target} do
   {:dev, :server} ->
+    data_root = System.get_env("JIDO_HOME", Path.expand("../tmp/dev-home", __DIR__))
+
+    config :jidoka, :data_root, data_root
+    config :jidoka, :filesystems, local_filesystems.(data_root)
+
     config :jidoka, Jidoka.Repo.Postgres,
       username: "postgres",
       password: "postgres",
@@ -29,6 +44,7 @@ case {config_env(), storage.target} do
     data_root = System.get_env("JIDO_HOME", Path.expand("../tmp/dev-home", __DIR__))
 
     config :jidoka, :data_root, data_root
+    config :jidoka, :filesystems, local_filesystems.(data_root)
 
     config :jidoka, Jidoka.Repo.Sqlite,
       database: Path.join([data_root, "state", "jidoka.sqlite3"]),
@@ -43,6 +59,10 @@ case {config_env(), storage.target} do
 
   {:test, :server} ->
     partition = System.get_env("MIX_TEST_PARTITION")
+    data_root = Path.expand("../tmp", __DIR__)
+
+    config :jidoka, :data_root, data_root
+    config :jidoka, :filesystems, local_filesystems.(data_root)
 
     config :jidoka, Jidoka.Repo.Postgres,
       username: "postgres",
@@ -58,6 +78,7 @@ case {config_env(), storage.target} do
     database = Path.join(data_root, "jidoka_test#{partition}.sqlite3")
 
     config :jidoka, :data_root, data_root
+    config :jidoka, :filesystems, local_filesystems.(data_root)
 
     config :jidoka, Jidoka.Repo.Sqlite,
       database: database,
@@ -92,6 +113,55 @@ if config_env() == :dev do
 end
 
 if config_env() == :prod do
+  endpoint =
+    System.get_env("JIDOKA_S3_ENDPOINT") ||
+      System.get_env("AWS_ENDPOINT_URL_S3") ||
+      raise "environment variable JIDOKA_S3_ENDPOINT or AWS_ENDPOINT_URL_S3 is missing"
+
+  endpoint_uri = URI.parse(endpoint)
+
+  unless endpoint_uri.scheme in ["http", "https"] and is_binary(endpoint_uri.host) and
+           endpoint_uri.path in [nil, "", "/"] do
+    raise "the S3 endpoint must be an HTTP or HTTPS origin without a path"
+  end
+
+  access_key_id =
+    System.get_env("JIDOKA_S3_ACCESS_KEY_ID") ||
+      System.get_env("AWS_ACCESS_KEY_ID") ||
+      raise "environment variable JIDOKA_S3_ACCESS_KEY_ID or AWS_ACCESS_KEY_ID is missing"
+
+  secret_access_key =
+    System.get_env("JIDOKA_S3_SECRET_ACCESS_KEY") ||
+      System.get_env("AWS_SECRET_ACCESS_KEY") ||
+      raise "environment variable JIDOKA_S3_SECRET_ACCESS_KEY or AWS_SECRET_ACCESS_KEY is missing"
+
+  bucket =
+    System.get_env("JIDOKA_S3_BUCKET") ||
+      raise "environment variable JIDOKA_S3_BUCKET is missing"
+
+  region = System.get_env("JIDOKA_S3_REGION") || System.get_env("AWS_REGION") || "us-east-1"
+
+  s3_config = [
+    access_key_id: access_key_id,
+    secret_access_key: secret_access_key,
+    http_client: ExAws.Request.Req,
+    scheme: endpoint_uri.scheme <> "://",
+    host: endpoint_uri.host,
+    port: endpoint_uri.port,
+    region: region
+  ]
+
+  config :jidoka, :filesystems, %{
+    workspace: %{adapter: Jido.VFS.Adapter.InMemory, adapter_opts: []},
+    objects: %{
+      adapter: Jido.VFS.Adapter.S3,
+      adapter_opts: [config: s3_config, bucket: bucket, prefix: "/"]
+    }
+  }
+
+  config :jidoka, Jidoka.Storage.ObjectStore,
+    backend_opts: [filesystem: :objects, write_opts: [encryption: "AES256"]]
+
   case storage.target do
     :server ->
       database_url =

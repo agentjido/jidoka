@@ -12,11 +12,11 @@ defmodule Jidoka.ApplicationTest do
     assert endpoint_index == startup_index + 1
     refute Enum.any?(children, &match?({Task, _operation}, &1))
 
-    assert Jidoka.Storage.repo() in children
+    assert Jidoka.Storage.Database.repo() in children
     assert JidokaMCP.Supervisor in children
     assert Jidoka.Agents.ScheduleCoordinator in children
     assert Enum.at(children, 1) == Jidoka.Inference.Credentials.Vault
-    assert Enum.at(children, 2) == Jidoka.Storage.repo()
+    assert Enum.at(children, 2) == Jidoka.Storage.Database.repo()
 
     jido_index = Enum.find_index(children, &(&1 == Jidoka.Jido))
     coordinator_index = Enum.find_index(children, &(&1 == Jidoka.Agents.ScheduleCoordinator))

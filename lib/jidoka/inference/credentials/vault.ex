@@ -104,7 +104,7 @@ defmodule Jidoka.Inference.Credentials.Vault do
 
   defp load_key(opts) do
     with :missing <- key_from_config(opts) do
-      case Keyword.get(opts, :target, Jidoka.Storage.target()) do
+      case Keyword.get(opts, :target, Jidoka.Storage.Profile.target()) do
         :desktop -> load_desktop_key(opts)
         :server -> {:error, :jidoka_vault_key_missing}
       end

@@ -21,16 +21,16 @@ defmodule Jidoka.Storage.SchemaContractTest do
   alias JidokaTest.AgentFixture.AgentEvent, as: EctoAgentEvent
 
   setup do
-    repo = Jidoka.Storage.repo()
+    repo = Jidoka.Storage.Database.repo()
     :ok = Jidoka.StorageCase.setup_sandbox(%{async: false})
     {:ok, repo: repo}
   end
 
   test "shared Agent resources use the selected data layer and final tables" do
     assert Ash.Domain.Info.resources(AgentsDomain) == [Agent, AgentEvent, Schedule]
-    assert Ash.DataLayer.data_layer(Agent) == Jidoka.Storage.data_layer()
-    assert Ash.DataLayer.data_layer(AgentEvent) == Jidoka.Storage.data_layer()
-    assert Ash.DataLayer.data_layer(Schedule) == Jidoka.Storage.data_layer()
+    assert Ash.DataLayer.data_layer(Agent) == Jidoka.Storage.Database.data_layer()
+    assert Ash.DataLayer.data_layer(AgentEvent) == Jidoka.Storage.Database.data_layer()
+    assert Ash.DataLayer.data_layer(Schedule) == Jidoka.Storage.Database.data_layer()
 
     assert AshPostgres.DataLayer.Info.table(Agent) == "jidoka_agents"
     assert AshPostgres.DataLayer.Info.repo(Agent, :read) == Jidoka.Repo.Postgres
@@ -55,8 +55,8 @@ defmodule Jidoka.Storage.SchemaContractTest do
 
   test "shared Session resources use the selected data layer and final tables" do
     assert Ash.Domain.Info.resources(SessionsDomain) == [Session, Message]
-    assert Ash.DataLayer.data_layer(Session) == Jidoka.Storage.data_layer()
-    assert Ash.DataLayer.data_layer(Message) == Jidoka.Storage.data_layer()
+    assert Ash.DataLayer.data_layer(Session) == Jidoka.Storage.Database.data_layer()
+    assert Ash.DataLayer.data_layer(Message) == Jidoka.Storage.Database.data_layer()
 
     assert AshPostgres.DataLayer.Info.table(Session) == "jidoka_sessions"
     assert AshPostgres.DataLayer.Info.repo(Session, :read) == Jidoka.Repo.Postgres
@@ -83,7 +83,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
           {Credential, "jidoka_ingress_credentials"},
           {LifecycleEntry, "jidoka_ingress_lifecycle_entries"}
         ] do
-      assert Ash.DataLayer.data_layer(resource) == Jidoka.Storage.data_layer()
+      assert Ash.DataLayer.data_layer(resource) == Jidoka.Storage.Database.data_layer()
       assert AshPostgres.DataLayer.Info.table(resource) == table
       assert AshPostgres.DataLayer.Info.repo(resource, :read) == Jidoka.Repo.Postgres
       assert AshSqlite.DataLayer.Info.table(resource) == table
@@ -100,7 +100,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
 
   test "the provider credential resource uses the selected encrypted data layer" do
     assert Ash.Domain.Info.resources(CredentialsDomain) == [ProviderCredential]
-    assert Ash.DataLayer.data_layer(ProviderCredential) == Jidoka.Storage.data_layer()
+    assert Ash.DataLayer.data_layer(ProviderCredential) == Jidoka.Storage.Database.data_layer()
 
     assert AshPostgres.DataLayer.Info.table(ProviderCredential) ==
              "jidoka_provider_credentials"
@@ -114,7 +114,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
 
   test "the onboarding resource uses both storage definitions and the global table" do
     assert Ash.Domain.Info.resources(OnboardingDomain) == [OnboardingState]
-    assert Ash.DataLayer.data_layer(OnboardingState) == Jidoka.Storage.data_layer()
+    assert Ash.DataLayer.data_layer(OnboardingState) == Jidoka.Storage.Database.data_layer()
 
     assert AshPostgres.DataLayer.Info.table(OnboardingState) == "jidoka_onboarding_states"
     assert AshPostgres.DataLayer.Info.repo(OnboardingState, :read) == Jidoka.Repo.Postgres
@@ -129,7 +129,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
 
   test "the settings resource uses both storage definitions and string keys" do
     assert Ash.Domain.Info.resources(SettingsDomain) == [Setting]
-    assert Ash.DataLayer.data_layer(Setting) == Jidoka.Storage.data_layer()
+    assert Ash.DataLayer.data_layer(Setting) == Jidoka.Storage.Database.data_layer()
 
     assert AshPostgres.DataLayer.Info.table(Setting) == "jidoka_settings"
     assert AshPostgres.DataLayer.Info.repo(Setting, :read) == Jidoka.Repo.Postgres
@@ -196,8 +196,8 @@ defmodule Jidoka.Storage.SchemaContractTest do
 
   test "authentication resources use the selected data layer and final tables" do
     assert Ash.Domain.Info.resources(AccountsDomain) == [User, Token]
-    assert Ash.DataLayer.data_layer(User) == Jidoka.Storage.data_layer()
-    assert Ash.DataLayer.data_layer(Token) == Jidoka.Storage.data_layer()
+    assert Ash.DataLayer.data_layer(User) == Jidoka.Storage.Database.data_layer()
+    assert Ash.DataLayer.data_layer(Token) == Jidoka.Storage.Database.data_layer()
 
     assert AshPostgres.DataLayer.Info.table(User) == "jidoka_users"
     assert AshPostgres.DataLayer.Info.table(Token) == "jidoka_auth_tokens"
@@ -212,7 +212,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
 
     key = <<0, 1, 2, 3>>
     value = <<255, 0, 7, 9>>
-    persistence = Jidoka.Storage.persistence()
+    persistence = Jidoka.Storage.Checkpoints.adapter()
 
     assert :ok = PersistenceStore.compare_and_swap(persistence, key, :not_found, value)
     assert {:ok, ^value, {:token, token}} = PersistenceStore.read(persistence, key)

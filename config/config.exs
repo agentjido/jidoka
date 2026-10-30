@@ -54,6 +54,9 @@ authentication_profile =
 config :jidoka,
   authentication: %{profile: authentication_profile},
   storage: storage,
+  filesystems: %{
+    workspace: %{adapter: Jido.VFS.Adapter.InMemory, adapter_opts: []}
+  },
   ash_domains: [
     Jidoka.Accounts.Domain,
     Jidoka.Agents.Domain,
@@ -63,10 +66,15 @@ config :jidoka,
     Jidoka.Onboarding.Domain,
     Jidoka.Sessions.Domain,
     Jidoka.Settings.Domain,
-    Jidoka.Storage.Domain
+    Jidoka.Storage.Checkpoints.Domain
   ],
   ecto_repos: [storage.repo],
   generators: [timestamp_type: :utc_datetime]
+
+config :jidoka, Jidoka.Storage.ObjectStore,
+  backend: Jidoka.Storage.ObjectStore.Backend.VFS,
+  backend_opts: [filesystem: :objects],
+  key_prefix: "objects/sha256"
 
 config :jidoka, storage.repo, priv: Path.dirname(storage.migration_path)
 

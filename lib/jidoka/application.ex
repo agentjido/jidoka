@@ -20,7 +20,7 @@ defmodule Jidoka.Application do
     [
       JidokaWeb.Telemetry,
       Jidoka.Inference.Credentials.Vault,
-      Jidoka.Storage.repo(),
+      Jidoka.Storage.Database.repo(),
       {AshAuthentication.Supervisor, otp_app: :jidoka},
       {DNSCluster, query: Application.get_env(:jidoka, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Jidoka.PubSub},

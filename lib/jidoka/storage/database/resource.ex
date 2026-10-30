@@ -1,4 +1,4 @@
-defmodule Jidoka.Storage.Resource do
+defmodule Jidoka.Storage.Database.Resource do
   @moduledoc false
 
   @storage Application.compile_env!(:jidoka, :storage)

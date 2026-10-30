@@ -263,7 +263,7 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
     end
   else
     test "SQLite lifecycle qualification belongs to the Desktop artifact" do
-      assert Jidoka.Storage.target() == :server
+      assert Jidoka.Storage.Profile.target() == :server
     end
   end
 end

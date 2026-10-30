@@ -8,9 +8,9 @@ defmodule Jidoka.Release.SchemaCheckTest do
     assert :ok = Migrator.schema_check()
 
     assert {:ok, catalog} =
-             Schema.catalog(Repo, &Ecto.Adapters.SQL.query/3, Jidoka.Storage.target())
+             Schema.catalog(Repo, &Ecto.Adapters.SQL.query/3, Jidoka.Storage.Profile.target())
 
-    assert :ok = Schema.validate(catalog, Jidoka.Storage.target(), :current)
+    assert :ok = Schema.validate(catalog, Jidoka.Storage.Profile.target(), :current)
 
     missing_index =
       update_in(catalog.indexes, fn indexes ->
@@ -18,7 +18,7 @@ defmodule Jidoka.Release.SchemaCheckTest do
       end)
 
     assert {:error, :required_indexes} =
-             Schema.validate(missing_index, Jidoka.Storage.target(), :current)
+             Schema.validate(missing_index, Jidoka.Storage.Profile.target(), :current)
 
     wrong_column_type =
       put_in(
@@ -28,7 +28,7 @@ defmodule Jidoka.Release.SchemaCheckTest do
       )
 
     assert {:error, :column_contracts} =
-             Schema.validate(wrong_column_type, Jidoka.Storage.target(), :current)
+             Schema.validate(wrong_column_type, Jidoka.Storage.Profile.target(), :current)
 
     nullable_column =
       put_in(
@@ -38,7 +38,7 @@ defmodule Jidoka.Release.SchemaCheckTest do
       )
 
     assert {:error, :column_contracts} =
-             Schema.validate(nullable_column, Jidoka.Storage.target(), :current)
+             Schema.validate(nullable_column, Jidoka.Storage.Profile.target(), :current)
 
     wrong_default =
       put_in(
@@ -48,12 +48,12 @@ defmodule Jidoka.Release.SchemaCheckTest do
       )
 
     assert {:error, :column_contracts} =
-             Schema.validate(wrong_default, Jidoka.Storage.target(), :current)
+             Schema.validate(wrong_default, Jidoka.Storage.Profile.target(), :current)
 
     wrong_primary_key = put_in(catalog, [:primary_keys, "jidoka_agents"], ["name"])
 
     assert {:error, :primary_keys} =
-             Schema.validate(wrong_primary_key, Jidoka.Storage.target(), :current)
+             Schema.validate(wrong_primary_key, Jidoka.Storage.Profile.target(), :current)
 
     wrong_index =
       update_in(catalog.indexes, fn indexes ->
@@ -67,7 +67,7 @@ defmodule Jidoka.Release.SchemaCheckTest do
       end)
 
     assert {:error, :required_indexes} =
-             Schema.validate(wrong_index, Jidoka.Storage.target(), :current)
+             Schema.validate(wrong_index, Jidoka.Storage.Profile.target(), :current)
 
     wrong_constraint =
       update_in(catalog.constraints, fn constraints ->
@@ -81,7 +81,7 @@ defmodule Jidoka.Release.SchemaCheckTest do
       end)
 
     assert {:error, :required_constraints} =
-             Schema.validate(wrong_constraint, Jidoka.Storage.target(), :current)
+             Schema.validate(wrong_constraint, Jidoka.Storage.Profile.target(), :current)
   end
 
   test "pending migrations and missing tables stop startup" do

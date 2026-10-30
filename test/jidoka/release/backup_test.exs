@@ -32,7 +32,7 @@ defmodule Jidoka.Release.BackupTest do
       assert {:ok, manifest} =
                Backup.create(
                  repo: Jidoka.Repo.Sqlite,
-                 database: Jidoka.Storage.database_path(),
+                 database: Jidoka.Storage.Database.path(),
                  destination: destination
                )
 
@@ -44,7 +44,7 @@ defmodule Jidoka.Release.BackupTest do
       assert {:error, :backup_exists} =
                Backup.create(
                  repo: Jidoka.Repo.Sqlite,
-                 database: Jidoka.Storage.database_path(),
+                 database: Jidoka.Storage.Database.path(),
                  destination: destination
                )
     end
@@ -55,7 +55,7 @@ defmodule Jidoka.Release.BackupTest do
       assert {:error, {:insufficient_space, _required}} =
                Backup.create(
                  repo: Jidoka.Repo.Sqlite,
-                 database: Jidoka.Storage.database_path(),
+                 database: Jidoka.Storage.Database.path(),
                  destination: destination,
                  available_bytes: 1
                )
@@ -277,7 +277,7 @@ defmodule Jidoka.Release.BackupTest do
       assert {:ok, _manifest} =
                Backup.create(
                  repo: Jidoka.Repo.Sqlite,
-                 database: Jidoka.Storage.database_path(),
+                 database: Jidoka.Storage.Database.path(),
                  destination: first
                )
 
@@ -287,7 +287,7 @@ defmodule Jidoka.Release.BackupTest do
       assert {:ok, _manifest} =
                Backup.create(
                  repo: Jidoka.Repo.Sqlite,
-                 database: Jidoka.Storage.database_path(),
+                 database: Jidoka.Storage.Database.path(),
                  destination: current
                )
 
@@ -327,7 +327,7 @@ defmodule Jidoka.Release.BackupTest do
     end
   else
     test "SQLite backup operations belong to the Desktop artifact" do
-      assert Jidoka.Storage.target() == :server
+      assert Jidoka.Storage.Profile.target() == :server
     end
   end
 end

@@ -17,7 +17,7 @@ defmodule Jidoka.PersistenceTest do
   end
 
   test "the Jido instance stores durable bytes through the selected Repo" do
-    assert {AshJido.Persistence.Adapter, resource: Jidoka.Storage.JidoStore} =
+    assert {AshJido.Persistence.Adapter, resource: Jidoka.Storage.Checkpoints.Record} =
              persistence = Jidoka.Jido.__jido_persistence__()
 
     assert {:ok, ^persistence} = Store.open(persistence)
@@ -43,7 +43,7 @@ defmodule Jidoka.PersistenceTest do
              Runtime.call(agent, signal, [])
 
     assert :ok = Runtime.hibernate(agent, [])
-    assert {:ok, records} = Jidoka.Storage.checkpoint_records()
+    assert {:ok, records} = Jidoka.Storage.Checkpoints.records()
     assert length(records) == 1
   end
 end

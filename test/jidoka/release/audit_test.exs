@@ -12,7 +12,7 @@ defmodule Jidoka.Release.AuditTest do
     document = AgentDocuments.greeter("audit-agent", secret)
 
     assert :ok = Agents.import_missing([document])
-    persistence = Jidoka.Storage.persistence()
+    persistence = Jidoka.Storage.Checkpoints.adapter()
 
     assert :ok =
              PersistenceStore.compare_and_swap(
@@ -23,7 +23,7 @@ defmodule Jidoka.Release.AuditTest do
              )
 
     assert {:ok, manifest} = Audit.run()
-    assert manifest.compiled_target == Jidoka.Storage.target()
+    assert manifest.compiled_target == Jidoka.Storage.Profile.target()
     assert manifest.agent_count == 1
     assert manifest.event_count == 2
     assert manifest.checkpoint_count == 1
