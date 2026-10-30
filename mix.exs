@@ -88,10 +88,7 @@ defmodule Jidoka.MixProject do
       {:jido_action, github: "agentjido/jido_action", branch: "release/v3", override: true},
       {:jido_signal, github: "agentjido/jido_signal", branch: "release/v3", override: true},
       {:runic, github: "zblanco/runic", branch: "main", override: true},
-      {:zoi,
-       git: "https://github.com/mikehostetler/zoi.git",
-       ref: "2fff2a23e23e7ac0b26f62f49bbc1b12f7818ac9",
-       override: true},
+      {:zoi, "~> 0.19.0", override: true},
 
       # Phoenix and database
       {:phoenix, "~> 1.8.15"},
@@ -110,9 +107,10 @@ defmodule Jidoka.MixProject do
       {:bcrypt_elixir, "~> 3.0"},
       {:boundary, "~> 0.12", runtime: false},
       {:picosat_elixir, "~> 0.2"},
+      {:sourceror, "~> 1.7", only: [:dev, :test]},
 
       # HTML and LiveView
-      {:phoenix_html, "~> 4.1"},
+      {:phoenix_html, "~> 4.4"},
       {:phoenix_live_reload, "~> 1.2", only: :dev},
       {:phoenix_live_view, "~> 1.2.0"},
       {:lazy_html, ">= 0.1.0", only: :test},

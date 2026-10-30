@@ -1,6 +1,6 @@
 defmodule Jidoka.Sessions do
   use Boundary,
-    deps: [Jidoka.{Agents, Repo, Storage}],
+    deps: [Jidoka.{Agents, Capabilities, Repo, Storage}],
     exports: [Session]
 
   @moduledoc """
@@ -10,6 +10,7 @@ defmodule Jidoka.Sessions do
   stores the returned message entries. Jido runtime Turns remain runtime data.
   """
 
+  alias Jidoka.Capabilities
   alias Jidoka.Sessions.{AgentBoundary, Store, ThreadCodec}
 
   @request_type "jido.ai.request"
@@ -78,6 +79,7 @@ defmodule Jidoka.Sessions do
          {:ok, agent} <- agent_client().get(session.agent_id),
          true <- AgentBoundary.matches_definition?(boundary, agent),
          {:ok, context} <- caller_context(opts),
+         {:ok, context} <- Capabilities.put_agent_tool_sources(context, agent),
          {:ok, input_visibility} <- input_visibility(opts),
          selected = ThreadCodec.to_session(session),
          context = Map.put(context, :jido_ai_session, selected),
@@ -123,9 +125,10 @@ defmodule Jidoka.Sessions do
   defp caller_context(opts) do
     case Keyword.get(opts, :context, %{}) do
       context when is_map(context) and not is_struct(context) ->
-        if Map.has_key?(context, :jido_ai_session),
-          do: {:error, :reserved_session_context},
-          else: {:ok, context}
+        if Map.has_key?(context, :jido_ai_session) or
+             Map.has_key?(context, :jido_ai_tool_sources),
+           do: {:error, :reserved_session_context},
+           else: {:ok, context}
 
       _context ->
         {:error, :invalid_session_context}

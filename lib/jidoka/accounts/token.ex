@@ -7,22 +7,22 @@ defmodule Jidoka.Accounts.Token do
     authorizers: [Ash.Policy.Authorizer]
 
   postgres do
-    table("jidoka_auth_tokens")
-    repo(Jidoka.Repo.Postgres)
+    table "jidoka_auth_tokens"
+    repo Jidoka.Repo.Postgres
   end
 
   sqlite do
-    table("jidoka_auth_tokens")
-    repo(&Jidoka.Repo.Sqlite.ash_repo/2)
+    table "jidoka_auth_tokens"
+    repo &Jidoka.Repo.Sqlite.ash_repo/2
   end
 
   policies do
     bypass AshAuthentication.Checks.AshAuthenticationInteraction do
-      authorize_if(always())
+      authorize_if always()
     end
 
     policy always() do
-      forbid_if(always())
+      forbid_if always()
     end
   end
 end

@@ -331,10 +331,11 @@ defmodule Jidoka.Agents do
   def call(id, signal_type, input, opts)
       when is_binary(id) and is_binary(signal_type) and is_map(input) and is_list(opts) do
     with :ok <- keyword_options(opts, "Agent call options"),
-         {:ok, {runtime_input, signal}} <-
+         {:ok, {runtime_input, signal, definition}} <-
            with_runtime_reconciliation(opts, fn ->
              prepare_call(id, signal_type, input, opts)
-           end) do
+           end),
+         {:ok, opts} <- put_capability_context(opts, definition) do
       Runtime.dispatch(runtime_input, signal, runtime_opts(opts))
     end
   end
@@ -348,10 +349,11 @@ defmodule Jidoka.Agents do
 
   def deliver(id, %Signal{} = signal, opts) when is_binary(id) and is_list(opts) do
     with :ok <- keyword_options(opts, "Agent delivery options"),
-         {:ok, {runtime_input, signal}} <-
+         {:ok, {runtime_input, signal, definition}} <-
            with_runtime_reconciliation(opts, fn ->
              prepare_delivery(id, signal, opts)
-           end) do
+           end),
+         {:ok, opts} <- put_capability_context(opts, definition) do
       Runtime.dispatch(runtime_input, signal, runtime_opts(opts))
     end
   end
@@ -411,7 +413,7 @@ defmodule Jidoka.Agents do
          {:ok, signal} <- call_signal(derived, StoredAgent.document(agent), signal_type, input),
          {:ok, runtime_input} <- DerivedAgent.runtime_input(derived),
          :ok <- Runtime.materialize(runtime_input, runtime_opts(opts)) do
-      {:ok, {runtime_input, signal}}
+      {:ok, {runtime_input, signal, derived.jido_definition}}
     else
       {:ok, %StoredAgent{definition_status: :reset_pending}} ->
         {:error, :agent_definition_pending}
@@ -430,7 +432,7 @@ defmodule Jidoka.Agents do
          {:ok, signal} <- delivery_signal(derived, StoredAgent.document(agent), signal),
          {:ok, runtime_input} <- DerivedAgent.runtime_input(derived),
          :ok <- Runtime.materialize(runtime_input, runtime_opts(opts)) do
-      {:ok, {runtime_input, signal}}
+      {:ok, {runtime_input, signal, derived.jido_definition}}
     else
       {:ok, %StoredAgent{definition_status: :reset_pending}} ->
         {:error, :agent_definition_pending}
@@ -809,6 +811,18 @@ defmodule Jidoka.Agents do
 
   defp runtime_opts(opts),
     do: Keyword.take(opts, [:jido, :timeout, :on_step, :context])
+
+  defp put_capability_context(opts, definition) do
+    context = Keyword.get(opts, :context, %{})
+
+    with true <- is_map(context) and not is_struct(context),
+         {:ok, context} <- Capabilities.put_agent_tool_sources(context, definition) do
+      {:ok, Keyword.put(opts, :context, context)}
+    else
+      false -> invalid("Agent call context must be a map")
+      {:error, _reason} = error -> error
+    end
+  end
 
   defp with_runtime_reconciliation(opts, operation) do
     jido = Keyword.get(opts, :jido, Jidoka.Jido)

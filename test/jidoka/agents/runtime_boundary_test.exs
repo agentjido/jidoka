@@ -4,6 +4,8 @@ defmodule Jidoka.Agents.RuntimeBoundaryTest do
   alias Jido.Signal
   alias Jidoka.Agents
   alias Jidoka.Agents.{Lowerer, StoredAgent}
+  alias Jidoka.Capabilities
+  alias Jidoka.Capabilities.SkillSource
   alias JidokaTest.{AgentDocuments, ScriptedJido}
 
   setup do
@@ -67,6 +69,47 @@ defmodule Jidoka.Agents.RuntimeBoundaryTest do
     assert delivered.subject == signal.subject
     assert delivered.extensions == signal.extensions
     assert delivered.data == %{message: "Hello"}
+  end
+
+  test "a direct Agent call receives its selected Jido AI Skills" do
+    id = "scripted-skill"
+
+    assert {:ok, document} =
+             Capabilities.instantiate_agent("jidoka/agents/react", %{
+               id: id,
+               capabilities: ["skills/web-browsing"]
+             })
+
+    live = live_agent(document)
+    configure_live(id, live)
+
+    assert {:ok, _agent} = Agents.create_and_enable(document, jido: ScriptedJido)
+
+    parent = self()
+
+    ScriptedJido.put(%{
+      call: fn _ref, _signal, opts ->
+        send(parent, {:call_context, opts[:context]})
+        {:ok, live, []}
+      end
+    })
+
+    assert {:ok, %Jido.Agent{id: ^id}} =
+             Agents.call(
+               id,
+               "jido.ai.request",
+               %{"input" => "Browse", "stream" => false},
+               jido: ScriptedJido,
+               context: %{request_id: "request-1"}
+             )
+
+    assert_receive {:call_context,
+                    %{
+                      request_id: "request-1",
+                      jido_ai_tool_sources: [
+                        {SkillSource, %{names: ["web-browsing"]}}
+                      ]
+                    }}
   end
 
   test "hibernate, thaw, disable, and archive keep stored intent explicit" do

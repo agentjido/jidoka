@@ -39,7 +39,7 @@ defmodule Jidoka.CapabilitiesTest do
     assert Jason.decode!(Jason.encode!(Capabilities.references())) == Capabilities.references()
   end
 
-  test "the library includes package capabilities and composite Skills" do
+  test "the library includes package capabilities, Skills, and profiles" do
     web_fetch = Jido.Browser.Actions.WebFetch.__jido_authoring__()
     web_fetch_id = web_fetch.id
     web_fetch_vsn = web_fetch.vsn
@@ -55,9 +55,17 @@ defmodule Jidoka.CapabilitiesTest do
              "id" => "skills/web-browsing",
              "vsn" => 1,
              "kind" => "skill",
-             "name" => "Web browsing",
+             "name" => "web-browsing",
              "assignable_to_agent" => true
            } = Enum.find(Capabilities.library(), &(&1["id"] == "skills/web-browsing"))
+
+    assert %{
+             "id" => "profiles/web-browsing",
+             "vsn" => 1,
+             "kind" => "profile",
+             "name" => "Web browsing",
+             "assignable_to_agent" => true
+           } = Enum.find(Capabilities.library(), &(&1["id"] == "profiles/web-browsing"))
 
     assert Jason.decode!(Jason.encode!(Capabilities.library())) == Capabilities.library()
     assert Jidoka.capabilities() == Capabilities.library()
@@ -170,7 +178,9 @@ defmodule Jidoka.CapabilitiesTest do
       %{{"invalid/agent-struct", 1} => {:agent, JidokaTest.CapabilityFalseDefinition}},
       %{{"invalid/agent-raise", 1} => {:agent, JidokaTest.CapabilityRaisingDefinition}},
       %{{"invalid/agent-throw", 1} => {:agent, JidokaTest.CapabilityThrowingDefinition}},
-      %{{"invalid/plugin", 1} => {:plugin, String}}
+      %{{"invalid/plugin", 1} => {:plugin, String}},
+      %{{"invalid/profile", 1} => {:profile, String}},
+      %{{"invalid/skill", 1} => {:skill, String}}
     ]
 
     for entries <- invalid_entries do

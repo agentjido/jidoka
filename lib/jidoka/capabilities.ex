@@ -9,7 +9,7 @@ defmodule Jidoka.Capabilities do
   resolve them into one canonical Jido Agent definition.
   """
 
-  alias Jidoka.Capabilities.{Actions, AgentDocuments, Catalog, Codec, Library}
+  alias Jidoka.Capabilities.{Actions, AgentDocuments, AgentToolSources, Catalog, Codec, Library}
 
   defdelegate revision(server \\ Catalog), to: Catalog
   defdelegate references(server \\ Catalog), to: Catalog
@@ -17,6 +17,8 @@ defmodule Jidoka.Capabilities do
 
   defdelegate library(server \\ Catalog), to: Library, as: :list
   defdelegate resolve(reference, server \\ Catalog), to: Library
+
+  defdelegate put_agent_tool_sources(context, agent), to: AgentToolSources, as: :put
 
   defdelegate agent_definitions(server \\ Catalog), to: AgentDocuments, as: :list
 

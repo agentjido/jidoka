@@ -12,8 +12,8 @@ defmodule Jidoka.Chat.LocalRoom do
   use Jido.Chat.Runtime.Room, name: "jidoka_chat_room"
 
   room do
-    admin("human")
-    history_limit(200)
-    member_limit(50)
+    admin "human"
+    history_limit 200
+    member_limit 50
   end
 end

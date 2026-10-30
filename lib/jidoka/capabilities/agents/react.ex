@@ -14,8 +14,8 @@ defmodule Jidoka.Capabilities.Agents.React do
 
   ai do
     reasoning Jido.AI.Reasoning.ReAct do
-      instructions("Answer briefly and clearly.")
-      model("openai:gpt-6.1-sol")
+      instructions "Answer briefly and clearly."
+      model "openai:gpt-6.1-sol"
     end
 
     tools do

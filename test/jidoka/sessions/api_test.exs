@@ -18,6 +18,8 @@ defmodule Jidoka.Sessions.ApiTest do
   use Jidoka.StorageCase, async: false
 
   alias Jidoka.Sessions
+  alias Jidoka.Capabilities
+  alias Jidoka.Capabilities.SkillSource
   alias Jidoka.Sessions.{AgentBoundary, Store}
 
   setup do
@@ -93,8 +95,57 @@ defmodule Jidoka.Sessions.ApiTest do
     assert {:error, :reserved_session_context} =
              Sessions.send_message(session.id, "message", context: %{jido_ai_session: %{}})
 
+    assert {:error, :reserved_session_context} =
+             Sessions.send_message(session.id, "message", context: %{jido_ai_tool_sources: []})
+
     assert {:error, :session_not_found} =
              Sessions.send_message("session_missing", "message")
+  end
+
+  test "adds an Agent's selected Jido AI Skills to the trusted context" do
+    session = create_session!()
+
+    assert {:ok, document} =
+             Capabilities.instantiate_agent("jidoka/agents/react", %{
+               id: session.agent_id,
+               capabilities: ["skills/web-browsing"]
+             })
+
+    Application.put_env(:jidoka, :sessions_agent_get, fn agent_id ->
+      {:ok,
+       %{
+         id: agent_id,
+         stored: %{
+           stream_version: 3,
+           definition_version: 1,
+           document: document
+         }
+       }}
+    end)
+
+    entries = completed_entries("message-skill", "request-skill", "run-skill", "Browse")
+
+    Application.put_env(:jidoka, :sessions_agent_call, fn _, _, _, opts ->
+      context = opts[:context]
+
+      assert [{SkillSource, %{names: ["web-browsing"]}}] =
+               context.jido_ai_tool_sources
+
+      assert {:ok, [tool]} = Jido.AI.ToolSource.load(context)
+      assert tool.name == "load_skill"
+
+      call = %{id: "skill-1", name: "load_skill", arguments: %{"name" => "web-browsing"}}
+      executor = Jido.AI.ToolSource.executor(tool)
+
+      assert {:ok, %{name: "web-browsing", instructions: instructions}} =
+               Jido.AI.ToolSource.run(executor, call, context)
+
+      assert instructions =~ "# Web browsing"
+
+      {:ok, %{"session_id" => session.id, "session_entries" => entries}}
+    end)
+
+    assert {:ok, _response} = Sessions.send_message(session.id, "Browse")
   end
 
   test "normalizes invalid Agent responses to stable session errors" do

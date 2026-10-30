@@ -7,7 +7,8 @@ defmodule Jidoka.Capabilities.Catalog do
   alias Jido.Authoring.Registry, as: AuthoringRegistry
   alias Jidoka.Capabilities.Actions.{Add, Greet, Increment, Multiply, ResetCounter}
   alias Jidoka.Capabilities.Agents.{Counter, Greeter, React}
-  alias Jidoka.Capabilities.Skills.BrowseWeb
+  alias Jidoka.Capabilities.Profiles.WebBrowsing
+  alias Jidoka.Capabilities.Skill
 
   @base_entries %{
     {"jidoka/agents/counter", 1} => {:agent, Counter},
@@ -93,7 +94,8 @@ defmodule Jidoka.Capabilities.Catalog do
   def default_entries do
     @base_entries
     |> Map.merge(browser_entries())
-    |> Map.put({BrowseWeb.id(), BrowseWeb.vsn()}, {:skill, BrowseWeb})
+    |> Map.merge(skill_entries())
+    |> Map.put({WebBrowsing.id(), WebBrowsing.vsn()}, {:profile, WebBrowsing})
   end
 
   @impl true
@@ -162,7 +164,7 @@ defmodule Jidoka.Capabilities.Catalog do
   defp load_targets(entries) do
     Enum.reduce_while(entries, :ok, fn
       {reference, {kind, target}}, :ok
-      when kind in [:action, :agent, :flow, :plugin, :skill] and is_atom(target) ->
+      when kind in [:action, :agent, :flow, :plugin, :profile] and is_atom(target) ->
         case Code.ensure_loaded(target) do
           {:module, ^target} ->
             {:cont, :ok}
@@ -224,9 +226,19 @@ defmodule Jidoka.Capabilities.Catalog do
     end
   end
 
-  defp validate_target(:skill, target) do
+  defp validate_target(:profile, target) do
     required_callbacks(target, [:id, :vsn, :name, :description, :capabilities])
   end
+
+  defp validate_target(:skill, %Skill{name: name, description: description}) do
+    case Jido.AI.Skill.load([Skill.root()], name) do
+      {:ok, %{description: ^description}} -> :ok
+      {:ok, _skill} -> {:error, :skill_metadata_mismatch}
+      {:error, reason} -> {:error, reason}
+    end
+  end
+
+  defp validate_target(:skill, _target), do: {:error, :expected_skill}
 
   defp validate_target(:schema, target) do
     with true <- not is_nil(Zoi.Type.impl_for(target)),
@@ -261,5 +273,17 @@ defmodule Jidoka.Capabilities.Catalog do
       %{id: id, kind: kind, target: target, vsn: vsn} = module.__jido_authoring__()
       {{id, vsn}, {kind, target}}
     end)
+  end
+
+  defp skill_entries do
+    case Skill.discover() do
+      {:ok, skills} ->
+        Map.new(skills, fn skill ->
+          {{"skills/#{skill.name}", 1}, {:skill, skill}}
+        end)
+
+      {:error, reason} ->
+        raise "cannot load packaged Jido AI Skills: #{inspect(reason)}"
+    end
   end
 end

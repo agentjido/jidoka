@@ -4,7 +4,8 @@ defmodule Jidoka.Capabilities.AgentSelection do
   alias Jido.Agent
   alias Jidoka.Capabilities.{Catalog, Library}
 
-  @assignable_kinds [:action, :flow, :plugin]
+  @assignable_kinds [:action, :flow, :plugin, :skill]
+  @metadata_key "jidoka_capabilities"
 
   @spec apply(Agent.definition(), [term()], Catalog.server()) ::
           {:ok, Agent.definition()} | {:error, term()}
@@ -15,7 +16,8 @@ defmodule Jidoka.Capabilities.AgentSelection do
          capabilities = unique(capabilities),
          {:ok, plugins} <- add_tools(definition.plugins, capabilities),
          {:ok, plugins} <- add_plugins(plugins, capabilities),
-         do: Agent.define(%{Map.from_struct(definition) | plugins: plugins})
+         {:ok, metadata} <- add_skills(definition.metadata, capabilities),
+         do: Agent.define(%{Map.from_struct(definition) | plugins: plugins, metadata: metadata})
   end
 
   def apply(%Agent{}, references, _server),
@@ -38,10 +40,10 @@ defmodule Jidoka.Capabilities.AgentSelection do
         capability.kind in @assignable_kinds ->
           {:ok, [capability]}
 
-        capability.kind == :skill and key in stack ->
+        capability.kind == :profile and key in stack ->
           {:error, {:capability_cycle, Enum.reverse([key | stack])}}
 
-        capability.kind == :skill ->
+        capability.kind == :profile ->
           expand(capability.target.capabilities(), server, [key | stack])
 
         true ->
@@ -97,6 +99,36 @@ defmodule Jidoka.Capabilities.AgentSelection do
         end
       end
     end)
+  end
+
+  defp add_skills(metadata, capabilities) do
+    selected =
+      capabilities
+      |> Enum.filter(&(&1.kind == :skill))
+      |> Enum.map(fn capability ->
+        %{
+          "id" => capability.id,
+          "vsn" => capability.vsn
+        }
+      end)
+
+    case Map.get(metadata, @metadata_key, %{}) do
+      %{"skills" => current} when is_list(current) ->
+        capabilities = %{"skills" => unique_skill_references(current ++ selected)}
+        {:ok, Map.put(metadata, @metadata_key, capabilities)}
+
+      current when current == %{} ->
+        if selected == [],
+          do: {:ok, metadata},
+          else: {:ok, Map.put(metadata, @metadata_key, %{"skills" => selected})}
+
+      _other ->
+        {:error, :invalid_agent_capability_metadata}
+    end
+  end
+
+  defp unique_skill_references(skills) do
+    Enum.uniq_by(skills, &{Map.get(&1, "id"), Map.get(&1, "vsn")})
   end
 
   defp contribution(provider) do

@@ -22,7 +22,7 @@ defmodule Jidoka.Capabilities.Library do
         "kind" => Atom.to_string(kind),
         "name" => details.name,
         "description" => details.description,
-        "assignable_to_agent" => kind in [:action, :flow, :plugin, :skill]
+        "assignable_to_agent" => kind in [:action, :flow, :plugin, :profile, :skill]
       }
     end)
   end
@@ -78,8 +78,11 @@ defmodule Jidoka.Capabilities.Library do
     %{name: definition.name, description: definition.description}
   end
 
-  defp details(:skill, target, _id),
+  defp details(:profile, target, _id),
     do: %{name: target.name(), description: target.description()}
+
+  defp details(:skill, target, _id),
+    do: %{name: target.name, description: target.description}
 
   defp details(_kind, target, id) when is_atom(target) do
     %{

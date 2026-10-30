@@ -1,11 +1,20 @@
 defmodule Jidoka.Capabilities.Skill do
-  @moduledoc "A versioned capability that expands into other library references."
+  @moduledoc "A trusted Jido AI `SKILL.md` entry in the capability library."
 
-  @type capability_reference :: String.t() | %{required(String.t()) => term()}
+  @enforce_keys [:name, :description]
+  defstruct @enforce_keys
 
-  @callback id() :: String.t()
-  @callback vsn() :: pos_integer()
-  @callback name() :: String.t()
-  @callback description() :: String.t()
-  @callback capabilities() :: [capability_reference()]
+  @type t :: %__MODULE__{name: String.t(), description: String.t()}
+
+  @doc "Returns the packaged root that contains trusted Skills."
+  @spec root() :: Path.t()
+  def root, do: Application.app_dir(:jidoka, "priv/skills")
+
+  @doc "Discovers packaged Skills through the Jido AI Skill reader."
+  @spec discover() :: {:ok, [t()]} | {:error, term()}
+  def discover do
+    with {:ok, skills} <- Jido.AI.Skill.discover([root()]) do
+      {:ok, Enum.map(skills, &struct!(__MODULE__, &1))}
+    end
+  end
 end

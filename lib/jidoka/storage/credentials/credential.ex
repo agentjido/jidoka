@@ -6,75 +6,71 @@ defmodule Jidoka.Storage.Credentials.Credential do
     extensions: [AshCloak]
 
   postgres do
-    table("jidoka_storage_credentials")
-    repo(Jidoka.Repo.Postgres)
+    table "jidoka_storage_credentials"
+    repo Jidoka.Repo.Postgres
 
-    migration_types(
-      name: {:varchar, 255},
-      encrypted_access_key_id: :binary,
-      encrypted_secret_access_key: :binary,
-      encrypted_session_token: :binary
-    )
+    migration_types name: {:varchar, 255},
+                    encrypted_access_key_id: :binary,
+                    encrypted_secret_access_key: :binary,
+                    encrypted_session_token: :binary
   end
 
   sqlite do
-    table("jidoka_storage_credentials")
-    repo(&Jidoka.Repo.Sqlite.ash_repo/2)
+    table "jidoka_storage_credentials"
+    repo &Jidoka.Repo.Sqlite.ash_repo/2
 
-    migration_types(
-      name: {:varchar, 255},
-      encrypted_access_key_id: :binary,
-      encrypted_secret_access_key: :binary,
-      encrypted_session_token: :binary
-    )
+    migration_types name: {:varchar, 255},
+                    encrypted_access_key_id: :binary,
+                    encrypted_secret_access_key: :binary,
+                    encrypted_session_token: :binary
   end
 
   cloak do
-    vault(Jidoka.Vault)
-    attributes([:access_key_id, :secret_access_key, :session_token])
+    vault Jidoka.Vault
+    attributes [:access_key_id, :secret_access_key, :session_token]
   end
 
   actions do
-    defaults([:read, :destroy])
+    defaults [:read, :destroy]
 
     create :create do
-      accept([:name, :access_key_id, :secret_access_key, :session_token])
+      accept [:name, :access_key_id, :secret_access_key, :session_token]
     end
 
     update :replace do
-      accept([:access_key_id, :secret_access_key, :session_token])
+      accept [:access_key_id, :secret_access_key, :session_token]
     end
   end
 
   attributes do
     attribute :name, :atom do
-      allow_nil?(false)
-      primary_key?(true)
-      public?(true)
-      constraints(one_of: [:object_store])
+      allow_nil? false
+      primary_key? true
+      public? true
+      constraints one_of: [:object_store]
     end
 
     attribute :access_key_id, :string do
-      allow_nil?(false)
-      public?(true)
-      sensitive?(true)
-      constraints(min_length: 1, max_length: 1_024)
+      allow_nil? false
+      public? true
+      sensitive? true
+      constraints min_length: 1, max_length: 1_024
     end
 
     attribute :secret_access_key, :string do
-      allow_nil?(false)
-      public?(true)
-      sensitive?(true)
-      constraints(min_length: 1, max_length: 16_384)
+      allow_nil? false
+      public? true
+      sensitive? true
+      constraints min_length: 1, max_length: 16_384
     end
 
     attribute :session_token, :string do
-      public?(true)
-      sensitive?(true)
-      constraints(min_length: 1, max_length: 16_384)
+      public? true
+      sensitive? true
+      constraints min_length: 1, max_length: 16_384
     end
 
-    create_timestamp(:inserted_at)
-    update_timestamp(:updated_at)
+    create_timestamp :inserted_at
+    update_timestamp :updated_at
   end
 end

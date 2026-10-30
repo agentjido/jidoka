@@ -68,158 +68,141 @@ defmodule Jidoka.Onboarding.GuideAgent do
     plugins: [{Jido.Agent.Plugin.FSM, %{definition_vsn: 2}}]
 
   state do
-    schema(
-      Zoi.object(%{
-        activity: Zoi.enum(@activities) |> Zoi.default(:idle),
-        error: Zoi.enum(@errors) |> Zoi.nullable() |> Zoi.default(nil),
-        agent_name: Zoi.string() |> Zoi.min(1) |> Zoi.max(200) |> Zoi.default("Jido"),
-        started_at: Zoi.datetime() |> Zoi.nullable() |> Zoi.default(nil),
-        scan_completed_at: Zoi.datetime() |> Zoi.nullable() |> Zoi.default(nil),
-        connection:
-          Zoi.object(%{
-            source: Zoi.enum([:environment, :stored, :local]),
-            provider: Zoi.string() |> Zoi.min(1),
-            model: Zoi.string() |> Zoi.min(1)
-          })
-          |> Zoi.nullable()
-          |> Zoi.default(nil),
-        connection_confirmed_at: Zoi.datetime() |> Zoi.nullable() |> Zoi.default(nil),
-        connection_verified_at: Zoi.datetime() |> Zoi.nullable() |> Zoi.default(nil),
-        owner_name: Zoi.string() |> Zoi.nullable() |> Zoi.default(nil),
-        owner_email: Zoi.string() |> Zoi.nullable() |> Zoi.default(nil),
-        owner_registered?: Zoi.boolean() |> Zoi.default(false),
-        completed_at: Zoi.datetime() |> Zoi.nullable() |> Zoi.default(nil),
-        conversation: Zoi.list(Zoi.map()) |> Zoi.default([])
-      })
-    )
+    schema Zoi.object(%{
+             activity: Zoi.enum(@activities) |> Zoi.default(:idle),
+             error: Zoi.enum(@errors) |> Zoi.nullable() |> Zoi.default(nil),
+             agent_name: Zoi.string() |> Zoi.min(1) |> Zoi.max(200) |> Zoi.default("Jido"),
+             started_at: Zoi.datetime() |> Zoi.nullable() |> Zoi.default(nil),
+             scan_completed_at: Zoi.datetime() |> Zoi.nullable() |> Zoi.default(nil),
+             connection:
+               Zoi.object(%{
+                 source: Zoi.enum([:environment, :stored, :local]),
+                 provider: Zoi.string() |> Zoi.min(1),
+                 model: Zoi.string() |> Zoi.min(1)
+               })
+               |> Zoi.nullable()
+               |> Zoi.default(nil),
+             connection_confirmed_at: Zoi.datetime() |> Zoi.nullable() |> Zoi.default(nil),
+             connection_verified_at: Zoi.datetime() |> Zoi.nullable() |> Zoi.default(nil),
+             owner_name: Zoi.string() |> Zoi.nullable() |> Zoi.default(nil),
+             owner_email: Zoi.string() |> Zoi.nullable() |> Zoi.default(nil),
+             owner_registered?: Zoi.boolean() |> Zoi.default(false),
+             completed_at: Zoi.datetime() |> Zoi.nullable() |> Zoi.default(nil),
+             conversation: Zoi.list(Zoi.map()) |> Zoi.default([])
+           })
   end
 
   state_machine do
-    initial(:idle)
+    initial :idle
 
-    transition(:start_scan, from: :idle, route: :start_scan, to: :scanning)
-    transition(:retry_scan, from: :scanning, route: :retry_scan, to: :scanning)
+    transition :start_scan, from: :idle, route: :start_scan, to: :scanning
+    transition :retry_scan, from: :scanning, route: :retry_scan, to: :scanning
 
-    transition(:rescan_for_owner,
+    transition :rescan_for_owner,
       from: :owner_registration,
       route: :rescan_for_owner,
       to: :scanning
-    )
 
-    transition(:rescan_for_connection,
+    transition :rescan_for_connection,
       from: :connection_setup,
       route: :rescan_for_connection,
       to: :scanning
-    )
 
-    transition(:rescan_for_model,
+    transition :rescan_for_model,
       from: :model_verification,
       route: :rescan_for_model,
       to: :scanning
-    )
 
-    transition(:require_owner, from: :scanning, route: :require_owner, to: :owner_registration)
+    transition :require_owner, from: :scanning, route: :require_owner, to: :owner_registration
 
-    transition(:require_connection,
+    transition :require_connection,
       from: :scanning,
       route: :require_connection,
       to: :connection_setup
-    )
 
-    transition(:verify_scanned_model,
+    transition :verify_scanned_model,
       from: :scanning,
       route: :verify_scanned_model,
       to: :model_verification
-    )
 
-    transition(:scan_failed, from: :scanning, route: :scan_failed, to: :scanning)
+    transition :scan_failed, from: :scanning, route: :scan_failed, to: :scanning
 
-    transition(:select_before_owner,
+    transition :select_before_owner,
       from: :owner_registration,
       route: :select_before_owner,
       to: :owner_registration
-    )
 
-    transition(:select_connection,
+    transition :select_connection,
       from: :connection_setup,
       route: :select_connection,
       to: :model_verification
-    )
 
-    transition(:replace_connection,
+    transition :replace_connection,
       from: :model_verification,
       route: :replace_connection,
       to: :model_verification
-    )
 
-    transition(:owner_needs_connection,
+    transition :owner_needs_connection,
       from: :owner_registration,
       route: :owner_needs_connection,
       to: :connection_setup
-    )
 
-    transition(:owner_has_connection,
+    transition :owner_has_connection,
       from: :owner_registration,
       route: :owner_has_connection,
       to: :model_verification
-    )
 
-    transition(:reset_connection,
+    transition :reset_connection,
       from: :model_verification,
       route: :reset_connection,
       to: :connection_setup
-    )
 
-    transition(:begin_finish,
+    transition :begin_finish,
       from: :model_verification,
       route: :begin_finish,
       to: :model_verification
-    )
 
-    transition(:finish_failed,
+    transition :finish_failed,
       from: :model_verification,
       route: :finish_failed,
       to: :model_verification
-    )
 
-    transition(:connection_verified,
+    transition :connection_verified,
       from: :model_verification,
       route: :connection_verified,
       to: :model_verification
-    )
 
-    transition(:handoff_completed,
+    transition :handoff_completed,
       from: :model_verification,
       route: :handoff_completed,
       to: :ready
-    )
 
-    transition(:completed, from: :ready, route: :completed, to: :ready)
+    transition :completed, from: :ready, route: :completed, to: :ready
   end
 
   routes do
-    signal_source("/jidoka/onboarding/guide")
+    signal_source "/jidoka/onboarding/guide"
 
-    route(@signals.scan_started, GuideStep, as: :start_scan)
-    route(@signals.scan_started, GuideStep, as: :retry_scan)
-    route(@signals.scan_started, GuideStep, as: :rescan_for_owner)
-    route(@signals.scan_started, GuideStep, as: :rescan_for_connection)
-    route(@signals.scan_started, GuideStep, as: :rescan_for_model)
-    route(@signals.scan_owner_required, GuideStep, as: :require_owner)
-    route(@signals.scan_connection_required, GuideStep, as: :require_connection)
-    route(@signals.scan_provisioning, GuideStep, as: :verify_scanned_model)
-    route(@signals.scan_failed, GuideStep, as: :scan_failed)
-    route(@signals.connection_selected_owner_required, GuideStep, as: :select_before_owner)
-    route(@signals.connection_selected, GuideStep, as: :select_connection)
-    route(@signals.connection_selected, GuideStep, as: :replace_connection)
-    route(@signals.owner_connection_required, GuideStep, as: :owner_needs_connection)
-    route(@signals.owner_provisioning, GuideStep, as: :owner_has_connection)
-    route(@signals.connection_reset, GuideStep, as: :reset_connection)
-    route(@signals.finish_started, GuideStep, as: :begin_finish)
-    route(@signals.finish_failed, GuideStep, as: :finish_failed)
-    route(@signals.connection_verified, GuideStep, as: :connection_verified)
-    route(@signals.handoff_completed, GuideStep, as: :handoff_completed)
-    route(@signals.completed, GuideStep, as: :completed)
+    route @signals.scan_started, GuideStep, as: :start_scan
+    route @signals.scan_started, GuideStep, as: :retry_scan
+    route @signals.scan_started, GuideStep, as: :rescan_for_owner
+    route @signals.scan_started, GuideStep, as: :rescan_for_connection
+    route @signals.scan_started, GuideStep, as: :rescan_for_model
+    route @signals.scan_owner_required, GuideStep, as: :require_owner
+    route @signals.scan_connection_required, GuideStep, as: :require_connection
+    route @signals.scan_provisioning, GuideStep, as: :verify_scanned_model
+    route @signals.scan_failed, GuideStep, as: :scan_failed
+    route @signals.connection_selected_owner_required, GuideStep, as: :select_before_owner
+    route @signals.connection_selected, GuideStep, as: :select_connection
+    route @signals.connection_selected, GuideStep, as: :replace_connection
+    route @signals.owner_connection_required, GuideStep, as: :owner_needs_connection
+    route @signals.owner_provisioning, GuideStep, as: :owner_has_connection
+    route @signals.connection_reset, GuideStep, as: :reset_connection
+    route @signals.finish_started, GuideStep, as: :begin_finish
+    route @signals.finish_failed, GuideStep, as: :finish_failed
+    route @signals.connection_verified, GuideStep, as: :connection_verified
+    route @signals.handoff_completed, GuideStep, as: :handoff_completed
+    route @signals.completed, GuideStep, as: :completed
   end
 
   @doc "Builds a new transient Guide Agent."

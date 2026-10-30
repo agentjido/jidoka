@@ -4,8 +4,8 @@ defmodule Jidoka.Chat.Domain do
   use Ash.Domain
 
   resources do
-    resource(Jidoka.Chat.Room)
-    resource(Jidoka.Chat.RoomMessage)
-    resource(Jidoka.Chat.AgentBinding)
+    resource Jidoka.Chat.Room
+    resource Jidoka.Chat.RoomMessage
+    resource Jidoka.Chat.AgentBinding
   end
 end

@@ -4,7 +4,7 @@ defmodule Jidoka.Accounts.Domain do
   use Ash.Domain
 
   resources do
-    resource(Jidoka.Accounts.User)
-    resource(Jidoka.Accounts.Token)
+    resource Jidoka.Accounts.User
+    resource Jidoka.Accounts.Token
   end
 end

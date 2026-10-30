@@ -4,6 +4,6 @@ defmodule Jidoka.Inference.Credentials.Domain do
   use Ash.Domain
 
   resources do
-    resource(Jidoka.Inference.Credentials.ProviderCredential)
+    resource Jidoka.Inference.Credentials.ProviderCredential
   end
 end

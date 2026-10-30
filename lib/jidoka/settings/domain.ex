@@ -4,6 +4,6 @@ defmodule Jidoka.Settings.Domain do
   use Ash.Domain
 
   resources do
-    resource(Jidoka.Settings.Setting)
+    resource Jidoka.Settings.Setting
   end
 end

@@ -90,11 +90,41 @@ defmodule Jidoka.Capabilities.AgentDocumentsTest do
     assert canonical == document
   end
 
-  test "an AI Agent can select a Skill from the capability library" do
+  test "a Skill adds instructions without granting browser capabilities" do
     assert {:ok, document} =
              Capabilities.instantiate_agent("jidoka/agents/react", %{
                id: "browser-agent",
                capabilities: ["skills/web-browsing"]
+             })
+
+    plugins = get_in(document, ["definition", "definition", "plugins"])
+    browser_manifest = Jido.Browser.Plugin.__jido_authoring__()
+
+    refute Enum.any?(plugins, fn plugin ->
+             plugin["provider"] == %{"id" => browser_manifest.id, "vsn" => browser_manifest.vsn}
+           end)
+
+    ai_plugin = Enum.find(plugins, &(&1["provider"]["id"] == "jido.ai/agent"))
+    assert length(ai_plugin["data"]["tools"]) == 2
+
+    assert {:ok, definition} = Capabilities.decode_agent(document["definition"])
+
+    assert definition.metadata["jidoka_capabilities"] == %{
+             "skills" => [
+               %{"id" => "skills/web-browsing", "vsn" => 1}
+             ]
+           }
+
+    assert {:ok, canonical} = Jidoka.Agents.validate(document)
+    assert canonical == document
+    refute Map.has_key?(document["initial_state"], "browser")
+  end
+
+  test "the web-browsing profile adds its Skill and browser capabilities" do
+    assert {:ok, document} =
+             Capabilities.instantiate_agent("jidoka/agents/react", %{
+               id: "browser-agent",
+               capabilities: ["profiles/web-browsing"]
              })
 
     plugins = get_in(document, ["definition", "definition", "plugins"])
@@ -110,9 +140,36 @@ defmodule Jidoka.Capabilities.AgentDocumentsTest do
     assert %{"id" => web_fetch.id, "vsn" => web_fetch.vsn} in ai_plugin["data"]["tools"]
     assert length(ai_plugin["data"]["tools"]) == 22
 
+    assert {:ok, definition} = Capabilities.decode_agent(document["definition"])
+
+    assert definition.metadata["jidoka_capabilities"] == %{
+             "skills" => [
+               %{"id" => "skills/web-browsing", "vsn" => 1}
+             ]
+           }
+
     assert {:ok, canonical} = Jidoka.Agents.validate(document)
     assert canonical == document
     assert get_in(document, ["initial_state", "browser", "headless"])
+  end
+
+  test "Agent Skill metadata must resolve through the trusted Catalog" do
+    assert {:ok, document} =
+             Capabilities.instantiate_agent("jidoka/agents/react", %{id: "forged-skill-agent"})
+
+    assert {:ok, definition} = Capabilities.decode_agent(document["definition"])
+
+    forged = %{
+      definition
+      | metadata: %{
+          "jidoka_capabilities" => %{
+            "skills" => [%{"id" => "skills/web-browsing", "vsn" => 999}]
+          }
+        }
+    }
+
+    assert {:error, :invalid_agent_skill_metadata} =
+             Capabilities.put_agent_tool_sources(%{}, forged)
   end
 
   test "only assignable library entries can be selected by an Agent" do

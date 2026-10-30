@@ -4,7 +4,7 @@ defmodule Jidoka.Sessions.Domain do
   use Ash.Domain
 
   resources do
-    resource(Jidoka.Sessions.Session)
-    resource(Jidoka.Sessions.Message)
+    resource Jidoka.Sessions.Session
+    resource Jidoka.Sessions.Message
   end
 end

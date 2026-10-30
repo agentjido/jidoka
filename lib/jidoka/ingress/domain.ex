@@ -4,9 +4,9 @@ defmodule Jidoka.Ingress.Domain do
   use Ash.Domain
 
   resources do
-    resource(Jidoka.Ingress.Inbox)
-    resource(Jidoka.Ingress.Item)
-    resource(Jidoka.Ingress.Credential)
-    resource(Jidoka.Ingress.LifecycleEntry)
+    resource Jidoka.Ingress.Inbox
+    resource Jidoka.Ingress.Item
+    resource Jidoka.Ingress.Credential
+    resource Jidoka.Ingress.LifecycleEntry
   end
 end
