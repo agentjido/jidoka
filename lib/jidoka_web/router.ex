@@ -18,7 +18,15 @@ defmodule JidokaWeb.Router do
     plug :protect_from_forgery
     plug :put_secure_browser_headers
     plug :load_from_session
-    plug JidokaWeb.Plugs.OnboardingGate
+    plug JidokaWeb.Plugs.RegistrationGate
+  end
+
+  pipeline :setup_incomplete do
+    plug JidokaWeb.Plugs.OnboardingGate, surface: :onboarding
+  end
+
+  pipeline :setup_complete do
+    plug JidokaWeb.Plugs.OnboardingGate, surface: :protected
   end
 
   pipeline :api do
@@ -31,8 +39,6 @@ defmodule JidokaWeb.Router do
 
   scope "/", JidokaWeb do
     pipe_through :browser
-
-    get "/onboarding", PageController, :legacy_onboarding
 
     post "/auth/local-device/claim", LocalDeviceController, :claim
     post "/auth/local-device/sign-in", LocalDeviceController, :sign_in
@@ -48,11 +54,21 @@ defmodule JidokaWeb.Router do
       overrides: [JidokaWeb.AuthOverrides],
       on_mount: [{JidokaWeb.LiveUserAuth, :live_no_user}]
     )
+  end
+
+  scope "/", JidokaWeb do
+    pipe_through [:browser, :setup_incomplete]
+
+    get "/onboarding", PageController, :legacy_onboarding
 
     ash_authentication_live_session :onboarding,
       on_mount: {JidokaWeb.LiveUserAuth, :live_optional_user} do
       live "/", OnboardingLive, :index
     end
+  end
+
+  scope "/", JidokaWeb do
+    pipe_through [:browser, :setup_complete]
 
     ash_authentication_live_session :authenticated,
       on_mount: {JidokaWeb.LiveUserAuth, :live_user_required} do

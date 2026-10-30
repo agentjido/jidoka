@@ -10,7 +10,7 @@ defmodule Jidoka.Agents.Schedules do
 
   alias Jido.Plugin.Scheduler, as: JidoScheduler
   alias Jido.Signal
-  alias Jidoka.Agents.{Domain, Schedule}
+  alias Jidoka.Agents.{Domain, Schedule, ScheduleCoordinator}
 
   @storage Application.compile_env!(:jidoka, :storage)
   @read_lock if(@storage.target == :server, do: [lock: "FOR UPDATE"], else: [])
@@ -29,6 +29,7 @@ defmodule Jidoka.Agents.Schedules do
          {:ok, prepared} <- prepare_recurring(agent_id, context, desired, opts) do
       transact(fn -> reconcile_locked(agent_id, prepared) end)
       |> unit_result()
+      |> wake_coordinator()
     end
   rescue
     _exception -> {:error, @storage_error}
@@ -69,6 +70,7 @@ defmodule Jidoka.Agents.Schedules do
 
     transact(fn -> upsert_once(attrs) end)
     |> unit_result()
+    |> wake_coordinator()
   rescue
     _exception -> {:error, @storage_error}
   end
@@ -99,6 +101,21 @@ defmodule Jidoka.Agents.Schedules do
   end
 
   def due(_current_time, _limit), do: {:error, :invalid_schedule_due_query}
+
+  @doc "Returns true when at least one durable schedule exists."
+  @spec any?() :: {:ok, boolean()} | {:error, term()}
+  def any? do
+    Schedule
+    |> Ash.Query.limit(1)
+    |> Ash.read(domain: Domain, authorize?: false)
+    |> case do
+      {:ok, []} -> {:ok, false}
+      {:ok, [_schedule]} -> {:ok, true}
+      {:error, _error} -> {:error, @storage_error}
+    end
+  rescue
+    _exception -> {:error, @storage_error}
+  end
 
   @doc "Leases one due occurrence."
   @spec lease(String.t(), String.t(), keyword()) ::
@@ -653,4 +670,11 @@ defmodule Jidoka.Agents.Schedules do
   defp value_result({:ok, value}) when is_map(value), do: {:ok, value}
   defp value_result({:error, reason}), do: {:error, reason}
   defp value_result(_other), do: {:error, @storage_error}
+
+  defp wake_coordinator(:ok) do
+    ScheduleCoordinator.wake()
+    :ok
+  end
+
+  defp wake_coordinator({:error, _reason} = error), do: error
 end

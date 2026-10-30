@@ -155,7 +155,7 @@ defmodule Jidoka.Inference.ContractsTest do
           ]
         end,
         provider_sources: %{openrouter: :stored, xai: :environment},
-        model_aliases: [capable: "xai:fast"]
+        model_aliases: [fast: "xai:fast"]
       )
 
     assert assessment.recommendation == %{
@@ -163,7 +163,7 @@ defmodule Jidoka.Inference.ContractsTest do
              provider: "xai",
              model: "xai:fast",
              label: "Recommended",
-             reason: :capable_alias
+             reason: :fast_alias
            }
 
     assert Enum.any?(assessment.findings, &(&1.name == "OpenRouter"))

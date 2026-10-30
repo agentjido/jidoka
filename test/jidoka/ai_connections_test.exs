@@ -132,14 +132,14 @@ defmodule Jidoka.InferenceTest do
              )
   end
 
-  test "selects the configured capable alias before another compatible model" do
+  test "selects the configured fast alias before another compatible model" do
     assessment =
       Inference.assess(@empty_scan,
         available_models: fn opts ->
           assert List.first(opts[:prefer]) == :anthropic
           ["openai:gpt-5-mini", "anthropic:claude-sonnet-4-5"]
         end,
-        model_aliases: %{capable: "anthropic:claude-sonnet-4-5"},
+        model_aliases: %{fast: "anthropic:claude-sonnet-4-5"},
         provider_sources: %{anthropic: :environment, openai: :stored}
       )
 
@@ -148,7 +148,7 @@ defmodule Jidoka.InferenceTest do
              provider: "anthropic",
              model: "anthropic:claude-sonnet-4-5",
              label: "Recommended",
-             reason: :capable_alias
+             reason: :fast_alias
            }
 
     assert assessment.models == [
@@ -161,11 +161,11 @@ defmodule Jidoka.InferenceTest do
            ]
   end
 
-  test "uses the provider-ordered fallback when the capable alias is unavailable" do
+  test "uses the provider-ordered fallback when the fast alias is unavailable" do
     assessment =
       Inference.assess(@empty_scan,
         available_models: fn _opts -> ["openai:gpt-5-mini", "groq:llama-3.3-70b-versatile"] end,
-        model_aliases: %{capable: "anthropic:claude-sonnet-4-5"},
+        model_aliases: %{fast: "anthropic:claude-sonnet-4-5"},
         provider_sources: %{openai: :stored, groq: :environment}
       )
 

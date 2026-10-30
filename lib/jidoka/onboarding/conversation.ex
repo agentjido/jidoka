@@ -1,9 +1,9 @@
 defmodule Jidoka.Onboarding.Conversation do
   @moduledoc "Creates the durable onboarding chat and hands it to the default Agent."
 
-  alias Jido.Chat.{Actor, Content, Message}
+  alias Jido.Chat.Message
   alias Jidoka.Accounts.User
-  alias Jidoka.Onboarding.Snapshot
+  alias Jidoka.Onboarding.{ConversationScript, Snapshot}
 
   @room_id "room_onboarding"
   @agent_id "jido"
@@ -44,22 +44,11 @@ defmodule Jidoka.Onboarding.Conversation do
   def room_id, do: @room_id
 
   defp append_guide_history(owner, room_id, snapshot) do
-    Jidoka.Chat.append_messages(owner, room_id, [
-      message(
-        "onboarding_guide_started",
-        room_id,
-        Actor.new(%{id: "setup-guide", kind: :system, display_name: "Setup guide"}),
-        :system,
-        "I checked this system for a model connection for #{snapshot.agent_name}."
-      ),
-      message(
-        "onboarding_model_selected",
-        room_id,
-        Actor.new(%{id: owner.id, kind: :human, display_name: "You"}),
-        :user,
-        "Use #{snapshot.connection.model}."
-      )
-    ])
+    Jidoka.Chat.append_messages(
+      owner,
+      room_id,
+      ConversationScript.messages(room_id, owner, snapshot)
+    )
   end
 
   defp agent_reply(owner, room, snapshot, messages, opts) do
@@ -68,17 +57,11 @@ defmodule Jidoka.Onboarding.Conversation do
         {:ok, reply}
 
       nil ->
-        prompt =
-          "You are #{snapshot.agent_name}, the default Jido Agent. " <>
-            "You joined the onboarding chat after the owner selected #{snapshot.connection.model}. " <>
-            "In one short message, introduce yourself, confirm that your model connection works, " <>
-            "and ask what the owner wants help with first."
-
         Jidoka.Chat.prompt_agent(
           owner,
           room.id,
           @agent_id,
-          prompt,
+          ConversationScript.agent_prompt(snapshot),
           Keyword.merge(opts, reply_metadata: @event_metadata)
         )
     end
@@ -86,15 +69,4 @@ defmodule Jidoka.Onboarding.Conversation do
 
   defp agent_joined?(%Message{metadata: metadata}),
     do: get_in(metadata, ["onboarding", "event"]) == "agent_joined"
-
-  defp message(id, room_id, actor, role, text) do
-    Message.new(%{
-      id: id,
-      room_id: room_id,
-      actor: actor,
-      role: role,
-      content: [Content.text(text)],
-      metadata: %{"onboarding" => %{"backfilled" => true}}
-    })
-  end
 end

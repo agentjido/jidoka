@@ -93,6 +93,23 @@ defmodule JidokaWeb.AuthenticationTest do
     assert snapshot.owner_registered?
   end
 
+  test "a loopback local claim opens provider setup when no model was found", %{conn: conn} do
+    assert {:ok, _snapshot} = Jidoka.Onboarding.start("Jido")
+    assert {:ok, _snapshot} = Jidoka.Onboarding.record_scan(nil)
+
+    conn =
+      post(conn, "/auth/local-device/claim", %{
+        "owner" => %{"name" => "Local Owner", "email" => "local-owner@example.test"}
+      })
+
+    assert redirected_to(conn) == ~p"/"
+    assert %Jidoka.Accounts.User{} = conn.assigns.current_user
+    assert {:ok, snapshot} = Jidoka.Onboarding.snapshot()
+    assert snapshot.phase == :connection_required
+    assert snapshot.owner_registered?
+    assert snapshot.connection == nil
+  end
+
   test "the local claim rejects a non-loopback request", %{conn: conn} do
     conn = %{conn | remote_ip: {10, 0, 0, 8}}
 

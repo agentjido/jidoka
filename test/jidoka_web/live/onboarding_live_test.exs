@@ -147,11 +147,11 @@ defmodule JidokaWeb.OnboardingLiveTest do
     assert has_element?(view, "#guide-agent-jido", "Ada")
 
     assert has_element?(view, "#system-scan-running", "Scanning this system") or
-             has_element?(view, "#no-model-found", "Connect a provider")
+             has_element?(view, "#no-model-found", "Create the local owner")
 
     render_async(view)
 
-    assert has_element?(view, "#no-model-found", "Connect a provider")
+    assert has_element?(view, "#no-model-found", "Create the local owner")
     assert {:ok, snapshot} = Onboarding.snapshot()
     assert snapshot.agent_name == "Ada"
     assert snapshot.phase == :owner_required
@@ -170,7 +170,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
     Process.sleep(325)
     render(view)
 
-    assert has_element?(view, "#no-model-found", "Connect a provider")
+    assert has_element?(view, "#no-model-found", "Create the local owner")
   end
 
   test "paces the scan result and next action as separate Agent messages", %{conn: conn} do
@@ -181,13 +181,13 @@ defmodule JidokaWeb.OnboardingLiveTest do
     render_async(view)
 
     refute has_element?(view, "#no-model-found")
-    refute has_element?(view, "#owner-auth-action")
+    refute has_element?(view, "#owner-registration-card")
 
     Process.sleep(100)
     render(view)
 
     assert has_element?(view, "#no-model-found", "No compatible model found")
-    assert has_element?(view, "#owner-auth-action", "Connect a provider")
+    assert has_element?(view, "#owner-registration-card")
   end
 
   test "shows the no-model path when the scan finds no compatible LLM", %{conn: conn} do
@@ -196,7 +196,8 @@ defmodule JidokaWeb.OnboardingLiveTest do
     render_async(view)
 
     assert has_element?(view, "#no-model-found", "No compatible model found")
-    assert has_element?(view, "#owner-auth-action[href='/register']", "Connect a provider")
+    assert has_element?(view, "#owner-registration-card", "Tell me who owns this Jidoka")
+    refute has_element?(view, "#owner-auth-action")
     refute has_element?(view, "#compatible-models")
     refute has_element?(view, "#model-recommendation")
   end
@@ -508,13 +509,25 @@ defmodule JidokaWeb.OnboardingLiveTest do
     assert {:ok, messages} =
              Jidoka.Chat.list_messages(owner, "room_onboarding")
 
-    assert Enum.map(messages, & &1.role) == [:system, :user, :assistant]
+    assert Enum.map(messages, & &1.role) == [:system, :user, :system, :assistant]
 
-    [guide_message, owner_message, agent_message] = messages
+    assert Enum.map(Enum.take(messages, 3), & &1.id) == [
+             "onboarding_guide_started",
+             "onboarding_model_selected",
+             "onboarding_model_verified"
+           ]
+
+    [guide_message, owner_message, verified_message, agent_message] = messages
     assert guide_message.actor.id == "setup-guide"
     assert guide_message.actor.kind == :system
     assert owner_message.actor.id == owner.id
     assert owner_message.actor.kind == :human
+    assert verified_message.actor.id == "setup-guide"
+
+    assert get_in(verified_message.metadata, ["onboarding", "step"]) ==
+             "guide_model_verified"
+
+    assert Jido.Chat.Message.fallback_text(verified_message) =~ "model connection works"
     assert agent_message.actor.id == "jido"
     assert agent_message.actor.kind == :agent
     assert agent_message.actor.display_name == "Anchor"
@@ -548,8 +561,17 @@ defmodule JidokaWeb.OnboardingLiveTest do
     assert has_element?(view, "#onboarding-conversation", "Reply: What can you do?")
 
     assert {:ok, final_messages} = Jidoka.Chat.list_messages(owner, room.id)
-    assert Enum.map(final_messages, & &1.role) == [:system, :user, :assistant, :user, :assistant]
-    assert Enum.at(final_messages, 3).actor.id == owner.id
+
+    assert Enum.map(final_messages, & &1.role) == [
+             :system,
+             :user,
+             :system,
+             :assistant,
+             :user,
+             :assistant
+           ]
+
+    assert Enum.at(final_messages, 4).actor.id == owner.id
 
     assert {:ok, final_session} = Jidoka.Sessions.get(session_id)
     assert Enum.map(final_session.messages, & &1.role) == [:user, :assistant, :user, :assistant]
@@ -633,7 +655,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
   defp set_scan_models(models) do
     Application.put_env(:jidoka, :onboarding_scan_options,
       available_models: fn _opts -> models end,
-      model_aliases: %{capable: @model},
+      model_aliases: %{fast: @model},
       provider_sources: %{}
     )
   end

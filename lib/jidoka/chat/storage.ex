@@ -46,9 +46,14 @@ defmodule Jidoka.Chat.Storage do
       when is_binary(room_id) and room_id != "" and is_list(members) do
     with true <- length(members) == length(Enum.uniq(members)),
          {:ok, encoded} <- encode_members(members),
-         {:ok, room} <- fetch_room(room_id),
-         {:ok, updated} <- update_room(room, %{members: %{"items" => encoded}}) do
-      {:ok, members(updated)}
+         {:ok, room} <- fetch_room(room_id) do
+      if members(room) == members do
+        {:ok, members}
+      else
+        with {:ok, updated} <- update_room(room, %{members: %{"items" => encoded}}) do
+          {:ok, members(updated)}
+        end
+      end
     else
       false -> {:error, :invalid_members}
       {:error, _reason} = error -> error

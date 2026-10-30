@@ -33,6 +33,7 @@ defmodule Jidoka.Onboarding do
           | :owner_required
           | :accounts_storage_error
           | :onboarding_storage_error
+          | :settings_storage_error
           | :scan_failed
           | Inference.probe_error()
 
@@ -301,7 +302,7 @@ defmodule Jidoka.Onboarding do
           {:error, :invalid_transition}
 
         true ->
-          AgentProvisioner.provision(state.agent_name, state.connection_model)
+          AgentProvisioner.provision(state.agent_name)
       end
     end
   end
@@ -323,7 +324,7 @@ defmodule Jidoka.Onboarding do
 
         true ->
           with {:ok, _agent} <-
-                 AgentProvisioner.provision(state.agent_name, state.connection_model) do
+                 AgentProvisioner.provision(state.agent_name) do
             Conversation.handoff(owner, to_snapshot(state, true), opts)
           end
       end
@@ -345,7 +346,7 @@ defmodule Jidoka.Onboarding do
 
         state.phase == :provisioning and not is_nil(state.connection_verified_at) ->
           with {:ok, _agent} <-
-                 AgentProvisioner.provision(state.agent_name, state.connection_model),
+                 AgentProvisioner.provision(state.agent_name),
                {:ok, _owner} <- complete_owner_audit(owner) do
             complete_state(state, owner)
           else
@@ -390,9 +391,7 @@ defmodule Jidoka.Onboarding do
   defp claim_local_owner_transaction(name, email) do
     with {:ok, state} <- current_state(),
          {:ok, nil} <- Accounts.owner(),
-         true <-
-           state.phase in [:owner_required, :provisioning] and
-             not is_nil(state.connection_confirmed_at),
+         true <- state.phase in [:owner_required, :provisioning],
          {:ok, state} <-
            update_state(state, :record_owner_claim, %{owner_name: name, owner_email: email}),
          {:ok, owner} <- Accounts.claim_local_owner(name, email),
@@ -512,7 +511,8 @@ defmodule Jidoka.Onboarding do
           {:error, :invalid_transition}
 
         state.phase == :provisioning and is_nil(state.connection_verified_at) ->
-          with :ok <- Inference.verify(state.connection_model, opts) do
+          with :ok <- Inference.verify(state.connection_model, opts),
+               :ok <- align_fast_model(state.connection_model) do
             update(state, :mark_connection_verified, %{}, owner, fn current ->
               not is_nil(current.connection_verified_at)
             end)
@@ -520,7 +520,9 @@ defmodule Jidoka.Onboarding do
 
         state.phase in [:provisioning, :complete] and
             not is_nil(state.connection_verified_at) ->
-          {:ok, to_snapshot(state, not is_nil(owner))}
+          with :ok <- align_fast_model(state.connection_model) do
+            {:ok, to_snapshot(state, not is_nil(owner))}
+          end
 
         true ->
           {:error, :invalid_transition}
@@ -532,6 +534,13 @@ defmodule Jidoka.Onboarding do
     case update_state(state, action, attrs) do
       {:ok, state} -> {:ok, to_snapshot(state, not is_nil(owner))}
       {:error, _reason} -> recover_update(owner, completed?)
+    end
+  end
+
+  defp align_fast_model(model) do
+    case Inference.configured_model(:fast) do
+      {:ok, ^model} -> :ok
+      _other -> Inference.configure_model(:fast, model, allow_unavailable?: true)
     end
   end
 

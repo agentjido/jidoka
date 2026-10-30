@@ -24,7 +24,7 @@ defmodule Jidoka.Inference.Assessment do
           required(:provider) => String.t(),
           required(:model) => String.t(),
           required(:label) => String.t(),
-          required(:reason) => :capable_alias | :provider_preference
+          required(:reason) => :fast_alias | :provider_preference
         }
 
   @type t :: %__MODULE__{

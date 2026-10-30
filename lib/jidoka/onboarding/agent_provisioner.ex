@@ -3,17 +3,20 @@ defmodule Jidoka.Onboarding.AgentProvisioner do
 
   alias Jidoka.Agents
   alias Jidoka.Capabilities
+  alias Jidoka.Inference
 
   @agent_id "jido"
+  @model_role :fast
 
-  @spec provision(String.t(), String.t()) ::
+  @spec provision(String.t()) ::
           {:ok, Jidoka.Agents.agent_view()} | {:error, term()}
-  def provision(name, model) when is_binary(name) and is_binary(model) do
-    :global.trans({{__MODULE__, @agent_id}, self()}, fn -> do_provision(name, model) end)
+  def provision(name) when is_binary(name) do
+    :global.trans({{__MODULE__, @agent_id}, self()}, fn -> do_provision(name) end)
   end
 
-  defp do_provision(name, model) do
-    with {:ok, document} <-
+  defp do_provision(name) do
+    with {:ok, model} <- Inference.configured_model(@model_role),
+         {:ok, document} <-
            Capabilities.instantiate_agent("jidoka/agents/react", %{
              id: @agent_id,
              name: name,

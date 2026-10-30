@@ -82,6 +82,22 @@ defmodule Jidoka.ChatTest do
     assert {:ok, ["human"]} = Chat.Storage.put_members(Chat.Domain, room.id, ["human"])
     assert {:ok, ["human"]} = Chat.Storage.get_members(Chat.Domain, room.id)
 
+    assert {:ok, before_repeat} =
+             Ash.get(Jidoka.Chat.Room, room.id,
+               domain: Jidoka.Chat.Domain,
+               authorize?: false
+             )
+
+    assert {:ok, ["human"]} = Chat.Storage.put_members(Chat.Domain, room.id, ["human"])
+
+    assert {:ok, after_repeat} =
+             Ash.get(Jidoka.Chat.Room, room.id,
+               domain: Jidoka.Chat.Domain,
+               authorize?: false
+             )
+
+    assert after_repeat.updated_at == before_repeat.updated_at
+
     message =
       Message.new(%{
         id: "message_#{Jido.generate_id()}",
@@ -190,6 +206,41 @@ defmodule Jidoka.ChatTest do
              "Agent B?",
              "Reply: Agent B?"
            ]
+  end
+
+  test "a local room ignores a stale Jido checkpoint", context do
+    create_agent!("agent-one")
+    room_id = unique_id("room_stale-checkpoint")
+    jido = Module.concat(__MODULE__, "Persistent#{System.unique_integer([:positive])}")
+
+    start_supervised!(
+      {Jido,
+       name: jido,
+       namespace: "jidoka-chat-persistent-#{System.unique_integer([:positive])}",
+       persistence: Jidoka.Storage.Checkpoints.adapter(),
+       agent_server: [persistence: :inherit, idle_policy: :hibernate]},
+      id: jido
+    )
+
+    assert {:ok, ref} = Jido.agent_ref(jido, room_id)
+
+    assert {:ok, server} =
+             Jido.start_agent_ref(jido, ref, Jidoka.Chat.LocalRoom,
+               persistence: :inherit,
+               persistence_mode: :create
+             )
+
+    assert :ok = Jido.AgentServer.await_ready(server)
+    assert :ok = Jido.stop_agent_ref(jido, ref)
+    assert {:ok, [_checkpoint]} = Jidoka.Storage.Checkpoints.records()
+
+    assert {:ok, room} =
+             Chat.create_room(context.owner, ["agent-one"], %{id: room_id}, jido: jido)
+
+    assert room.id == room_id
+    assert {:ok, room_server} = Jido.resolve_agent(jido, ref)
+    assert :ok = Jido.AgentServer.await_ready(room_server)
+    assert {:ok, [_checkpoint]} = Jidoka.Storage.Checkpoints.records()
   end
 
   defp unique_id(prefix), do: "#{prefix}_#{Jido.generate_id()}"

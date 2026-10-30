@@ -103,12 +103,16 @@ defmodule Jidoka.Inference.Credentials do
   @doc false
   @spec sync() :: :ok | {:error, term()}
   def sync do
-    Enum.reduce_while(providers(), :ok, fn %{id: provider}, :ok ->
-      case sync_provider(provider) do
-        :ok -> {:cont, :ok}
-        {:error, reason} -> {:halt, {:error, reason}}
-      end
-    end)
+    with {:ok, credentials} <- Store.list() do
+      stored = Map.new(credentials, &{&1.provider, &1})
+
+      Enum.reduce_while(providers(), :ok, fn %{id: provider}, :ok ->
+        case sync_provider(provider, Map.get(stored, provider)) do
+          :ok -> {:cont, :ok}
+          {:error, reason} -> {:halt, {:error, reason}}
+        end
+      end)
+    end
   end
 
   defp source(%{id: provider}, stored) do
@@ -137,23 +141,32 @@ defmodule Jidoka.Inference.Credentials do
       Application.delete_env(:req_llm, config_key)
       :ok
     else
-      sync_stored_provider(provider, config_key)
+      with {:ok, credential} <- Store.get(provider) do
+        sync_stored_provider(credential, config_key)
+      end
     end
   end
 
-  defp sync_stored_provider(provider, config_key) do
-    with {:ok, credential} <- Store.get(provider) do
-      case credential do
-        nil ->
-          Application.delete_env(:req_llm, config_key)
-          :ok
+  defp sync_provider(provider, credential) do
+    config_key = ReqLLM.Keys.config_key(provider)
 
-        credential ->
-          with {:ok, api_key} <- Store.api_key(credential) do
-            Application.put_env(:req_llm, config_key, api_key, persistent: false)
-            :ok
-          end
-      end
+    if environment_key?(provider) do
+      Application.delete_env(:req_llm, config_key)
+      :ok
+    else
+      sync_stored_provider(credential, config_key)
+    end
+  end
+
+  defp sync_stored_provider(nil, config_key) do
+    Application.delete_env(:req_llm, config_key)
+    :ok
+  end
+
+  defp sync_stored_provider(credential, config_key) do
+    with {:ok, api_key} <- Store.api_key(credential) do
+      Application.put_env(:req_llm, config_key, api_key, persistent: false)
+      :ok
     end
   end
 

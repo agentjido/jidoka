@@ -49,6 +49,8 @@ This is a web application written using the Phoenix web framework.
   of the Agent pool.
 - Follow `docs/architecture/module-boundaries.md` when you add a namespace,
   export, or cross-context call.
+- Follow `docs/architecture/onboarding.md` when you change first-run routing,
+  the default Agent, model selection, the onboarding room, or factory reset.
 
 ## Project guidelines
 

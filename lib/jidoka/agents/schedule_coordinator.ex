@@ -3,7 +3,8 @@ defmodule Jidoka.Agents.ScheduleCoordinator do
   Polls and leases durable due schedules.
 
   The database owns due work and leases. This process has no authoritative
-  schedule state, so a restart does not lose an occurrence.
+  schedule state, so a restart does not lose an occurrence. It stops polling
+  while the schedule table is empty and wakes when a schedule is stored.
   """
 
   use GenServer
@@ -27,6 +28,10 @@ defmodule Jidoka.Agents.ScheduleCoordinator do
     GenServer.call(server, {:run_once, opts}, 60_000)
   end
 
+  @doc "Wakes an idle coordinator after durable schedule state changes."
+  @spec wake(GenServer.server()) :: :ok
+  def wake(server \\ __MODULE__), do: GenServer.cast(server, :wake)
+
   @impl true
   def init(opts) do
     config = Application.get_env(:jidoka, __MODULE__, [])
@@ -42,10 +47,12 @@ defmodule Jidoka.Agents.ScheduleCoordinator do
       lease_ms: Keyword.get(opts, :lease_ms, Keyword.get(config, :lease_ms, @default_lease_ms)),
       batch_size:
         Keyword.get(opts, :batch_size, Keyword.get(config, :batch_size, @default_batch_size)),
-      owner: Keyword.get(opts, :owner, owner())
+      owner: Keyword.get(opts, :owner, owner()),
+      poll_ref: nil,
+      timer_ref: nil
     }
 
-    if state.enabled, do: schedule_poll(state.poll_interval)
+    state = if state.enabled, do: schedule_poll(state, 0), else: state
     {:ok, state}
   end
 
@@ -55,11 +62,17 @@ defmodule Jidoka.Agents.ScheduleCoordinator do
   end
 
   @impl true
-  def handle_info(:poll, state) do
-    _result = poll(state, [])
-    schedule_poll(state.poll_interval)
-    {:noreply, state}
+  def handle_cast(:wake, %{enabled: true} = state), do: {:noreply, schedule_poll(state, 0)}
+  def handle_cast(:wake, state), do: {:noreply, state}
+
+  @impl true
+  def handle_info({:poll, poll_ref}, %{poll_ref: poll_ref} = state) do
+    state = %{state | poll_ref: nil, timer_ref: nil}
+    result = poll(state, [])
+    {:noreply, schedule_next_poll(state, result)}
   end
+
+  def handle_info({:poll, _stale_ref}, state), do: {:noreply, state}
 
   defp poll(state, opts) do
     current_time = Keyword.get(opts, :now, DateTime.utc_now()) |> DateTime.truncate(:microsecond)
@@ -111,6 +124,24 @@ defmodule Jidoka.Agents.ScheduleCoordinator do
     end
   end
 
-  defp schedule_poll(interval), do: Process.send_after(self(), :poll, interval)
+  defp schedule_next_poll(state, {:ok, _summary}) do
+    case Schedules.any?() do
+      {:ok, true} -> schedule_poll(state, state.poll_interval)
+      {:ok, false} -> state
+      {:error, _reason} -> schedule_poll(state, state.poll_interval)
+    end
+  end
+
+  defp schedule_next_poll(state, {:error, _reason}),
+    do: schedule_poll(state, state.poll_interval)
+
+  defp schedule_poll(state, interval) do
+    if state.timer_ref, do: Process.cancel_timer(state.timer_ref)
+
+    poll_ref = make_ref()
+    timer_ref = Process.send_after(self(), {:poll, poll_ref}, interval)
+    %{state | poll_ref: poll_ref, timer_ref: timer_ref}
+  end
+
   defp owner, do: "#{node()}:#{inspect(self())}:#{System.unique_integer([:positive])}"
 end

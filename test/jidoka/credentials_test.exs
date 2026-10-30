@@ -82,6 +82,18 @@ defmodule Jidoka.Inference.CredentialsTest do
              Enum.find(Credentials.statuses(), &(&1.id == :groq))
   end
 
+  test "sync reloads all stored keys from one vault snapshot" do
+    assert :ok = Credentials.put(:openai, "stored-openai-key")
+    assert :ok = Credentials.put(:anthropic, "stored-anthropic-key")
+
+    Application.delete_env(:req_llm, ReqLLM.Keys.config_key(:openai))
+    Application.delete_env(:req_llm, ReqLLM.Keys.config_key(:anthropic))
+
+    assert :ok = Credentials.sync()
+    assert {:ok, "stored-openai-key", :application} = ReqLLM.Keys.get(:openai)
+    assert {:ok, "stored-anthropic-key", :application} = ReqLLM.Keys.get(:anthropic)
+  end
+
   test "imports process environment keys into the encrypted vault" do
     openai = "environment-openai-key"
     groq = "environment-groq-key"

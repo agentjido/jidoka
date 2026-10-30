@@ -139,14 +139,9 @@ defmodule Jidoka.Onboarding.State do
     update :record_owner_claim do
       accept([:owner_name, :owner_email])
       validate(attribute_in(:phase, [:owner_required, :provisioning]))
-      validate(present(:connection_confirmed_at))
       validate(present([:owner_name, :owner_email]))
 
-      change(
-        filter(
-          expr(phase in [:owner_required, :provisioning] and not is_nil(connection_confirmed_at))
-        )
-      )
+      change(filter(expr(phase in [:owner_required, :provisioning])))
     end
 
     update :select_connection do

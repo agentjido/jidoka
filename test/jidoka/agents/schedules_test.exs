@@ -100,6 +100,45 @@ defmodule Jidoka.Agents.SchedulesTest do
     assert {:ok, []} = Schedules.due(due_at, 10)
   end
 
+  test "coordinator becomes idle without schedules and can be woken" do
+    name = String.to_atom("schedule_coordinator_#{System.unique_integer([:positive])}")
+
+    child =
+      Supervisor.child_spec(
+        {ScheduleCoordinator, name: name, enabled: true, poll_interval: 60_000},
+        id: name
+      )
+
+    pid = start_supervised!(child)
+    state = :sys.get_state(name)
+    send(pid, {:poll, state.poll_ref})
+
+    idle = :sys.get_state(name)
+    assert idle.poll_ref == nil
+    assert idle.timer_ref == nil
+    assert {:ok, false} = Schedules.any?()
+
+    agent_id = unique_id("wake-schedule")
+
+    context = %{
+      agent_id: agent_id,
+      jido: Jidoka.Jido,
+      partition: nil,
+      scope: {Jidoka.Jido, agent_id, nil},
+      state_version: 0,
+      turn_id: "wake-turn"
+    }
+
+    signal = Signal.new!("counter.increment", %{}, source: "/tests/scheduler")
+    assert :ok = Schedules.schedule_once(context, 60_000, signal)
+    assert {:ok, true} = Schedules.any?()
+    assert :ok = ScheduleCoordinator.wake(name)
+
+    awake = :sys.get_state(name)
+    assert is_reference(awake.poll_ref)
+    assert is_reference(awake.timer_ref)
+  end
+
   test "lease expiry retries the same Jido occurrence ID" do
     id = unique_id("lease-retry")
 

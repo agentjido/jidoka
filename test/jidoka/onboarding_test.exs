@@ -432,6 +432,21 @@ defmodule Jidoka.OnboardingTest do
                Onboarding.claim_local_owner("Second Owner", "second@example.test")
     end
 
+    test "claims the local owner without a model and opens connection setup" do
+      assert {:ok, _snapshot} = Onboarding.start("Jido")
+
+      assert {:ok, %Snapshot{phase: :owner_required, connection: nil}} =
+               Onboarding.record_scan(nil)
+
+      assert {:ok, %{owner: owner, snapshot: snapshot}} =
+               Onboarding.claim_local_owner("Local Owner", "owner@example.test")
+
+      assert owner.name == "Local Owner"
+      assert snapshot.phase == :connection_required
+      assert snapshot.owner_registered?
+      assert snapshot.connection == nil
+    end
+
     test "claims an ownerless provisioning state left by the earlier registration flow" do
       connection = %{
         source: :environment,
@@ -526,7 +541,7 @@ defmodule Jidoka.OnboardingTest do
       refute inspect(result) =~ secret
     end
 
-    test "the configured capable model is stored and only advances after a live probe" do
+    test "the configured fast model is stored and only advances after a live probe" do
       model = "anthropic:claude-sonnet-4-5"
       assert {:ok, _snapshot} = Onboarding.start("Jido")
 
@@ -534,7 +549,7 @@ defmodule Jidoka.OnboardingTest do
                Onboarding.scan(
                  scan: %{harnesses: [], local_llms: []},
                  available_models: fn _opts -> ["openai:gpt-5-mini", model] end,
-                 model_aliases: %{capable: model},
+                 model_aliases: %{fast: model},
                  provider_sources: %{anthropic: :environment, openai: :stored}
                )
 
@@ -568,6 +583,8 @@ defmodule Jidoka.OnboardingTest do
                  available_models: fn _opts -> [model] end,
                  probe: fn ^model -> :ok end
                )
+
+      assert {:ok, ^model} = Jidoka.Inference.configured_model(:fast)
     end
 
     test "an incompatible selected model can be replaced and completed" do

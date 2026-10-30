@@ -186,9 +186,17 @@ defmodule Jidoka.Chat do
 
   defp resolve_or_start_room(jido, ref) do
     case Jido.resolve_agent(jido, ref) do
-      {:ok, server} -> {:ok, server}
-      {:error, :not_found} -> Jido.start_agent_ref(jido, ref, Jidoka.Chat.LocalRoom)
-      {:error, _reason} = error -> error
+      {:ok, server} ->
+        {:ok, server}
+
+      {:error, :not_found} ->
+        Jido.start_agent_ref(jido, ref, Jidoka.Chat.LocalRoom,
+          persistence: false,
+          idle_policy: :stop
+        )
+
+      {:error, _reason} = error ->
+        error
     end
   end
 

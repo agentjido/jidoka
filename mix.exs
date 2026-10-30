@@ -62,23 +62,31 @@ defmodule Jidoka.MixProject do
   defp deps do
     [
       # Jido packages
-      {:jido, path: "../jido", override: true},
+      {:jido, github: "agentjido/jido", branch: "release/v3", override: true},
       {:jido_ai, github: "agentjido/jido_ai", branch: "release/v3"},
-      beamloom_dep(:jido_vfs, "ae702fca9d78b81d9c8e7cf7ee624e8c819362c9"),
-      beamloom_dep(:jido_workspace, "740ec401e4a4c68c5d4297f647a5d097def21478"),
+      {:jido_vfs,
+       github: "agentjido/jido_vfs",
+       ref: "ae702fca9d78b81d9c8e7cf7ee624e8c819362c9",
+       override: true},
+      {:jido_workspace,
+       github: "agentjido/jido_workspace",
+       ref: "740ec401e4a4c68c5d4297f647a5d097def21478",
+       override: true},
+      {:jido_shell,
+       github: "agentjido/jido_shell",
+       ref: "e8696fba7bdf3d73888e5d1ac66c99db0be45e19",
+       override: true},
       # Integrations
       {:jido_chat, path: "../../proj_jido_chat/jido_chat", override: true},
-      # {:jido_browser, path: "../jido_browser"},
-      # {:jido_cluster, path: "../jido_cluster"},
+      {:jido_browser, path: "../jido_browser"},
       {:jido_connect,
        github: "agentjido/jido_connect", branch: "release/3.0", sparse: "apps/jido_connect"},
       {:jido_harness, github: "agentjido/jido_harness", branch: "main"},
       {:arbor_mcp, "== 2.0.0-rc.6"},
-      # {:dasp_ex, path: "../dasp/clients/elixir"},
 
       # Shared source overrides for the Jido packages
       {:jido_action, github: "agentjido/jido_action", branch: "release/v3", override: true},
-      {:jido_signal, path: "../jido_signal", override: true},
+      {:jido_signal, github: "agentjido/jido_signal", branch: "release/v3", override: true},
       {:runic, github: "zblanco/runic", branch: "main", override: true},
       {:zoi,
        git: "https://github.com/mikehostetler/zoi.git",
@@ -149,17 +157,6 @@ defmodule Jidoka.MixProject do
   end
 
   defp desktop_target?, do: build_target() == :desktop
-
-  defp beamloom_dep(name, ref) do
-    env_name = String.upcase(Atom.to_string(name)) <> "_PATH"
-    local_path = System.get_env(env_name) || Path.expand("../../../BeamLoom/#{name}", __DIR__)
-
-    if File.regular?(Path.join(local_path, "mix.exs")) do
-      {name, path: local_path, override: true}
-    else
-      {name, github: "agentjido/#{name}", ref: ref, override: true}
-    end
-  end
 
   # Aliases are shortcuts or tasks specific to the current project.
   # For example, to install project dependencies and perform other setup tasks, run:

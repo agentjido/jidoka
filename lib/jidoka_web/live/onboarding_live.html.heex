@@ -295,8 +295,9 @@
 
           <article
             :if={
-              !@chat_ready? && !@owner? &&
-                match?(%DateTime{}, @snapshot.connection_confirmed_at)
+              !@chat_ready? && !@owner? && @presentation_stage >= 3 &&
+                (match?(%DateTime{}, @snapshot.connection_confirmed_at) ||
+                   no_model_found?(@scan_result, @snapshot, @guide))
             }
             id="owner-registration-card"
             class="jidoka-guide-message"
@@ -347,19 +348,7 @@
             <div>
               <strong>Setup guide</strong>
               <p>No compatible model found.</p>
-              <.link
-                :if={!@owner?}
-                id="owner-auth-action"
-                href={
-                  if(@snapshot.owner_registered?,
-                    do: Jidoka.Authentication.sign_in_path(),
-                    else: Jidoka.Authentication.register_path()
-                  )
-                }
-                class="jidoka-button primary"
-              >
-                Connect a provider
-              </.link>
+              <p :if={!@owner?}>Create the local owner to connect a provider.</p>
             </div>
           </article>
 

@@ -33,8 +33,8 @@ defmodule Jidoka.Inference.Assessor do
   def usable?(scan, opts \\ []), do: not is_nil(assess(scan, opts).recommendation)
 
   defp recommend(eligible, provider_sources, opts) do
-    capable = opts |> model_aliases() |> fetch_alias(:capable)
-    model = if capable in eligible, do: capable, else: List.first(eligible)
+    fast = opts |> model_aliases() |> fetch_alias(:fast)
+    model = if fast in eligible, do: fast, else: List.first(eligible)
 
     if model do
       {provider, _model_id} = split_model(model)
@@ -44,7 +44,7 @@ defmodule Jidoka.Inference.Assessor do
         provider: Atom.to_string(provider),
         model: model,
         label: "Recommended",
-        reason: if(model == capable, do: :capable_alias, else: :provider_preference)
+        reason: if(model == fast, do: :fast_alias, else: :provider_preference)
       }
     end
   end
