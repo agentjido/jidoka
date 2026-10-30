@@ -5,25 +5,29 @@ defmodule Jidoka.Capabilities.Codec do
   alias Jido.Authoring.Registry, as: AuthoringRegistry
   alias Jidoka.Capabilities.Catalog
 
-  @spec decode_agent(map()) :: {:ok, Agent.definition()} | {:error, term()}
-  def decode_agent(document) when is_map(document) and not is_struct(document) do
+  @spec decode_agent(map(), Catalog.server()) :: {:ok, Agent.definition()} | {:error, term()}
+  def decode_agent(document, server \\ Catalog)
+
+  def decode_agent(document, server) when is_map(document) and not is_struct(document) do
     with {:ok, document} <- prepare_codec_document(document),
          {:ok, json} <- Jason.encode(document) do
       Jido.Authoring.decode_json(json,
-        registry: Catalog.registry(),
+        registry: Catalog.registry(server),
         codec: Jido.Agent.Codec
       )
     end
   end
 
-  def decode_agent(_document), do: {:error, :invalid_agent_definition_document}
+  def decode_agent(_document, _server), do: {:error, :invalid_agent_definition_document}
 
-  @spec encode_agent(Agent.definition()) :: {:ok, map()} | {:error, term()}
-  def encode_agent(%Agent{} = definition) do
+  @spec encode_agent(Agent.definition(), Catalog.server()) :: {:ok, map()} | {:error, term()}
+  def encode_agent(definition, server \\ Catalog)
+
+  def encode_agent(%Agent{} = definition, server) do
     with :ok <- portable_definition(definition),
          {:ok, json} <-
            Jido.Authoring.encode_json(definition,
-             registry: Catalog.registry(),
+             registry: Catalog.registry(server),
              codec: Jido.Agent.Codec
            ),
          {:ok, document} <- Jason.decode(json),
@@ -32,7 +36,7 @@ defmodule Jidoka.Capabilities.Codec do
     end
   end
 
-  def encode_agent(_definition), do: {:error, :invalid_agent_definition}
+  def encode_agent(_definition, _server), do: {:error, :invalid_agent_definition}
 
   @spec operation(map()) :: {:ok, map()} | {:error, term()}
   def operation(%{path: path, handler: %{kind: kind, target: target}, defaults: defaults})

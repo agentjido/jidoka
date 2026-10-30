@@ -2,17 +2,21 @@ defmodule Jidoka.Capabilities do
   use Boundary, deps: [], exports: [Catalog]
 
   @moduledoc """
-  Trusted capabilities that data-defined Agents can use.
+  The library of trusted capabilities known to Jidoka.
 
-  The public API delegates Catalog state, Action support, and Agent document
-  conversion to focused modules.
+  The library contains Agent definitions, Actions, Flows, Plugins, Skills, and
+  their supporting contracts. Agent creation can select assignable entries and
+  resolve them into one canonical Jido Agent definition.
   """
 
-  alias Jidoka.Capabilities.{Actions, AgentDocuments, Catalog, Codec}
+  alias Jidoka.Capabilities.{Actions, AgentDocuments, Catalog, Codec, Library}
 
   defdelegate revision(server \\ Catalog), to: Catalog
   defdelegate references(server \\ Catalog), to: Catalog
   defdelegate register(entries, server \\ Catalog), to: Catalog
+
+  defdelegate library(server \\ Catalog), to: Library, as: :list
+  defdelegate resolve(reference, server \\ Catalog), to: Library
 
   defdelegate agent_definitions(server \\ Catalog), to: AgentDocuments, as: :list
 
@@ -28,8 +32,8 @@ defmodule Jidoka.Capabilities do
   defdelegate normalize_input(id, input, defaults), to: Actions
   defdelegate test_run(id, input, state), to: Actions
 
-  defdelegate decode_agent(document), to: Codec
-  defdelegate encode_agent(definition), to: Codec
+  defdelegate decode_agent(document, server \\ Catalog), to: Codec
+  defdelegate encode_agent(definition, server \\ Catalog), to: Codec
   defdelegate operation(route), to: Codec
   defdelegate normalize_agent_input(definition, signal_type, input), to: Codec
   defdelegate json_schema(definition), to: Codec

@@ -29,7 +29,7 @@ defmodule Jidoka.Capabilities.Actions do
 
   @spec state_requirements(term()) :: {:ok, map()} | {:error, {:unknown_action, term()}}
   def state_requirements(id) do
-    with {:ok, module} <- fetch(id), do: {:ok, module.state_requirements()}
+    with {:ok, module} <- fetch(id), do: {:ok, requirements(module)}
   end
 
   @spec normalize_defaults(term(), term()) :: {:ok, map()} | {:error, term()}
@@ -65,7 +65,13 @@ defmodule Jidoka.Capabilities.Actions do
     module.authoring_contract()
     |> Map.put("id", id)
     |> Map.put("vsn", vsn)
-    |> Map.put("state_requirements", module.state_requirements())
+    |> Map.put("state_requirements", requirements(module))
+  end
+
+  defp requirements(module) do
+    if function_exported?(module, :state_requirements, 0),
+      do: module.state_requirements(),
+      else: %{}
   end
 
   defp normalize_values(module, values, field)

@@ -39,6 +39,44 @@ defmodule Jidoka.CapabilitiesTest do
     assert Jason.decode!(Jason.encode!(Capabilities.references())) == Capabilities.references()
   end
 
+  test "the library includes package capabilities and composite Skills" do
+    web_fetch = Jido.Browser.Actions.WebFetch.__jido_authoring__()
+    web_fetch_id = web_fetch.id
+    web_fetch_vsn = web_fetch.vsn
+
+    assert %{
+             "id" => ^web_fetch_id,
+             "vsn" => ^web_fetch_vsn,
+             "kind" => "action",
+             "assignable_to_agent" => true
+           } = Enum.find(Capabilities.library(), &(&1["id"] == web_fetch.id))
+
+    assert %{
+             "id" => "skills/web-browsing",
+             "vsn" => 1,
+             "kind" => "skill",
+             "name" => "Web browsing",
+             "assignable_to_agent" => true
+           } = Enum.find(Capabilities.library(), &(&1["id"] == "skills/web-browsing"))
+
+    assert Jason.decode!(Jason.encode!(Capabilities.library())) == Capabilities.library()
+    assert Jidoka.capabilities() == Capabilities.library()
+  end
+
+  test "library resolution accepts latest and exact capability references" do
+    manifest = Jido.Browser.Actions.WebFetch.__jido_authoring__()
+    manifest_vsn = manifest.vsn
+
+    assert {:ok, %{kind: :action, target: Jido.Browser.Actions.WebFetch, vsn: ^manifest_vsn}} =
+             Capabilities.resolve(manifest.id)
+
+    assert {:ok, %{kind: :action, target: Jido.Browser.Actions.WebFetch}} =
+             Capabilities.resolve(%{"id" => manifest.id, "vsn" => manifest.vsn})
+
+    assert {:error, {:unknown_capability, "missing/capability"}} =
+             Capabilities.resolve("missing/capability")
+  end
+
   test "the Catalog builds the AI Agent document with its Plugin callback" do
     assert {:ok, document} =
              Capabilities.instantiate_agent("jidoka/agents/react", %{

@@ -130,6 +130,10 @@ defmodule Jidoka do
   @spec instantiate_agent(String.t(), map() | keyword()) :: {:ok, map()} | {:error, term()}
   defdelegate instantiate_agent(definition_id, attrs), to: Jidoka.Capabilities
 
+  @doc "Lists all capabilities known to the system."
+  @spec capabilities() :: [map()]
+  defdelegate capabilities(), to: Jidoka.Capabilities, as: :library
+
   @doc "Returns the Actions that product Agent definitions can select."
   @spec actions() :: [map()]
   defdelegate actions(), to: Jidoka.Capabilities, as: :entries

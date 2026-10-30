@@ -1,5 +1,5 @@
 defmodule Jidoka.Capabilities.Catalog do
-  @moduledoc "The add-only catalog of trusted executable capabilities."
+  @moduledoc "The add-only typed registry behind the capability library."
 
   use GenServer
 
@@ -7,8 +7,9 @@ defmodule Jidoka.Capabilities.Catalog do
   alias Jido.Authoring.Registry, as: AuthoringRegistry
   alias Jidoka.Capabilities.Actions.{Add, Greet, Increment, Multiply, ResetCounter}
   alias Jidoka.Capabilities.Agents.{Counter, Greeter, React}
+  alias Jidoka.Capabilities.Skills.BrowseWeb
 
-  @default_entries %{
+  @base_entries %{
     {"jidoka/agents/counter", 1} => {:agent, Counter},
     {"jidoka/agents/greeter", 1} => {:agent, Greeter},
     {"jidoka/agents/react", 1} => {:agent, React},
@@ -33,7 +34,7 @@ defmodule Jidoka.Capabilities.Catalog do
 
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts \\ []) do
-    entries = Keyword.get(opts, :entries, @default_entries)
+    entries = Keyword.get(opts, :entries, default_entries())
 
     case Keyword.get(opts, :name, __MODULE__) do
       nil -> GenServer.start_link(__MODULE__, entries)
@@ -54,6 +55,24 @@ defmodule Jidoka.Capabilities.Catalog do
   def list(kind, server \\ __MODULE__) when is_atom(kind),
     do: GenServer.call(server, {:list, kind})
 
+  @spec entries(server()) :: [{AuthoringRegistry.key(), AuthoringRegistry.entry()}]
+  def entries(server \\ __MODULE__) do
+    server
+    |> registry()
+    |> Map.fetch!(:entries)
+    |> Enum.sort_by(fn {{id, vsn}, {kind, _target}} -> {id, vsn, kind} end)
+  end
+
+  @spec fetch(AuthoringRegistry.key(), server()) ::
+          {:ok, AuthoringRegistry.entry()}
+          | {:error, {:unknown_capability, AuthoringRegistry.key()}}
+  def fetch(reference, server \\ __MODULE__) do
+    case Map.fetch(registry(server).entries, reference) do
+      {:ok, entry} -> {:ok, entry}
+      :error -> {:error, {:unknown_capability, reference}}
+    end
+  end
+
   @spec resolve(String.t(), pos_integer(), atom(), server()) :: {:ok, term()} | {:error, term()}
   def resolve(id, vsn, kind, server \\ __MODULE__)
       when is_binary(id) and is_integer(vsn) and vsn > 0 and is_atom(kind) do
@@ -71,7 +90,11 @@ defmodule Jidoka.Capabilities.Catalog do
   def register(_entries, _server), do: {:error, :invalid_capability_entries}
 
   @spec default_entries() :: entries()
-  def default_entries, do: @default_entries
+  def default_entries do
+    @base_entries
+    |> Map.merge(browser_entries())
+    |> Map.put({BrowseWeb.id(), BrowseWeb.vsn()}, {:skill, BrowseWeb})
+  end
 
   @impl true
   def init(entries) do
@@ -139,7 +162,7 @@ defmodule Jidoka.Capabilities.Catalog do
   defp load_targets(entries) do
     Enum.reduce_while(entries, :ok, fn
       {reference, {kind, target}}, :ok
-      when kind in [:action, :agent, :flow, :plugin] and is_atom(target) ->
+      when kind in [:action, :agent, :flow, :plugin, :skill] and is_atom(target) ->
         case Code.ensure_loaded(target) do
           {:module, ^target} ->
             {:cont, :ok}
@@ -168,7 +191,7 @@ defmodule Jidoka.Capabilities.Catalog do
 
   defp validate_target(:action, target) do
     with :ok <- Jido.Instruction.validate(target),
-         :ok <- required_callbacks(target, [:authoring_contract, :state_requirements, :schema]) do
+         :ok <- required_callbacks(target, [:authoring_contract, :schema]) do
       :ok
     end
   end
@@ -201,6 +224,10 @@ defmodule Jidoka.Capabilities.Catalog do
     end
   end
 
+  defp validate_target(:skill, target) do
+    required_callbacks(target, [:id, :vsn, :name, :description, :capabilities])
+  end
+
   defp validate_target(:schema, target) do
     with true <- not is_nil(Zoi.Type.impl_for(target)),
          :ok <- Jido.Authoring.validate_static(target) do
@@ -223,5 +250,16 @@ defmodule Jidoka.Capabilities.Catalog do
       nil -> :ok
       callback -> {:error, {:missing_callback, callback, 0}}
     end
+  end
+
+  defp browser_entries do
+    modules =
+      Jido.Browser.ActionRegistry.actions() ++
+        [Jido.Browser.Plugin, Jido.Browser.Plugin.Debug, Jido.Browser.Plugin.All]
+
+    Map.new(modules, fn module ->
+      %{id: id, kind: kind, target: target, vsn: vsn} = module.__jido_authoring__()
+      {{id, vsn}, {kind, target}}
+    end)
   end
 end

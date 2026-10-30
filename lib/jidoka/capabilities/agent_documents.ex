@@ -2,9 +2,9 @@ defmodule Jidoka.Capabilities.AgentDocuments do
   @moduledoc "Builds independent Agent documents from Agent Definitions."
 
   alias Jido.Agent
-  alias Jidoka.Capabilities.{Catalog, Codec}
+  alias Jidoka.Capabilities.{AgentSelection, Catalog, Codec}
 
-  @allowed_agent_keys [:description, :id, :model, :name, :version]
+  @allowed_agent_keys [:capabilities, :description, :id, :model, :name, :version]
 
   @doc "Lists Agent Definitions that can create durable Agents."
   @spec list(Catalog.server()) :: [map()]
@@ -30,9 +30,11 @@ defmodule Jidoka.Capabilities.AgentDocuments do
   def instantiate(definition_id, attrs, server) when is_binary(definition_id) do
     with {:ok, attrs} <- agent_attributes(attrs),
          {:ok, {_vsn, target}} <- definition_target(definition_id, attrs, server),
-         {:ok, definition_document} <- Codec.encode_agent(target.definition()),
+         {:ok, definition} <-
+           AgentSelection.apply(target.definition(), Map.get(attrs, :capabilities, []), server),
+         {:ok, definition_document} <- Codec.encode_agent(definition, server),
          {:ok, definition_document} <- put_model(definition_document, Map.get(attrs, :model)),
-         {:ok, definition} <- Codec.decode_agent(definition_document),
+         {:ok, definition} <- Codec.decode_agent(definition_document, server),
          {:ok, agent} <- Agent.instantiate(definition, id: Map.get(attrs, :id)),
          {:ok, initial_state} <- json_safe(agent.state) do
       {:ok,
@@ -96,6 +98,9 @@ defmodule Jidoka.Capabilities.AgentDocuments do
       not optional_string?(Map.get(attrs, :description), 500) ->
         {:error, :invalid_agent}
 
+      not is_list(Map.get(attrs, :capabilities, [])) ->
+        {:error, :invalid_agent}
+
       true ->
         {:ok, attrs}
     end
@@ -116,6 +121,7 @@ defmodule Jidoka.Capabilities.AgentDocuments do
 
   defp put_model(_document, _model), do: {:error, :invalid_agent}
 
+  defp normalize_key("capabilities"), do: :capabilities
   defp normalize_key("description"), do: :description
   defp normalize_key("id"), do: :id
   defp normalize_key("model"), do: :model

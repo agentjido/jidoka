@@ -90,6 +90,47 @@ defmodule Jidoka.Capabilities.AgentDocumentsTest do
     assert canonical == document
   end
 
+  test "an AI Agent can select a Skill from the capability library" do
+    assert {:ok, document} =
+             Capabilities.instantiate_agent("jidoka/agents/react", %{
+               id: "browser-agent",
+               capabilities: ["skills/web-browsing"]
+             })
+
+    plugins = get_in(document, ["definition", "definition", "plugins"])
+    browser_manifest = Jido.Browser.Plugin.__jido_authoring__()
+
+    assert Enum.any?(plugins, fn plugin ->
+             plugin["provider"] == %{"id" => browser_manifest.id, "vsn" => browser_manifest.vsn}
+           end)
+
+    ai_plugin = Enum.find(plugins, &(&1["provider"]["id"] == "jido.ai/agent"))
+    web_fetch = Jido.Browser.Actions.WebFetch.__jido_authoring__()
+
+    assert %{"id" => web_fetch.id, "vsn" => web_fetch.vsn} in ai_plugin["data"]["tools"]
+    assert length(ai_plugin["data"]["tools"]) == 22
+
+    assert {:ok, canonical} = Jidoka.Agents.validate(document)
+    assert canonical == document
+    assert get_in(document, ["initial_state", "browser", "headless"])
+  end
+
+  test "only assignable library entries can be selected by an Agent" do
+    assert {:error,
+            {:capability_not_assignable_to_agent, {"jidoka/schemas/react-agent-state", 1},
+             :schema}} =
+             Capabilities.instantiate_agent("jidoka/agents/react", %{
+               id: "invalid-capability-agent",
+               capabilities: [%{"id" => "jidoka/schemas/react-agent-state", "vsn" => 1}]
+             })
+
+    assert {:error, :agent_does_not_support_tools} =
+             Capabilities.instantiate_agent("jidoka/agents/greeter", %{
+               id: "non-ai-agent",
+               capabilities: [Jido.Browser.Actions.WebFetch.__jido_authoring__().id]
+             })
+  end
+
   test "invalid Agent Definition references and Agent values fail before storage" do
     assert {:error, :unknown_agent_capability} =
              Capabilities.instantiate_agent("missing/agent", %{id: "missing"})
