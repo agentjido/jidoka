@@ -16,6 +16,8 @@ defmodule Jidoka.Storage.SchemaContractTest do
   alias Jidoka.Sessions.Domain, as: SessionsDomain
   alias Jidoka.Settings.Setting
   alias Jidoka.Settings.Domain, as: SettingsDomain
+  alias Jidoka.Storage.Credentials.Credential, as: StorageCredential
+  alias Jidoka.Storage.Credentials.Domain, as: StorageCredentialsDomain
   alias JidokaTest.{AgentDocuments, AgentEctoSchema}
   alias JidokaTest.AgentFixture.Agent, as: EctoAgent
   alias JidokaTest.AgentFixture.AgentEvent, as: EctoAgentEvent
@@ -110,6 +112,24 @@ defmodule Jidoka.Storage.SchemaContractTest do
 
     assert Ash.Resource.Info.attribute(ProviderCredential, :encrypted_api_key).sensitive?
     assert Ash.Resource.Info.calculation(ProviderCredential, :api_key).sensitive?
+  end
+
+  test "the storage credential resource uses the selected encrypted data layer" do
+    assert Ash.Domain.Info.resources(StorageCredentialsDomain) == [StorageCredential]
+    assert Ash.DataLayer.data_layer(StorageCredential) == Jidoka.Storage.Database.data_layer()
+
+    assert AshPostgres.DataLayer.Info.table(StorageCredential) ==
+             "jidoka_storage_credentials"
+
+    assert AshSqlite.DataLayer.Info.table(StorageCredential) ==
+             "jidoka_storage_credentials"
+
+    assert Ash.Resource.Info.attribute(StorageCredential, :encrypted_access_key_id).sensitive?
+    assert Ash.Resource.Info.attribute(StorageCredential, :encrypted_secret_access_key).sensitive?
+    assert Ash.Resource.Info.attribute(StorageCredential, :encrypted_session_token).sensitive?
+    assert Ash.Resource.Info.calculation(StorageCredential, :access_key_id).sensitive?
+    assert Ash.Resource.Info.calculation(StorageCredential, :secret_access_key).sensitive?
+    assert Ash.Resource.Info.calculation(StorageCredential, :session_token).sensitive?
   end
 
   test "the onboarding resource uses both storage definitions and the global table" do
@@ -310,6 +330,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
              "jidoka_provider_credentials",
              "jidoka_sessions",
              "jidoka_settings",
+             "jidoka_storage_credentials",
              "jidoka_users"
            ]
 
@@ -376,7 +397,8 @@ defmodule Jidoka.Storage.SchemaContractTest do
                [202_610_300_029_03],
                [202_610_301_433_06],
                [202_610_301_700_01],
-               [202_610_301_800_01]
+               [202_610_301_800_01],
+               [202_610_301_900_01]
              ]
            } =
              Ecto.Adapters.SQL.query!(
@@ -405,6 +427,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
              "jidoka_provider_credentials",
              "jidoka_sessions",
              "jidoka_settings",
+             "jidoka_storage_credentials",
              "jidoka_users"
            ]
 
@@ -470,7 +493,8 @@ defmodule Jidoka.Storage.SchemaContractTest do
                [202_610_300_028_46],
                [202_610_301_432_50],
                [202_610_301_700_00],
-               [202_610_301_800_00]
+               [202_610_301_800_00],
+               [202_610_301_900_00]
              ]
            } =
              Ecto.Adapters.SQL.query!(
@@ -489,7 +513,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
                is_nullable = 'YES', column_default
         FROM information_schema.columns
         WHERE table_schema = current_schema()
-          AND table_name IN ('jidoka_agents', 'jidoka_agent_events', 'jidoka_agent_schedules', 'jidoka_messages', 'jidoka_onboarding_states', 'jidoka_provider_credentials', 'jidoka_sessions', 'jidoka_settings', 'jido_persistence_records')
+          AND table_name IN ('jidoka_agents', 'jidoka_agent_events', 'jidoka_agent_schedules', 'jidoka_messages', 'jidoka_onboarding_states', 'jidoka_provider_credentials', 'jidoka_sessions', 'jidoka_settings', 'jidoka_storage_credentials', 'jido_persistence_records')
         ORDER BY table_name, ordinal_position
         """,
         []
@@ -546,7 +570,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
         FROM pg_indexes
         JOIN pg_index ON indexrelid = indexname::regclass
         WHERE schemaname = current_schema()
-          AND tablename IN ('jidoka_agents', 'jidoka_agent_events', 'jidoka_agent_schedules', 'jidoka_messages', 'jidoka_onboarding_states', 'jidoka_provider_credentials', 'jidoka_sessions', 'jidoka_settings', 'jido_persistence_records')
+          AND tablename IN ('jidoka_agents', 'jidoka_agent_events', 'jidoka_agent_schedules', 'jidoka_messages', 'jidoka_onboarding_states', 'jidoka_provider_credentials', 'jidoka_sessions', 'jidoka_settings', 'jidoka_storage_credentials', 'jido_persistence_records')
         ORDER BY indexname
         """,
         []
@@ -585,6 +609,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
         "jidoka_messages",
         "jidoka_onboarding_states",
         "jidoka_provider_credentials",
+        "jidoka_storage_credentials",
         "jidoka_settings",
         "jidoka_sessions"
       ]
@@ -614,6 +639,9 @@ defmodule Jidoka.Storage.SchemaContractTest do
               "sqlite_autoindex_jidoka_provider_credentials_1" ->
                 "jidoka_provider_credentials_pkey"
 
+              "sqlite_autoindex_jidoka_storage_credentials_1" ->
+                "jidoka_storage_credentials_pkey"
+
               "sqlite_autoindex_jidoka_settings_1" ->
                 "jidoka_settings_pkey"
 
@@ -641,6 +669,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
       "jidoka_messages",
       "jidoka_onboarding_states",
       "jidoka_provider_credentials",
+      "jidoka_storage_credentials",
       "jidoka_settings",
       "jidoka_sessions"
     ]

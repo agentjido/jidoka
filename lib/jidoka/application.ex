@@ -19,7 +19,7 @@ defmodule Jidoka.Application do
   def children do
     [
       JidokaWeb.Telemetry,
-      Jidoka.Inference.Credentials.Vault,
+      Jidoka.Vault,
       Jidoka.Storage.Database.repo(),
       {AshAuthentication.Supervisor, otp_app: :jidoka},
       {DNSCluster, query: Application.get_env(:jidoka, :dns_cluster_query) || :ignore},

@@ -4,7 +4,8 @@ defmodule Jidoka.Inference.CredentialsTest do
   import Bitwise
 
   alias Jidoka.Inference.Credentials
-  alias Jidoka.Inference.Credentials.{Domain, ProviderCredential, Vault}
+  alias Jidoka.Inference.Credentials.{Domain, ProviderCredential}
+  alias Jidoka.Vault
 
   setup do
     original_environment =

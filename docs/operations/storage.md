@@ -8,6 +8,71 @@ store.
 | Server | `MIX_TARGET=server` | `Jidoka.Repo.Postgres` | PostgreSQL |
 | Desktop | `MIX_TARGET=desktop` | `Jidoka.Repo.Sqlite` | `$JIDO_HOME/state/jidoka.sqlite3` |
 
+Both targets use the same object storage contract. Desktop uses the bundled
+SeaweedFS S3 service. Server connects to an S3-compatible network service.
+SQL stores records, references, ownership, and lifecycle state. S3 stores
+immutable bytes. Do not store object bytes in SQL rows.
+
+## Object storage boundary
+
+`Jidoka.Storage.ObjectStore` is the content-addressed byte boundary.
+`Jidoka.Storage.S3` provisions and checks the S3 bucket. Jido VFS supplies the
+file operations below that boundary. Jido Workspace supplies workspace policy
+and lifetime above it.
+
+The application startup order is:
+
+1. Check the SQL schema.
+2. Import an S3 bootstrap credential into the encrypted Jidoka vault.
+3. Create the configured bucket when it does not exist.
+4. Set and verify AES-256 default bucket encryption.
+5. Load model credentials and continue normal startup.
+
+The S3 endpoint, bucket, and region are configuration. The access key, secret
+access key, and optional session token are credentials. Jidoka stores them in
+`jidoka_storage_credentials` through AshCloak. The plain values must not stay
+in application configuration or logs.
+
+Use these variables for a Server release or for an external development S3
+service:
+
+```text
+JIDOKA_S3_ENDPOINT
+JIDOKA_S3_BUCKET
+JIDOKA_S3_REGION
+JIDOKA_S3_ACCESS_KEY_ID
+JIDOKA_S3_SECRET_ACCESS_KEY
+JIDOKA_S3_SESSION_TOKEN
+```
+
+Jidoka imports the credential variables at startup and removes them from its
+process environment. A later start can use the encrypted stored credential.
+The endpoint, bucket, and region are still required runtime configuration.
+
+On Desktop, Tauri owns the SeaweedFS binary, process, loopback ports, and
+Keychain bootstrap secrets. The BEAM does not start or supervise SeaweedFS.
+Tauri starts SeaweedFS first, waits for its S3 port, and starts Jidoka. It stops
+both processes for Stop, Restart, and Quit. SeaweedFS data stays under:
+
+```text
+$JIDO_HOME/stores/seaweedfs
+```
+
+The Desktop data-root lifecycle is:
+
+```text
+$JIDO_HOME/
+  state/jidoka.sqlite3
+  stores/seaweedfs/
+  cache/lumis/
+  backups/
+```
+
+Do not remove `stores/seaweedfs` while object references remain in SQL. The
+current SQLite backup command does not include SeaweedFS object data. A full
+Desktop recovery set must keep the SQL backup, the SeaweedFS data, and the
+required Keychain keys together.
+
 Development and test use the Desktop target when `MIX_TARGET` is not set. This
 default supports a checkout that can run without PostgreSQL. Set
 `MIX_TARGET=server` to use PostgreSQL during local work. Production builds must
@@ -39,6 +104,7 @@ has these durable tables:
 - `jidoka_ingress_credentials`
 - `jidoka_ingress_lifecycle_entries`
 - `jido_persistence_records`
+- `jidoka_storage_credentials`
 
 The product does not support a prior table layout. Do not start this version
 with an old development database. Do not restore a backup that lacks
@@ -215,10 +281,10 @@ log files to a quarantine directory. It then installs and validates the staged
 database. If installation validation fails, it restores the quarantined
 database set.
 
-A Desktop backup contains the database file, including encrypted provider
-credential rows. It does not contain logs, external files, either Keychain key,
-or another backup set. Keep a copy outside `JIDO_HOME`. Desktop-to-Server
-transfer and synchronization are not supported.
+A Desktop SQL backup contains the database file, including encrypted provider
+and storage credential rows. It does not contain logs, SeaweedFS object data,
+Keychain keys, or another backup set. Keep a copy outside `JIDO_HOME`.
+Desktop-to-Server transfer and synchronization are not supported.
 
 ## Evidence record
 

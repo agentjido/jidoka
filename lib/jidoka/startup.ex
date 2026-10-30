@@ -2,8 +2,9 @@ defmodule Jidoka.Startup do
   @moduledoc """
   Runs the synchronous application startup gate.
 
-  The endpoint starts only after schema validation, development owner setup,
-  and Agent reconciliation succeed in that order.
+  The endpoint starts only after schema validation, storage credential import,
+  object storage setup, development owner setup, and Agent reconciliation
+  succeed in that order.
   """
 
   @doc false
@@ -24,10 +25,15 @@ defmodule Jidoka.Startup do
     end
   end
 
-  @doc "Runs schema, credential, development owner, and Agent startup checks in order."
+  @doc "Runs schema, storage, credential, development owner, and Agent checks in order."
   @spec run(keyword()) :: :ok | {:error, term()}
   def run(opts \\ []) do
     schema_check = Keyword.get(opts, :schema_check, &Jidoka.Release.Migrator.schema_check/0)
+
+    storage_credentials =
+      Keyword.get(opts, :storage_credentials, &Jidoka.Storage.Credentials.sync/0)
+
+    object_storage = Keyword.get(opts, :object_storage, &Jidoka.Storage.S3.ensure_ready/0)
     credential_sync = Keyword.get(opts, :credential_sync, &Jidoka.Inference.sync_credentials/0)
 
     development_seed =
@@ -36,6 +42,8 @@ defmodule Jidoka.Startup do
     agent_reconcile = Keyword.get(opts, :runtime_reconcile, &Jidoka.Agents.reconcile/0)
 
     with :ok <- stage(:schema_check, schema_check),
+         :ok <- stage(:storage_credentials, storage_credentials),
+         :ok <- stage(:object_storage, object_storage),
          :ok <- stage(:credential_sync, credential_sync),
          :ok <-
            maybe_stage(

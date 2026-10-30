@@ -15,7 +15,7 @@ defmodule Jidoka.ApplicationTest do
     assert Jidoka.Storage.Database.repo() in children
     assert JidokaMCP.Supervisor in children
     assert Jidoka.Agents.ScheduleCoordinator in children
-    assert Enum.at(children, 1) == Jidoka.Inference.Credentials.Vault
+    assert Enum.at(children, 1) == Jidoka.Vault
     assert Enum.at(children, 2) == Jidoka.Storage.Database.repo()
 
     jido_index = Enum.find_index(children, &(&1 == Jidoka.Jido))
@@ -54,6 +54,14 @@ defmodule Jidoka.ApplicationTest do
                  send(test_process, :schema_check)
                  :ok
                end,
+               storage_credentials: fn ->
+                 send(test_process, :storage_credentials)
+                 :ok
+               end,
+               object_storage: fn ->
+                 send(test_process, :object_storage)
+                 :ok
+               end,
                credential_sync: fn ->
                  send(test_process, :credential_sync)
                  :ok
@@ -69,12 +77,14 @@ defmodule Jidoka.ApplicationTest do
              )
 
     assert_received :schema_check
+    assert_received :storage_credentials
+    assert_received :object_storage
     assert_received :credential_sync
     assert_received :development_seed
     refute_received :runtime_reconcile
   end
 
-  test "startup runs schema, credentials, development setup, and Agent reconciliation in order" do
+  test "startup runs storage and application checks in order" do
     test_process = self()
 
     assert :ok =
@@ -83,8 +93,18 @@ defmodule Jidoka.ApplicationTest do
                  send(test_process, :schema_check)
                  :ok
                end,
-               credential_sync: fn ->
+               storage_credentials: fn ->
                  assert_received :schema_check
+                 send(test_process, :storage_credentials)
+                 :ok
+               end,
+               object_storage: fn ->
+                 assert_received :storage_credentials
+                 send(test_process, :object_storage)
+                 :ok
+               end,
+               credential_sync: fn ->
+                 assert_received :object_storage
                  send(test_process, :credential_sync)
                  :ok
                end,
@@ -101,6 +121,26 @@ defmodule Jidoka.ApplicationTest do
              )
 
     assert_received :runtime_reconcile
+  end
+
+  test "startup stops when object storage is not ready" do
+    test_process = self()
+
+    assert {:error, {:startup_failed, :object_storage, :s3_unavailable}} =
+             Startup.run(
+               schema_check: fn ->
+                 send(test_process, :schema_check)
+                 :ok
+               end,
+               storage_credentials: fn -> :ok end,
+               object_storage: fn -> {:error, :s3_unavailable} end,
+               credential_sync: fn -> send(test_process, :credential_sync) end,
+               load_development_seed: false,
+               reconcile_runtime: false
+             )
+
+    assert_received :schema_check
+    refute_received :credential_sync
   end
 
   test "a failed startup child never reports success" do

@@ -1,12 +1,12 @@
 defmodule Jidoka.Storage.Profile do
   @moduledoc "The provider profile compiled into this Jidoka artifact."
 
-  alias Jidoka.Storage.{Checkpoints, Database, Filesystems, ObjectStore}
+  alias Jidoka.Storage.{Checkpoints, Database, Filesystems, ObjectStore, S3}
 
   @storage Application.compile_env!(:jidoka, :storage)
 
-  @enforce_keys [:target, :release, :database, :checkpoints, :object_store, :filesystems]
-  defstruct [:target, :release, :database, :checkpoints, :object_store, :filesystems]
+  @enforce_keys [:target, :release, :database, :checkpoints, :object_store, :filesystems, :s3]
+  defstruct [:target, :release, :database, :checkpoints, :object_store, :filesystems, :s3]
 
   @type t :: %__MODULE__{
           target: :desktop | :server,
@@ -14,7 +14,8 @@ defmodule Jidoka.Storage.Profile do
           database: module(),
           checkpoints: module(),
           object_store: module(),
-          filesystems: module()
+          filesystems: module(),
+          s3: module()
         }
 
   @spec current() :: t()
@@ -25,7 +26,8 @@ defmodule Jidoka.Storage.Profile do
       database: Database,
       checkpoints: Checkpoints,
       object_store: ObjectStore,
-      filesystems: Filesystems
+      filesystems: Filesystems,
+      s3: S3
     }
   end
 

@@ -26,7 +26,7 @@ defmodule Jidoka.Inference.Credentials.ProviderCredential do
   end
 
   cloak do
-    vault(Jidoka.Inference.Credentials.Vault)
+    vault(Jidoka.Vault)
     attributes([:api_key])
   end
 

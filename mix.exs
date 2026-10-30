@@ -135,6 +135,7 @@ defmodule Jidoka.MixProject do
       {:swoosh, "~> 1.16"},
       {:req, "~> 0.5"},
       {:ex_aws, "~> 2.7"},
+      {:ex_aws_s3, "~> 2.5"},
       {:gettext, "~> 1.0"},
       {:jason, "~> 1.2"},
 

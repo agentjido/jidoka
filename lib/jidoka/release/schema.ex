@@ -1,7 +1,7 @@
 defmodule Jidoka.Release.Schema do
   @moduledoc false
 
-  @desktop_migration 20_261_030_180_000
+  @desktop_migration 20_261_030_190_000
 
   @required_columns %{
     "jidoka_auth_tokens" => ~w(jti subject expires_at purpose extra_data created_at updated_at),
@@ -30,6 +30,8 @@ defmodule Jidoka.Release.Schema do
     "jidoka_onboarding_states" =>
       ~w(id phase agent_name started_at scan_completed_at connection_source connection_provider connection_model connection_confirmed_at connection_verified_at owner_name owner_email completed_at inserted_at updated_at),
     "jidoka_provider_credentials" => ~w(provider encrypted_api_key inserted_at updated_at),
+    "jidoka_storage_credentials" =>
+      ~w(name encrypted_access_key_id encrypted_secret_access_key encrypted_session_token inserted_at updated_at),
     "jidoka_settings" =>
       ~w(id scope_type scope_id key value schema_version updated_by inserted_at updated_at),
     "jidoka_sessions" =>
@@ -213,6 +215,14 @@ defmodule Jidoka.Release.Schema do
       "jidoka_provider_credentials" => %{
         "provider" => ["varchar"],
         "encrypted_api_key" => ["blob"],
+        "inserted_at" => ["text"],
+        "updated_at" => ["text"]
+      },
+      "jidoka_storage_credentials" => %{
+        "name" => ["varchar"],
+        "encrypted_access_key_id" => ["blob"],
+        "encrypted_secret_access_key" => ["blob"],
+        "encrypted_session_token" => ["blob"],
         "inserted_at" => ["text"],
         "updated_at" => ["text"]
       },
@@ -428,6 +438,14 @@ defmodule Jidoka.Release.Schema do
         "inserted_at" => ["timestamp without time zone"],
         "updated_at" => ["timestamp without time zone"]
       },
+      "jidoka_storage_credentials" => %{
+        "name" => ["character varying"],
+        "encrypted_access_key_id" => ["bytea"],
+        "encrypted_secret_access_key" => ["bytea"],
+        "encrypted_session_token" => ["bytea"],
+        "inserted_at" => ["timestamp without time zone"],
+        "updated_at" => ["timestamp without time zone"]
+      },
       "jidoka_settings" => %{
         "id" => ["character varying"],
         "scope_type" => ["character varying"],
@@ -563,6 +581,7 @@ defmodule Jidoka.Release.Schema do
                       {"jidoka_onboarding_states", "completed_at"},
                       {"jidoka_sessions", "closed_at"},
                       {"jidoka_settings", "updated_by"},
+                      {"jidoka_storage_credentials", "encrypted_session_token"},
                       {"jidoka_users", "name"},
                       {"jidoka_users", "onboarding_completed_at"}
                     ])
@@ -583,6 +602,7 @@ defmodule Jidoka.Release.Schema do
     "jidoka_messages" => ["id"],
     "jidoka_onboarding_states" => ["id"],
     "jidoka_provider_credentials" => ["provider"],
+    "jidoka_storage_credentials" => ["name"],
     "jidoka_settings" => ["id"],
     "jidoka_sessions" => ["id"],
     "jidoka_users" => ["id"]

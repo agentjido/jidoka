@@ -45,7 +45,8 @@ defmodule Jidoka.StorageTest do
              database: Database,
              checkpoints: Checkpoints,
              object_store: Jidoka.Storage.ObjectStore,
-             filesystems: Jidoka.Storage.Filesystems
+             filesystems: Jidoka.Storage.Filesystems,
+             s3: Jidoka.Storage.S3
            } = Jidoka.Storage.profile()
   end
 

@@ -66,6 +66,7 @@ config :jidoka,
     Jidoka.Onboarding.Domain,
     Jidoka.Sessions.Domain,
     Jidoka.Settings.Domain,
+    Jidoka.Storage.Credentials.Domain,
     Jidoka.Storage.Checkpoints.Domain
   ],
   ecto_repos: [storage.repo],
@@ -75,6 +76,8 @@ config :jidoka, Jidoka.Storage.ObjectStore,
   backend: Jidoka.Storage.ObjectStore.Backend.VFS,
   backend_opts: [filesystem: :objects],
   key_prefix: "objects/sha256"
+
+config :jidoka, Jidoka.Storage.S3, enabled: false
 
 config :jidoka, storage.repo, priv: Path.dirname(storage.migration_path)
 

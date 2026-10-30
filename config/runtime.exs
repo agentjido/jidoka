@@ -2,14 +2,84 @@ import Config
 
 storage = Application.fetch_env!(:jidoka, :storage)
 
-local_filesystems = fn root ->
+s3_endpoint = System.get_env("JIDOKA_S3_ENDPOINT") || System.get_env("AWS_ENDPOINT_URL_S3")
+
+s3 =
+  case s3_endpoint do
+    nil ->
+      if config_env() == :prod do
+        raise "environment variable JIDOKA_S3_ENDPOINT or AWS_ENDPOINT_URL_S3 is missing"
+      else
+        nil
+      end
+
+    endpoint ->
+      endpoint_uri = URI.parse(endpoint)
+
+      unless endpoint_uri.scheme in ["http", "https"] and is_binary(endpoint_uri.host) and
+               endpoint_uri.path in [nil, "", "/"] and endpoint_uri.query in [nil, ""] and
+               is_nil(endpoint_uri.fragment) and is_nil(endpoint_uri.userinfo) do
+        raise "the S3 endpoint must be an HTTP or HTTPS origin without a path"
+      end
+
+      bucket =
+        System.get_env("JIDOKA_S3_BUCKET") ||
+          raise "environment variable JIDOKA_S3_BUCKET is missing"
+
+      region = System.get_env("JIDOKA_S3_REGION") || System.get_env("AWS_REGION") || "us-east-1"
+
+      client_config = [
+        http_client: ExAws.Request.Req,
+        scheme: endpoint_uri.scheme <> "://",
+        host: endpoint_uri.host,
+        port: endpoint_uri.port,
+        region: region,
+        virtual_host: false
+      ]
+
+      %{bucket: bucket, client_config: client_config, region: region}
+  end
+
+filesystems = fn root ->
+  objects =
+    case s3 do
+      nil ->
+        %{
+          adapter: Jido.VFS.Adapter.Local,
+          adapter_opts: [prefix: Path.join([root, "stores", "objects"])]
+        }
+
+      _s3 ->
+        %{
+          adapter: Jido.VFS.Adapter.S3,
+          adapter_opts: {Jidoka.Storage.S3, :adapter_options, []}
+        }
+    end
+
   %{
     workspace: %{adapter: Jido.VFS.Adapter.InMemory, adapter_opts: []},
-    objects: %{
-      adapter: Jido.VFS.Adapter.Local,
-      adapter_opts: [prefix: Path.join([root, "stores", "objects"])]
-    }
+    objects: objects
   }
+end
+
+case s3 do
+  nil ->
+    config :jidoka, Jidoka.Storage.S3, enabled: false
+
+  s3 ->
+    config :jidoka, Jidoka.Storage.S3,
+      enabled: true,
+      client: Jidoka.Storage.S3.Client.ExAws,
+      client_config: s3.client_config,
+      credentials: :vault,
+      bucket: s3.bucket,
+      region: s3.region,
+      encryption: :aes256,
+      startup_attempts: 30,
+      startup_backoff_ms: 500
+
+    config :jidoka, Jidoka.Storage.ObjectStore,
+      backend_opts: [filesystem: :objects, write_opts: [encryption: "AES256"]]
 end
 
 # The storage target is already compiled. This file only loads values that can
@@ -29,7 +99,7 @@ case {config_env(), storage.target} do
     data_root = System.get_env("JIDO_HOME", Path.expand("../tmp/dev-home", __DIR__))
 
     config :jidoka, :data_root, data_root
-    config :jidoka, :filesystems, local_filesystems.(data_root)
+    config :jidoka, :filesystems, filesystems.(data_root)
 
     config :jidoka, Jidoka.Repo.Postgres,
       username: "postgres",
@@ -44,7 +114,7 @@ case {config_env(), storage.target} do
     data_root = System.get_env("JIDO_HOME", Path.expand("../tmp/dev-home", __DIR__))
 
     config :jidoka, :data_root, data_root
-    config :jidoka, :filesystems, local_filesystems.(data_root)
+    config :jidoka, :filesystems, filesystems.(data_root)
 
     config :jidoka, Jidoka.Repo.Sqlite,
       database: Path.join([data_root, "state", "jidoka.sqlite3"]),
@@ -62,7 +132,7 @@ case {config_env(), storage.target} do
     data_root = Path.expand("../tmp", __DIR__)
 
     config :jidoka, :data_root, data_root
-    config :jidoka, :filesystems, local_filesystems.(data_root)
+    config :jidoka, :filesystems, filesystems.(data_root)
 
     config :jidoka, Jidoka.Repo.Postgres,
       username: "postgres",
@@ -78,7 +148,7 @@ case {config_env(), storage.target} do
     database = Path.join(data_root, "jidoka_test#{partition}.sqlite3")
 
     config :jidoka, :data_root, data_root
-    config :jidoka, :filesystems, local_filesystems.(data_root)
+    config :jidoka, :filesystems, filesystems.(data_root)
 
     config :jidoka, Jidoka.Repo.Sqlite,
       database: database,
@@ -113,54 +183,7 @@ if config_env() == :dev do
 end
 
 if config_env() == :prod do
-  endpoint =
-    System.get_env("JIDOKA_S3_ENDPOINT") ||
-      System.get_env("AWS_ENDPOINT_URL_S3") ||
-      raise "environment variable JIDOKA_S3_ENDPOINT or AWS_ENDPOINT_URL_S3 is missing"
-
-  endpoint_uri = URI.parse(endpoint)
-
-  unless endpoint_uri.scheme in ["http", "https"] and is_binary(endpoint_uri.host) and
-           endpoint_uri.path in [nil, "", "/"] do
-    raise "the S3 endpoint must be an HTTP or HTTPS origin without a path"
-  end
-
-  access_key_id =
-    System.get_env("JIDOKA_S3_ACCESS_KEY_ID") ||
-      System.get_env("AWS_ACCESS_KEY_ID") ||
-      raise "environment variable JIDOKA_S3_ACCESS_KEY_ID or AWS_ACCESS_KEY_ID is missing"
-
-  secret_access_key =
-    System.get_env("JIDOKA_S3_SECRET_ACCESS_KEY") ||
-      System.get_env("AWS_SECRET_ACCESS_KEY") ||
-      raise "environment variable JIDOKA_S3_SECRET_ACCESS_KEY or AWS_SECRET_ACCESS_KEY is missing"
-
-  bucket =
-    System.get_env("JIDOKA_S3_BUCKET") ||
-      raise "environment variable JIDOKA_S3_BUCKET is missing"
-
-  region = System.get_env("JIDOKA_S3_REGION") || System.get_env("AWS_REGION") || "us-east-1"
-
-  s3_config = [
-    access_key_id: access_key_id,
-    secret_access_key: secret_access_key,
-    http_client: ExAws.Request.Req,
-    scheme: endpoint_uri.scheme <> "://",
-    host: endpoint_uri.host,
-    port: endpoint_uri.port,
-    region: region
-  ]
-
-  config :jidoka, :filesystems, %{
-    workspace: %{adapter: Jido.VFS.Adapter.InMemory, adapter_opts: []},
-    objects: %{
-      adapter: Jido.VFS.Adapter.S3,
-      adapter_opts: [config: s3_config, bucket: bucket, prefix: "/"]
-    }
-  }
-
-  config :jidoka, Jidoka.Storage.ObjectStore,
-    backend_opts: [filesystem: :objects, write_opts: [encryption: "AES256"]]
+  config :jidoka, :filesystems, filesystems.(nil)
 
   case storage.target do
     :server ->
@@ -217,7 +240,7 @@ if config_env() == :prod do
             raise "environment variable JIDOKA_VAULT_KEY must contain a 32-byte base64 key"
         end
 
-      config :jidoka, Jidoka.Inference.Credentials.Vault, key: vault_key
+      config :jidoka, Jidoka.Vault, key: vault_key
       System.delete_env("JIDOKA_VAULT_KEY")
   end
 

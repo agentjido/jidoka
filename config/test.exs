@@ -5,7 +5,7 @@ config :jidoka, reconcile_runtime: false
 config :jidoka, Jidoka.Agents.ScheduleCoordinator, enabled: false
 config :jidoka, dev_routes: true
 config :ash, :disable_async?, true
-config :jidoka, Jidoka.Inference.Credentials.Vault, key: :binary.copy(<<23>>, 32)
+config :jidoka, Jidoka.Vault, key: :binary.copy(<<23>>, 32)
 config :bcrypt_elixir, log_rounds: 1
 
 # We don't run a server during test. If one is required,

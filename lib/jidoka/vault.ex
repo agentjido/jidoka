@@ -1,4 +1,4 @@
-defmodule Jidoka.Inference.Credentials.Vault do
+defmodule Jidoka.Vault do
   @moduledoc false
 
   use GenServer

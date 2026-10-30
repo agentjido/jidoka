@@ -2,22 +2,25 @@ defmodule Jidoka.Storage.Filesystems do
   @moduledoc "Builds Jido VFS handles from named Jidoka storage configuration."
 
   @type name :: atom()
-  @type spec :: %{required(:adapter) => module(), optional(:adapter_opts) => keyword()}
+  @type adapter_options :: keyword() | {module(), atom(), [term()]}
+  @type spec :: %{required(:adapter) => module(), optional(:adapter_opts) => adapter_options()}
 
   @spec fetch(name()) :: {:ok, Jido.VFS.filesystem()} | {:error, term()}
   def fetch(name) when is_atom(name) do
-    with {:ok, spec} <- spec(name) do
-      Jido.VFS.safe_configure(spec.adapter, Map.get(spec, :adapter_opts, []))
+    with {:ok, spec} <- spec(name),
+         {:ok, adapter_opts} <- resolve_adapter_options(Map.get(spec, :adapter_opts, [])) do
+      Jido.VFS.safe_configure(spec.adapter, adapter_opts)
     end
   end
 
   @spec workspace_options() :: {:ok, keyword()} | {:error, term()}
   def workspace_options do
-    with {:ok, spec} <- spec(:workspace) do
+    with {:ok, spec} <- spec(:workspace),
+         {:ok, adapter_opts} <- resolve_adapter_options(Map.get(spec, :adapter_opts, [])) do
       {:ok,
        [
          adapter: spec.adapter,
-         adapter_opts: Map.get(spec, :adapter_opts, [])
+         adapter_opts: adapter_opts
        ]}
     end
   end
@@ -25,8 +28,7 @@ defmodule Jidoka.Storage.Filesystems do
   defp spec(name) do
     with {:ok, filesystems} <- Application.fetch_env(:jidoka, :filesystems),
          true <- is_map(filesystems),
-         {:ok, %{adapter: adapter} = spec} when is_atom(adapter) <- Map.fetch(filesystems, name),
-         adapter_opts when is_list(adapter_opts) <- Map.get(spec, :adapter_opts, []) do
+         {:ok, %{adapter: adapter} = spec} when is_atom(adapter) <- Map.fetch(filesystems, name) do
       {:ok, spec}
     else
       :error -> {:error, {:unknown_filesystem, name}}
@@ -34,4 +36,17 @@ defmodule Jidoka.Storage.Filesystems do
       _invalid -> {:error, {:invalid_filesystem_configuration, name}}
     end
   end
+
+  defp resolve_adapter_options(options) when is_list(options), do: {:ok, options}
+
+  defp resolve_adapter_options({module, function, arguments})
+       when is_atom(module) and is_atom(function) and is_list(arguments) do
+    case apply(module, function, arguments) do
+      {:ok, options} when is_list(options) -> {:ok, options}
+      {:error, _reason} = error -> error
+      other -> {:error, {:invalid_adapter_options, other}}
+    end
+  end
+
+  defp resolve_adapter_options(_options), do: {:error, :invalid_adapter_options}
 end

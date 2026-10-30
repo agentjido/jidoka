@@ -1,3 +1,5 @@
 /gen/
 /rel-darwin/
+/seaweedfs/
+/.cache/
 /target/

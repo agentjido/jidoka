@@ -16,10 +16,11 @@ rel/app/jidoka.sh push
 The command does these tasks:
 
 1. Builds the Phoenix assets.
-2. Builds the Desktop Mix release with AshSqlite, Turso, and its BEAM runtime.
-3. Includes the precompiled Apple Silicon Sediment NIF in `Jidoka.app`.
-4. Stops the installed menu bar app if it is open.
-5. Replaces `~/Applications/Jidoka.app` and opens it.
+2. Downloads the pinned SeaweedFS binary and verifies its SHA-256 digest.
+3. Builds the Desktop Mix release with AshSqlite, Turso, and its BEAM runtime.
+4. Includes SeaweedFS and the precompiled Sediment NIF in `Jidoka.app`.
+5. Stops the installed menu bar app if it is open.
+6. Replaces `~/Applications/Jidoka.app` and opens it.
 
 Use another install directory when necessary:
 
@@ -60,7 +61,9 @@ The installed app uses these paths:
 - Data: `~/.jido`
 - Credential vault key: macOS login Keychain
 - Database encryption key: macOS login Keychain
+- SeaweedFS S3 and encryption keys: macOS login Keychain
 - Lumis compiled-module cache: `~/.jido/cache/lumis`
+- SeaweedFS data: `~/.jido/stores/seaweedfs`
 - Log: `~/Library/Logs/Jidoka.log`
 - Web UI: `http://127.0.0.1:32124`
 
@@ -69,6 +72,20 @@ The production Desktop app uses experimental AEGIS-256 encryption. Turso runs
 in the BEAM process through the released Sediment NIF. There is no separate
 database process or local database HTTP listener. The hosted Server target
 continues to use PostgreSQL.
+
+The Tauri process is the Desktop service supervisor. It starts the bundled
+SeaweedFS process on loopback, waits for its S3 port, and then starts Jidoka.
+Stop, Restart, and Quit apply to both processes. If SeaweedFS stops, Tauri also
+stops Jidoka and reports a failed service.
+
+SeaweedFS stores object bytes under `~/.jido/stores/seaweedfs`. Its SSE-S3 key
+stays in the macOS login Keychain. Tauri passes the local S3 client credential
+to Jidoka only for startup. Jidoka imports that credential into its encrypted
+vault, removes it from the process environment, creates the `jidoka` bucket,
+and verifies AES-256 default bucket encryption before the web endpoint starts.
+
+The build pins SeaweedFS 4.51. Set `SEAWEEDFS_BINARY` to an executable to test
+another local build. The build copies that executable into the app bundle.
 
 Use **Settings…** in the menu bar to add model-provider keys. Jidoka encrypts
 the keys with AshCloak. The separate vault key is generated on first start and

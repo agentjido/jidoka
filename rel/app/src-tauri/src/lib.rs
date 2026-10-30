@@ -17,6 +17,10 @@ use tauri::{AppHandle, Manager, Wry};
 use base64::{engine::general_purpose::STANDARD as BASE64_STANDARD, Engine as _};
 
 const DEFAULT_PORT: u16 = 32124;
+const SEAWEED_S3_PORT: u16 = 18333;
+const SEAWEED_MASTER_PORT: u16 = 19333;
+const SEAWEED_VOLUME_PORT: u16 = 18080;
+const SEAWEED_FILER_PORT: u16 = 18888;
 const TRAY_ID: &str = "jidoka-tray";
 #[cfg(target_os = "macos")]
 const KEYCHAIN_SERVICE: &str = "dev.jido.Jidoka";
@@ -24,6 +28,10 @@ const KEYCHAIN_SERVICE: &str = "dev.jido.Jidoka";
 const VAULT_KEYCHAIN_ACCOUNT: &str = "credential-vault-key-v1";
 #[cfg(target_os = "macos")]
 const DATABASE_KEYCHAIN_ACCOUNT: &str = "database-encryption-key-v1";
+#[cfg(target_os = "macos")]
+const S3_SECRET_KEYCHAIN_ACCOUNT: &str = "s3-secret-key-v1";
+#[cfg(target_os = "macos")]
+const S3_ENCRYPTION_KEYCHAIN_ACCOUNT: &str = "s3-encryption-key-v1";
 #[cfg(target_os = "macos")]
 const KEY_BYTES: usize = 32;
 
@@ -82,7 +90,7 @@ pub fn run() {
                 .build(handle)?;
 
             app.manage(AppState {
-                process: Mutex::new(None),
+                processes: Mutex::new(ServiceProcesses::default()),
                 status: Mutex::new(ServiceStatus::Stopped),
                 restart_after_stop: AtomicBool::new(false),
                 quitting: AtomicBool::new(false),
@@ -106,7 +114,7 @@ pub fn run() {
     app.run(|app, event| match event {
         tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit => {
             if let Some(state) = app.try_state::<AppState>() {
-                terminate_process_group(&state, libc::SIGTERM);
+                terminate_processes(&state, libc::SIGTERM);
             }
         }
         _ => {}
@@ -114,7 +122,7 @@ pub fn run() {
 }
 
 struct AppState {
-    process: Mutex<Option<Child>>,
+    processes: Mutex<ServiceProcesses>,
     status: Mutex<ServiceStatus>,
     restart_after_stop: AtomicBool,
     quitting: AtomicBool,
@@ -126,6 +134,19 @@ struct AppState {
     stop_item: MenuItem<Wry>,
     restart_item: MenuItem<Wry>,
     tray: tauri::tray::TrayIcon<Wry>,
+}
+
+#[derive(Default)]
+struct ServiceProcesses {
+    seaweed: Option<Child>,
+    jidoka: Option<Child>,
+    terminal_status: Option<ServiceStatus>,
+}
+
+impl ServiceProcesses {
+    fn is_empty(&self) -> bool {
+        self.seaweed.is_none() && self.jidoka.is_none()
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -143,20 +164,21 @@ fn start_service(app: &AppHandle) {
         return;
     }
 
-    let mut process = state.process.lock().unwrap();
-    if process.is_some() {
+    let mut processes = state.processes.lock().unwrap();
+    if !processes.is_empty() {
         return;
     }
 
-    match service_command(app).and_then(|mut command| command.spawn()) {
+    match seaweed_command(app).and_then(|mut command| command.spawn()) {
         Ok(child) => {
-            *process = Some(child);
-            drop(process);
+            processes.seaweed = Some(child);
+            processes.terminal_status = None;
+            drop(processes);
             set_status(&state, ServiceStatus::Starting);
         }
         Err(error) => {
-            eprintln!("failed to start Jidoka: {error}");
-            drop(process);
+            eprintln!("failed to start SeaweedFS: {error}");
+            drop(processes);
             set_status(&state, ServiceStatus::Failed);
         }
     }
@@ -166,12 +188,19 @@ fn stop_service(app: &AppHandle, restart: bool) {
     let state = app.state::<AppState>();
     state.restart_after_stop.store(restart, Ordering::SeqCst);
 
-    if state.process.lock().unwrap().is_some() {
+    let mut processes = state.processes.lock().unwrap();
+
+    if !processes.is_empty() {
+        processes.terminal_status = Some(ServiceStatus::Stopped);
+        signal_processes(&processes, libc::SIGTERM);
+        drop(processes);
         set_status(&state, ServiceStatus::Stopping);
-        terminate_process_group(&state, libc::SIGTERM);
     } else if restart {
+        drop(processes);
+        state.restart_after_stop.store(false, Ordering::SeqCst);
         start_service(app);
     } else {
+        drop(processes);
         set_status(&state, ServiceStatus::Stopped);
     }
 }
@@ -179,45 +208,64 @@ fn stop_service(app: &AppHandle, restart: bool) {
 fn start_monitor(app: AppHandle) {
     thread::spawn(move || loop {
         let state = app.state::<AppState>();
-        let mut exited = None;
+        let mut completed = None;
+        let jidoka_started;
 
         {
-            let mut process = state.process.lock().unwrap();
-            if let Some(child) = process.as_mut() {
-                match child.try_wait() {
-                    Ok(Some(exit_status)) => {
-                        exited = Some(exit_status.success());
-                        *process = None;
-                    }
-                    Ok(None) => {}
+            let mut processes = state.processes.lock().unwrap();
+            let seaweed_exit = poll_child(&mut processes.seaweed, "SeaweedFS");
+            let jidoka_exit = poll_child(&mut processes.jidoka, "Jidoka");
+
+            if processes.terminal_status.is_none() {
+                if seaweed_exit.is_some() {
+                    processes.terminal_status = Some(ServiceStatus::Failed);
+                    signal_child(&processes.jidoka, libc::SIGTERM);
+                    set_status(&state, ServiceStatus::Stopping);
+                } else if let Some(success) = jidoka_exit {
+                    processes.terminal_status = Some(if success {
+                        ServiceStatus::Stopped
+                    } else {
+                        ServiceStatus::Failed
+                    });
+                    signal_child(&processes.seaweed, libc::SIGTERM);
+                    set_status(&state, ServiceStatus::Stopping);
+                }
+            }
+
+            if processes.terminal_status.is_none()
+                && processes.seaweed.is_some()
+                && processes.jidoka.is_none()
+                && seaweed_port_is_ready()
+            {
+                match service_command(&app).and_then(|mut command| command.spawn()) {
+                    Ok(child) => processes.jidoka = Some(child),
                     Err(error) => {
-                        eprintln!("failed to read Jidoka process state: {error}");
-                        exited = Some(false);
-                        *process = None;
+                        eprintln!("failed to start Jidoka: {error}");
+                        processes.terminal_status = Some(ServiceStatus::Failed);
+                        signal_child(&processes.seaweed, libc::SIGTERM);
+                        set_status(&state, ServiceStatus::Stopping);
                     }
                 }
             }
+
+            if processes.is_empty() {
+                completed = processes.terminal_status.take();
+            }
+
+            jidoka_started = processes.jidoka.is_some() && processes.terminal_status.is_none();
         }
 
-        if let Some(success) = exited {
-            if state.quitting.load(Ordering::SeqCst) {
-                break;
-            }
-
+        if let Some(status) = completed {
             let restart = state.restart_after_stop.swap(false, Ordering::SeqCst);
-            set_status(
-                &state,
-                if success || restart {
-                    ServiceStatus::Stopped
-                } else {
-                    ServiceStatus::Failed
-                },
-            );
+            set_status(&state, status);
 
-            if restart {
+            if restart && !state.quitting.load(Ordering::SeqCst) {
                 start_service(&app);
             }
-        } else if current_status(&state) == ServiceStatus::Starting && port_is_ready() {
+        } else if jidoka_started
+            && current_status(&state) == ServiceStatus::Starting
+            && jidoka_port_is_ready()
+        {
             set_status(&state, ServiceStatus::Running);
 
             if state.open_when_ready.swap(false, Ordering::SeqCst) {
@@ -233,15 +281,16 @@ fn quit(app: &AppHandle) {
     let state = app.state::<AppState>();
     state.quitting.store(true, Ordering::SeqCst);
     state.restart_after_stop.store(false, Ordering::SeqCst);
+    state.processes.lock().unwrap().terminal_status = Some(ServiceStatus::Stopped);
     set_status(&state, ServiceStatus::Stopping);
-    terminate_process_group(&state, libc::SIGTERM);
+    terminate_processes(&state, libc::SIGTERM);
 
     let app = app.clone();
     thread::spawn(move || {
         let deadline = Instant::now() + Duration::from_secs(10);
 
         while Instant::now() < deadline {
-            let running = app.state::<AppState>().process.lock().unwrap().is_some();
+            let running = !app.state::<AppState>().processes.lock().unwrap().is_empty();
 
             if !running {
                 app.exit(0);
@@ -251,9 +300,29 @@ fn quit(app: &AppHandle) {
             thread::sleep(Duration::from_millis(100));
         }
 
-        terminate_process_group(&app.state::<AppState>(), libc::SIGKILL);
+        terminate_processes(&app.state::<AppState>(), libc::SIGKILL);
         app.exit(1);
     });
+}
+
+fn poll_child(child: &mut Option<Child>, label: &str) -> Option<bool> {
+    let result = match child.as_mut() {
+        Some(child) => match child.try_wait() {
+            Ok(Some(status)) => Some(status.success()),
+            Ok(None) => None,
+            Err(error) => {
+                eprintln!("failed to read {label} process state: {error}");
+                Some(false)
+            }
+        },
+        None => None,
+    };
+
+    if result.is_some() {
+        *child = None;
+    }
+
+    result
 }
 
 fn service_command(app: &AppHandle) -> io::Result<Command> {
@@ -275,11 +344,61 @@ fn service_command(app: &AppHandle) -> io::Result<Command> {
 
     let log = open_log()?;
     configure_encryption_keys(&mut command, !cfg!(debug_assertions))?;
+    configure_object_storage(&mut command, !cfg!(debug_assertions), false)?;
 
     command
+        .env("JIDO_HOME", data_path())
         .env("JIDOKA_DESKTOP_PORT", desktop_port().to_string())
         .env("JIDOKA_PORT", desktop_port().to_string())
         .env("PORT", desktop_port().to_string())
+        .stdin(Stdio::null())
+        .stdout(Stdio::from(log.try_clone()?))
+        .stderr(Stdio::from(log))
+        .process_group(0);
+
+    Ok(command)
+}
+
+fn seaweed_command(app: &AppHandle) -> io::Result<Command> {
+    let binary = if cfg!(debug_assertions) {
+        std::env::var_os("SEAWEEDFS_BINARY")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| PathBuf::from("weed"))
+    } else {
+        app.path()
+            .resource_dir()
+            .map_err(|error| io::Error::other(error.to_string()))?
+            .join("seaweedfs/weed")
+    };
+
+    let root = data_path().join("stores/seaweedfs");
+    let master = root.join("master");
+    let volume = root.join("volume");
+    fs::create_dir_all(&master)?;
+    fs::create_dir_all(&volume)?;
+
+    let mut command = Command::new(binary);
+    let log = open_log()?;
+    configure_object_storage(&mut command, !cfg!(debug_assertions), true)?;
+
+    command
+        .arg("server")
+        .arg(format!("-dir={}", volume.display()))
+        .arg(format!("-master.dir={}", master.display()))
+        .arg("-ip=127.0.0.1")
+        .arg("-ip.bind=127.0.0.1")
+        .arg(format!("-master.port={SEAWEED_MASTER_PORT}"))
+        .arg("-master.telemetry=false")
+        .arg(format!("-volume.port={SEAWEED_VOLUME_PORT}"))
+        .arg("-volume.max=8")
+        .arg("-filer=true")
+        .arg(format!("-filer.port={SEAWEED_FILER_PORT}"))
+        .arg("-s3=true")
+        .arg(format!("-s3.port={}", seaweed_s3_port()))
+        .arg("-s3.port.iceberg=0")
+        .arg("-s3.port.lance=0")
+        .arg("-s3.iam=false")
+        .current_dir(root)
         .stdin(Stdio::null())
         .stdout(Stdio::from(log.try_clone()?))
         .stderr(Stdio::from(log))
@@ -299,6 +418,71 @@ fn configure_encryption_keys(command: &mut Command, database_encrypted: bool) ->
     }
 
     Ok(())
+}
+
+#[cfg(target_os = "macos")]
+fn configure_object_storage(
+    command: &mut Command,
+    secure: bool,
+    seaweed_server: bool,
+) -> io::Result<()> {
+    let (secret_key, encryption_key) = if secure {
+        (
+            macos_key(S3_SECRET_KEYCHAIN_ACCOUNT, "S3 secret")?,
+            macos_key(S3_ENCRYPTION_KEYCHAIN_ACCOUNT, "S3 encryption")?,
+        )
+    } else {
+        (
+            "jidoka-desktop-development-secret".to_string(),
+            "jidoka-desktop-development-encryption-key".to_string(),
+        )
+    };
+
+    set_object_storage_environment(command, secret_key, encryption_key, seaweed_server);
+    Ok(())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn configure_object_storage(
+    command: &mut Command,
+    _secure: bool,
+    seaweed_server: bool,
+) -> io::Result<()> {
+    let secret_key = std::env::var("JIDOKA_S3_SECRET_ACCESS_KEY")
+        .map_err(|_| io::Error::other("JIDOKA_S3_SECRET_ACCESS_KEY is missing"))?;
+    let encryption_key = std::env::var("WEED_S3_SSE_KEY")
+        .map_err(|_| io::Error::other("WEED_S3_SSE_KEY is missing"))?;
+
+    set_object_storage_environment(command, secret_key, encryption_key, seaweed_server);
+    Ok(())
+}
+
+fn set_object_storage_environment(
+    command: &mut Command,
+    secret_key: String,
+    encryption_key: String,
+    seaweed_server: bool,
+) {
+    if seaweed_server {
+        command
+            .env("AWS_ACCESS_KEY_ID", "jidoka-desktop")
+            .env("AWS_SECRET_ACCESS_KEY", secret_key)
+            .env("WEED_S3_SSE_KEY", &encryption_key)
+            .env("WEED_S3_SSE_KEK_PASSPHRASE", encryption_key);
+    } else {
+        command
+            .env(
+                "JIDOKA_S3_ENDPOINT",
+                format!("http://127.0.0.1:{}", seaweed_s3_port()),
+            )
+            .env("JIDOKA_S3_ACCESS_KEY_ID", "jidoka-desktop")
+            .env("JIDOKA_S3_SECRET_ACCESS_KEY", secret_key)
+            .env("JIDOKA_S3_BUCKET", "jidoka")
+            .env("JIDOKA_S3_REGION", "us-east-1")
+            .env_remove("AWS_ACCESS_KEY_ID")
+            .env_remove("AWS_SECRET_ACCESS_KEY")
+            .env_remove("AWS_SESSION_TOKEN");
+    }
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -419,17 +603,34 @@ fn current_status(state: &AppState) -> ServiceStatus {
     *state.status.lock().unwrap()
 }
 
-fn terminate_process_group(state: &AppState, signal: libc::c_int) {
-    if let Some(child) = state.process.lock().unwrap().as_ref() {
+fn signal_child(child: &Option<Child>, signal: libc::c_int) {
+    if let Some(child) = child.as_ref() {
         unsafe {
             libc::kill(-(child.id() as libc::pid_t), signal);
         }
     }
 }
 
-fn port_is_ready() -> bool {
-    let address = SocketAddr::from_str(&format!("127.0.0.1:{}", desktop_port())).unwrap();
+fn signal_processes(processes: &ServiceProcesses, signal: libc::c_int) {
+    signal_child(&processes.jidoka, signal);
+    signal_child(&processes.seaweed, signal);
+}
+
+fn terminate_processes(state: &AppState, signal: libc::c_int) {
+    signal_processes(&state.processes.lock().unwrap(), signal);
+}
+
+fn port_is_ready(port: u16) -> bool {
+    let address = SocketAddr::from_str(&format!("127.0.0.1:{port}")).unwrap();
     TcpStream::connect_timeout(&address, Duration::from_millis(100)).is_ok()
+}
+
+fn jidoka_port_is_ready() -> bool {
+    port_is_ready(desktop_port())
+}
+
+fn seaweed_port_is_ready() -> bool {
+    port_is_ready(seaweed_s3_port())
 }
 
 fn desktop_port() -> u16 {
@@ -437,6 +638,13 @@ fn desktop_port() -> u16 {
         .ok()
         .and_then(|value| value.parse().ok())
         .unwrap_or(DEFAULT_PORT)
+}
+
+fn seaweed_s3_port() -> u16 {
+    std::env::var("JIDOKA_SEAWEEDFS_S3_PORT")
+        .ok()
+        .and_then(|value| value.parse().ok())
+        .unwrap_or(SEAWEED_S3_PORT)
 }
 
 fn open_jidoka(_app: &AppHandle) {
@@ -456,7 +664,9 @@ fn log_path() -> PathBuf {
 }
 
 fn data_path() -> PathBuf {
-    home_dir().join(".jido")
+    std::env::var_os("JIDO_HOME")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| home_dir().join(".jido"))
 }
 
 fn home_dir() -> PathBuf {
