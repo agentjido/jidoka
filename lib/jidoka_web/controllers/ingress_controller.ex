@@ -1,13 +1,13 @@
-defmodule JidokaWeb.InboxController do
+defmodule JidokaWeb.IngressController do
   use JidokaWeb, :controller
 
-  alias Jidoka.Inboxes
+  alias Jidoka.Ingress
 
   @doc false
   def create(conn, %{"agent_id" => agent_id} = params) do
     with {:ok, token} <- bearer_token(conn),
-         :ok <- Inboxes.authenticate(agent_id, token),
-         {:ok, {result, item}} <- Inboxes.put(agent_id, signal_params(params)) do
+         :ok <- Ingress.authenticate(agent_id, token),
+         {:ok, {result, item}} <- Ingress.put(agent_id, signal_params(params)) do
       status = if result == :created, do: :accepted, else: :ok
 
       conn

@@ -126,7 +126,7 @@ its event history. Enable, disable, archive, and an unchanged revision are
 idempotent.
 
 Each Agent has one durable Inbox address:
-`jidoka://agents/<agent-id>/inbox`. `put_inbox_signal/3`
+`jidoka://agents/<agent-id>/ingress`. `put_inbox_signal/3`
 stores a complete `Jido.Signal` envelope. The Agent ID, Signal source,
 and Signal ID make the item idempotent. The buffer remains available while the
 live process is stopped, disabled, or hibernated. `pause_inbox/1` and
@@ -138,7 +138,7 @@ claim and lease fields support a later Agent Inbox plugin. That plugin can use
 the existing Jido Scheduler plugin to check the buffer.
 
 External producers send a structured CloudEvent to
-`POST /api/agents/:agent_id/inbox/signals`. The route uses the
+`POST /api/agents/:agent_id/ingress/signals`. The route uses the
 bearer token from `rotate_inbox_token/1`. Jidoka stores only the token hash. A
 token rotation revokes the prior token.
 

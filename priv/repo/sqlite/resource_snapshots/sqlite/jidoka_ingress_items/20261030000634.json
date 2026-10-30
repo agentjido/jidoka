@@ -22,8 +22,8 @@
       ],
       "source": "agent_id",
       "references": {
-        "name": "jidoka_inbox_items_agent_id_fkey",
-        "table": "jidoka_inboxes",
+        "name": "jidoka_ingress_items_agent_id_fkey",
+        "table": "jidoka_ingress_inboxes",
         "primary_key?": true,
         "destination_attribute": "agent_id",
         "multitenancy": {
@@ -218,7 +218,7 @@
       "generated?": false
     }
   ],
-  "table": "jidoka_inbox_items",
+  "table": "jidoka_ingress_items",
   "hash": "47DFDAD3FC13FA01306EFD2280E6F5BFC825D4F666B02B9275753EDFF63BB97E",
   "repo": "Elixir.Jidoka.Repo.Sqlite",
   "strict?": false,
@@ -232,13 +232,13 @@
       ],
       "base_filter": null,
       "nils_distinct?": true,
-      "index_name": "jidoka_inbox_items_signal_identity_index"
+      "index_name": "jidoka_ingress_items_signal_identity_index"
     }
   ],
   "custom_indexes": [
     {
       "message": null,
-      "name": "jidoka_inbox_items_runnable_index",
+      "name": "jidoka_ingress_items_runnable_index",
       "table": null,
       "include": null,
       "fields": [
@@ -252,7 +252,7 @@
     },
     {
       "message": null,
-      "name": "jidoka_inbox_items_claim_index",
+      "name": "jidoka_ingress_items_claim_index",
       "table": null,
       "include": null,
       "fields": [

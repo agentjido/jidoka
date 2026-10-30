@@ -1,10 +1,10 @@
-defmodule Jidoka.Inboxes.Credential do
+defmodule Jidoka.Ingress.Credential do
   @moduledoc false
 
-  use Jidoka.Storage.Resource, domain: Jidoka.Inboxes.Domain
+  use Jidoka.Storage.Resource, domain: Jidoka.Ingress.Domain
 
   postgres do
-    table("jidoka_inbox_credentials")
+    table("jidoka_ingress_credentials")
     repo(Jidoka.Repo.Postgres)
 
     migration_types(
@@ -14,11 +14,11 @@ defmodule Jidoka.Inboxes.Credential do
     )
 
     migration_defaults(inserted_at: "nil", updated_at: "nil")
-    identity_index_names(token_hash: "jidoka_inbox_credentials_token_hash_index")
+    identity_index_names(token_hash: "jidoka_ingress_credentials_token_hash_index")
 
     custom_indexes do
       index([:agent_id, :revoked_at],
-        name: "jidoka_inbox_credentials_agent_active_index"
+        name: "jidoka_ingress_credentials_agent_active_index"
       )
     end
 
@@ -28,7 +28,7 @@ defmodule Jidoka.Inboxes.Credential do
   end
 
   sqlite do
-    table("jidoka_inbox_credentials")
+    table("jidoka_ingress_credentials")
     repo(&Jidoka.Repo.Sqlite.ash_repo/2)
 
     migration_types(
@@ -38,11 +38,11 @@ defmodule Jidoka.Inboxes.Credential do
     )
 
     migration_defaults(inserted_at: "nil", updated_at: "nil")
-    identity_index_names(token_hash: "jidoka_inbox_credentials_token_hash_index")
+    identity_index_names(token_hash: "jidoka_ingress_credentials_token_hash_index")
 
     custom_indexes do
       index([:agent_id, :revoked_at],
-        name: "jidoka_inbox_credentials_agent_active_index"
+        name: "jidoka_ingress_credentials_agent_active_index"
       )
     end
 
@@ -84,7 +84,7 @@ defmodule Jidoka.Inboxes.Credential do
   end
 
   relationships do
-    belongs_to :inbox, Jidoka.Inboxes.Inbox do
+    belongs_to :inbox, Jidoka.Ingress.Inbox do
       source_attribute(:agent_id)
       destination_attribute(:agent_id)
       define_attribute?(false)

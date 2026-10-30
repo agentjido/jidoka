@@ -1,10 +1,10 @@
-defmodule Jidoka.Inboxes.LifecycleEntry do
+defmodule Jidoka.Ingress.LifecycleEntry do
   @moduledoc false
 
-  use Jidoka.Storage.Resource, domain: Jidoka.Inboxes.Domain
+  use Jidoka.Storage.Resource, domain: Jidoka.Ingress.Domain
 
   postgres do
-    table("jidoka_inbox_lifecycle_entries")
+    table("jidoka_ingress_lifecycle_entries")
     repo(Jidoka.Repo.Postgres)
 
     migration_types(
@@ -18,7 +18,7 @@ defmodule Jidoka.Inboxes.LifecycleEntry do
     migration_defaults(inserted_at: "nil")
 
     custom_indexes do
-      index([:item_id, :inserted_at], name: "jidoka_inbox_lifecycle_item_history_index")
+      index([:item_id, :inserted_at], name: "jidoka_ingress_lifecycle_item_history_index")
     end
 
     references do
@@ -27,7 +27,7 @@ defmodule Jidoka.Inboxes.LifecycleEntry do
   end
 
   sqlite do
-    table("jidoka_inbox_lifecycle_entries")
+    table("jidoka_ingress_lifecycle_entries")
     repo(&Jidoka.Repo.Sqlite.ash_repo/2)
 
     migration_types(
@@ -41,7 +41,7 @@ defmodule Jidoka.Inboxes.LifecycleEntry do
     migration_defaults(inserted_at: "nil")
 
     custom_indexes do
-      index([:item_id, :inserted_at], name: "jidoka_inbox_lifecycle_item_history_index")
+      index([:item_id, :inserted_at], name: "jidoka_ingress_lifecycle_item_history_index")
     end
 
     references do
@@ -74,7 +74,7 @@ defmodule Jidoka.Inboxes.LifecycleEntry do
   end
 
   relationships do
-    belongs_to :item, Jidoka.Inboxes.Item do
+    belongs_to :item, Jidoka.Ingress.Item do
       source_attribute(:item_id)
       destination_attribute(:id)
       define_attribute?(false)

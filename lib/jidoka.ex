@@ -113,39 +113,39 @@ defmodule Jidoka do
   @spec put_inbox_signal(String.t(), Jido.Signal.t() | map(), keyword()) ::
           {:ok, {:created | :duplicate, map()}} | {:error, term()}
   defdelegate put_inbox_signal(agent_id, signal, opts \\ []),
-    to: Jidoka.Inboxes,
+    to: Jidoka.Ingress,
     as: :put
 
   @doc "Returns one Agent Inbox."
   @spec get_inbox(String.t()) :: {:ok, map()} | {:error, term()}
-  defdelegate get_inbox(agent_id), to: Jidoka.Inboxes, as: :get
+  defdelegate get_inbox(agent_id), to: Jidoka.Ingress, as: :get
 
   @doc "Lists recent items for one Agent Inbox."
   @spec list_inbox_items(String.t(), keyword()) :: {:ok, [map()]} | {:error, term()}
   defdelegate list_inbox_items(agent_id, opts \\ []),
-    to: Jidoka.Inboxes,
+    to: Jidoka.Ingress,
     as: :list
 
   @doc "Pauses consumption for one Agent Inbox."
   @spec pause_inbox(String.t()) :: {:ok, map()} | {:error, term()}
-  defdelegate pause_inbox(agent_id), to: Jidoka.Inboxes, as: :pause
+  defdelegate pause_inbox(agent_id), to: Jidoka.Ingress, as: :pause
 
   @doc "Resumes consumption for one Agent Inbox."
   @spec resume_inbox(String.t()) :: {:ok, map()} | {:error, term()}
-  defdelegate resume_inbox(agent_id), to: Jidoka.Inboxes, as: :resume
+  defdelegate resume_inbox(agent_id), to: Jidoka.Ingress, as: :resume
 
   @doc "Retries one terminal Inbox item."
   @spec retry_inbox_item(String.t()) :: {:ok, map()} | {:error, term()}
-  defdelegate retry_inbox_item(item_id), to: Jidoka.Inboxes, as: :retry
+  defdelegate retry_inbox_item(item_id), to: Jidoka.Ingress, as: :retry
 
   @doc "Discards one Inbox item that is not being processed."
   @spec discard_inbox_item(String.t()) :: {:ok, map()} | {:error, term()}
-  defdelegate discard_inbox_item(item_id), to: Jidoka.Inboxes, as: :discard
+  defdelegate discard_inbox_item(item_id), to: Jidoka.Ingress, as: :discard
 
   @doc "Rotates the bearer token for external Agent Inbox ingress."
   @spec rotate_inbox_token(String.t()) ::
           {:ok, %{token: String.t(), token_prefix: String.t()}} | {:error, term()}
-  defdelegate rotate_inbox_token(agent_id), to: Jidoka.Inboxes, as: :rotate_token
+  defdelegate rotate_inbox_token(agent_id), to: Jidoka.Ingress, as: :rotate_token
 
   @doc "Creates one durable AI Session for an Agent."
   @spec create_session(String.t(), map() | keyword()) :: {:ok, map()} | {:error, term()}

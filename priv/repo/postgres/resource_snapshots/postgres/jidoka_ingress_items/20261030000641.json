@@ -33,12 +33,12 @@
           "global": null,
           "strategy": null
         },
-        "name": "jidoka_inbox_items_agent_id_fkey",
+        "name": "jidoka_ingress_items_agent_id_fkey",
         "on_delete": "delete",
         "on_update": null,
         "primary_key?": true,
         "schema": "public",
-        "table": "jidoka_inboxes"
+        "table": "jidoka_ingress_inboxes"
       },
       "scale": null,
       "size": 255,
@@ -246,7 +246,7 @@
       ],
       "base_filter": null,
       "check": "state IN ('available', 'claimed', 'completed', 'dead_letter', 'discarded')",
-      "name": "jidoka_inbox_items_state"
+      "name": "jidoka_ingress_items_state"
     },
     {
       "attribute": [
@@ -254,7 +254,7 @@
       ],
       "base_filter": null,
       "check": "attempt_count >= 0",
-      "name": "jidoka_inbox_items_attempt_count_nonnegative"
+      "name": "jidoka_ingress_items_attempt_count_nonnegative"
     }
   ],
   "create_table_options": null,
@@ -284,7 +284,7 @@
       "include": null,
       "include_base_filter?": true,
       "message": null,
-      "name": "jidoka_inbox_items_runnable_index",
+      "name": "jidoka_ingress_items_runnable_index",
       "nulls_distinct": true,
       "prefix": null,
       "table": null,
@@ -307,7 +307,7 @@
       "include": null,
       "include_base_filter?": true,
       "message": null,
-      "name": "jidoka_inbox_items_claim_index",
+      "name": "jidoka_ingress_items_claim_index",
       "nulls_distinct": true,
       "prefix": null,
       "table": null,
@@ -324,7 +324,7 @@
     {
       "all_tenants?": false,
       "base_filter": null,
-      "index_name": "jidoka_inbox_items_signal_identity_index",
+      "index_name": "jidoka_ingress_items_signal_identity_index",
       "keys": [
         {
           "type": "atom",
@@ -351,6 +351,6 @@
   },
   "repo": "Elixir.Jidoka.Repo.Postgres",
   "schema": null,
-  "table": "jidoka_inbox_items",
+  "table": "jidoka_ingress_items",
   "temporal": null
 }

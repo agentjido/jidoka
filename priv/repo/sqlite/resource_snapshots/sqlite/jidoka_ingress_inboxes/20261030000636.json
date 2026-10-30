@@ -90,7 +90,7 @@
       "generated?": false
     }
   ],
-  "table": "jidoka_inboxes",
+  "table": "jidoka_ingress_inboxes",
   "hash": "F0B262B25A0865C25BD610117E8F1EC682C0FF0E6567F2117DEE517F80A3C0EF",
   "repo": "Elixir.Jidoka.Repo.Sqlite",
   "strict?": false,

@@ -1,4 +1,4 @@
-defmodule Jidoka.Inboxes do
+defmodule Jidoka.Ingress do
   @moduledoc """
   Owns one durable Signal buffer for each Agent.
 
@@ -9,7 +9,7 @@ defmodule Jidoka.Inboxes do
 
   alias Jido.Signal
   alias Jidoka.Agents
-  alias Jidoka.Inboxes.Store
+  alias Jidoka.Ingress.Store
 
   @type item_state :: :available | :claimed | :completed | :dead_letter | :discarded
 

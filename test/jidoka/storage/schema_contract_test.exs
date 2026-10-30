@@ -8,8 +8,8 @@ defmodule Jidoka.Storage.SchemaContractTest do
   alias Jidoka.Agents.Domain, as: AgentsDomain
   alias Jidoka.Inference.Credentials.ProviderCredential
   alias Jidoka.Inference.Credentials.Domain, as: CredentialsDomain
-  alias Jidoka.Inboxes.{Credential, Inbox, Item, LifecycleEntry}
-  alias Jidoka.Inboxes.Domain, as: InboxesDomain
+  alias Jidoka.Ingress.{Credential, Inbox, Item, LifecycleEntry}
+  alias Jidoka.Ingress.Domain, as: IngressDomain
   alias Jidoka.Onboarding.State, as: OnboardingState
   alias Jidoka.Onboarding.Domain, as: OnboardingDomain
   alias Jidoka.Sessions.{Message, Session}
@@ -69,8 +69,8 @@ defmodule Jidoka.Storage.SchemaContractTest do
     assert AshSqlite.DataLayer.Info.repo(Message) == Jidoka.Repo.Sqlite
   end
 
-  test "the Inbox domain owns all durable Inbox resources" do
-    assert Ash.Domain.Info.resources(InboxesDomain) == [
+  test "the Ingress domain owns all durable Inbox resources" do
+    assert Ash.Domain.Info.resources(IngressDomain) == [
              Inbox,
              Item,
              Credential,
@@ -78,10 +78,10 @@ defmodule Jidoka.Storage.SchemaContractTest do
            ]
 
     for {resource, table} <- [
-          {Inbox, "jidoka_inboxes"},
-          {Item, "jidoka_inbox_items"},
-          {Credential, "jidoka_inbox_credentials"},
-          {LifecycleEntry, "jidoka_inbox_lifecycle_entries"}
+          {Inbox, "jidoka_ingress_inboxes"},
+          {Item, "jidoka_ingress_items"},
+          {Credential, "jidoka_ingress_credentials"},
+          {LifecycleEntry, "jidoka_ingress_lifecycle_entries"}
         ] do
       assert Ash.DataLayer.data_layer(resource) == Jidoka.Storage.data_layer()
       assert AshPostgres.DataLayer.Info.table(resource) == table
@@ -298,10 +298,10 @@ defmodule Jidoka.Storage.SchemaContractTest do
              "jidoka_agent_schedules",
              "jidoka_agents",
              "jidoka_auth_tokens",
-             "jidoka_inbox_credentials",
-             "jidoka_inbox_items",
-             "jidoka_inbox_lifecycle_entries",
-             "jidoka_inboxes",
+             "jidoka_ingress_credentials",
+             "jidoka_ingress_inboxes",
+             "jidoka_ingress_items",
+             "jidoka_ingress_lifecycle_entries",
              "jidoka_messages",
              "jidoka_onboarding_states",
              "jidoka_provider_credentials",
@@ -387,10 +387,10 @@ defmodule Jidoka.Storage.SchemaContractTest do
              "jidoka_agent_schedules",
              "jidoka_agents",
              "jidoka_auth_tokens",
-             "jidoka_inbox_credentials",
-             "jidoka_inbox_items",
-             "jidoka_inbox_lifecycle_entries",
-             "jidoka_inboxes",
+             "jidoka_ingress_credentials",
+             "jidoka_ingress_inboxes",
+             "jidoka_ingress_items",
+             "jidoka_ingress_lifecycle_entries",
              "jidoka_messages",
              "jidoka_onboarding_states",
              "jidoka_provider_credentials",

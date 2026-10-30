@@ -1,8 +1,8 @@
-defmodule Jidoka.Repo.Postgres.Migrations.CreateJidokaInboxes do
+defmodule Jidoka.Repo.Postgres.Migrations.CreateJidokaIngress do
   use Ecto.Migration
 
   def up do
-    create table(:jidoka_inboxes, primary_key: false) do
+    create table(:jidoka_ingress_inboxes, primary_key: false) do
       add :agent_id, :string, primary_key: true
       add :status, :string, null: false, default: "active"
       add :current_item_id, :string
@@ -12,15 +12,15 @@ defmodule Jidoka.Repo.Postgres.Migrations.CreateJidokaInboxes do
       timestamps(type: :utc_datetime_usec)
     end
 
-    create constraint(:jidoka_inboxes, :jidoka_inboxes_status,
+    create constraint(:jidoka_ingress_inboxes, :jidoka_ingress_inboxes_status,
              check: "status IN ('active', 'paused')"
            )
 
-    create table(:jidoka_inbox_items, primary_key: false) do
+    create table(:jidoka_ingress_items, primary_key: false) do
       add :id, :string, primary_key: true
 
       add :agent_id,
-          references(:jidoka_inboxes,
+          references(:jidoka_ingress_inboxes,
             column: :agent_id,
             type: :string,
             on_delete: :delete_all
@@ -44,34 +44,34 @@ defmodule Jidoka.Repo.Postgres.Migrations.CreateJidokaInboxes do
       timestamps(type: :utc_datetime_usec)
     end
 
-    create constraint(:jidoka_inbox_items, :jidoka_inbox_items_state,
+    create constraint(:jidoka_ingress_items, :jidoka_ingress_items_state,
              check: "state IN ('available', 'claimed', 'completed', 'dead_letter', 'discarded')"
            )
 
-    create constraint(:jidoka_inbox_items, :jidoka_inbox_items_attempt_count_nonnegative,
+    create constraint(:jidoka_ingress_items, :jidoka_ingress_items_attempt_count_nonnegative,
              check: "attempt_count >= 0"
            )
 
     create unique_index(
-             :jidoka_inbox_items,
+             :jidoka_ingress_items,
              [:agent_id, :signal_source, :signal_id],
-             name: :jidoka_inbox_items_signal_identity_index
+             name: :jidoka_ingress_items_signal_identity_index
            )
 
-    create index(:jidoka_inbox_items, [:state, :available_at, :agent_id],
-             name: :jidoka_inbox_items_runnable_index
+    create index(:jidoka_ingress_items, [:state, :available_at, :agent_id],
+             name: :jidoka_ingress_items_runnable_index
            )
 
-    create unique_index(:jidoka_inbox_items, [:claim_id],
-             name: :jidoka_inbox_items_claim_index,
+    create unique_index(:jidoka_ingress_items, [:claim_id],
+             name: :jidoka_ingress_items_claim_index,
              where: "claim_id IS NOT NULL"
            )
 
-    create table(:jidoka_inbox_credentials, primary_key: false) do
+    create table(:jidoka_ingress_credentials, primary_key: false) do
       add :id, :string, primary_key: true
 
       add :agent_id,
-          references(:jidoka_inboxes,
+          references(:jidoka_ingress_inboxes,
             column: :agent_id,
             type: :string,
             on_delete: :delete_all
@@ -85,17 +85,17 @@ defmodule Jidoka.Repo.Postgres.Migrations.CreateJidokaInboxes do
       timestamps(type: :utc_datetime_usec)
     end
 
-    create unique_index(:jidoka_inbox_credentials, [:token_hash])
+    create unique_index(:jidoka_ingress_credentials, [:token_hash])
 
-    create index(:jidoka_inbox_credentials, [:agent_id, :revoked_at],
-             name: :jidoka_inbox_credentials_agent_active_index
+    create index(:jidoka_ingress_credentials, [:agent_id, :revoked_at],
+             name: :jidoka_ingress_credentials_agent_active_index
            )
 
-    create table(:jidoka_inbox_lifecycle_entries, primary_key: false) do
+    create table(:jidoka_ingress_lifecycle_entries, primary_key: false) do
       add :id, :string, primary_key: true
 
       add :item_id,
-          references(:jidoka_inbox_items, type: :string, on_delete: :delete_all),
+          references(:jidoka_ingress_items, type: :string, on_delete: :delete_all),
           null: false
 
       add :transition, :string, null: false
@@ -106,15 +106,15 @@ defmodule Jidoka.Repo.Postgres.Migrations.CreateJidokaInboxes do
       timestamps(type: :utc_datetime_usec, updated_at: false)
     end
 
-    create index(:jidoka_inbox_lifecycle_entries, [:item_id, :inserted_at],
-             name: :jidoka_inbox_lifecycle_item_history_index
+    create index(:jidoka_ingress_lifecycle_entries, [:item_id, :inserted_at],
+             name: :jidoka_ingress_lifecycle_item_history_index
            )
   end
 
   def down do
-    drop table(:jidoka_inbox_lifecycle_entries)
-    drop table(:jidoka_inbox_credentials)
-    drop table(:jidoka_inbox_items)
-    drop table(:jidoka_inboxes)
+    drop table(:jidoka_ingress_lifecycle_entries)
+    drop table(:jidoka_ingress_credentials)
+    drop table(:jidoka_ingress_items)
+    drop table(:jidoka_ingress_inboxes)
   end
 end

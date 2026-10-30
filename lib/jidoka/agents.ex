@@ -353,7 +353,7 @@ defmodule Jidoka.Agents do
   def agent_status(_id), do: :not_found
 
   defp destroy_agent_inbox(id) do
-    case Jidoka.Inboxes.destroy(id) do
+    case Jidoka.Ingress.destroy(id) do
       :ok -> :ok
       {:error, reason} -> {:error, {:agent_archived_but_inbox_retained, id, reason}}
     end

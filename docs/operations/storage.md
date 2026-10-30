@@ -34,10 +34,10 @@ has these durable tables:
 - `jidoka_agent_schedules`
 - `jidoka_sessions`
 - `jidoka_messages`
-- `jidoka_inboxes`
-- `jidoka_inbox_items`
-- `jidoka_inbox_credentials`
-- `jidoka_inbox_lifecycle_entries`
+- `jidoka_ingress_inboxes`
+- `jidoka_ingress_items`
+- `jidoka_ingress_credentials`
+- `jidoka_ingress_lifecycle_entries`
 - `jido_persistence_records`
 
 The product does not support a prior table layout. Do not start this version

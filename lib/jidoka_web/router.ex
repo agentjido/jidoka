@@ -64,7 +64,7 @@ defmodule JidokaWeb.Router do
   scope "/api", JidokaWeb do
     pipe_through :api
 
-    post "/agents/:agent_id/inbox/signals", InboxController, :create
+    post "/agents/:agent_id/ingress/signals", IngressController, :create
   end
 
   scope "/api" do

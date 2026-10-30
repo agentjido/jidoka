@@ -1,12 +1,12 @@
-defmodule Jidoka.Inboxes.Item do
+defmodule Jidoka.Ingress.Item do
   @moduledoc false
 
-  use Jidoka.Storage.Resource, domain: Jidoka.Inboxes.Domain
+  use Jidoka.Storage.Resource, domain: Jidoka.Ingress.Domain
 
   @states [:available, :claimed, :completed, :dead_letter, :discarded]
 
   postgres do
-    table("jidoka_inbox_items")
+    table("jidoka_ingress_items")
     repo(Jidoka.Repo.Postgres)
 
     migration_types(
@@ -27,26 +27,26 @@ defmodule Jidoka.Inboxes.Item do
       updated_at: "nil"
     )
 
-    identity_index_names(signal_identity: "jidoka_inbox_items_signal_identity_index")
+    identity_index_names(signal_identity: "jidoka_ingress_items_signal_identity_index")
 
     custom_indexes do
       index([:state, :available_at, :agent_id],
-        name: "jidoka_inbox_items_runnable_index"
+        name: "jidoka_ingress_items_runnable_index"
       )
 
       index([:claim_id],
-        name: "jidoka_inbox_items_claim_index",
+        name: "jidoka_ingress_items_claim_index",
         unique: true,
         where: "claim_id IS NOT NULL"
       )
     end
 
     check_constraints do
-      check_constraint(:state, "jidoka_inbox_items_state",
+      check_constraint(:state, "jidoka_ingress_items_state",
         check: "state IN ('available', 'claimed', 'completed', 'dead_letter', 'discarded')"
       )
 
-      check_constraint(:attempt_count, "jidoka_inbox_items_attempt_count_nonnegative",
+      check_constraint(:attempt_count, "jidoka_ingress_items_attempt_count_nonnegative",
         check: "attempt_count >= 0"
       )
     end
@@ -57,7 +57,7 @@ defmodule Jidoka.Inboxes.Item do
   end
 
   sqlite do
-    table("jidoka_inbox_items")
+    table("jidoka_ingress_items")
     repo(&Jidoka.Repo.Sqlite.ash_repo/2)
 
     migration_types(
@@ -78,15 +78,15 @@ defmodule Jidoka.Inboxes.Item do
       updated_at: "nil"
     )
 
-    identity_index_names(signal_identity: "jidoka_inbox_items_signal_identity_index")
+    identity_index_names(signal_identity: "jidoka_ingress_items_signal_identity_index")
 
     custom_indexes do
       index([:state, :available_at, :agent_id],
-        name: "jidoka_inbox_items_runnable_index"
+        name: "jidoka_ingress_items_runnable_index"
       )
 
       index([:claim_id],
-        name: "jidoka_inbox_items_claim_index",
+        name: "jidoka_ingress_items_claim_index",
         unique: true,
         where: "claim_id IS NOT NULL"
       )
@@ -177,7 +177,7 @@ defmodule Jidoka.Inboxes.Item do
   end
 
   relationships do
-    belongs_to :inbox, Jidoka.Inboxes.Inbox do
+    belongs_to :inbox, Jidoka.Ingress.Inbox do
       source_attribute(:agent_id)
       destination_attribute(:agent_id)
       define_attribute?(false)

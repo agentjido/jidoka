@@ -105,7 +105,7 @@
       ],
       "base_filter": null,
       "check": "status IN ('active', 'paused')",
-      "name": "jidoka_inboxes_status"
+      "name": "jidoka_ingress_inboxes_status"
     }
   ],
   "create_table_options": null,
@@ -122,6 +122,6 @@
   },
   "repo": "Elixir.Jidoka.Repo.Postgres",
   "schema": null,
-  "table": "jidoka_inboxes",
+  "table": "jidoka_ingress_inboxes",
   "temporal": null
 }

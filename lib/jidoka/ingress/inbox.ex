@@ -1,10 +1,10 @@
-defmodule Jidoka.Inboxes.Inbox do
+defmodule Jidoka.Ingress.Inbox do
   @moduledoc false
 
-  use Jidoka.Storage.Resource, domain: Jidoka.Inboxes.Domain
+  use Jidoka.Storage.Resource, domain: Jidoka.Ingress.Domain
 
   postgres do
-    table("jidoka_inboxes")
+    table("jidoka_ingress_inboxes")
     repo(Jidoka.Repo.Postgres)
 
     migration_types(
@@ -16,7 +16,9 @@ defmodule Jidoka.Inboxes.Inbox do
     migration_defaults(status: ~s("active"), inserted_at: "nil", updated_at: "nil")
 
     check_constraints do
-      check_constraint(:status, "jidoka_inboxes_status", check: "status IN ('active', 'paused')")
+      check_constraint(:status, "jidoka_ingress_inboxes_status",
+        check: "status IN ('active', 'paused')"
+      )
     end
 
     references do
@@ -26,7 +28,7 @@ defmodule Jidoka.Inboxes.Inbox do
   end
 
   sqlite do
-    table("jidoka_inboxes")
+    table("jidoka_ingress_inboxes")
     repo(&Jidoka.Repo.Sqlite.ash_repo/2)
 
     migration_types(

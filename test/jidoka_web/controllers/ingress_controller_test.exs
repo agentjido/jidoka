@@ -1,21 +1,21 @@
-defmodule JidokaWeb.InboxControllerTest do
+defmodule JidokaWeb.IngressControllerTest do
   use JidokaWeb.ConnCase, async: false
 
   alias Jido.Signal
   alias Jidoka.Agents
-  alias Jidoka.Inboxes
+  alias Jidoka.Ingress
   alias JidokaTest.AgentDocuments
 
   @tag authenticated: false
-  test "POST /api/agents/:id/inbox/signals accepts and deduplicates a Signal", %{
+  test "POST /api/agents/:id/ingress/signals accepts and deduplicates a Signal", %{
     conn: conn
   } do
     id = unique_id("http")
     assert {:ok, _agent} = Agents.create(AgentDocuments.greeter(id, "HTTP"))
-    assert {:ok, %{token: token}} = Inboxes.rotate_token(id)
+    assert {:ok, %{token: token}} = Ingress.rotate_token(id)
 
     signal = Signal.new!("agent.greet", %{"message" => "Hello"}, source: "/tests/http")
-    path = "/api/agents/#{id}/inbox/signals"
+    path = "/api/agents/#{id}/ingress/signals"
 
     conn =
       conn
@@ -39,19 +39,19 @@ defmodule JidokaWeb.InboxControllerTest do
       |> post(path, Signal.to_map(signal))
 
     assert %{"result" => "duplicate"} = json_response(duplicate_conn, 200)
-    assert {:ok, [_item]} = Inboxes.list(id)
+    assert {:ok, [_item]} = Ingress.list(id)
   end
 
   @tag authenticated: false
-  test "Inbox ingress requires its Agent token", %{conn: conn} do
+  test "Ingress requires its Agent token", %{conn: conn} do
     id = unique_id("unauthorized")
     assert {:ok, _agent} = Agents.create(AgentDocuments.greeter(id, "Unauthorized"))
 
     signal = Signal.new!("agent.greet", %{"message" => "Hello"}, source: "/tests/http")
-    conn = post(conn, "/api/agents/#{id}/inbox/signals", Signal.to_map(signal))
+    conn = post(conn, "/api/agents/#{id}/ingress/signals", Signal.to_map(signal))
 
     assert %{"error" => %{"code" => "missing_inbox_token"}} = json_response(conn, 401)
-    assert {:ok, []} = Inboxes.list(id)
+    assert {:ok, []} = Ingress.list(id)
   end
 
   defp unique_id(label), do: "#{label}-#{System.unique_integer([:positive])}"

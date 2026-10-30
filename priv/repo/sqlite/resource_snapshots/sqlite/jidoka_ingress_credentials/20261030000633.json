@@ -20,12 +20,12 @@
         "varchar",
         255
       ],
-      "source": "item_id",
+      "source": "agent_id",
       "references": {
-        "name": "jidoka_inbox_lifecycle_entries_item_id_fkey",
-        "table": "jidoka_inbox_items",
+        "name": "jidoka_ingress_credentials_agent_id_fkey",
+        "table": "jidoka_ingress_inboxes",
         "primary_key?": true,
-        "destination_attribute": "id",
+        "destination_attribute": "agent_id",
         "multitenancy": {
           "global": null,
           "attribute": null,
@@ -44,12 +44,9 @@
     },
     {
       "default": "nil",
-      "size": 255,
-      "type": [
-        "varchar",
-        255
-      ],
-      "source": "transition",
+      "size": null,
+      "type": "binary",
+      "source": "token_hash",
       "references": null,
       "allow_nil?": false,
       "primary_key?": false,
@@ -62,20 +59,7 @@
         "varchar",
         255
       ],
-      "source": "from_state",
-      "references": null,
-      "allow_nil?": true,
-      "primary_key?": false,
-      "generated?": false
-    },
-    {
-      "default": "nil",
-      "size": 255,
-      "type": [
-        "varchar",
-        255
-      ],
-      "source": "to_state",
+      "source": "token_prefix",
       "references": null,
       "allow_nil?": false,
       "primary_key?": false,
@@ -84,20 +68,20 @@
     {
       "default": "nil",
       "size": null,
-      "type": "text",
-      "source": "reason",
+      "type": "utc_datetime_usec",
+      "source": "last_used_at",
       "references": null,
       "allow_nil?": true,
       "primary_key?": false,
       "generated?": false
     },
     {
-      "default": "%{}",
+      "default": "nil",
       "size": null,
-      "type": "map",
-      "source": "metadata",
+      "type": "utc_datetime_usec",
+      "source": "revoked_at",
       "references": null,
-      "allow_nil?": false,
+      "allow_nil?": true,
       "primary_key?": false,
       "generated?": false
     },
@@ -110,22 +94,42 @@
       "allow_nil?": false,
       "primary_key?": false,
       "generated?": false
+    },
+    {
+      "default": "nil",
+      "size": null,
+      "type": "utc_datetime_usec",
+      "source": "updated_at",
+      "references": null,
+      "allow_nil?": false,
+      "primary_key?": false,
+      "generated?": false
     }
   ],
-  "table": "jidoka_inbox_lifecycle_entries",
-  "hash": "7B7AFC8EBDFC1C8054B5A59E35A22E6E3196A25103F29FDAFA9D030B4D61BA2B",
+  "table": "jidoka_ingress_credentials",
+  "hash": "7653944DA01321952DEFB88F5450C7BD7B939C270245A6DBE12C4E47846B5867",
   "repo": "Elixir.Jidoka.Repo.Sqlite",
   "strict?": false,
-  "identities": [],
+  "identities": [
+    {
+      "name": "token_hash",
+      "keys": [
+        "token_hash"
+      ],
+      "base_filter": null,
+      "nils_distinct?": true,
+      "index_name": "jidoka_ingress_credentials_token_hash_index"
+    }
+  ],
   "custom_indexes": [
     {
       "message": null,
-      "name": "jidoka_inbox_lifecycle_item_history_index",
+      "name": "jidoka_ingress_credentials_agent_active_index",
       "table": null,
       "include": null,
       "fields": [
-        "item_id",
-        "inserted_at"
+        "agent_id",
+        "revoked_at"
       ],
       "where": null,
       "unique": false,

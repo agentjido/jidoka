@@ -1,9 +1,9 @@
-defmodule Jidoka.Inboxes.Store do
-  @moduledoc "Closed Ash persistence boundary for Agent Inboxes."
+defmodule Jidoka.Ingress.Store do
+  @moduledoc "Closed Ash persistence boundary for Agent Ingress inboxes."
 
   require Ash.Query
 
-  alias Jidoka.Inboxes.{Credential, Domain, Inbox, Item, LifecycleEntry}
+  alias Jidoka.Ingress.{Credential, Domain, Inbox, Item, LifecycleEntry}
 
   @storage Application.compile_env!(:jidoka, :storage)
   @resources [Inbox, Item, Credential, LifecycleEntry]
@@ -319,7 +319,9 @@ defmodule Jidoka.Inboxes.Store do
   @doc false
   def rotate_token(agent_id) when is_binary(agent_id) do
     with {:ok, _inbox} <- ensure_inbox(agent_id) do
-      token = "jidoka_inbox_" <> Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)
+      token =
+        "jidoka_ingress_" <> Base.url_encode64(:crypto.strong_rand_bytes(32), padding: false)
+
       current_time = now()
 
       transact(fn ->
@@ -653,7 +655,7 @@ defmodule Jidoka.Inboxes.Store do
     %{
       agent_id: inbox.agent_id,
       id: inbox.agent_id,
-      address: "jidoka://agents/#{inbox.agent_id}/inbox",
+      address: "jidoka://agents/#{inbox.agent_id}/ingress",
       status: inbox.status,
       current_item_id: inbox.current_item_id,
       lease_expires_at: inbox.lease_expires_at,
