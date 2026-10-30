@@ -86,6 +86,8 @@ defmodule JidokaWeb.ConnCase do
              model: model
            }),
          {:ok, _snapshot} <- Jidoka.Onboarding.reconcile_owner(),
+         {:ok, snapshot} <- Jidoka.Onboarding.snapshot(),
+         {:ok, _snapshot} <- Jidoka.Onboarding.confirm_connection(snapshot.connection),
          {:ok, _snapshot} <-
            Jidoka.Onboarding.verify_connection(
              available_models: fn _opts -> [model] end,

@@ -20,8 +20,10 @@ defmodule Jidoka.Sessions.ThreadCodec do
     )
   end
 
-  @spec message_delta([map()]) :: {:ok, [map()]} | {:error, :invalid_session_entries}
-  def message_delta(encoded_entries) when is_list(encoded_entries) do
+  @spec message_delta([map()], keyword()) :: {:ok, [map()]} | {:error, :invalid_session_entries}
+  def message_delta(encoded_entries, opts \\ [])
+
+  def message_delta(encoded_entries, opts) when is_list(encoded_entries) and is_list(opts) do
     with {:ok, entries} <- decode_entries(encoded_entries),
          outcomes = request_outcomes(entries),
          messages = Enum.filter(entries, &(&1.kind in [:ai_message, "ai_message"])),
@@ -34,7 +36,7 @@ defmodule Jidoka.Sessions.ThreadCodec do
         end
       end)
       |> case do
-        {:ok, values} -> {:ok, Enum.reverse(values)}
+        {:ok, values} -> {:ok, values |> Enum.reverse() |> mark_input_visibility(opts)}
         {:error, _reason} = error -> error
       end
     else
@@ -42,7 +44,33 @@ defmodule Jidoka.Sessions.ThreadCodec do
     end
   end
 
-  def message_delta(_entries), do: {:error, :invalid_session_entries}
+  def message_delta(_entries, _opts), do: {:error, :invalid_session_entries}
+
+  defp mark_input_visibility(messages, opts) do
+    case Keyword.get(opts, :input_visibility, :visible) do
+      :visible -> messages
+      :internal -> Enum.map(messages, &mark_internal_user_message/1)
+      _visibility -> messages
+    end
+  end
+
+  defp mark_internal_user_message(%{role: :user, payload: payload} = message) do
+    metadata = field(payload, :metadata)
+    metadata = if is_map(metadata), do: metadata, else: %{}
+    jidoka = field(metadata, :jidoka)
+    jidoka = if is_map(jidoka), do: jidoka, else: %{}
+
+    metadata =
+      metadata
+      |> Map.delete(:jidoka)
+      |> Map.put("jidoka", Map.put(jidoka, "visibility", "internal"))
+
+    payload = payload |> Map.delete(:metadata) |> Map.put("metadata", metadata)
+
+    %{message | payload: payload}
+  end
+
+  defp mark_internal_user_message(message), do: message
 
   defp group_entries(messages) do
     entries =

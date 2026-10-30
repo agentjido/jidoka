@@ -10,7 +10,7 @@ defmodule Jidoka.Sessions do
 
   @request_type "jido.ai.request"
   @allowed_create_keys [:metadata, :title]
-  @allowed_send_options [:context, :jido, :stream, :timeout]
+  @allowed_send_options [:context, :input_visibility, :jido, :stream, :timeout]
 
   @type session_view :: map()
 
@@ -70,6 +70,7 @@ defmodule Jidoka.Sessions do
          {:ok, agent} <- agent_client().get(session.agent_id),
          true <- AgentBoundary.matches_definition?(boundary, agent),
          {:ok, context} <- caller_context(opts),
+         {:ok, input_visibility} <- input_visibility(opts),
          selected = ThreadCodec.to_session(session),
          context = Map.put(context, :jido_ai_session, selected),
          call_opts = call_options(opts, context),
@@ -78,7 +79,8 @@ defmodule Jidoka.Sessions do
            agent_client().call(session.agent_id, @request_type, request, call_opts),
          ^session_id <- field(response, :session_id),
          entries when is_list(entries) <- field(response, :session_entries),
-         {:ok, _session} <- Store.append(session_id, entries) do
+         {:ok, _session} <-
+           Store.append(session_id, entries, input_visibility: input_visibility) do
       {:ok, response}
     else
       "" -> {:error, :empty_session_message}
@@ -119,6 +121,13 @@ defmodule Jidoka.Sessions do
 
       _context ->
         {:error, :invalid_session_context}
+    end
+  end
+
+  defp input_visibility(opts) do
+    case Keyword.get(opts, :input_visibility, :visible) do
+      visibility when visibility in [:visible, :internal] -> {:ok, visibility}
+      _visibility -> {:error, :invalid_session_options}
     end
   end
 

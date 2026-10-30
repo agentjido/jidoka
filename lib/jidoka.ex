@@ -171,6 +171,24 @@ defmodule Jidoka do
   @spec send_message(String.t(), String.t(), keyword()) :: term() | {:error, term()}
   defdelegate send_message(session_id, input, opts \\ []), to: Jidoka.Sessions
 
+  @doc "Creates one durable chat room for one human and one or more Agents."
+  defdelegate create_chat_room(owner, agent_ids, attrs \\ %{}, opts \\ []),
+    to: Jidoka.Chat,
+    as: :create_room
+
+  @doc "Returns one owned chat room."
+  defdelegate get_chat_room(owner, room_id), to: Jidoka.Chat, as: :get_room
+
+  @doc "Returns the ordered shared transcript for one owned chat room."
+  defdelegate list_chat_messages(owner, room_id, opts \\ []),
+    to: Jidoka.Chat,
+    as: :list_messages
+
+  @doc "Posts one human message and runs the selected room Agents."
+  defdelegate post_chat_message(owner, room_id, post, opts \\ []),
+    to: Jidoka.Chat,
+    as: :post_message
+
   @doc "Rebuilds the current Agent projection from the accepted event stream."
   @spec rebuild_agent_projection() ::
           {:ok, %{agents: non_neg_integer(), events: non_neg_integer()}} | {:error, term()}

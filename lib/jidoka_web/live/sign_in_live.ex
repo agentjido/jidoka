@@ -27,6 +27,7 @@ defmodule JidokaWeb.SignInLive do
       |> assign(:context, session["context"] || %{})
       |> assign(:auth_routes_prefix, session["auth_routes_prefix"])
       |> assign(:gettext_fn, session["gettext_fn"])
+      |> assign(:local_device?, local_device_profile?())
       |> assign(:development_owner, development_owner())
 
     {:ok, socket}
@@ -53,7 +54,20 @@ defmodule JidokaWeb.SignInLive do
         </div>
       </header>
 
+      <form
+        :if={@local_device?}
+        id="local-device-sign-in"
+        action="/auth/local-device/sign-in"
+        method="post"
+        class="jidoka-auth-panel jidoka-auth-form"
+      >
+        <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
+        <p>This Jidoka trusts access from this local device.</p>
+        <button type="submit" class="jidoka-auth-submit">Continue on this device</button>
+      </form>
+
       <.live_component
+        :if={!@local_device?}
         module={Components.SignIn}
         otp_app={@otp_app}
         live_action={@live_action}
@@ -70,7 +84,7 @@ defmodule JidokaWeb.SignInLive do
       />
 
       <aside
-        :if={@live_action == :sign_in && @development_owner}
+        :if={!@local_device? && @live_action == :sign_in && @development_owner}
         id="development-sign-in"
         class="jidoka-auth-development"
         aria-label="Local development sign-in"
@@ -100,5 +114,12 @@ defmodule JidokaWeb.SignInLive do
       _not_configured ->
         nil
     end
+  end
+
+  defp local_device_profile? do
+    :jidoka
+    |> Application.fetch_env!(:authentication)
+    |> Map.fetch!(:profile)
+    |> Kernel.==(:desktop)
   end
 end

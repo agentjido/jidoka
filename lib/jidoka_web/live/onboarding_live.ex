@@ -5,6 +5,7 @@ defmodule JidokaWeb.OnboardingLive do
 
   import JidokaWeb.AgentWorkbenchLive.Components, only: [agent_mark: 1]
 
+  alias Jido.Chat.Message
   alias Jidoka.{Inference, Onboarding}
   alias Jidoka.Onboarding.{Access, GuideAgent, ScanResult, Snapshot}
 
@@ -66,6 +67,85 @@ defmodule JidokaWeb.OnboardingLive do
     if owner_authorized?(socket), do: {:noreply, start_finish(socket)}, else: denied(socket)
   end
 
+  def handle_event("toggle-finding", %{"finding" => finding_id}, socket) do
+    open_findings =
+      if MapSet.member?(socket.assigns.open_findings, finding_id),
+        do: MapSet.delete(socket.assigns.open_findings, finding_id),
+        else: MapSet.put(socket.assigns.open_findings, finding_id)
+
+    {:noreply, assign(socket, :open_findings, open_findings)}
+  end
+
+  def handle_event("confirm-model", %{"model" => model_id}, socket) do
+    case socket.assigns.snapshot.connection do
+      %{model: ^model_id} = connection ->
+        case Onboarding.confirm_connection(connection) do
+          {:ok, snapshot} ->
+            socket =
+              socket
+              |> assign(:snapshot, snapshot)
+              |> assign(:owner_form, owner_form(snapshot))
+
+            if socket.assigns.owner?,
+              do: {:noreply, start_finish(socket)},
+              else: {:noreply, socket}
+
+          {:error, _reason} ->
+            {:noreply, put_flash(socket, :error, "Jidoka could not confirm this model.")}
+        end
+
+      _connection ->
+        {:noreply, put_flash(socket, :error, "Choose the model found by this system scan.")}
+    end
+  end
+
+  def handle_event("send-onboarding-message", %{"chat" => %{"input" => input}}, socket) do
+    input = String.trim(input)
+
+    cond do
+      not owner_authorized?(socket) ->
+        denied(socket)
+
+      not socket.assigns.chat_ready? ->
+        {:noreply, put_flash(socket, :error, "Wait for the Agent to join the chat.")}
+
+      input == "" ->
+        {:noreply,
+         socket
+         |> assign(:chat_form, chat_form(input))
+         |> put_flash(:error, "Write a message before you send it.")}
+
+      socket.assigns.chat_sending? ->
+        {:noreply, put_flash(socket, :error, "Wait for the current response.")}
+
+      true ->
+        owner = socket.assigns.current_user
+        room_id = socket.assigns.chat_room.id
+
+        {:noreply,
+         socket
+         |> assign(:chat_sending?, true)
+         |> assign(:chat_form, chat_form())
+         |> start_async(:send_onboarding_message, fn ->
+           Jidoka.Chat.post_message(owner, room_id, input)
+         end)}
+    end
+  end
+
+  def handle_event("complete-onboarding", _params, socket) do
+    if owner_authorized?(socket) and socket.assigns.chat_ready? do
+      case Onboarding.complete() do
+        {:ok, _snapshot} ->
+          {:noreply, push_navigate(socket, to: ~p"/agents")}
+
+        {:error, _reason} ->
+          {:noreply, put_flash(socket, :error, "Jidoka could not finish setup.")}
+      end
+    else
+      denied(socket)
+    end
+  end
+
   def handle_event("import-environment-keys", _params, socket) do
     if owner_authorized?(socket) do
       case Inference.import_environment_credentials() do
@@ -84,8 +164,8 @@ defmodule JidokaWeb.OnboardingLive do
     end
   end
 
-  def handle_event("choose-model", %{"model" => model_id}, socket) do
-    with true <- owner_authorized?(socket),
+  def handle_event("select-model", %{"model" => model_id}, socket) do
+    with true <- scan_authorized?(socket),
          %{} = model <- scan_model(socket.assigns.scan_result, model_id),
          {:ok, snapshot} <-
            Onboarding.select_connection(%{
@@ -93,10 +173,7 @@ defmodule JidokaWeb.OnboardingLive do
              provider: model.provider,
              model: model.id
            }) do
-      {:noreply,
-       socket
-       |> assign(:snapshot, snapshot)
-       |> start_finish()}
+      {:noreply, assign(socket, :snapshot, snapshot)}
     else
       false ->
         denied(socket)
@@ -203,15 +280,24 @@ defmodule JidokaWeb.OnboardingLive do
     {:noreply, defer_scan_outcome(socket, socket.assigns.scan_token, {:error, :scan_failed})}
   end
 
-  def handle_async(:finish_setup, {:ok, {:ok, %Snapshot{} = snapshot}}, socket) do
+  def handle_async(
+        :finish_setup,
+        {:ok, {:ok, %{snapshot: %Snapshot{} = snapshot, chat: chat}}},
+        socket
+      ) do
     {:noreply,
      socket
      |> assign(:snapshot, snapshot)
+     |> assign(:chat_ready?, true)
+     |> assign(:chat_room, chat.room)
+     |> assign(:chat_messages, chat.messages)
+     |> assign(:chat_sending?, false)
      |> apply_guide_transition(:completed)
-     |> push_navigate(to: ~p"/")}
+     |> refresh_access()}
   end
 
   def handle_async(:finish_setup, {:ok, {:error, reason}}, socket) do
+    Logger.error("Onboarding Agent handoff failed: #{inspect(reason)}")
     error = finish_error(reason)
 
     {:noreply,
@@ -220,9 +306,29 @@ defmodule JidokaWeb.OnboardingLive do
   end
 
   def handle_async(:finish_setup, {:exit, _reason}, socket) do
+    Logger.error("Onboarding Agent handoff exited before it completed")
+
     {:noreply,
      socket
      |> apply_guide_transition(:finish_failed, %{error: :connection_unavailable})}
+  end
+
+  def handle_async(:send_onboarding_message, {:ok, {:ok, _result}}, socket) do
+    {:noreply, refresh_chat(socket)}
+  end
+
+  def handle_async(:send_onboarding_message, {:ok, {:error, _reason}}, socket) do
+    {:noreply,
+     socket
+     |> assign(:chat_sending?, false)
+     |> put_flash(:error, "The Agent could not answer. Try again.")}
+  end
+
+  def handle_async(:send_onboarding_message, {:exit, _reason}, socket) do
+    {:noreply,
+     socket
+     |> assign(:chat_sending?, false)
+     |> put_flash(:error, "The Agent could not answer. Try again.")}
   end
 
   @impl true
@@ -240,10 +346,21 @@ defmodule JidokaWeb.OnboardingLive do
 
   defp resume_workflow(socket) do
     if connected?(socket) do
-      case socket.assigns.snapshot do
-        %Snapshot{phase: :welcome, started_at: %DateTime{}} -> start_scan(socket)
-        %Snapshot{phase: :provisioning} -> start_scan(socket)
-        _snapshot -> socket
+      case {socket.assigns.snapshot, socket.assigns.owner?} do
+        {%Snapshot{phase: :welcome, started_at: %DateTime{}}, _owner?} ->
+          start_scan(socket)
+
+        {%Snapshot{phase: :provisioning, connection_confirmed_at: %DateTime{}}, true} ->
+          start_finish(socket)
+
+        {%Snapshot{phase: :provisioning, connection_verified_at: %DateTime{}}, true} ->
+          start_finish(socket)
+
+        {%Snapshot{phase: :provisioning}, true} ->
+          start_scan(socket)
+
+        {_snapshot, _owner?} ->
+          socket
       end
     else
       socket
@@ -268,8 +385,9 @@ defmodule JidokaWeb.OnboardingLive do
 
   defp start_finish(socket) do
     start_guide_async(socket, :finish_started, :finish_setup, fn ->
-      with {:ok, _snapshot} <- Onboarding.verify_connection(verify_options()) do
-        Onboarding.complete()
+      with {:ok, snapshot} <- Onboarding.verify_connection(verify_options()),
+           {:ok, chat} <- Onboarding.start_agent_chat() do
+        {:ok, %{snapshot: snapshot, chat: chat}}
       end
     end)
   end
@@ -353,10 +471,17 @@ defmodule JidokaWeb.OnboardingLive do
     |> assign(:presentation_stage, initial_presentation_stage(snapshot))
     |> assign(:environment_provider_count, 0)
     |> assign(:vault_imported_count, nil)
+    |> assign(:open_findings, MapSet.new())
     |> assign(:selected_provider, nil)
     |> assign(:agent_form, agent_form(snapshot.agent_name))
+    |> assign(:owner_form, owner_form(snapshot))
     |> assign(:search_form, search_form())
     |> assign(:provider_form, provider_form())
+    |> assign(:chat_form, chat_form())
+    |> assign(:chat_messages, [])
+    |> assign(:chat_ready?, false)
+    |> assign(:chat_room, nil)
+    |> assign(:chat_sending?, false)
     |> put_guide(guide_agent)
   end
 
@@ -480,6 +605,35 @@ defmodule JidokaWeb.OnboardingLive do
     to_form(%{"provider" => provider_id, "api_key" => ""}, as: :connection)
   end
 
+  defp chat_form(input \\ ""), do: to_form(%{"input" => input}, as: :chat)
+
+  defp owner_form(snapshot) do
+    to_form(
+      %{"name" => snapshot.owner_name || "", "email" => snapshot.owner_email || ""},
+      as: :owner
+    )
+  end
+
+  defp refresh_chat(socket) do
+    case Jidoka.Chat.list_messages(socket.assigns.current_user, socket.assigns.chat_room.id) do
+      {:ok, messages} ->
+        socket
+        |> assign(:chat_messages, messages)
+        |> assign(:chat_sending?, false)
+
+      {:error, _reason} ->
+        socket
+        |> assign(:chat_sending?, false)
+        |> put_flash(:error, "The chat history is unavailable.")
+    end
+  end
+
+  defp chat_message_text(%Message{} = message), do: Message.fallback_text(message)
+
+  defp chat_actor_name(%Message{actor: %{kind: :human}}), do: "You"
+  defp chat_actor_name(%Message{actor: %{display_name: name}}) when is_binary(name), do: name
+  defp chat_actor_name(%Message{actor: %{id: id}}), do: id
+
   defp scan_authorized?(socket) do
     Onboarding.access(:scan, socket.assigns[:current_user]) == :allow
   end
@@ -501,18 +655,18 @@ defmodule JidokaWeb.OnboardingLive do
     %Snapshot{phase: :welcome, agent_name: "Jido", owner_registered?: false}
   end
 
-  defp finding_groups(findings) do
+  defp finding_groups(findings, models) do
     [:provider, :local_model_server, :harness]
     |> Enum.map(fn kind ->
       kind
-      |> finding_group(Enum.filter(findings, &(&1.kind == kind)))
+      |> finding_group(Enum.filter(findings, &(&1.kind == kind)), models)
     end)
     |> Enum.reject(&is_nil/1)
   end
 
-  defp finding_group(_kind, []), do: nil
+  defp finding_group(_kind, [], _models), do: nil
 
-  defp finding_group(:provider, findings) do
+  defp finding_group(:provider, findings, models) do
     count = length(findings)
 
     %{
@@ -521,12 +675,17 @@ defmodule JidokaWeb.OnboardingLive do
       detail: "Provider access is ready.",
       items:
         Enum.map(findings, fn finding ->
-          %{name: finding.name, detail: provider_source_text(finding.source)}
+          %{
+            id: finding.id,
+            name: finding.name,
+            detail: provider_source_text(finding.source),
+            models: models_for_finding(models, finding.id)
+          }
         end)
     }
   end
 
-  defp finding_group(:harness, findings) do
+  defp finding_group(:harness, findings, _models) do
     count = length(findings)
 
     %{
@@ -535,12 +694,17 @@ defmodule JidokaWeb.OnboardingLive do
       detail: "Agent tools found on this system.",
       items:
         Enum.map(findings, fn finding ->
-          %{name: finding.name, detail: harness_status_text(finding.status)}
+          %{
+            id: finding.id,
+            name: finding.name,
+            detail: harness_status_text(finding.status),
+            models: []
+          }
         end)
     }
   end
 
-  defp finding_group(:local_model_server, findings) do
+  defp finding_group(:local_model_server, findings, models) do
     ready = Enum.filter(findings, &(&1.status == :ready))
     model_count = Enum.sum(Enum.map(ready, & &1.model_count))
 
@@ -550,10 +714,36 @@ defmodule JidokaWeb.OnboardingLive do
       detail: "Local model servers checked.",
       items:
         Enum.map(findings, fn finding ->
-          %{name: finding.name, detail: local_model_status_text(finding)}
+          %{
+            id: finding.id,
+            name: finding.name,
+            detail: local_model_status_text(finding),
+            models: models_for_finding(models, finding.id)
+          }
         end)
     }
   end
+
+  defp models_for_finding(models, finding_id) do
+    provider = Atom.to_string(finding_id)
+    Enum.filter(models, &(&1.provider == provider))
+  end
+
+  defp model_option_text(%{id: id, provider: provider}) do
+    String.replace_prefix(id, provider <> ":", "")
+  end
+
+  defp selected_model?(%{connection: %{model: model}}, %{id: model}), do: true
+  defp selected_model?(_snapshot, _model), do: false
+
+  defp finding_has_selected_model?(item, snapshot) do
+    Enum.any?(item.models, &selected_model?(snapshot, &1))
+  end
+
+  defp model_choice_label(%ScanResult{recommendation: %{model: model}}, %{model: model}),
+    do: "Best match"
+
+  defp model_choice_label(_scan_result, _connection), do: "Selected model"
 
   defp local_model_title(0), do: "Local model servers checked"
   defp local_model_title(1), do: "1 local model found"
@@ -574,13 +764,6 @@ defmodule JidokaWeb.OnboardingLive do
     do: "Answered with #{count} models"
 
   defp local_model_status_text(_finding), do: "No model endpoint answered"
-
-  defp shown_models(models), do: Enum.take(models, 8)
-  defp hidden_model_count(models), do: max(length(models) - 8, 0)
-
-  defp model_source_text(:stored), do: "Saved encrypted provider key"
-  defp model_source_text(:environment), do: "Provider key from the process environment"
-  defp model_source_text(:local), do: "Local model server"
 
   defp no_model_found?(scan_result, snapshot, guide) do
     guide.activity == :idle and is_nil(guide.error) and is_nil(snapshot.connection) and

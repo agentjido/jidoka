@@ -7,18 +7,24 @@ defmodule Jidoka.Inference.Assessor do
 
   @spec assess(Jidoka.Inference.Scanner.scan(), keyword()) :: Assessment.t()
   def assess(scan, opts \\ []) do
-    models = Catalog.available_models(opts)
+    available_models = Catalog.available_models(opts)
 
     provider_sources =
       opts
       |> Keyword.get_lazy(:provider_sources, &provider_sources/0)
-      |> include_available_provider_sources(models)
+      |> include_available_provider_sources(available_models)
 
-    eligible = eligible_models(scan, models, provider_sources)
+    eligible = eligible_models(scan, available_models, provider_sources)
+
+    choices =
+      eligible
+      |> Enum.map(&model_summary(&1, provider_sources))
+      |> Kernel.++(local_model_choices(scan))
+      |> Enum.uniq_by(& &1.id)
 
     %Assessment{
       findings: findings(scan, provider_sources),
-      models: Enum.map(eligible, &model_summary(&1, provider_sources)),
+      models: choices,
       recommendation: recommend(eligible, provider_sources, opts)
     }
   end
@@ -55,6 +61,43 @@ defmodule Jidoka.Inference.Assessor do
       provider: Atom.to_string(provider),
       source: recommendation_source(provider, provider_sources)
     }
+  end
+
+  defp local_model_choices(scan) do
+    scan
+    |> Map.get(:local_llms, [])
+    |> Enum.flat_map(fn
+      %{id: provider, ready: true, models: models}
+      when provider in @local_providers and is_list(models) ->
+        Enum.flat_map(models, &local_model_choice(provider, &1))
+
+      _local ->
+        []
+    end)
+  end
+
+  defp local_model_choice(provider, model) when is_binary(model) do
+    model = String.trim(model)
+
+    if safe_local_model_id?(model) do
+      provider = Atom.to_string(provider)
+
+      id =
+        if String.starts_with?(model, provider <> ":"),
+          do: model,
+          else: provider <> ":" <> model
+
+      [%{id: id, provider: provider, source: :local}]
+    else
+      []
+    end
+  end
+
+  defp local_model_choice(_provider, _model), do: []
+
+  defp safe_local_model_id?(model) do
+    byte_size(model) in 1..255 and String.valid?(model) and
+      Regex.match?(~r/\A[[:alnum:]][[:alnum:]._:\/+-]*\z/u, model)
   end
 
   defp eligible?(model, scan, _provider_sources) do

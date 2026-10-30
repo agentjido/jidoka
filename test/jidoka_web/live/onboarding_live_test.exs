@@ -9,6 +9,53 @@ defmodule JidokaWeb.OnboardingLiveTest do
   @moduletag authenticated: false
   @model "openai:gpt-5-mini"
 
+  defmodule AgentClient do
+    @moduledoc false
+
+    defdelegate get(agent_id), to: Jidoka.Agents
+
+    def call(_agent_id, "jido.ai.request", %{"input" => input}, opts) do
+      session = opts[:context].jido_ai_session
+      run_id = "run_#{Jido.generate_id()}"
+      request_id = "request_#{Jido.generate_id()}"
+      now = System.system_time(:millisecond)
+      refs = %{request_id: request_id, run_id: run_id}
+
+      reply =
+        if String.contains?(input, "default Jido Agent"),
+          do: "I am connected and ready. What should we work on first?",
+          else: "Reply: #{input}"
+
+      entries = [
+        entry(:user, input, refs, now),
+        entry(:assistant, reply, refs, now + 1),
+        Jido.Thread.Entry.new(
+          id: "outcome_#{Jido.generate_id()}",
+          kind: :ai_request_outcome,
+          payload: %{status: :completed},
+          refs: refs,
+          at: now + 2
+        )
+      ]
+
+      {:ok,
+       %{
+         "session_id" => session.id,
+         "session_entries" => Enum.map(entries, &Jido.Thread.Entry.encode/1)
+       }}
+    end
+
+    defp entry(role, content, refs, at) do
+      Jido.Thread.Entry.new(
+        id: "message_#{Jido.generate_id()}",
+        kind: :ai_message,
+        payload: %{role: role, content: content},
+        refs: refs,
+        at: at
+      )
+    end
+  end
+
   defmodule NotifyingDetector do
     @behaviour Jidoka.Inference.Scanner
 
@@ -26,7 +73,8 @@ defmodule JidokaWeb.OnboardingLiveTest do
       scan_options: Application.get_env(:jidoka, :onboarding_scan_options),
       minimum_scan_time: Application.get_env(:jidoka, :onboarding_minimum_scan_time),
       message_delay: Application.get_env(:jidoka, :onboarding_message_delay),
-      verify_options: Application.get_env(:jidoka, :onboarding_verify_options)
+      verify_options: Application.get_env(:jidoka, :onboarding_verify_options),
+      sessions_agent_client: Application.get_env(:jidoka, :sessions_agent_client)
     }
 
     Application.put_env(:jidoka, :inference_scanner, Jidoka.InferenceScannerStub)
@@ -35,6 +83,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
     set_probe(:ok)
     Application.put_env(:jidoka, :onboarding_minimum_scan_time, 0)
     Application.put_env(:jidoka, :onboarding_message_delay, 0)
+    Application.put_env(:jidoka, :sessions_agent_client, AgentClient)
 
     providers = Inference.providers()
 
@@ -53,12 +102,15 @@ defmodule JidokaWeb.OnboardingLiveTest do
     Enum.each(original_req_llm, fn {key, _value} -> Application.delete_env(:req_llm, key) end)
 
     on_exit(fn ->
+      stop_runtime_agent("room_onboarding")
+      stop_runtime_agent("jido")
       restore_app_env(:inference_scanner, original.detector)
       restore_app_env(:inference_scan, original.scan)
       restore_app_env(:onboarding_scan_options, original.scan_options)
       restore_app_env(:onboarding_minimum_scan_time, original.minimum_scan_time)
       restore_app_env(:onboarding_message_delay, original.message_delay)
       restore_app_env(:onboarding_verify_options, original.verify_options)
+      restore_app_env(:sessions_agent_client, original.sessions_agent_client)
       Enum.each(original_environment, fn {name, value} -> restore_system_env(name, value) end)
 
       Enum.each(original_req_llm, fn
@@ -186,9 +238,101 @@ defmodule JidokaWeb.OnboardingLiveTest do
     assert has_element?(view, "#model-recommendation", "Best match")
     assert has_element?(view, "#model-recommendation", @model)
     assert has_element?(view, "#finding-group-providers", "Process environment")
-    assert has_element?(view, "#owner-auth-action[href='/register']", "Use this model")
-    refute has_element?(view, "#owner-auth-action[data-phx-link]")
+    assert has_element?(view, "#owner-auth-action[phx-click='confirm-model']", "Use this model")
     refute has_element?(view, "#provider-key-form")
+  end
+
+  test "selects another local model from the expanded scan finding", %{conn: conn} do
+    recommended = "ollama:qwen3:8b"
+    alternative = "ollama:llama3.2:latest"
+
+    Application.put_env(:jidoka, :inference_scan, %{
+      harnesses: [],
+      local_llms: [
+        %{id: :ollama, ready: true, models: ["qwen3:8b", "llama3.2:latest"]}
+      ]
+    })
+
+    set_scan_models([])
+
+    {:ok, view, _html} = live(conn, ~p"/")
+    start_agent(view)
+    render_async(view)
+
+    assert has_element?(view, "#model-select-ollama")
+    assert has_element?(view, "#model-choice-ollama option[value='#{recommended}']")
+    assert has_element?(view, "#model-choice-ollama option[value='#{alternative}']")
+
+    view
+    |> element("#finding-details-local-models > summary")
+    |> render_click()
+
+    assert has_element?(view, "#finding-details-local-models[open]")
+
+    view
+    |> form("#model-select-ollama", model: alternative)
+    |> render_change()
+
+    assert has_element?(view, "#model-recommendation", "Selected model")
+    assert has_element?(view, "#model-recommendation", alternative)
+    assert has_element?(view, "#finding-details-local-models[open]")
+
+    assert has_element?(
+             view,
+             "#owner-auth-action[phx-value-model='#{alternative}']",
+             "Use this model"
+           )
+
+    assert {:ok, snapshot} = Onboarding.snapshot()
+    assert snapshot.phase == :owner_required
+    assert snapshot.connection.model == alternative
+    refute snapshot.connection_confirmed_at
+  end
+
+  test "confirms one model and shows the local owner claim", %{conn: conn} do
+    System.put_env("OPENAI_API_KEY", "environment-openai-key")
+    set_scan_models([@model])
+
+    {:ok, view, _html} = live(conn, ~p"/")
+    start_agent(view)
+    render_async(view)
+
+    view |> element("#owner-auth-action") |> render_click()
+
+    assert has_element?(view, "#owner-registration-card", "Tell me who owns this Jidoka")
+    assert has_element?(view, "#owner-registration-form[action='/auth/local-device/claim']")
+    assert has_element?(view, "#owner-registration-form input[type='text']")
+    assert has_element?(view, "#owner-registration-form input[type='email']")
+    refute has_element?(view, "#owner-registration-form input[type='password']")
+    assert has_element?(view, "#claim-local-owner", "Continue on this device")
+    assert has_element?(view, "#owner-registration-card", "No email will be sent")
+    assert {:ok, nil} = Jidoka.Accounts.owner()
+    assert {:ok, snapshot} = Onboarding.snapshot()
+    assert snapshot.connection_confirmed_at
+    assert Ash.read!(Jidoka.Chat.Room, authorize?: false) == []
+  end
+
+  test "does not verify an ownerless provisioning state before the local claim", %{conn: conn} do
+    assert {:ok, _snapshot} = Onboarding.start("Jido")
+    assert {:ok, snapshot} = Onboarding.record_scan(connection(@model))
+    assert {:ok, _snapshot} = Onboarding.confirm_connection(snapshot.connection)
+
+    assert {:ok, [state]} =
+             Ash.read(Jidoka.Onboarding.State,
+               domain: Jidoka.Onboarding.Domain,
+               authorize?: false
+             )
+
+    assert {:ok, _state} =
+             state
+             |> Ash.Changeset.for_update(:owner_with_connection, %{})
+             |> Ash.update(domain: Jidoka.Onboarding.Domain, authorize?: false)
+
+    set_probe({:error, :rate_limited})
+    {:ok, view, _html} = live(conn, ~p"/")
+
+    assert has_element?(view, "#owner-registration-card")
+    refute has_element?(view, "#workflow-error")
   end
 
   test "keeps the completed scan visible after a remount", %{conn: conn} do
@@ -197,7 +341,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
     {:ok, view, _html} = live(conn, ~p"/")
 
     assert has_element?(view, "#model-recommendation", @model)
-    assert has_element?(view, "#model-recommendation", "Best match")
+    assert has_element?(view, "#model-recommendation", "Selected model")
     refute has_element?(view, "#system-scan-summary")
     refute has_element?(view, "#system-scan-findings")
   end
@@ -308,7 +452,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
     assert {:error, _reason} = ReqLLM.Keys.get(:mistral)
   end
 
-  test "retries a failed bounded probe and hands off to Jido", %{conn: conn} do
+  test "retries a failed probe, creates the room, and hands the chat to Jido", %{conn: conn} do
     assert :ok = prepare_selected_model("Anchor", @model)
     conn = log_in_incomplete_owner(conn)
     set_scan_models([@model])
@@ -327,8 +471,78 @@ defmodule JidokaWeb.OnboardingLiveTest do
 
     set_probe(:ok)
     view |> element("#retry-connection") |> render_click()
+    render_async(view, 5_000)
 
-    assert_redirect(view, ~p"/", 2_000)
+    assert has_element?(view, "#onboarding-chat-form")
+    assert has_element?(view, "#onboarding-conversation", "I am connected and ready")
+    assert has_element?(view, "#complete-onboarding")
+
+    assert {:ok, owner} = Jidoka.Accounts.owner()
+    assert {:ok, room} = Jidoka.Chat.get_room(owner, "room_onboarding")
+    assert [%{agent_id: "jido", session_id: session_id}] = room.agents
+    assert is_binary(session_id)
+    assert room.owner_user_id == owner.id
+
+    assert room.metadata == %{
+             "purpose" => "onboarding",
+             "selected_model" => @model
+           }
+
+    assert {:ok, messages} =
+             Jidoka.Chat.list_messages(owner, "room_onboarding")
+
+    assert Enum.map(messages, & &1.role) == [:system, :user, :assistant]
+
+    [guide_message, owner_message, agent_message] = messages
+    assert guide_message.actor.id == "setup-guide"
+    assert guide_message.actor.kind == :system
+    assert owner_message.actor.id == owner.id
+    assert owner_message.actor.kind == :human
+    assert agent_message.actor.id == "jido"
+    assert agent_message.actor.kind == :agent
+    assert agent_message.actor.display_name == "Anchor"
+    assert get_in(agent_message.metadata, ["onboarding", "event"]) == "agent_joined"
+
+    assert {:ok, [binding]} = Jidoka.Chat.Store.list_bindings(room.id)
+    assert binding.session_id == session_id
+
+    assert get_in(agent_message.metadata, ["jidoka", "binding_id"]) == binding.id
+    assert get_in(agent_message.metadata, ["jidoka", "session_id"]) == session_id
+
+    assert {:ok, session} = Jidoka.Sessions.get(session_id)
+    assert session.metadata["chat_binding_id"] == binding.id
+    assert session.metadata["chat_room_id"] == room.id
+    assert Enum.map(session.messages, & &1.role) == [:user, :assistant]
+
+    assert get_in(List.first(session.messages).payload, ["metadata", "jidoka", "visibility"]) ==
+             "internal"
+
+    assert {:ok, %{messages: resumed_messages}} = Onboarding.start_agent_chat()
+    assert Enum.map(resumed_messages, & &1.id) == Enum.map(messages, & &1.id)
+
+    assert {:ok, resumed_room} = Jidoka.Chat.get_room(owner, room.id)
+    assert [%{session_id: ^session_id}] = resumed_room.agents
+
+    view
+    |> form("#onboarding-chat-form", chat: %{input: "What can you do?"})
+    |> render_submit()
+
+    render_async(view, 5_000)
+    assert has_element?(view, "#onboarding-conversation", "Reply: What can you do?")
+
+    assert {:ok, final_messages} = Jidoka.Chat.list_messages(owner, room.id)
+    assert Enum.map(final_messages, & &1.role) == [:system, :user, :assistant, :user, :assistant]
+    assert Enum.at(final_messages, 3).actor.id == owner.id
+
+    assert {:ok, final_session} = Jidoka.Sessions.get(session_id)
+    assert Enum.map(final_session.messages, & &1.role) == [:user, :assistant, :user, :assistant]
+
+    redirect = view |> element("#complete-onboarding") |> render_click()
+
+    assert {:ok, agent_view, _html} = follow_redirect(redirect, conn, ~p"/agents")
+    refute has_element?(agent_view, "#conversation", "You are Anchor, the default Jido Agent")
+    assert has_element?(agent_view, "#conversation", "I am connected and ready")
+    assert has_element?(agent_view, "#conversation", "What can you do?")
     assert {:ok, agent} = Jidoka.get_agent("jido")
     assert agent.name == "Anchor"
   end
@@ -378,14 +592,17 @@ defmodule JidokaWeb.OnboardingLiveTest do
 
   defp prepare_selected_model(name, model) do
     with {:ok, _snapshot} <- Onboarding.start(name),
-         {:ok, _snapshot} <-
-           Onboarding.record_scan(%{
-             source: :environment,
-             provider: model |> String.split(":", parts: 2) |> hd(),
-             model: model
-           }) do
+         {:ok, _snapshot} <- Onboarding.record_scan(connection(model)) do
       :ok
     end
+  end
+
+  defp connection(model) do
+    %{
+      source: :environment,
+      provider: model |> String.split(":", parts: 2) |> hd(),
+      model: model
+    }
   end
 
   defp log_in_incomplete_owner(conn) do
@@ -413,6 +630,14 @@ defmodule JidokaWeb.OnboardingLiveTest do
 
   defp restore_app_env(key, nil), do: Application.delete_env(:jidoka, key)
   defp restore_app_env(key, value), do: Application.put_env(:jidoka, key, value)
+
+  defp stop_runtime_agent(id) do
+    case Jidoka.Jido.stop_agent(id) do
+      :ok -> :ok
+      {:error, :not_found} -> :ok
+      {:error, _reason} -> :ok
+    end
+  end
 
   defp restore_system_env(name, nil), do: System.delete_env(name)
   defp restore_system_env(name, value), do: System.put_env(name, value)

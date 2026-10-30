@@ -65,6 +65,7 @@ defmodule Jidoka.MixProject do
       {:jido, path: "../jido", override: true},
       {:jido_ai, github: "agentjido/jido_ai", branch: "release/v3"},
       # Integrations
+      {:jido_chat, path: "../../proj_jido_chat/jido_chat", override: true},
       # {:jido_browser, path: "../jido_browser"},
       # {:jido_cluster, path: "../jido_cluster"},
       {:jido_connect,

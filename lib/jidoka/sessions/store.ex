@@ -74,9 +74,12 @@ defmodule Jidoka.Sessions.Store do
   def close(_id), do: {:error, :session_not_found}
 
   @doc "Stores the message entries and terminal status from one AI response."
-  @spec append(String.t(), [map()]) :: {:ok, map()} | {:error, term()}
-  def append(id, encoded_entries) when is_binary(id) and is_list(encoded_entries) do
-    with {:ok, messages} <- ThreadCodec.message_delta(encoded_entries) do
+  @spec append(String.t(), [map()], keyword()) :: {:ok, map()} | {:error, term()}
+  def append(id, encoded_entries, opts \\ [])
+
+  def append(id, encoded_entries, opts)
+      when is_binary(id) and is_list(encoded_entries) and is_list(opts) do
+    with {:ok, messages} <- ThreadCodec.message_delta(encoded_entries, opts) do
       transact(fn -> append_in_transaction(id, messages) end)
       |> case do
         {:ok, session} -> {:ok, session}
@@ -87,7 +90,7 @@ defmodule Jidoka.Sessions.Store do
     _exception -> {:error, @storage_error}
   end
 
-  def append(_id, _entries), do: {:error, :invalid_session_entries}
+  def append(_id, _entries, _opts), do: {:error, :invalid_session_entries}
 
   defp create_session(%AgentBoundary{} = boundary, attrs) do
     values = %{

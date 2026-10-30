@@ -4,8 +4,11 @@ defmodule JidokaWeb.Router do
 
   @auth_routes_prefix Jidoka.Authentication.auth_routes_prefix()
   @sign_in_path Jidoka.Authentication.sign_in_path()
-  @register_path Jidoka.Authentication.register_path()
   @sign_out_path Jidoka.Authentication.sign_out_path()
+  @authentication_profile Application.compile_env!(:jidoka, :authentication).profile
+  @register_route if(@authentication_profile == :hosted,
+                    do: Jidoka.Authentication.register_path()
+                  )
 
   pipeline :browser do
     plug :accepts, ["html"]
@@ -31,13 +34,16 @@ defmodule JidokaWeb.Router do
 
     get "/onboarding", PageController, :legacy_onboarding
 
+    post "/auth/local-device/claim", LocalDeviceController, :claim
+    post "/auth/local-device/sign-in", LocalDeviceController, :sign_in
+
     auth_routes AuthController, Jidoka.Accounts.User, path: @auth_routes_prefix
     sign_out_route AuthController, @sign_out_path, overrides: [JidokaWeb.AuthOverrides]
 
     sign_in_route(
       path: @sign_in_path,
       live_view: JidokaWeb.SignInLive,
-      register_path: @register_path,
+      register_path: @register_route,
       auth_routes_prefix: @auth_routes_prefix,
       overrides: [JidokaWeb.AuthOverrides],
       on_mount: [{JidokaWeb.LiveUserAuth, :live_no_user}]

@@ -8,6 +8,7 @@ defmodule Jidoka.Onboarding do
     Access,
     AgentProvisioner,
     Connection,
+    Conversation,
     ScanResult,
     Snapshot,
     State,
@@ -15,10 +16,13 @@ defmodule Jidoka.Onboarding do
   }
 
   @verification_lock :connection_verification
+  @transaction_error_key {__MODULE__, :transaction_error}
 
   @type error ::
           :invalid_agent_name
           | :invalid_connection
+          | :invalid_owner_email
+          | :invalid_owner_name
           | :invalid_transition
           | :owner_required
           | :accounts_storage_error
@@ -129,7 +133,44 @@ defmodule Jidoka.Onboarding do
     end
   end
 
-  @doc "Stores a normalized connection selection after the owner is present."
+  @doc "Confirms the model choice before owner registration."
+  @spec confirm_connection(map()) :: {:ok, Snapshot.t()} | {:error, error()}
+  def confirm_connection(connection) do
+    with {:ok, connection} <- Connection.normalize(connection),
+         false <- is_nil(connection),
+         {:ok, state} <- current_state(),
+         true <- Connection.matches?(state, connection),
+         {:ok, owner} <- Accounts.owner() do
+      cond do
+        not is_nil(state.connection_confirmed_at) ->
+          {:ok, to_snapshot(state, not is_nil(owner))}
+
+        state.phase in [:owner_required, :provisioning] and
+            is_nil(state.connection_verified_at) ->
+          update(state, :confirm_connection, %{}, owner, fn current ->
+            not is_nil(current.connection_confirmed_at)
+          end)
+
+        true ->
+          {:error, :invalid_transition}
+      end
+    else
+      false -> {:error, :invalid_connection}
+      {:error, _reason} = error -> error
+    end
+  end
+
+  @doc "Claims the one local owner and advances onboarding in one transaction."
+  @spec claim_local_owner(String.t(), String.t()) ::
+          {:ok, %{owner: User.t(), snapshot: Snapshot.t()}} | {:error, error() | term()}
+  def claim_local_owner(name, email) do
+    with {:ok, name} <- normalize_owner_name(name),
+         {:ok, email} <- normalize_owner_email(email) do
+      transact_owner_claim(name, email)
+    end
+  end
+
+  @doc "Stores a normalized connection selection before verification."
   @spec select_connection(map()) :: {:ok, Snapshot.t()} | {:error, error()}
   def select_connection(connection) do
     with {:ok, connection} <- Connection.normalize(connection),
@@ -137,6 +178,21 @@ defmodule Jidoka.Onboarding do
          {:ok, state} <- current_state(),
          {:ok, owner} <- Accounts.owner() do
       cond do
+        state.phase == :owner_required and is_nil(owner) and
+            not ownerless_selection_allowed?() ->
+          {:error, :owner_required}
+
+        state.phase == :owner_required and is_nil(state.connection_confirmed_at) ->
+          update(
+            state,
+            :choose_connection,
+            Connection.attributes(connection),
+            owner,
+            fn current ->
+              Connection.matches?(current, connection)
+            end
+          )
+
         state.phase == :connection_required and is_nil(owner) ->
           {:error, :owner_required}
 
@@ -229,6 +285,30 @@ defmodule Jidoka.Onboarding do
     end
   end
 
+  @doc "Starts the durable onboarding chat after the selected model is verified."
+  @spec start_agent_chat(keyword()) :: {:ok, map()} | {:error, error() | term()}
+  def start_agent_chat(opts \\ []) do
+    with {:ok, state} <- current_state(),
+         {:ok, owner} <- Accounts.owner() do
+      cond do
+        state.phase != :provisioning ->
+          {:error, :invalid_transition}
+
+        is_nil(owner) ->
+          {:error, :owner_required}
+
+        is_nil(state.connection_verified_at) ->
+          {:error, :invalid_transition}
+
+        true ->
+          with {:ok, _agent} <-
+                 AgentProvisioner.provision(state.agent_name, state.connection_model) do
+            Conversation.handoff(owner, to_snapshot(state, true), opts)
+          end
+      end
+    end
+  end
+
   @doc "Completes the global workflow after the permanent Jido Agent is ready."
   @spec complete() :: {:ok, Snapshot.t()} | {:error, error()}
   def complete do
@@ -286,6 +366,58 @@ defmodule Jidoka.Onboarding do
 
   defp current_state, do: Store.get()
 
+  defp claim_local_owner_transaction(name, email) do
+    with {:ok, state} <- current_state(),
+         {:ok, nil} <- Accounts.owner(),
+         true <-
+           state.phase in [:owner_required, :provisioning] and
+             not is_nil(state.connection_confirmed_at),
+         {:ok, state} <-
+           update_state(state, :record_owner_claim, %{owner_name: name, owner_email: email}),
+         {:ok, owner} <- Accounts.claim_local_owner(name, email),
+         {:ok, state} <- reconcile_owner(state, owner) do
+      {state, owner}
+    else
+      {:ok, %User{}} -> halt_owner_claim(:invalid_transition)
+      false -> halt_owner_claim(:invalid_transition)
+      {:error, reason} -> halt_owner_claim(reason)
+    end
+  end
+
+  defp transact_owner_claim(name, email) do
+    Process.delete(@transaction_error_key)
+
+    result =
+      Ash.transact([User, State], fn -> claim_local_owner_transaction(name, email) end)
+
+    original_error = Process.delete(@transaction_error_key)
+
+    case result do
+      {:ok, {%State{} = state, %User{} = owner}} ->
+        {:ok, %{owner: owner, snapshot: to_snapshot(state, true)}}
+
+      {:error, _reason} when not is_nil(original_error) ->
+        {:error, original_error}
+
+      {:error, _reason} ->
+        {:error, :onboarding_storage_error}
+    end
+  after
+    Process.delete(@transaction_error_key)
+  end
+
+  defp halt_owner_claim(reason) do
+    Process.put(@transaction_error_key, reason)
+    {:error, reason}
+  end
+
+  defp ownerless_selection_allowed? do
+    :jidoka
+    |> Application.fetch_env!(:authentication)
+    |> Map.fetch!(:profile)
+    |> Kernel.==(:desktop)
+  end
+
   defp snapshot_from(state) do
     with {:ok, owner} <- Accounts.owner(),
          {:ok, state} <- reconcile_owner(state, owner) do
@@ -295,7 +427,13 @@ defmodule Jidoka.Onboarding do
 
   defp reconcile_owner(state, nil), do: {:ok, state}
 
-  defp reconcile_owner(%State{phase: :owner_required} = state, %User{}) do
+  defp reconcile_owner(state, %User{} = owner) do
+    with {:ok, _owner} <- sync_owner_name(owner, state.owner_name) do
+      reconcile_owner_phase(state)
+    end
+  end
+
+  defp reconcile_owner_phase(%State{phase: :owner_required} = state) do
     action =
       if Connection.present?(state), do: :owner_with_connection, else: :owner_without_connection
 
@@ -312,7 +450,11 @@ defmodule Jidoka.Onboarding do
     end
   end
 
-  defp reconcile_owner(state, %User{}), do: {:ok, state}
+  defp reconcile_owner_phase(state), do: {:ok, state}
+
+  defp sync_owner_name(owner, nil), do: {:ok, owner}
+  defp sync_owner_name(%User{name: name} = owner, name), do: {:ok, owner}
+  defp sync_owner_name(owner, name), do: Accounts.set_name(owner, name)
 
   defp verify_connection_locked(opts) do
     with {:ok, state} <- current_state(),
@@ -320,6 +462,9 @@ defmodule Jidoka.Onboarding do
       cond do
         state.phase == :provisioning and is_nil(state.connection_verified_at) and is_nil(owner) ->
           {:error, :owner_required}
+
+        state.phase == :provisioning and is_nil(state.connection_confirmed_at) ->
+          {:error, :invalid_transition}
 
         state.phase == :provisioning and is_nil(state.connection_verified_at) ->
           with :ok <- Inference.verify(state.connection_model, opts) do
@@ -390,6 +535,25 @@ defmodule Jidoka.Onboarding do
 
   defp normalize_agent_name(_agent_name), do: {:error, :invalid_agent_name}
 
+  defp normalize_owner_name(name) when is_binary(name) do
+    case String.trim(name) do
+      value when value != "" and byte_size(value) <= 200 -> {:ok, value}
+      _value -> {:error, :invalid_owner_name}
+    end
+  end
+
+  defp normalize_owner_name(_name), do: {:error, :invalid_owner_name}
+
+  defp normalize_owner_email(email) when is_binary(email) do
+    email = email |> String.trim() |> String.downcase()
+
+    if byte_size(email) <= 320 and Regex.match?(~r/\A[^\s@]+@[^\s@]+\z/, email),
+      do: {:ok, email},
+      else: {:error, :invalid_owner_email}
+  end
+
+  defp normalize_owner_email(_email), do: {:error, :invalid_owner_email}
+
   defp to_snapshot(state, owner_registered?) do
     %Snapshot{
       phase: state.phase,
@@ -397,7 +561,10 @@ defmodule Jidoka.Onboarding do
       started_at: state.started_at,
       scan_completed_at: state.scan_completed_at,
       connection: snapshot_connection(state),
+      connection_confirmed_at: state.connection_confirmed_at,
       connection_verified_at: state.connection_verified_at,
+      owner_name: state.owner_name,
+      owner_email: state.owner_email && to_string(state.owner_email),
       completed_at: state.completed_at,
       owner_registered?: owner_registered?
     }

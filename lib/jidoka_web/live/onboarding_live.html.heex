@@ -64,10 +64,16 @@
         </div>
 
         <section class="jidoka-guide-lead" aria-labelledby="guide-lead-label">
-          <p id="guide-lead-label">Lead agent</p>
+          <p id="guide-lead-label">Default agent</p>
           <div id="guide-agent-jido" class="selected">
             <span>{@snapshot.agent_name}</span>
-            <span class="jidoka-agent-state starting" aria-label="starting"></span>
+            <span
+              class={[
+                "jidoka-agent-state",
+                if(@chat_ready?, do: "online", else: "starting")
+              ]}
+              aria-label={if(@chat_ready?, do: "online", else: "starting")}
+            ></span>
           </div>
         </section>
 
@@ -81,9 +87,9 @@
 
       <main id="onboarding-conversation-pane" class="jidoka-guide-chat">
         <header class="jidoka-guide-chat-header">
-          <.agent_mark label={@snapshot.agent_name} />
+          <.agent_mark label={if(@chat_ready?, do: @snapshot.agent_name, else: "Setup guide")} />
           <div>
-            <strong>{@snapshot.agent_name}</strong>
+            <strong>{if(@chat_ready?, do: @snapshot.agent_name, else: "Setup guide")}</strong>
             <span>{guide_status(@guide, @snapshot)}</span>
           </div>
         </header>
@@ -94,22 +100,60 @@
           aria-live="polite"
           aria-busy={@guide.activity in [:scanning, :finishing]}
         >
-          <article :if={@presentation_stage < 2} id="guide-intro" class="jidoka-guide-message">
-            <.agent_mark label={@snapshot.agent_name} />
+          <article
+            :for={message <- @chat_messages}
+            id={message.id}
+            class={[
+              "jidoka-guide-message",
+              message.role == :user && "human",
+              message.role == :assistant && "assistant"
+            ]}
+          >
+            <.agent_mark
+              :if={message.role != :user}
+              label={chat_actor_name(message)}
+            />
             <div>
-              <strong>{@snapshot.agent_name}</strong>
-              <p>Hi, I’m {@snapshot.agent_name}. I’ll help connect the model I need to work.</p>
+              <strong>{chat_actor_name(message)}</strong>
+              <p>{chat_message_text(message)}</p>
             </div>
           </article>
 
           <article
-            :if={@guide.activity == :scanning && @presentation_stage >= 1}
-            id="system-scan-running"
+            :if={@chat_sending?}
+            id="onboarding-agent-typing"
             class="jidoka-guide-message"
           >
             <.agent_mark label={@snapshot.agent_name} />
             <div>
               <strong>{@snapshot.agent_name}</strong>
+              <div class="jidoka-guide-wait" role="status">
+                <span></span><span></span><span></span>
+                <span>Thinking</span>
+              </div>
+            </div>
+          </article>
+
+          <article
+            :if={!@chat_ready? && @presentation_stage < 2}
+            id="guide-intro"
+            class="jidoka-guide-message"
+          >
+            <.agent_mark label="Setup guide" />
+            <div>
+              <strong>Setup guide</strong>
+              <p>I’ll help connect the model that {@snapshot.agent_name} needs to work.</p>
+            </div>
+          </article>
+
+          <article
+            :if={!@chat_ready? && @guide.activity == :scanning && @presentation_stage >= 1}
+            id="system-scan-running"
+            class="jidoka-guide-message"
+          >
+            <.agent_mark label="Setup guide" />
+            <div>
+              <strong>Setup guide</strong>
               <p>Looking for available models.</p>
               <ol class="jidoka-guide-scan-steps" aria-label="System scan progress">
                 <li style="--scan-delay: 200ms">Check provider access</li>
@@ -124,22 +168,31 @@
           </article>
 
           <article
-            :if={@presentation_stage >= 2 && @scan_result && @scan_result.findings != []}
+            :if={
+              !@chat_ready? && @presentation_stage >= 2 && @scan_result &&
+                @scan_result.findings != []
+            }
             id="system-scan-findings"
             class="jidoka-guide-message"
           >
-            <.agent_mark label={@snapshot.agent_name} />
+            <.agent_mark label="Setup guide" />
             <div>
-              <strong>{@snapshot.agent_name}</strong>
+              <strong>Setup guide</strong>
               <p>Found on this system:</p>
               <ul class="jidoka-guide-findings">
                 <li
-                  :for={{group, index} <- Enum.with_index(finding_groups(@scan_result.findings))}
+                  :for={
+                    {group, index} <-
+                      Enum.with_index(finding_groups(@scan_result.findings, @scan_result.models))
+                  }
                   id={"finding-group-#{group.id}"}
                   style={"--reveal-delay: #{index * 180}ms"}
                 >
-                  <details>
-                    <summary>
+                  <details
+                    id={"finding-details-#{group.id}"}
+                    open={MapSet.member?(@open_findings, group.id)}
+                  >
+                    <summary phx-click="toggle-finding" phx-value-finding={group.id}>
                       <span class="jidoka-guide-finding-state"></span>
                       <span>
                         <strong>{group.title}</strong>
@@ -149,8 +202,36 @@
                     </summary>
                     <ul class="jidoka-guide-finding-details">
                       <li :for={item <- group.items}>
-                        <span>{item.name}</span>
-                        <small>{item.detail}</small>
+                        <div class="jidoka-guide-finding-copy">
+                          <span>{item.name}</span>
+                          <small>{item.detail}</small>
+                        </div>
+                        <form
+                          :if={item.models != []}
+                          id={"model-select-#{item.id}"}
+                          phx-change="select-model"
+                          class="jidoka-guide-model-select"
+                        >
+                          <label for={"model-choice-#{item.id}"}>
+                            Choose a model from {item.name}
+                          </label>
+                          <select id={"model-choice-#{item.id}"} name="model">
+                            <option
+                              value=""
+                              disabled
+                              selected={!finding_has_selected_model?(item, @snapshot)}
+                            >
+                              Choose a model
+                            </option>
+                            <option
+                              :for={model <- item.models}
+                              value={model.id}
+                              selected={selected_model?(@snapshot, model)}
+                            >
+                              {model_option_text(model)}
+                            </option>
+                          </select>
+                        </form>
                       </li>
                     </ul>
                   </details>
@@ -160,32 +241,32 @@
           </article>
 
           <article
-            :if={@presentation_stage >= 3 && @snapshot.connection}
+            :if={!@chat_ready? && @presentation_stage >= 3 && @snapshot.connection}
             id="model-recommendation"
             class="jidoka-guide-message"
           >
-            <.agent_mark label={@snapshot.agent_name} />
+            <.agent_mark label="Setup guide" />
             <div>
-              <strong>{@snapshot.agent_name}</strong>
-              <p>Best match: <b>{@snapshot.connection.model}</b></p>
-              <.link
-                :if={!@owner?}
+              <strong>Setup guide</strong>
+              <p>
+                {model_choice_label(@scan_result, @snapshot.connection)}:
+                <b>{@snapshot.connection.model}</b>
+              </p>
+              <button
+                :if={!@owner? && is_nil(@snapshot.connection_confirmed_at)}
                 id="owner-auth-action"
-                href={
-                  if(@snapshot.owner_registered?,
-                    do: Jidoka.Authentication.sign_in_path(),
-                    else: Jidoka.Authentication.register_path()
-                  )
-                }
+                type="button"
+                phx-click="confirm-model"
+                phx-value-model={@snapshot.connection.model}
                 class="jidoka-button primary"
               >
                 Use this model
-              </.link>
+              </button>
               <button
-                :if={@owner? && @scan_result}
+                :if={@owner? && @scan_result && is_nil(@snapshot.connection_confirmed_at)}
                 id="start-recommended-model"
                 type="button"
-                phx-click="choose-model"
+                phx-click="confirm-model"
                 phx-value-model={@snapshot.connection.model}
                 class="jidoka-button primary"
               >
@@ -207,40 +288,62 @@
                   Imported {@vault_imported_count} {plural(@vault_imported_count, "key")}.
                 </span>
               </div>
-              <details
-                :if={@owner? && @scan_result && length(@scan_result.models) > 1}
-                class="jidoka-guide-alternatives"
-              >
-                <summary>Choose another model</summary>
-                <ul class="jidoka-guide-models">
-                  <li :for={model <- shown_models(@scan_result.models)}>
-                    <code>{model.id}</code>
-                    <small>{model_source_text(model.source)}</small>
-                    <button
-                      type="button"
-                      phx-click="choose-model"
-                      phx-value-model={model.id}
-                      class="jidoka-model-choice"
-                    >
-                      Choose
-                    </button>
-                  </li>
-                </ul>
-                <p :if={hidden_model_count(@scan_result.models) > 0} class="jidoka-guide-more">
-                  {hidden_model_count(@scan_result.models)} more available.
-                </p>
-              </details>
             </div>
           </article>
 
           <article
-            :if={@presentation_stage >= 3 && no_model_found?(@scan_result, @snapshot, @guide)}
+            :if={
+              !@chat_ready? && !@owner? &&
+                match?(%DateTime{}, @snapshot.connection_confirmed_at)
+            }
+            id="owner-registration-card"
+            class="jidoka-guide-message"
+          >
+            <.agent_mark label="Setup guide" />
+            <div class="jidoka-owner-registration">
+              <strong>Setup guide</strong>
+              <p>Tell me who owns this Jidoka. This account stays on this device.</p>
+              <.form
+                for={@owner_form}
+                id="owner-registration-form"
+                action={~p"/auth/local-device/claim"}
+                method="post"
+              >
+                <.input
+                  field={@owner_form[:name]}
+                  type="text"
+                  label="Your name"
+                  maxlength="200"
+                  autocomplete="name"
+                  required
+                />
+                <.input
+                  field={@owner_form[:email]}
+                  type="email"
+                  label="Email address"
+                  maxlength="320"
+                  autocomplete="email"
+                  required
+                />
+                <button id="claim-local-owner" type="submit" class="jidoka-button primary">
+                  Continue on this device
+                </button>
+              </.form>
+              <small>No email will be sent. Jidoka does not contact a managed service.</small>
+            </div>
+          </article>
+
+          <article
+            :if={
+              !@chat_ready? && @presentation_stage >= 3 &&
+                no_model_found?(@scan_result, @snapshot, @guide)
+            }
             id="no-model-found"
             class="jidoka-guide-message"
           >
-            <.agent_mark label={@snapshot.agent_name} />
+            <.agent_mark label="Setup guide" />
             <div>
-              <strong>{@snapshot.agent_name}</strong>
+              <strong>Setup guide</strong>
               <p>No compatible model found.</p>
               <.link
                 :if={!@owner?}
@@ -259,9 +362,9 @@
           </article>
 
           <article :if={@guide.error} id="workflow-error" class="jidoka-guide-message error">
-            <.agent_mark label={@snapshot.agent_name} />
+            <.agent_mark label="Setup guide" />
             <div>
-              <strong>{@snapshot.agent_name}</strong>
+              <strong>Setup guide</strong>
               <p role="alert">{workflow_error_text(@guide.error)}</p>
               <button
                 :if={@guide.error == :scan_failed}
@@ -294,13 +397,16 @@
           </article>
 
           <article
-            :if={@presentation_stage >= 3 && @guide.fsm.current == :connection_setup && @owner?}
+            :if={
+              !@chat_ready? && @presentation_stage >= 3 && @guide.fsm.current == :connection_setup &&
+                @owner?
+            }
             id="model-connection-required"
             class="jidoka-guide-message"
           >
-            <.agent_mark label={@snapshot.agent_name} />
+            <.agent_mark label="Setup guide" />
             <div class="jidoka-guide-provider-step">
-              <strong>{@snapshot.agent_name}</strong>
+              <strong>Setup guide</strong>
               <p>Choose a provider and add its API key.</p>
 
               <div :if={is_nil(@selected_provider)} class="jidoka-guide-provider-search">
@@ -373,13 +479,13 @@
           </article>
 
           <article
-            :if={@guide.activity == :finishing}
+            :if={!@chat_ready? && @guide.activity == :finishing}
             id="setup-finishing"
             class="jidoka-guide-message"
           >
-            <.agent_mark label={@snapshot.agent_name} />
+            <.agent_mark label="Setup guide" />
             <div>
-              <strong>{@snapshot.agent_name}</strong>
+              <strong>Setup guide</strong>
               <p>Testing the model and preparing your agent…</p>
               <div class="jidoka-guide-wait" role="status">
                 <span></span><span></span><span></span>
@@ -388,6 +494,44 @@
             </div>
           </article>
         </section>
+
+        <div :if={@chat_ready?} id="onboarding-chat-controls" class="jidoka-guide-chat-controls">
+          <.form
+            for={@chat_form}
+            id="onboarding-chat-form"
+            phx-submit="send-onboarding-message"
+            class="jidoka-composer"
+          >
+            <.input
+              field={@chat_form[:input]}
+              type="textarea"
+              rows="1"
+              placeholder={"Message #{@snapshot.agent_name}…"}
+              aria-label={"Message #{@snapshot.agent_name}"}
+              disabled={@chat_sending?}
+              class="jidoka-prompt-input"
+              error_class="jidoka-prompt-input"
+            />
+            <button
+              id="onboarding-send-button"
+              type="submit"
+              class="jidoka-send-button"
+              aria-label="Send message"
+              disabled={@chat_sending?}
+            >
+              <.icon name="hero-paper-airplane" class="size-4" />
+            </button>
+          </.form>
+          <button
+            id="complete-onboarding"
+            type="button"
+            phx-click="complete-onboarding"
+            class="jidoka-button"
+            disabled={@chat_sending?}
+          >
+            Finish setup
+          </button>
+        </div>
       </main>
     </div>
   </div>

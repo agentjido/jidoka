@@ -93,6 +93,10 @@ defmodule Jidoka.InferenceTest do
 
     assert assessment.recommendation == nil
 
+    assert assessment.models == [
+             %{id: "ollama:qwen3", provider: "ollama", source: :local}
+           ]
+
     assert [%{kind: :local_model_server, model_count: 1, status: :ready}] =
              assessment.findings
   end
@@ -182,20 +186,23 @@ defmodule Jidoka.InferenceTest do
     assert assessment.models == []
   end
 
-  test "keeps raw local model names out of display-safe findings" do
-    secret = "raw-local-model-secret"
+  test "keeps unsafe local model identifiers out of model choices" do
+    unsafe_model = "model name with spaces"
 
     assessment =
       Inference.assess(
         %{
           harnesses: [],
-          local_llms: [%{id: :ollama, name: secret, ready: true, models: [secret]}]
+          local_llms: [
+            %{id: :ollama, name: "Untrusted server name", ready: true, models: [unsafe_model]}
+          ]
         },
         available_models: fn _opts -> [] end,
         provider_sources: %{}
       )
 
-    refute inspect(assessment) =~ secret
+    refute inspect(assessment) =~ unsafe_model
+    assert assessment.models == []
 
     assert assessment.findings == [
              %{

@@ -827,7 +827,7 @@ defmodule JidokaWeb.AgentWorkbenchLive do
   defp present_message_group(messages) do
     users =
       messages
-      |> Enum.filter(&(&1.role == :user))
+      |> Enum.filter(&(&1.role == :user and visible_session_message?(&1)))
       |> Enum.map(&present_user_message/1)
 
     tools = present_tools(messages)
@@ -862,6 +862,10 @@ defmodule JidokaWeb.AgentWorkbenchLive do
       tools: [],
       streaming: false
     }
+  end
+
+  defp visible_session_message?(message) do
+    get_in(message.payload, ["metadata", "jidoka", "visibility"]) != "internal"
   end
 
   defp present_assistant_message(message, content, tools) do

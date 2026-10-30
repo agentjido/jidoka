@@ -8,7 +8,10 @@ defmodule Jidoka.Onboarding.Snapshot do
     :started_at,
     :scan_completed_at,
     :connection,
+    :connection_confirmed_at,
     :connection_verified_at,
+    :owner_name,
+    :owner_email,
     :completed_at,
     :owner_registered?
   ]
@@ -25,7 +28,10 @@ defmodule Jidoka.Onboarding.Snapshot do
           started_at: DateTime.t() | nil,
           scan_completed_at: DateTime.t() | nil,
           connection: connection() | nil,
+          connection_confirmed_at: DateTime.t() | nil,
           connection_verified_at: DateTime.t() | nil,
+          owner_name: String.t() | nil,
+          owner_email: String.t() | nil,
           completed_at: DateTime.t() | nil,
           owner_registered?: boolean()
         }

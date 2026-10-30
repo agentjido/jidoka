@@ -25,16 +25,30 @@ defmodule JidokaWeb.Plugs.OnboardingGate do
   end
 
   defp gate_registration(conn) do
-    case Onboarding.access(:registration, conn.assigns[:current_user]) do
-      :allow ->
-        conn
+    if local_device_profile?() do
+      conn
+      |> put_flash(:error, "Create the owner from local setup.")
+      |> redirect(to: "/")
+      |> halt()
+    else
+      case Onboarding.access(:registration, conn.assigns[:current_user]) do
+        :allow ->
+          conn
 
-      {:deny, _reason} ->
-        conn
-        |> put_flash(:error, "The owner account already exists.")
-        |> redirect(to: Jidoka.Authentication.sign_in_path())
-        |> halt()
+        {:deny, _reason} ->
+          conn
+          |> put_flash(:error, "The owner account already exists.")
+          |> redirect(to: Jidoka.Authentication.sign_in_path())
+          |> halt()
+      end
     end
+  end
+
+  defp local_device_profile? do
+    :jidoka
+    |> Application.fetch_env!(:authentication)
+    |> Map.fetch!(:profile)
+    |> Kernel.==(:desktop)
   end
 
   defp gate_first_run_entry(conn) do

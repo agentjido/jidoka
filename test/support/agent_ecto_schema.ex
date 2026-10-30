@@ -108,7 +108,10 @@ defmodule JidokaTest.AgentEctoSchema do
         {"connection_source", "character varying", 32, true, nil},
         {"connection_provider", "character varying", 255, true, nil},
         {"connection_model", "character varying", 512, true, nil},
+        {"connection_confirmed_at", "timestamp without time zone", nil, true, nil},
         {"connection_verified_at", "timestamp without time zone", nil, true, nil},
+        {"owner_name", "character varying", 200, true, nil},
+        {"owner_email", "citext", nil, true, nil},
         {"completed_at", "timestamp without time zone", nil, true, nil},
         {"inserted_at", "timestamp without time zone", nil, false, nil},
         {"updated_at", "timestamp without time zone", nil, false, nil}
@@ -252,7 +255,10 @@ defmodule JidokaTest.AgentEctoSchema do
         {"connection_source", "VARCHAR", false, nil, false},
         {"connection_provider", "VARCHAR", false, nil, false},
         {"connection_model", "VARCHAR", false, nil, false},
+        {"connection_confirmed_at", "TEXT", false, nil, false},
         {"connection_verified_at", "TEXT", false, nil, false},
+        {"owner_name", "VARCHAR", false, nil, false},
+        {"owner_email", "CITEXT", false, nil, false},
         {"completed_at", "TEXT", false, nil, false},
         {"inserted_at", "TEXT", true, nil, false},
         {"updated_at", "TEXT", true, nil, false}

@@ -189,6 +189,9 @@ defmodule Jidoka.OnboardingTest do
                 connection: %{provider: "anthropic"}
               }} = Onboarding.snapshot()
 
+      assert {:ok, %Snapshot{connection_confirmed_at: %DateTime{}}} =
+               confirm_selected_connection()
+
       assert {:ok, %Snapshot{phase: :provisioning, connection_verified_at: verified_at}} =
                Onboarding.verify_connection(
                  available_models: fn _opts -> ["anthropic:claude-sonnet-4-5"] end,
@@ -289,6 +292,9 @@ defmodule Jidoka.OnboardingTest do
       selected = %{source: :stored, provider: "openai", model: model}
       assert {:ok, %Snapshot{phase: :provisioning}} = Onboarding.select_connection(selected)
 
+      assert {:ok, %Snapshot{connection_confirmed_at: %DateTime{}}} =
+               Onboarding.confirm_connection(selected)
+
       assert {:error, :invalid_transition} = Onboarding.provision_agent()
 
       assert {:ok, %Snapshot{connection_verified_at: %DateTime{}}} =
@@ -376,6 +382,80 @@ defmodule Jidoka.OnboardingTest do
   end
 
   describe "model selection and verification" do
+    test "claims the local owner and advances the confirmed connection atomically" do
+      connection = %{
+        source: :environment,
+        provider: "openai",
+        model: "openai:gpt-5-mini"
+      }
+
+      assert {:ok, _snapshot} = Onboarding.start("Jido")
+      assert {:ok, snapshot} = Onboarding.record_scan(connection)
+      assert {:ok, _snapshot} = Onboarding.confirm_connection(snapshot.connection)
+
+      assert {:ok, %{owner: owner, snapshot: snapshot}} =
+               Onboarding.claim_local_owner("Local Owner", "OWNER@EXAMPLE.TEST")
+
+      assert owner.name == "Local Owner"
+      assert to_string(owner.email) == "owner@example.test"
+      assert snapshot.phase == :provisioning
+      assert snapshot.owner_registered?
+      assert snapshot.owner_name == "Local Owner"
+      assert snapshot.owner_email == "owner@example.test"
+
+      assert {:error, :invalid_transition} =
+               Onboarding.claim_local_owner("Second Owner", "second@example.test")
+    end
+
+    test "claims an ownerless provisioning state left by the earlier registration flow" do
+      connection = %{
+        source: :environment,
+        provider: "openai",
+        model: "openai:gpt-5-mini"
+      }
+
+      assert {:ok, _snapshot} = Onboarding.start("Jido")
+      assert {:ok, snapshot} = Onboarding.record_scan(connection)
+      assert {:ok, _snapshot} = Onboarding.confirm_connection(snapshot.connection)
+      assert {:ok, [%State{} = state]} = Ash.read(State, domain: Domain, authorize?: false)
+
+      assert {:ok, %State{phase: :provisioning}} =
+               state
+               |> Ash.Changeset.for_update(:owner_with_connection, %{})
+               |> Ash.update(domain: Domain, authorize?: false)
+
+      assert {:ok, %{owner: owner, snapshot: snapshot}} =
+               Onboarding.claim_local_owner("Local Owner", "owner@example.test")
+
+      assert owner.name == "Local Owner"
+      assert snapshot.phase == :provisioning
+      assert snapshot.owner_registered?
+    end
+
+    test "desktop can replace the scan choice before owner registration" do
+      assert {:ok, _snapshot} = Onboarding.start("Jido")
+
+      assert {:ok, %Snapshot{phase: :owner_required}} =
+               Onboarding.record_scan(%{
+                 source: :environment,
+                 provider: "openai",
+                 model: "openai:gpt-5-mini"
+               })
+
+      replacement = %{
+        source: :local,
+        provider: "ollama",
+        model: "ollama:qwen3:8b"
+      }
+
+      assert {:ok,
+              %Snapshot{
+                phase: :owner_required,
+                connection: ^replacement,
+                connection_confirmed_at: nil
+              }} = Onboarding.select_connection(replacement)
+    end
+
     test "a scan advances immediately when the owner already exists" do
       assert {:ok, _snapshot} = Onboarding.start("Jido")
       assert {:ok, _user} = register_owner()
@@ -447,6 +527,9 @@ defmodule Jidoka.OnboardingTest do
       assert {:ok, _user} = register_owner()
       assert {:ok, %Snapshot{phase: :provisioning}} = Onboarding.snapshot()
 
+      assert {:ok, %Snapshot{connection_confirmed_at: %DateTime{}}} =
+               confirm_selected_connection()
+
       assert {:error, :rate_limited} =
                Onboarding.verify_connection(
                  available_models: fn _opts -> [model] end,
@@ -475,6 +558,9 @@ defmodule Jidoka.OnboardingTest do
       assert {:ok, _user} = register_owner()
       assert {:ok, %Snapshot{phase: :provisioning}} = Onboarding.snapshot()
 
+      assert {:ok, %Snapshot{connection_confirmed_at: %DateTime{}}} =
+               confirm_selected_connection()
+
       assert {:error, :incompatible_model} =
                Onboarding.verify_connection(
                  available_models: fn _opts -> [] end,
@@ -494,6 +580,9 @@ defmodule Jidoka.OnboardingTest do
 
       assert {:ok, %Snapshot{phase: :provisioning, connection: ^replacement}} =
                Onboarding.select_connection(replacement)
+
+      assert {:ok, %Snapshot{connection_confirmed_at: %DateTime{}}} =
+               Onboarding.confirm_connection(replacement)
 
       assert {:ok, %Snapshot{connection_verified_at: %DateTime{}}} =
                Onboarding.verify_connection(
@@ -721,8 +810,16 @@ defmodule Jidoka.OnboardingTest do
              model: model
            }),
          {:ok, _owner} <- JidokaWeb.ConnCase.register_incomplete_user(),
-         {:ok, %Snapshot{phase: :provisioning}} <- Onboarding.reconcile_owner() do
+         {:ok, %Snapshot{phase: :provisioning}} <- Onboarding.reconcile_owner(),
+         {:ok, %Snapshot{connection_confirmed_at: %DateTime{}}} <-
+           confirm_selected_connection() do
       :ok
+    end
+  end
+
+  defp confirm_selected_connection do
+    with {:ok, %Snapshot{connection: connection}} <- Onboarding.snapshot() do
+      Onboarding.confirm_connection(connection)
     end
   end
 

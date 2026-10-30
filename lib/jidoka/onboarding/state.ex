@@ -18,7 +18,9 @@ defmodule Jidoka.Onboarding.State do
       agent_name: {:varchar, 200},
       connection_source: {:varchar, 32},
       connection_provider: {:varchar, 255},
-      connection_model: {:varchar, 512}
+      connection_model: {:varchar, 512},
+      owner_name: {:varchar, 200},
+      owner_email: :citext
     )
 
     migration_defaults(
@@ -60,7 +62,9 @@ defmodule Jidoka.Onboarding.State do
       agent_name: {:varchar, 200},
       connection_source: {:varchar, 32},
       connection_provider: {:varchar, 255},
-      connection_model: {:varchar, 512}
+      connection_model: {:varchar, 512},
+      owner_name: {:varchar, 200},
+      owner_email: :citext
     )
 
     migration_defaults(
@@ -114,6 +118,37 @@ defmodule Jidoka.Onboarding.State do
       change(set_attribute(:phase, :connection_required))
     end
 
+    update :confirm_connection do
+      accept([])
+      validate(attribute_in(:phase, [:owner_required, :provisioning]))
+      validate(present([:connection_source, :connection_provider, :connection_model]))
+      validate(absent([:connection_confirmed_at, :connection_verified_at]))
+
+      change(
+        filter(
+          expr(
+            phase in [:owner_required, :provisioning] and is_nil(connection_confirmed_at) and
+              is_nil(connection_verified_at)
+          )
+        )
+      )
+
+      change(set_attribute(:connection_confirmed_at, &DateTime.utc_now/0))
+    end
+
+    update :record_owner_claim do
+      accept([:owner_name, :owner_email])
+      validate(attribute_in(:phase, [:owner_required, :provisioning]))
+      validate(present(:connection_confirmed_at))
+      validate(present([:owner_name, :owner_email]))
+
+      change(
+        filter(
+          expr(phase in [:owner_required, :provisioning] and not is_nil(connection_confirmed_at))
+        )
+      )
+    end
+
     update :select_connection do
       accept([:connection_source, :connection_provider, :connection_model])
       validate(attribute_equals(:phase, :connection_required))
@@ -126,16 +161,26 @@ defmodule Jidoka.Onboarding.State do
       accept([])
       validate(attribute_equals(:phase, :provisioning))
       validate(present([:connection_source, :connection_provider, :connection_model]))
+      validate(present(:connection_confirmed_at))
       change(filter(expr(phase == :provisioning and is_nil(connection_verified_at))))
       change(set_attribute(:connection_verified_at, &DateTime.utc_now/0))
     end
 
     update :choose_connection do
       accept([:connection_source, :connection_provider, :connection_model])
-      validate(attribute_equals(:phase, :provisioning))
+      validate(attribute_in(:phase, [:owner_required, :provisioning]))
+      validate(absent(:connection_confirmed_at))
       validate(absent(:connection_verified_at))
       validate(present([:connection_source, :connection_provider, :connection_model]))
-      change(filter(expr(phase == :provisioning and is_nil(connection_verified_at))))
+
+      change(
+        filter(
+          expr(
+            phase in [:owner_required, :provisioning] and is_nil(connection_confirmed_at) and
+              is_nil(connection_verified_at)
+          )
+        )
+      )
     end
 
     update :reset_connection do
@@ -146,6 +191,7 @@ defmodule Jidoka.Onboarding.State do
       change(set_attribute(:connection_source, nil))
       change(set_attribute(:connection_provider, nil))
       change(set_attribute(:connection_model, nil))
+      change(set_attribute(:connection_confirmed_at, nil))
       change(set_attribute(:phase, :connection_required))
     end
 
@@ -201,8 +247,20 @@ defmodule Jidoka.Onboarding.State do
       constraints(min_length: 1, max_length: 512)
     end
 
+    attribute :connection_confirmed_at, :utc_datetime_usec do
+      writable?(false)
+    end
+
     attribute :connection_verified_at, :utc_datetime_usec do
       writable?(false)
+    end
+
+    attribute :owner_name, :string do
+      constraints(min_length: 1, max_length: 200)
+    end
+
+    attribute :owner_email, :ci_string do
+      constraints(max_length: 320)
     end
 
     attribute :completed_at, :utc_datetime_usec do

@@ -57,6 +57,7 @@ config :jidoka,
   ash_domains: [
     Jidoka.Accounts.Domain,
     Jidoka.Agents.Domain,
+    Jidoka.Chat.Domain,
     Jidoka.Inference.Credentials.Domain,
     Jidoka.Ingress.Domain,
     Jidoka.Onboarding.Domain,

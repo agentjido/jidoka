@@ -10,7 +10,9 @@ end
 
 http_port = String.to_integer(System.get_env("PORT", "4000"))
 
-config :jidoka, JidokaWeb.Endpoint, http: [port: http_port]
+config :jidoka, JidokaWeb.Endpoint,
+  http: [port: http_port],
+  url: [host: "localhost", port: http_port, scheme: "http"]
 
 case {config_env(), storage.target} do
   {:dev, :server} ->

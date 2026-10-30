@@ -15,6 +15,7 @@ defmodule Jidoka.Accounts.User do
     migration_types(
       id: {:varchar, 36},
       account_slot: {:varchar, 32},
+      name: {:varchar, 200},
       email: :citext
     )
   end
@@ -26,6 +27,7 @@ defmodule Jidoka.Accounts.User do
     migration_types(
       id: {:varchar, 36},
       account_slot: {:varchar, 32},
+      name: {:varchar, 200},
       email: :citext
     )
   end
@@ -63,6 +65,14 @@ defmodule Jidoka.Accounts.User do
   actions do
     defaults([:read])
 
+    create :claim_local_owner do
+      accept([:email, :name])
+    end
+
+    update :set_name do
+      accept([:name])
+    end
+
     update :complete_onboarding do
       accept([])
       change(set_attribute(:onboarding_completed_at, &DateTime.utc_now/0))
@@ -97,8 +107,20 @@ defmodule Jidoka.Accounts.User do
       constraints(max_length: 320)
     end
 
+    attribute :name, :string do
+      public?(true)
+      constraints(min_length: 1, max_length: 200)
+    end
+
     attribute :hashed_password, :string do
       allow_nil?(false)
+
+      default(fn ->
+        secret = 32 |> :crypto.strong_rand_bytes() |> Base.url_encode64(padding: false)
+        {:ok, hash} = AshAuthentication.BcryptProvider.hash(secret)
+        hash
+      end)
+
       sensitive?(true)
     end
 

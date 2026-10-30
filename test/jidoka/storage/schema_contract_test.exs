@@ -298,6 +298,9 @@ defmodule Jidoka.Storage.SchemaContractTest do
              "jidoka_agent_schedules",
              "jidoka_agents",
              "jidoka_auth_tokens",
+             "jidoka_chat_agent_bindings",
+             "jidoka_chat_messages",
+             "jidoka_chat_rooms",
              "jidoka_ingress_credentials",
              "jidoka_ingress_inboxes",
              "jidoka_ingress_items",
@@ -370,7 +373,10 @@ defmodule Jidoka.Storage.SchemaContractTest do
                [202_610_291_936_03],
                [202_610_292_156_57],
                [202_610_292_230_45],
-               [202_610_300_029_03]
+               [202_610_300_029_03],
+               [202_610_301_433_06],
+               [202_610_301_700_01],
+               [202_610_301_800_01]
              ]
            } =
              Ecto.Adapters.SQL.query!(
@@ -387,6 +393,9 @@ defmodule Jidoka.Storage.SchemaContractTest do
              "jidoka_agent_schedules",
              "jidoka_agents",
              "jidoka_auth_tokens",
+             "jidoka_chat_agent_bindings",
+             "jidoka_chat_messages",
+             "jidoka_chat_rooms",
              "jidoka_ingress_credentials",
              "jidoka_ingress_inboxes",
              "jidoka_ingress_items",
@@ -458,7 +467,10 @@ defmodule Jidoka.Storage.SchemaContractTest do
                [202_610_291_935_46],
                [202_610_292_157_19],
                [202_610_292_230_39],
-               [202_610_300_028_46]
+               [202_610_300_028_46],
+               [202_610_301_432_50],
+               [202_610_301_700_00],
+               [202_610_301_800_00]
              ]
            } =
              Ecto.Adapters.SQL.query!(
