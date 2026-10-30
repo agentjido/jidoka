@@ -20,7 +20,7 @@
         "varchar",
         255
       ],
-      "source": "actor_id",
+      "source": "agent_id",
       "references": null,
       "allow_nil?": false,
       "primary_key?": false,
@@ -30,7 +30,7 @@
       "default": "nil",
       "size": null,
       "type": "integer",
-      "source": "actor_stream_version",
+      "source": "agent_stream_version",
       "references": null,
       "allow_nil?": false,
       "primary_key?": false,
@@ -40,7 +40,7 @@
       "default": "nil",
       "size": null,
       "type": "integer",
-      "source": "actor_definition_version",
+      "source": "agent_definition_version",
       "references": null,
       "allow_nil?": false,
       "primary_key?": false,
@@ -134,11 +134,11 @@
   "custom_indexes": [
     {
       "message": null,
-      "name": "jidoka_sessions_actor_activity_index",
+      "name": "jidoka_sessions_agent_activity_index",
       "table": null,
       "include": null,
       "fields": [
-        "actor_id",
+        "agent_id",
         "updated_at"
       ],
       "where": null,
@@ -147,12 +147,12 @@
     },
     {
       "message": null,
-      "name": "jidoka_sessions_actor_definition_index",
+      "name": "jidoka_sessions_agent_definition_index",
       "table": null,
       "include": null,
       "fields": [
-        "actor_id",
-        "actor_definition_version"
+        "agent_id",
+        "agent_definition_version"
       ],
       "where": null,
       "unique": false,

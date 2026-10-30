@@ -27,6 +27,7 @@ defmodule Jidoka.Application do
       {Task.Supervisor, name: Jidoka.RuntimeTaskSupervisor},
       Jidoka.Capabilities.Catalog,
       Jidoka.Jido,
+      Jidoka.Agents.ScheduleCoordinator,
       JidokaMCP.Supervisor,
       {Jidoka.Startup, startup_options()},
       JidokaWeb.Endpoint

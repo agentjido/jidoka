@@ -1,0 +1,1154 @@
+defmodule Jidoka.Agents.Store do
+  @moduledoc """
+  Closed persistence boundary for Agent definitions.
+
+  Ash Resources, Ash errors, Repos, and adapter details must not leave this
+  module or its backend modules.
+  """
+
+  require Ash.Query
+
+  alias Jidoka.Agents.{Agent, AgentEvent, DerivedAgent, Domain, Replay}
+  alias Jidoka.Agents.StoredAgent
+
+  @storage Application.compile_env!(:jidoka, :storage)
+  @backend if(@storage.target == :server,
+             do: Jidoka.Agents.Store.Postgres,
+             else: Jidoka.Agents.Store.Sqlite
+           )
+  @resources [AgentEvent, Agent]
+  @subject_type AgentEvent.subject_type()
+  @created AgentEvent.created_type()
+  @revised AgentEvent.revised_type()
+  @enabled AgentEvent.enabled_type()
+  @disabled AgentEvent.disabled_type()
+  @archived AgentEvent.archived_type()
+  @activation_changed AgentEvent.activation_changed_type()
+  @definition_prepared AgentEvent.definition_prepared_type()
+  @event_version AgentEvent.event_version()
+  @storage_error :agent_storage_error
+  @transaction_error_key {__MODULE__, :transaction_error}
+
+  @doc "Returns one stored Agent."
+  @spec get(String.t()) ::
+          {:ok, StoredAgent.t()} | {:error, :agent_not_found | :agent_storage_error}
+  def get(id) when is_binary(id) do
+    if valid_id?(id) do
+      case Ash.get(Agent, id, domain: Domain, authorize?: false, not_found_error?: false) do
+        {:ok, nil} -> {:error, :agent_not_found}
+        {:ok, resource} -> {:ok, StoredAgent.from_record(resource)}
+        {:error, _error} -> {:error, @storage_error}
+      end
+    else
+      {:error, :agent_not_found}
+    end
+  rescue
+    _exception -> {:error, @storage_error}
+  end
+
+  def get(_id), do: {:error, :agent_not_found}
+
+  @doc "Lists all stored Agents in identity order."
+  @spec list() :: {:ok, [StoredAgent.t()]} | {:error, :agent_storage_error}
+  def list do
+    Agent
+    |> Ash.Query.sort(:id)
+    |> read_agents()
+  end
+
+  @doc "Lists enabled stored Agents in identity order."
+  @spec enabled() :: {:ok, [StoredAgent.t()]} | {:error, :agent_storage_error}
+  def enabled do
+    Agent
+    |> Ash.Query.filter(enabled: true)
+    |> Ash.Query.sort(:id)
+    |> read_agents()
+  end
+
+  @doc "Returns the accepted definition history for one Agent."
+  @spec definition_history(String.t()) :: {:ok, [map()]} | {:error, term()}
+  def definition_history(id) when is_binary(id) do
+    if valid_id?(id) do
+      case read_definition_events(id) do
+        {:ok, []} ->
+          {:error, :agent_not_found}
+
+        {:ok, events} ->
+          definition_history_values(events)
+
+        {:error, _error} ->
+          {:error, @storage_error}
+      end
+    else
+      {:error, :agent_not_found}
+    end
+  rescue
+    _exception -> {:error, @storage_error}
+  end
+
+  def definition_history(_id), do: {:error, :agent_not_found}
+
+  @doc "Returns the complete durable event history for one Agent."
+  @spec event_history(String.t()) :: {:ok, [map()]} | {:error, term()}
+  def event_history(id) when is_binary(id) do
+    if valid_id?(id) do
+      case read_agent_events(id) do
+        {:ok, []} ->
+          {:error, :agent_not_found}
+
+        {:ok, events} ->
+          {:ok, Enum.map(events, &public_event_value/1)}
+
+        {:error, _error} ->
+          {:error, @storage_error}
+      end
+    else
+      {:error, :agent_not_found}
+    end
+  rescue
+    _exception -> {:error, @storage_error}
+  end
+
+  def event_history(_id), do: {:error, :agent_not_found}
+
+  @doc false
+  @spec with_definition_command(String.t(), keyword(), (-> result)) :: result when result: term()
+  def with_definition_command(id, opts, operation)
+      when is_binary(id) and is_list(opts) and is_function(operation, 0) do
+    if valid_id?(id) do
+      :global.trans({{__MODULE__, :definition_command, id}, self()}, operation)
+    else
+      {:error, :agent_not_found}
+    end
+  rescue
+    _exception -> {:error, @storage_error}
+  catch
+    _kind, _reason -> {:error, @storage_error}
+  end
+
+  def with_definition_command(_id, _opts, _operation), do: {:error, @storage_error}
+
+  defp read_agents(query) do
+    query
+    |> Ash.read(domain: Domain, authorize?: false)
+    |> case do
+      {:ok, resources} -> {:ok, Enum.map(resources, &StoredAgent.from_record/1)}
+      {:error, _error} -> {:error, @storage_error}
+    end
+  rescue
+    _exception -> {:error, @storage_error}
+  end
+
+  @doc "Appends an Agent created event and creates its disabled projection."
+  @spec create(DerivedAgent.t(), keyword()) :: {:ok, StoredAgent.t()} | {:error, term()}
+  def create(agent, opts \\ [])
+
+  def create(%DerivedAgent{} = agent, opts) when is_list(opts) do
+    with :ok <- valid_new_derived_agent(agent) do
+      transact(fn ->
+        with :ok <- @backend.lock_writer([agent.id]),
+             {:ok, stored} <- create_in_transaction(agent, opts) do
+          stored
+        end
+      end)
+      |> stored_result()
+    end
+  end
+
+  def create(_agent, _opts), do: {:error, {:invalid_derived_agent, :expected_derived_agent}}
+
+  @doc "Appends an Agent revised event and replaces one disabled Agent definition."
+  @spec revise(DerivedAgent.t(), keyword()) :: {:ok, StoredAgent.t()} | {:error, term()}
+  def revise(agent, opts \\ [])
+
+  def revise(%DerivedAgent{} = agent, opts) when is_list(opts) do
+    with :ok <- valid_new_derived_agent(agent) do
+      transact(fn ->
+        with :ok <- @backend.lock_writer([agent.id]),
+             {:ok, current} <- read_for_update(agent.id),
+             :ok <- expected_stream_version(current, opts),
+             {:ok, revised} <- revise_in_transaction(current, agent, opts) do
+          revised
+        end
+      end)
+      |> stored_result()
+    end
+  end
+
+  def revise(_agent, _opts), do: {:error, {:invalid_derived_agent, :expected_derived_agent}}
+
+  @doc "Restores one accepted definition as a new append-only head."
+  @spec restore(String.t(), pos_integer(), DerivedAgent.t(), keyword()) ::
+          {:ok, StoredAgent.t()} | {:error, term()}
+  def restore(id, definition_version, agent, opts \\ [])
+
+  def restore(id, definition_version, %DerivedAgent{} = agent, opts)
+      when is_binary(id) and is_integer(definition_version) and definition_version > 0 and
+             is_list(opts) do
+    with :ok <- valid_new_derived_agent(agent),
+         :ok <- matching_agent_id(id, agent.id) do
+      transact(fn ->
+        with :ok <- @backend.lock_writer([id]),
+             {:ok, current} <- read_for_update(id),
+             :ok <- expected_stream_version(current, opts),
+             {:ok, restored} <-
+               restore_in_transaction(current, definition_version, agent, opts) do
+          restored
+        end
+      end)
+      |> stored_result()
+    end
+  end
+
+  def restore(_id, _definition_version, _agent, _opts),
+    do: {:error, :invalid_agent_definition_version}
+
+  @doc false
+  @spec restore_source(String.t(), pos_integer(), keyword()) ::
+          {:ok, {StoredAgent.t(), map()}} | {:error, term()}
+  def restore_source(id, definition_version, opts \\ [])
+
+  def restore_source(id, definition_version, opts)
+      when is_binary(id) and is_integer(definition_version) and definition_version > 0 and
+             is_list(opts) do
+    transact(fn ->
+      with :ok <- @backend.lock_writer([id]),
+           {:ok, current} <- read_for_update(id),
+           :ok <- expected_stream_version(current, opts),
+           {:ok, source} <- read_definition_event(id, definition_version) do
+        {current, source.data["definition"]}
+      end
+    end)
+    |> case do
+      {:ok, {%Agent{} = current, document}} when is_map(document) ->
+        {:ok, {StoredAgent.from_record(current), document}}
+
+      {:error, _reason} = error ->
+        error
+
+      _other ->
+        {:error, @storage_error}
+    end
+  end
+
+  def restore_source(_id, _definition_version, _opts),
+    do: {:error, :invalid_agent_definition_version}
+
+  @doc "Appends an Agent enabled event once and enables the Agent projection."
+  @spec enable(String.t(), keyword()) :: {:ok, StoredAgent.t()} | {:error, term()}
+  def enable(id, opts \\ [])
+
+  def enable(id, opts) when is_binary(id) and is_list(opts) do
+    result =
+      transact(fn ->
+        with :ok <- @backend.lock_writer([id]),
+             {:ok, agent} <- read_for_update(id),
+             :ok <- expected_stream_version(agent, opts),
+             :ok <- definition_ready(agent) do
+          if agent.enabled do
+            agent
+          else
+            enable_in_transaction(agent, opts)
+          end
+        end
+      end)
+      |> stored_result()
+
+    case result do
+      {:error, :agent_storage_error} = error ->
+        case get(id) do
+          {:ok, %StoredAgent{enabled: true} = agent} -> {:ok, agent}
+          _other -> error
+        end
+
+      other ->
+        other
+    end
+  end
+
+  def enable(_id, _opts), do: {:error, :agent_not_found}
+
+  @doc "Appends an Agent disabled event once and disables the Agent projection."
+  @spec disable(String.t(), keyword()) :: {:ok, StoredAgent.t()} | {:error, term()}
+  def disable(id, opts \\ [])
+
+  def disable(id, opts) when is_binary(id) and is_list(opts) do
+    transact(fn ->
+      with :ok <- @backend.lock_writer([id]),
+           {:ok, agent} <- read_for_update(id),
+           :ok <- expected_stream_version(agent, opts) do
+        if agent.enabled do
+          disable_in_transaction(agent, opts)
+        else
+          agent
+        end
+      end
+    end)
+    |> stored_result()
+  end
+
+  def disable(_id, _opts), do: {:error, :agent_not_found}
+
+  @doc false
+  @spec set_activation(String.t(), :eager | :lazy, keyword()) ::
+          {:ok, StoredAgent.t()} | {:error, term()}
+  def set_activation(id, activation, opts \\ [])
+
+  def set_activation(id, activation, opts)
+      when is_binary(id) and activation in [:eager, :lazy] and is_list(opts) do
+    transact(fn ->
+      with :ok <- @backend.lock_writer([id]),
+           {:ok, agent} <- read_for_update(id),
+           :ok <- expected_stream_version(agent, opts),
+           :ok <- definition_ready(agent),
+           :ok <- agent_disabled(agent) do
+        if agent.activation == activation do
+          agent
+        else
+          activation_changed_in_transaction(agent, activation, opts)
+        end
+      end
+    end)
+    |> stored_result()
+  end
+
+  def set_activation(_id, _activation, _opts), do: {:error, :invalid_agent_activation}
+
+  @doc false
+  @spec definition_prepared(String.t(), pos_integer(), keyword()) ::
+          {:ok, StoredAgent.t()} | {:error, term()}
+  def definition_prepared(id, definition_version, opts \\ [])
+
+  def definition_prepared(id, definition_version, opts)
+      when is_binary(id) and is_integer(definition_version) and definition_version > 0 and
+             is_list(opts) do
+    transact(fn ->
+      with :ok <- @backend.lock_writer([id]),
+           {:ok, agent} <- read_for_update(id),
+           :ok <- expected_stream_version(agent, opts),
+           :ok <- pending_definition(agent, definition_version) do
+        definition_prepared_in_transaction(agent, opts)
+      end
+    end)
+    |> stored_result()
+  end
+
+  def definition_prepared(_id, _definition_version, _opts),
+    do: {:error, :invalid_agent_definition_version}
+
+  @doc "Appends an Agent archived event and removes its disabled projection."
+  @spec archive(String.t(), keyword()) :: :ok | {:error, term()}
+  def archive(id, opts \\ [])
+
+  def archive(id, opts) when is_binary(id) and is_list(opts) do
+    transact(fn ->
+      with :ok <- @backend.lock_writer([id]) do
+        case read_for_update_optional(id) do
+          {:ok, nil} ->
+            already_archived(id, opts)
+
+          {:ok, agent} ->
+            with :ok <- expected_stream_version(agent, opts),
+                 :ok <- definition_ready(agent),
+                 do: archive_in_transaction(agent, opts)
+
+          {:error, _reason} = error ->
+            error
+        end
+      end
+    end)
+    |> case do
+      {:ok, :ok} -> :ok
+      {:error, _reason} = error -> error
+    end
+  end
+
+  def archive(_id, _opts), do: {:error, :agent_not_found}
+
+  @doc "Creates and enables every missing Agent in one transaction."
+  @spec import_missing([DerivedAgent.t()], keyword()) :: :ok | {:error, term()}
+  def import_missing(agents, opts \\ [])
+
+  def import_missing(agents, opts) when is_list(agents) and is_list(opts) do
+    with :ok <- validate_new_derived_agents(agents) do
+      ids = agents |> Enum.map(& &1.id) |> Enum.sort()
+
+      transact(fn ->
+        with :ok <- @backend.lock_writer(ids),
+             {:ok, existing_agents} <- existing_agents(ids),
+             {:ok, existing_streams} <- existing_streams(ids),
+             :ok <- import_agents(agents, existing_agents, existing_streams, opts) do
+          :ok
+        end
+      end)
+      |> case do
+        {:ok, :ok} -> :ok
+        {:error, _reason} = error -> error
+      end
+    end
+  end
+
+  def import_missing(_agents, _opts),
+    do: {:error, {:invalid_derived_agent, :expected_derived_agent_list}}
+
+  @doc "Rebuilds the Agent projection from the complete accepted event stream."
+  @spec rebuild(keyword()) ::
+          {:ok, %{agents: non_neg_integer(), events: non_neg_integer()}} | {:error, term()}
+  def rebuild(opts \\ []) when is_list(opts) do
+    transact(fn ->
+      with :ok <- @backend.lock_rebuild(),
+           {:ok, events} <- read_events(),
+           {:ok, agents} <- replay(events),
+           :ok <- replace_projection(agents, opts) do
+        %{agents: length(agents), events: length(events)}
+      end
+    end)
+  end
+
+  @doc false
+  @spec transaction_contract() :: :ok | {:error, :agent_storage_error}
+  def transaction_contract do
+    if @backend.transaction_contract?(Agent, AgentEvent, @storage.repo),
+      do: :ok,
+      else: {:error, @storage_error}
+  end
+
+  @doc false
+  @spec audit_snapshot() :: {:ok, map()} | {:error, term()}
+  def audit_snapshot do
+    transact(fn ->
+      with :ok <- @backend.lock_rebuild(),
+           {:ok, agents} <- read_audit_agents(),
+           {:ok, events} <- read_audit_events(),
+           {:ok, replayed} <- replay(events),
+           :ok <- matching_projection(agents, replayed) do
+        %{
+          agents: agents,
+          events: Enum.map(events, &event_value/1),
+          replayed: replayed,
+          schema: %{
+            agents: resource_attributes(Agent),
+            events: resource_attributes(AgentEvent)
+          }
+        }
+      end
+    end)
+  rescue
+    _exception -> {:error, @storage_error}
+  end
+
+  defp create_in_transaction(agent, opts) do
+    attrs = agent_attributes(agent)
+
+    with {:ok, _event} <- create_event(created_event(agent)),
+         :ok <- run_step(opts, :after_event),
+         {:ok, stored} <- create_agent(attrs),
+         :ok <- run_step(opts, :after_projection) do
+      {:ok, stored}
+    end
+  end
+
+  defp revise_in_transaction(current, revised, opts) do
+    current_document = current |> StoredAgent.from_record() |> StoredAgent.document()
+
+    with {:ok, state_policy, definition_status} <- definition_transition(opts) do
+      cond do
+        current.definition_status == :reset_pending ->
+          pending_revision_retry(current, revised, state_policy, opts)
+
+        current.enabled ->
+          halt(:agent_must_be_disabled)
+
+        current_document == revised.document ->
+          {:ok, current}
+
+        true ->
+          append_revision(current, revised, state_policy, definition_status, opts)
+      end
+    end
+  end
+
+  defp restore_in_transaction(current, definition_version, restored, opts) do
+    with {:ok, state_policy, definition_status} <- definition_transition(opts) do
+      cond do
+        current.definition_status == :reset_pending ->
+          pending_revision_retry(current, restored, state_policy, opts)
+
+        current.enabled ->
+          halt(:agent_must_be_disabled)
+
+        true ->
+          with {:ok, source} <- read_definition_event(current.id, definition_version),
+               :ok <- matching_restored_document(source, restored.document) do
+            if definition_version == current.definition_version do
+              {:ok, current}
+            else
+              append_revision(
+                current,
+                restored,
+                state_policy,
+                definition_status,
+                Keyword.put(opts, :restored_from_definition_version, definition_version)
+              )
+            end
+          end
+      end
+    end
+  end
+
+  defp append_revision(current, revised, state_policy, definition_status, opts) do
+    stream_version = current.stream_version + 1
+    definition_version = current.definition_version + 1
+
+    attrs =
+      StoredAgent.revised_attributes(
+        revised.document,
+        current.activation,
+        stream_version,
+        definition_version,
+        definition_status
+      )
+
+    with {:ok, _event} <-
+           create_event(%{
+             subject_type: @subject_type,
+             subject_id: current.id,
+             subject_version: stream_version,
+             event_type: @revised,
+             event_version: @event_version,
+             data:
+               revised_event_data(
+                 revised.document,
+                 definition_version,
+                 definition_status,
+                 state_policy,
+                 opts
+               ),
+             metadata: %{}
+           }),
+         :ok <- run_step(opts, :after_event),
+         {:ok, agent} <- update_agent(current, Map.drop(attrs, [:id])),
+         :ok <- run_step(opts, :after_projection) do
+      {:ok, agent}
+    end
+  end
+
+  defp pending_revision_retry(current, revised, state_policy, opts) do
+    current_document = current |> StoredAgent.from_record() |> StoredAgent.document()
+
+    with {:ok, _expected_stream_version} <- Keyword.fetch(opts, :expected_stream_version),
+         {:ok, event} <- read_definition_event(current.id, current.definition_version),
+         true <-
+           state_policy == :reset and current_document == revised.document and
+             event.data["state_policy"] == "reset" and
+             event.data["restored_from_definition_version"] ==
+               Keyword.get(opts, :restored_from_definition_version) do
+      {:ok, current}
+    else
+      :error -> halt(:agent_definition_reset_conflict)
+      false -> halt(:agent_definition_reset_conflict)
+      {:error, _reason} = error -> error
+    end
+  end
+
+  defp enable_in_transaction(agent, opts) do
+    stream_version = agent.stream_version + 1
+
+    with {:ok, _event} <-
+           create_event(%{
+             subject_type: @subject_type,
+             subject_id: agent.id,
+             subject_version: stream_version,
+             event_type: @enabled,
+             event_version: @event_version,
+             data: %{"enabled" => true},
+             metadata: %{}
+           }),
+         :ok <- run_step(opts, :after_event),
+         {:ok, enabled} <-
+           update_agent(agent, %{enabled: true, stream_version: stream_version}),
+         :ok <- run_step(opts, :after_projection) do
+      enabled
+    end
+  end
+
+  defp disable_in_transaction(agent, opts) do
+    stream_version = agent.stream_version + 1
+
+    with {:ok, _event} <-
+           create_event(%{
+             subject_type: @subject_type,
+             subject_id: agent.id,
+             subject_version: stream_version,
+             event_type: @disabled,
+             event_version: @event_version,
+             data: %{"enabled" => false},
+             metadata: %{}
+           }),
+         :ok <- run_step(opts, :after_event),
+         {:ok, disabled} <-
+           update_agent(agent, %{enabled: false, stream_version: stream_version}),
+         :ok <- run_step(opts, :after_projection) do
+      disabled
+    end
+  end
+
+  defp activation_changed_in_transaction(agent, activation, opts) do
+    stream_version = agent.stream_version + 1
+
+    with {:ok, _event} <-
+           create_event(%{
+             subject_type: @subject_type,
+             subject_id: agent.id,
+             subject_version: stream_version,
+             event_type: @activation_changed,
+             event_version: @event_version,
+             data: %{"activation" => Atom.to_string(activation)},
+             metadata: %{}
+           }),
+         :ok <- run_step(opts, :after_event),
+         {:ok, changed} <-
+           update_agent(agent, %{activation: activation, stream_version: stream_version}),
+         :ok <- run_step(opts, :after_projection) do
+      changed
+    end
+  end
+
+  defp definition_prepared_in_transaction(agent, opts) do
+    stream_version = agent.stream_version + 1
+
+    with {:ok, _event} <-
+           create_event(%{
+             subject_type: @subject_type,
+             subject_id: agent.id,
+             subject_version: stream_version,
+             event_type: @definition_prepared,
+             event_version: @event_version,
+             data: %{
+               "definition_version" => agent.definition_version,
+               "definition_status" => "ready"
+             },
+             metadata: %{}
+           }),
+         :ok <- run_step(opts, :after_event),
+         {:ok, prepared} <-
+           update_agent(agent, %{definition_status: :ready, stream_version: stream_version}),
+         :ok <- run_step(opts, :after_projection) do
+      prepared
+    end
+  end
+
+  defp archive_in_transaction(%Agent{enabled: true}, _opts), do: halt(:agent_must_be_disabled)
+
+  defp archive_in_transaction(agent, opts) do
+    stream_version = agent.stream_version + 1
+
+    with {:ok, _event} <-
+           create_event(%{
+             subject_type: @subject_type,
+             subject_id: agent.id,
+             subject_version: stream_version,
+             event_type: @archived,
+             event_version: @event_version,
+             data: %{"archived" => true},
+             metadata: %{}
+           }),
+         :ok <- run_step(opts, :after_event),
+         :ok <- Ash.destroy(agent, domain: Domain, authorize?: false),
+         :ok <- run_step(opts, :after_projection) do
+      :ok
+    end
+  end
+
+  defp created_event(agent) do
+    %{
+      subject_type: @subject_type,
+      subject_id: agent.id,
+      subject_version: 1,
+      event_type: @created,
+      event_version: @event_version,
+      data: %{
+        "definition" => agent.document,
+        "definition_version" => 1,
+        "definition_status" => "ready",
+        "enabled" => false,
+        "activation" => Atom.to_string(agent.activation)
+      },
+      metadata: %{}
+    }
+  end
+
+  defp agent_attributes(agent) do
+    StoredAgent.attributes_from_document(agent.document, agent.activation)
+  end
+
+  defp create_event(attrs) do
+    AgentEvent
+    |> Ash.Changeset.for_create(:create, attrs)
+    |> Ash.create(domain: Domain, authorize?: false)
+  end
+
+  defp create_agent(attrs) do
+    Agent
+    |> Ash.Changeset.for_create(:create, attrs)
+    |> Ash.create(domain: Domain, authorize?: false)
+  end
+
+  defp create_replayed_agent(%StoredAgent{} = agent) do
+    changeset =
+      Agent
+      |> Ash.Changeset.for_create(
+        :create,
+        StoredAgent.canonical(agent)
+      )
+      |> Ash.Changeset.force_change_attribute(:inserted_at, agent.inserted_at)
+      |> Ash.Changeset.force_change_attribute(:updated_at, agent.updated_at)
+
+    Ash.create(changeset, domain: Domain, authorize?: false)
+  end
+
+  defp update_agent(agent, attrs) do
+    agent
+    |> Ash.Changeset.for_update(:update, attrs)
+    |> Ash.update(domain: Domain, authorize?: false)
+  end
+
+  defp read_for_update(id) do
+    case read_for_update_optional(id) do
+      {:ok, nil} -> halt(:agent_not_found)
+      {:ok, agent} -> {:ok, agent}
+      {:error, _error} = error -> error
+    end
+  end
+
+  defp read_for_update_optional(id) do
+    Ash.get(
+      Agent,
+      id,
+      [domain: Domain, authorize?: false, not_found_error?: false] ++
+        @backend.read_lock_options()
+    )
+  end
+
+  defp already_archived(id, opts) do
+    AgentEvent
+    |> Ash.Query.filter(subject_type: @subject_type, subject_id: id, event_type: @archived)
+    |> Ash.read(domain: Domain, authorize?: false)
+    |> case do
+      {:ok, [%AgentEvent{} = event | _events]} -> expected_archived_version(event, opts)
+      {:ok, []} -> halt(:agent_not_found)
+      {:error, _error} = error -> error
+    end
+  end
+
+  defp expected_archived_version(event, opts) do
+    case Keyword.fetch(opts, :expected_stream_version) do
+      :error ->
+        :ok
+
+      {:ok, expected} when expected + 1 == event.subject_version ->
+        :ok
+
+      {:ok, expected} ->
+        halt({:agent_stream_version_conflict, event.subject_id, expected, event.subject_version})
+    end
+  end
+
+  defp existing_agents([]), do: {:ok, %{}}
+
+  defp existing_agents(ids) do
+    Agent
+    |> Ash.Query.filter(id in ^ids)
+    |> Ash.read(domain: Domain, authorize?: false)
+    |> case do
+      {:ok, agents} -> {:ok, Map.new(agents, &{&1.id, &1})}
+      {:error, _error} = error -> error
+    end
+  end
+
+  defp existing_streams([]), do: {:ok, %{}}
+
+  defp existing_streams(ids) do
+    AgentEvent
+    |> Ash.Query.filter(subject_type == ^@subject_type and subject_id in ^ids)
+    |> Ash.Query.sort([:subject_id, :subject_version, :id])
+    |> Ash.read(domain: Domain, authorize?: false)
+    |> case do
+      {:ok, events} ->
+        {:ok, Map.new(events, &{&1.subject_id, &1.event_type})}
+
+      {:error, _error} = error ->
+        error
+    end
+  end
+
+  defp import_agents(agents, existing_agents, existing_streams, opts) do
+    Enum.reduce_while(agents, :ok, fn agent, :ok ->
+      case Map.get(existing_agents, agent.id) do
+        %Agent{definition_status: :reset_pending} ->
+          {:halt, halt({:agent_import_failed, agent.id, :agent_definition_pending})}
+
+        %Agent{} ->
+          {:cont, :ok}
+
+        nil ->
+          case Map.get(existing_streams, agent.id) do
+            nil ->
+              case create_and_enable_in_transaction(agent, opts) do
+                {:ok, _agent} -> {:cont, :ok}
+                {:error, reason} -> {:halt, halt({:agent_import_failed, agent.id, reason})}
+              end
+
+            @archived ->
+              {:cont, :ok}
+
+            _event_type ->
+              {:halt, halt({:agent_import_failed, agent.id, :agent_projection_missing})}
+          end
+      end
+    end)
+  end
+
+  defp create_and_enable_in_transaction(derived, opts) do
+    with {:ok, agent} <- create_in_transaction(derived, opts) do
+      case enable_in_transaction(agent, opts) do
+        %Agent{} = enabled -> {:ok, enabled}
+        {:error, _reason} = error -> error
+      end
+    end
+  end
+
+  defp read_events do
+    AgentEvent
+    |> Ash.Query.filter(subject_type: @subject_type)
+    |> Ash.Query.sort([:subject_id, :subject_version, :id])
+    |> Ash.read(domain: Domain, authorize?: false)
+  end
+
+  defp read_definition_events(id) do
+    AgentEvent
+    |> Ash.Query.filter(
+      subject_type: @subject_type,
+      subject_id: id,
+      event_type: [in: [@created, @revised]]
+    )
+    |> Ash.Query.sort([:subject_version, :id])
+    |> Ash.read(domain: Domain, authorize?: false)
+  end
+
+  defp read_agent_events(id) do
+    AgentEvent
+    |> Ash.Query.filter(subject_type: @subject_type, subject_id: id)
+    |> Ash.Query.sort([:subject_version, :id])
+    |> Ash.read(domain: Domain, authorize?: false)
+  end
+
+  defp read_definition_event(id, definition_version) do
+    case read_definition_events(id) do
+      {:ok, events} ->
+        case Enum.find(events, &(&1.data["definition_version"] == definition_version)) do
+          nil -> halt({:agent_definition_not_found, id, definition_version})
+          event -> {:ok, event}
+        end
+
+      {:error, error} ->
+        halt(normalize_error(error))
+    end
+  end
+
+  defp definition_history_values(events) do
+    events
+    |> Enum.reduce_while({:ok, [], 0, 0}, fn event, {:ok, values, last_definition, last_stream} ->
+      case definition_history_value(event, last_definition, last_stream) do
+        {:ok, value} ->
+          {:cont, {:ok, [value | values], value.definition_version, value.stream_version}}
+
+        {:error, reason} ->
+          {:halt, {:error, reason}}
+      end
+    end)
+    |> case do
+      {:ok, values, _definition_version, _stream_version} -> {:ok, Enum.reverse(values)}
+      {:error, _reason} = error -> error
+    end
+  end
+
+  defp definition_history_value(
+         %AgentEvent{
+           subject_version: 1,
+           event_type: @created,
+           data: %{"definition" => document, "definition_version" => 1},
+           inserted_at: created_at
+         },
+         0,
+         0
+       )
+       when is_map(document) do
+    {:ok,
+     %{
+       definition_version: 1,
+       stream_version: 1,
+       document: document,
+       created_at: created_at
+     }}
+  end
+
+  defp definition_history_value(
+         %AgentEvent{
+           subject_version: stream_version,
+           event_type: @revised,
+           data:
+             %{
+               "definition" => document,
+               "definition_version" => definition_version,
+               "state_policy" => state_policy
+             } = data,
+           inserted_at: created_at
+         },
+         last_definition,
+         last_stream
+       )
+       when is_map(document) and definition_version == last_definition + 1 and
+              stream_version > last_stream and state_policy in ["preserve", "reset"] do
+    value = %{
+      definition_version: definition_version,
+      stream_version: stream_version,
+      document: document,
+      created_at: created_at,
+      state_policy: String.to_existing_atom(state_policy)
+    }
+
+    case Map.get(data, "restored_from_definition_version") do
+      nil ->
+        {:ok, value}
+
+      restored_from
+      when is_integer(restored_from) and restored_from > 0 and
+             restored_from < definition_version ->
+        {:ok, Map.put(value, :restored_from_definition_version, restored_from)}
+
+      _invalid ->
+        {:error, :invalid_agent_definition_history}
+    end
+  end
+
+  defp definition_history_value(_event, _last_definition, _last_stream),
+    do: {:error, :invalid_agent_definition_history}
+
+  defp read_audit_agents do
+    case Agent |> Ash.Query.sort(:id) |> read_agents() do
+      {:ok, agents} -> {:ok, agents}
+      {:error, reason} -> halt(reason)
+    end
+  end
+
+  defp read_audit_events do
+    case read_events() do
+      {:ok, events} -> {:ok, events}
+      {:error, reason} -> halt(normalize_error(reason))
+    end
+  end
+
+  defp replay(events) do
+    case Replay.replay(events) do
+      {:ok, agents} -> {:ok, agents}
+      {:error, reason} -> halt(reason)
+    end
+  end
+
+  defp matching_projection(agents, replayed) do
+    live = Enum.map(agents, &StoredAgent.canonical/1)
+    rebuilt = Enum.map(replayed, &StoredAgent.canonical/1)
+
+    if live == rebuilt, do: :ok, else: halt(:agent_projection_mismatch)
+  end
+
+  defp event_value(event) do
+    Map.take(event, [
+      :id,
+      :subject_type,
+      :subject_id,
+      :subject_version,
+      :event_type,
+      :event_version,
+      :data,
+      :metadata,
+      :inserted_at
+    ])
+  end
+
+  defp public_event_value(event) do
+    %{
+      stream_version: event.subject_version,
+      event_type: event.event_type,
+      event_version: event.event_version,
+      data: event.data,
+      metadata: event.metadata,
+      occurred_at: event.inserted_at
+    }
+  end
+
+  defp resource_attributes(resource) do
+    resource
+    |> Ash.Resource.Info.attributes()
+    |> Enum.map(&{&1.name, &1.type, &1.allow_nil?})
+    |> Enum.sort()
+  end
+
+  defp replace_projection(agents, opts) do
+    with {:ok, current} <- Ash.read(Agent, domain: Domain, authorize?: false),
+         :ok <- destroy_agents(current),
+         :ok <- run_step(opts, :after_projection_delete),
+         :ok <- insert_agents(agents),
+         :ok <- run_step(opts, :after_projection) do
+      :ok
+    end
+  end
+
+  defp destroy_agents(agents) do
+    Enum.reduce_while(agents, :ok, fn agent, :ok ->
+      case Ash.destroy(agent, domain: Domain, authorize?: false) do
+        :ok -> {:cont, :ok}
+        {:error, _reason} = error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp insert_agents(agents) do
+    Enum.reduce_while(agents, :ok, fn agent, :ok ->
+      case create_replayed_agent(agent) do
+        {:ok, _resource} -> {:cont, :ok}
+        {:error, _reason} = error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp transact(fun) do
+    Process.delete(@transaction_error_key)
+
+    result = Ash.transact(@resources, fun, timeout: 15_000)
+    original_error = Process.delete(@transaction_error_key)
+
+    case result do
+      {:ok, value} -> {:ok, value}
+      {:error, _error} when not is_nil(original_error) -> {:error, original_error}
+      {:error, error} -> {:error, normalize_error(error)}
+    end
+  after
+    Process.delete(@transaction_error_key)
+  end
+
+  defp halt(reason) do
+    Process.put(@transaction_error_key, reason)
+    {:error, reason}
+  end
+
+  defp run_step(opts, step) do
+    case Keyword.get(opts, :on_step) do
+      nil ->
+        :ok
+
+      callback when is_function(callback, 1) ->
+        case callback.(step) do
+          :ok -> :ok
+          {:error, reason} -> halt(reason)
+          other -> halt({:invalid_store_step_result, step, other})
+        end
+    end
+  end
+
+  defp expected_stream_version(agent, opts) do
+    case Keyword.fetch(opts, :expected_stream_version) do
+      :error ->
+        :ok
+
+      {:ok, expected} when expected == agent.stream_version ->
+        :ok
+
+      {:ok, expected} ->
+        halt({:agent_stream_version_conflict, agent.id, expected, agent.stream_version})
+    end
+  end
+
+  defp definition_ready(%{definition_status: :ready}), do: :ok
+  defp definition_ready(_agent), do: halt(:agent_definition_pending)
+
+  defp agent_disabled(%{enabled: false}), do: :ok
+  defp agent_disabled(_agent), do: halt(:agent_must_be_disabled)
+
+  defp pending_definition(
+         %{
+           enabled: false,
+           definition_status: :reset_pending,
+           definition_version: definition_version
+         },
+         definition_version
+       ),
+       do: :ok
+
+  defp pending_definition(%{definition_status: :reset_pending}, _version),
+    do: halt(:agent_definition_version_conflict)
+
+  defp pending_definition(_agent, _version), do: halt(:agent_definition_not_pending)
+
+  defp definition_transition(opts) do
+    case Keyword.get(opts, :state_policy, :preserve) do
+      :preserve -> {:ok, :preserve, :ready}
+      :reset -> {:ok, :reset, :reset_pending}
+      policy -> halt({:unsupported_agent_state_policy, policy})
+    end
+  end
+
+  defp matching_agent_id(id, id), do: :ok
+  defp matching_agent_id(_expected, _actual), do: {:error, :agent_identity_mismatch}
+
+  defp matching_restored_document(%AgentEvent{data: %{"definition" => document}}, document),
+    do: :ok
+
+  defp matching_restored_document(_event, _document),
+    do: halt(:agent_definition_restore_conflict)
+
+  defp revised_event_data(document, definition_version, definition_status, state_policy, opts) do
+    %{
+      "definition" => document,
+      "definition_version" => definition_version,
+      "definition_status" => Atom.to_string(definition_status),
+      "state_policy" => Atom.to_string(state_policy)
+    }
+    |> maybe_put_event_value(
+      "restored_from_definition_version",
+      Keyword.get(opts, :restored_from_definition_version)
+    )
+  end
+
+  defp maybe_put_event_value(data, _key, nil), do: data
+  defp maybe_put_event_value(data, key, value), do: Map.put(data, key, value)
+
+  defp stored_result({:ok, %Agent{} = resource}),
+    do: {:ok, StoredAgent.from_record(resource)}
+
+  defp stored_result({:error, _reason} = error), do: error
+
+  defp normalize_error(error) do
+    if Ash.Error.ash_error?(error), do: @storage_error, else: error
+  end
+
+  defp validate_new_derived_agents(agents) do
+    Enum.reduce_while(agents, :ok, fn agent, :ok ->
+      case valid_new_derived_agent(agent) do
+        :ok -> {:cont, :ok}
+        {:error, _reason} = error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp valid_new_derived_agent(agent) do
+    with :ok <- DerivedAgent.validate(agent) do
+      if agent.enabled,
+        do: {:error, {:invalid_derived_agent, :store_requires_disabled_agent}},
+        else: :ok
+    end
+  end
+
+  defp valid_id?(id), do: byte_size(id) <= 64 and Regex.match?(~r/^[a-z][a-z0-9_-]*$/, id)
+end

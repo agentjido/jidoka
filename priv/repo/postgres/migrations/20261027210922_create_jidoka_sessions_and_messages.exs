@@ -4,7 +4,7 @@ defmodule Jidoka.Repo.Postgres.Migrations.CreateJidokaSessionsAndMessages do
   def up do
     create table(:jidoka_sessions, primary_key: false) do
       add :id, :string, primary_key: true
-      add :actor_id, :string, null: false
+      add :agent_id, :string, null: false
       add :title, :text, null: false, default: "New conversation"
       add :status, :string, null: false, default: "open"
       add :metadata, :map, null: false, default: %{}
@@ -13,8 +13,8 @@ defmodule Jidoka.Repo.Postgres.Migrations.CreateJidokaSessionsAndMessages do
       timestamps(type: :utc_datetime_usec)
     end
 
-    create index(:jidoka_sessions, [:actor_id, :updated_at],
-             name: :jidoka_sessions_actor_activity_index
+    create index(:jidoka_sessions, [:agent_id, :updated_at],
+             name: :jidoka_sessions_agent_activity_index
            )
 
     create constraint(:jidoka_sessions, :jidoka_sessions_status,

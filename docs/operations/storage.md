@@ -14,14 +14,14 @@ default supports a checkout that can run without PostgreSQL. Set
 set `MIX_TARGET` to `server` or `desktop`.
 
 The build target is fixed in the release. Release commands find the one
-packaged release executable. The default Desktop home is `~/.jido`. Actor
+packaged release executable. The default Desktop home is `~/.jido`. Agent
 definitions and events use Ash. Jido checkpoint bytes use the official AshJido
 persistence adapter against the same selected Repo.
 
 Jido owns checkpoint keys, bytes, formats, revisions, validation, replacement,
-and compare-and-swap writes. Jidoka owns Actor documents, Actor events, and the
+and compare-and-swap writes. Jidoka owns Agent documents, Agent events, and the
 durable definition workflow status. Jidoka does not decode or change Jido
-checkpoint records. A storage operator must not use Actor rows to infer or
+checkpoint records. A storage operator must not use Agent rows to infer or
 replace checkpoint state.
 
 ## Schema authority
@@ -29,61 +29,102 @@ replace checkpoint state.
 The current schema is a clean break for an unreleased product. A valid database
 has these durable tables:
 
-- `jidoka_actors`
-- `jidoka_actor_events`
+- `jidoka_agents`
+- `jidoka_agent_events`
+- `jidoka_agent_schedules`
 - `jidoka_sessions`
 - `jidoka_messages`
+- `jidoka_inboxes`
+- `jidoka_inbox_items`
+- `jidoka_inbox_credentials`
+- `jidoka_inbox_lifecycle_entries`
 - `jido_persistence_records`
 
-The product does not support the old Agent-named product tables or an earlier
-Actor table layout. Do not start this version with an old Actor database. Do
-not restore a backup that lacks `stream_version`, `definition_version`, or
-`definition_status`. Apply all packaged migrations before startup. Schema
-checks fail closed when a completed migration set does not match the current
-catalog.
+The product does not support a prior table layout. Do not start this version
+with an old development database. Do not restore a backup that lacks
+`stream_version`, `definition_version`, or `definition_status`. Apply all
+packaged migrations before startup. Schema checks fail closed when a completed
+migration set does not match the current catalog.
 
 The data has three authorities:
 
-- Stored data is the canonical Actor document, stream version, definition
+- Stored data is the canonical Agent document, stream version, definition
   version, definition status, enabled intent, and activation intent in the
-  Actor tables.
+  Agent tables.
 - Derived data is the rebuildable public contract, operations, Jido definition,
   and initial runtime state. It has no table.
 - Runtime data is the observed Jido Agent pool membership, process state, user
   state, errors, and checkpoints. Jido owns it.
-- Session data stores one Actor identity, the Actor stream version at Session
+- Session data stores one Agent identity, the Agent stream version at Session
   creation, the owning Agent definition version, the open or closed boundary,
   and ordered Messages.
+- Inbox data stores complete Signal envelopes, per-Agent consumption leases,
+  hashed ingress credentials, and append-only item lifecycle entries.
+- Schedule data stores delayed and recurring occurrence times, generations,
+  delivery leases, and acknowledgement results for one Agent.
+
+## Agent Schedule boundary
+
+One schedule row belongs to one stable Agent ID. Jido Scheduler owns cron
+rules, generations, and occurrence IDs. Jidoka stores the next UTC occurrence,
+leases due work, and delivers the Signal through `Jidoka.Agents.deliver/3`.
+Successful delivery advances a recurring schedule or removes a delayed
+schedule. Failed delivery releases the lease without advancing the occurrence.
+An expired lease retries the same occurrence.
+
+Hibernate and Thaw do not change schedule rows. A disabled or reset-pending
+Agent does not wake. Enable applies the configured `:fire_once` or `:skip`
+misfire policy. Definition reset reconciles recurring Scheduler state. Archive
+deletes all schedule rows for the Agent.
+
+## Agent Inbox boundary
+
+An Inbox row uses the Agent ID as its primary key. Inbox Item identity
+is unique for one Agent, Signal source, and Signal ID. The item keeps
+the complete structured CloudEvent map. Do not store an ingress token in an
+item, lifecycle entry, log, or audit result.
+
+The current item and lease fields on the Inbox row serialize consumption for
+one Agent. PostgreSQL uses row locks and `SKIP LOCKED`. Desktop uses
+its single database writer. An expired lease returns the item to `available`.
+A completed item remains available for operations and audit until a future
+retention policy removes it. No automatic consumer or wake coordinator is part
+of this storage change.
+
+The Inbox does not have a database foreign key to `jidoka_agents`. That table
+is a rebuildable Agent projection. A projection rebuild must not
+delete buffered Signals. The Agent archive command explicitly deletes
+its Inbox and the Inbox child rows.
 
 The version fields are not interchangeable:
 
-- `stream_version` is the Actor event sequence and the value for
+- `stream_version` is the Agent event sequence and the value for
   `expected_stream_version` checks.
-- `definition_version` is the canonical Actor document sequence.
-- The Actor document `"version"` selects its JSON format.
-- Actor event `event_version` selects the event payload format. Event
+- `definition_version` is the canonical Agent document sequence.
+- The Agent document `"version"` selects its JSON format.
+- Agent event `event_version` selects the event payload format. Event
   `subject_version` stores the stream position.
 - Jido Agent `vsn`, nested checkpoint `version`, outer persistence record
-  `format`, and persistence `revision` are Jido values. They are not Actor
+  `format`, and persistence `revision` are Jido values. They are not Agent
   versions.
 
-The audit reports Actor, event, and checkpoint counts and digests. It never
-reports Actor documents, credentials, or checkpoint bytes.
+The audit reports Agent, event, and checkpoint counts and digests. It never
+reports Agent documents, credentials, or checkpoint bytes.
 
 ## Session definition boundary
 
-Each new Session stores `actor_id`, `actor_stream_version`, and
-`actor_definition_version`. The stream version is the exact Actor head at
+Each new Session stores `agent_id`, `agent_stream_version`, and
+`agent_definition_version`. The stream version is the exact Agent head at
 Session creation. The definition version is the durable conversation boundary.
-Lifecycle events can increase the Actor stream version without invalidating the
+Lifecycle events can increase the Agent stream version without invalidating the
 Session. A definition revision or restore changes the definition version and
 prevents a later message from using the old Session with the new Agent.
 
 `closed_at` is null only for an open Session. `close_session/1` records one
 terminal time and is idempotent. Messages keep their foreign key to the Session
 and are deleted only when the Session is deleted. Sessions do not use a foreign
-key to the active Actor projection because projection rebuild and Actor archive
-can remove and recreate that row. The Actor event history remains the durable
+key to the active Agent projection because projection rebuild and Agent archive
+can remove and recreate that row. The Agent event history remains the durable
 source for the recorded versions.
 
 ## Server fresh install
@@ -91,12 +132,12 @@ source for the recorded versions.
 Use this order:
 
 1. Build the Server artifact with `MIX_TARGET=server MIX_ENV=prod`.
-2. Select a new, empty PostgreSQL database. Do not reuse a database that has an
-   old Agent schema or an earlier Actor schema.
+2. Select a new, empty PostgreSQL database. Do not reuse a database that has a
+   prior product schema.
 3. Run `bin/migrate`.
 4. Run `bin/schema_check`.
 5. Start the Server release.
-6. Create and start one Actor through the public API.
+6. Create and start one Agent through the public API.
 7. Run `bin/audit`. Save the redacted JSON output.
 
 For local development, use a new `JIDOKA_DATABASE` value. If you choose to
@@ -120,39 +161,38 @@ it holds the only Repo connection, and validates the backup with a separate
 read-only connection. It then applies the migration. It never overwrites an
 earlier backup.
 
-An existing Desktop database with old Agent tables is not valid for this
-version. An earlier Actor database is also not valid when it lacks the current
-version and definition status fields. Stop Jidoka and save any data that you
-need. Then remove the old `$JIDO_HOME/state/jidoka.sqlite3` file and its `-wal`
-and `-shm` sidecar files. Also remove any `-tshm` or `.db-log` file, or select a
-new `JIDO_HOME`. Start `bin/desktop` to create the final Actor schema.
+An existing Desktop database with a prior table layout is not valid for this
+version. Stop Jidoka and save any data that you need. Then remove the old
+`$JIDO_HOME/state/jidoka.sqlite3` file and its `-wal` and `-shm` sidecar files.
+Also remove any `-tshm` or `.db-log` file, or select a new `JIDO_HOME`. Start
+`bin/desktop` to create the final Agent schema.
 
 ## Definition reset recovery
 
-A reset revision or restore first saves the new Actor definition with
-`definition_status: :reset_pending`. The Actor is disabled and unavailable in
+A reset revision or restore first saves the new Agent definition with
+`definition_status: :reset_pending`. The Agent is disabled and unavailable in
 this state. Jido then replaces its own inactive checkpoint. Jidoka finally
-saves `actor.definition_prepared` and changes the definition status to
+saves `agent.definition_prepared` and changes the definition status to
 `:ready`.
 
-If the command returns `actor_definition_reset_pending`, record the returned
-Actor ID, current `stream_version`, and reason. Keep Jidoka and the checkpoint
+If the command returns `agent_definition_reset_pending`, record the returned
+Agent ID, current `stream_version`, and reason. Keep Jidoka and the checkpoint
 store available. Retry the same definition command with `state_policy: :reset`
 and the returned value as `expected_stream_version`. A retry can safely repeat
-checkpoint replacement or only finish the Actor event. Do not enable, revise
+checkpoint replacement or only finish the Agent event. Do not enable, revise
 to a different document, change activation, archive, or edit checkpoint bytes
 while the definition is pending.
 
 ## Runtime hibernation
 
-Hibernate checkpoints and stops an enabled Actor in the Agent pool. Thaw or an
-Actor call restores it. Hibernate and Thaw do not change Actor events,
+Hibernate checkpoints and stops an enabled Agent in the Agent pool. Thaw or an
+Agent call restores it. Hibernate and Thaw do not change Agent events,
 `stream_version`, or `definition_version`.
 
 There is no separate runtime target or hibernation marker. When an enabled
-Actor has a checkpoint but no live pool registration, Runtime reports it as
-hibernated. Reconciliation starts eager Actors and leaves lazy Actors inactive.
-Do not use a backup or audit result as proof that an Actor is currently
+Agent has a checkpoint but no live pool registration, Runtime reports it as
+hibernated. Reconciliation starts eager Agents and leaves lazy Agents inactive.
+Do not use a backup or audit result as proof that an Agent is currently
 hibernated.
 
 Create an additional backup while Jidoka is stopped:
@@ -188,11 +228,11 @@ Record these values for a qualified release:
 - Compiled target.
 - Backup identity, digest, and isolated restore result.
 - Migration versions and schema fingerprint.
-- Actor, event, and checkpoint counts.
-- Actor, event, replay, and exact checkpoint-field digests.
-- Runtime readiness and enabled-Actor count.
+- Agent, event, and checkpoint counts.
+- Agent, event, replay, and exact checkpoint-field digests.
+- Runtime readiness and enabled-Agent count.
 
 For Desktop, also record the canonical data root, source integrity, backup path,
 proof that the application and Repo were stopped for restore, the staged restore
 result, and the restart result.
-Do not put credentials, Actor documents, or checkpoint bytes in evidence.
+Do not put credentials, Agent documents, or checkpoint bytes in evidence.

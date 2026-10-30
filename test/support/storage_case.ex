@@ -69,12 +69,17 @@ defmodule Jidoka.StorageCase do
           "jidoka_auth_tokens",
           "jidoka_users",
           "jidoka_settings",
+          "jidoka_agent_schedules",
+          "jidoka_inbox_lifecycle_entries",
+          "jidoka_inbox_credentials",
+          "jidoka_inbox_items",
+          "jidoka_inboxes",
           "jidoka_messages",
           "jidoka_sessions",
           "jidoka_onboarding_states",
           "jidoka_provider_credentials",
-          "jidoka_actor_events",
-          "jidoka_actors",
+          "jidoka_agent_events",
+          "jidoka_agents",
           "jido_persistence_records"
         ] do
       Ecto.Adapters.SQL.query!(repo, "DELETE FROM #{table}", [])

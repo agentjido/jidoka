@@ -7,20 +7,24 @@ defmodule Jidoka.Release.Migrator do
   """
 
   alias Jidoka.Release.{Backup, Schema}
-  alias Jidoka.Actors.Store
+  alias Jidoka.Agents.Store
 
-  @actor_query "SELECT id, name, description, definition, initial_state, enabled, activation, stream_version, definition_version, definition_status, inserted_at, updated_at FROM jidoka_actors WHERE 1 = 0"
+  @agent_query "SELECT id, name, description, definition, initial_state, enabled, activation, stream_version, definition_version, definition_status, inserted_at, updated_at FROM jidoka_agents WHERE 1 = 0"
   @required_queries [
-    @actor_query,
+    @agent_query,
     "SELECT jti, subject, expires_at, purpose, extra_data, created_at, updated_at FROM jidoka_auth_tokens WHERE 1 = 0",
-    "SELECT id, subject_type, subject_id, subject_version, event_type, event_version, data, metadata, inserted_at FROM jidoka_actor_events WHERE 1 = 0",
+    "SELECT id, subject_type, subject_id, subject_version, event_type, event_version, data, metadata, inserted_at FROM jidoka_agent_events WHERE 1 = 0",
+    "SELECT id, agent_id, token_hash, token_prefix, last_used_at, revoked_at, inserted_at, updated_at FROM jidoka_inbox_credentials WHERE 1 = 0",
+    "SELECT id, agent_id, signal_id, signal_source, signal_type, signal_subject, envelope, state, attempt_count, available_at, claim_id, claimed_until, failure_code, failure_details, received_at, completed_at, inserted_at, updated_at FROM jidoka_inbox_items WHERE 1 = 0",
+    "SELECT id, item_id, transition, from_state, to_state, reason, metadata, inserted_at FROM jidoka_inbox_lifecycle_entries WHERE 1 = 0",
+    "SELECT agent_id, status, current_item_id, lease_expires_at, last_received_at, last_delivered_at, inserted_at, updated_at FROM jidoka_inboxes WHERE 1 = 0",
     "SELECT id, phase, agent_name, started_at, scan_completed_at, connection_source, connection_provider, connection_model, connection_verified_at, completed_at, inserted_at, updated_at FROM jidoka_onboarding_states WHERE 1 = 0",
     "SELECT provider, encrypted_api_key, inserted_at, updated_at FROM jidoka_provider_credentials WHERE 1 = 0",
     "SELECT id, scope_type, scope_id, key, value, schema_version, updated_by, inserted_at, updated_at FROM jidoka_settings WHERE 1 = 0",
     "SELECT id, account_slot, email, hashed_password, onboarding_completed_at, inserted_at, updated_at FROM jidoka_users WHERE 1 = 0",
     "SELECT key, value, write_token FROM jido_persistence_records WHERE 1 = 0"
   ]
-  @legacy_actor_query "SELECT id, version FROM jidoka_actors WHERE 1 = 0"
+  @legacy_agent_query "SELECT id, version FROM jidoka_agents WHERE 1 = 0"
 
   defmodule Error do
     @moduledoc false
@@ -184,7 +188,7 @@ defmodule Jidoka.Release.Migrator do
   defp existing_desktop_schema?(repo) do
     case Ecto.Adapters.SQL.query(
            repo,
-           "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'jidoka_actors'",
+           "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'jidoka_agents'",
            []
          ) do
       {:ok, %{rows: [[1]]}} -> true
@@ -236,8 +240,8 @@ defmodule Jidoka.Release.Migrator do
         {:ok, _result} ->
           {:cont, :ok}
 
-        {:error, _reason} when statement == @actor_query ->
-          {:halt, missing_actor_schema(repo, query)}
+        {:error, _reason} when statement == @agent_query ->
+          {:halt, missing_agent_schema(repo, query)}
 
         {:error, _reason} ->
           {:halt, {:error, {:schema_check_failed, :required_tables}}}
@@ -245,8 +249,8 @@ defmodule Jidoka.Release.Migrator do
     end)
   end
 
-  defp missing_actor_schema(repo, query) do
-    case query.(repo, @legacy_actor_query, []) do
+  defp missing_agent_schema(repo, query) do
+    case query.(repo, @legacy_agent_query, []) do
       {:ok, _result} -> {:error, {:schema_check_failed, :reset_required}}
       {:error, _reason} -> {:error, {:schema_check_failed, :required_tables}}
     end

@@ -2,9 +2,9 @@ defmodule Jidoka.Release.BackupTest do
   use Jidoka.StorageCase, async: false
 
   if Application.compile_env!(:jidoka, :storage).target == :desktop do
-    alias Jidoka.Actors
+    alias Jidoka.Agents
     alias Jidoka.Release.Backup
-    alias JidokaTest.ActorDocuments
+    alias JidokaTest.AgentDocuments
 
     defmodule EncryptedRepo do
       use Ecto.Repo,
@@ -26,7 +26,7 @@ defmodule Jidoka.Release.BackupTest do
     end
 
     test "a Turso checkpoint publishes a separately validated backup", %{root: root} do
-      assert {:ok, _actor} = Actors.create(ActorDocuments.greeter("backup-actor", "Backup"))
+      assert {:ok, _agent} = Agents.create(AgentDocuments.greeter("backup-agent", "Backup"))
       destination = Path.join(root, "backup.sqlite3")
 
       assert {:ok, manifest} =
@@ -175,7 +175,7 @@ defmodule Jidoka.Release.BackupTest do
 
       start_supervised!(EncryptedRepo)
 
-      assert %{rows: [[8]]} =
+      assert %{rows: [[10]]} =
                Ecto.Adapters.SQL.query!(
                  EncryptedRepo,
                  "SELECT count(*) FROM schema_migrations",
@@ -185,7 +185,7 @@ defmodule Jidoka.Release.BackupTest do
 
     test "validation rejects a backup with only old Agent product tables", %{root: root} do
       backup = Path.join(root, "old-agent-schema.sqlite3")
-      actor_table = "jidoka_" <> "agents"
+      agent_table = "jidoka_" <> "agents"
       event_table = "jidoka_agent_" <> "events"
       {:ok, connection} = Exqlite.Sqlite3.open(backup)
 
@@ -207,7 +207,7 @@ defmodule Jidoka.Release.BackupTest do
         :ok =
           Exqlite.Sqlite3.execute(
             connection,
-            "CREATE TABLE #{actor_table} (id TEXT PRIMARY KEY, name TEXT NOT NULL)"
+            "CREATE TABLE #{agent_table} (id TEXT PRIMARY KEY, name TEXT NOT NULL)"
           )
 
         :ok =
@@ -228,8 +228,8 @@ defmodule Jidoka.Release.BackupTest do
       assert {:error, :invalid_backup} = Backup.validate(backup)
     end
 
-    test "validation rejects an old Actor schema with current table names", %{root: root} do
-      backup = Path.join(root, "old-actor-schema.sqlite3")
+    test "validation rejects an old Agent schema with current table names", %{root: root} do
+      backup = Path.join(root, "old-agent-schema.sqlite3")
       {:ok, connection} = Exqlite.Sqlite3.open(backup)
 
       try do
@@ -248,13 +248,13 @@ defmodule Jidoka.Release.BackupTest do
         :ok =
           Exqlite.Sqlite3.execute(
             connection,
-            "CREATE TABLE jidoka_actors (id TEXT PRIMARY KEY, name TEXT NOT NULL)"
+            "CREATE TABLE jidoka_agents (id TEXT PRIMARY KEY, name TEXT NOT NULL)"
           )
 
         :ok =
           Exqlite.Sqlite3.execute(
             connection,
-            "CREATE TABLE jidoka_actor_events (id INTEGER PRIMARY KEY)"
+            "CREATE TABLE jidoka_agent_events (id INTEGER PRIMARY KEY)"
           )
 
         :ok =
@@ -271,7 +271,7 @@ defmodule Jidoka.Release.BackupTest do
     end
 
     test "restore validates staging and quarantines the replaced database", %{root: root} do
-      assert {:ok, _actor} = Actors.create(ActorDocuments.greeter("first", "First"))
+      assert {:ok, _agent} = Agents.create(AgentDocuments.greeter("first", "First"))
       first = Path.join(root, "first.sqlite3")
 
       assert {:ok, _manifest} =
@@ -281,7 +281,7 @@ defmodule Jidoka.Release.BackupTest do
                  destination: first
                )
 
-      assert {:ok, _actor} = Actors.create(ActorDocuments.greeter("second", "Second"))
+      assert {:ok, _agent} = Agents.create(AgentDocuments.greeter("second", "Second"))
       current = Path.join(root, "current.sqlite3")
 
       assert {:ok, _manifest} =
@@ -301,7 +301,7 @@ defmodule Jidoka.Release.BackupTest do
       assert :ok = Backup.validate(current)
       assert File.dir?(result.quarantine)
       assert File.exists?(Path.join(result.quarantine, "current.sqlite3"))
-      assert actor_count(current) == 1
+      assert agent_count(current) == 1
 
       before_digest = result.source_sha256
       corrupt = Path.join(root, "corrupt.sqlite3")
@@ -317,9 +317,9 @@ defmodule Jidoka.Release.BackupTest do
       assert Backup.manifest(current).sha256 == before_digest
     end
 
-    defp actor_count(path) do
+    defp agent_count(path) do
       {:ok, connection} = Exqlite.Sqlite3.open(path, mode: :readonly)
-      {:ok, statement} = Exqlite.Sqlite3.prepare(connection, "SELECT count(*) FROM jidoka_actors")
+      {:ok, statement} = Exqlite.Sqlite3.prepare(connection, "SELECT count(*) FROM jidoka_agents")
       {:row, [count]} = Exqlite.Sqlite3.step(connection, statement)
       :ok = Exqlite.Sqlite3.release(connection, statement)
       :ok = Exqlite.Sqlite3.close(connection)

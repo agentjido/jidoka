@@ -208,8 +208,8 @@ defmodule Jidoka.Onboarding do
     end
   end
 
-  @doc "Provisions the permanent Jido Actor from the verified onboarding decision."
-  @spec provision_agent() :: {:ok, Jidoka.Actors.actor_view()} | {:error, error() | term()}
+  @doc "Provisions the permanent Jido Agent from the verified onboarding decision."
+  @spec provision_agent() :: {:ok, Jidoka.Agents.agent_view()} | {:error, error() | term()}
   def provision_agent do
     with {:ok, state} <- current_state(),
          {:ok, owner} <- Accounts.owner() do
@@ -229,7 +229,7 @@ defmodule Jidoka.Onboarding do
     end
   end
 
-  @doc "Completes the global workflow after the permanent Jido Actor is ready."
+  @doc "Completes the global workflow after the permanent Jido Agent is ready."
   @spec complete() :: {:ok, Snapshot.t()} | {:error, error()}
   def complete do
     with {:ok, state} <- current_state(),
@@ -243,7 +243,7 @@ defmodule Jidoka.Onboarding do
           {:error, :owner_required}
 
         state.phase == :provisioning and not is_nil(state.connection_verified_at) ->
-          with {:ok, _actor} <-
+          with {:ok, _agent} <-
                  AgentProvisioner.provision(state.agent_name, state.connection_model),
                {:ok, _owner} <- complete_owner_audit(owner) do
             complete_state(state, owner)

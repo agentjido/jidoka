@@ -2,9 +2,9 @@ defmodule Jidoka.PersistenceTest do
   use Jidoka.StorageCase, async: false
 
   alias Jido.Persistence.Store
-  alias Jidoka.Actors.{Lowerer, StoredActor}
+  alias Jidoka.Agents.{Lowerer, StoredAgent}
   alias Jidoka.Runtime
-  alias JidokaTest.ActorDocuments
+  alias JidokaTest.AgentDocuments
 
   setup do
     :ok = Runtime.reconcile([])
@@ -33,16 +33,16 @@ defmodule Jidoka.PersistenceTest do
   end
 
   test "an Agent pool checkpoint is durable" do
-    {:ok, lowered} = Lowerer.lower(ActorDocuments.counter("counter", "Counter"))
-    stored = StoredActor.from_document(lowered.document, :lazy, DateTime.utc_now())
-    {:ok, actor} = Lowerer.lower(%{stored | enabled: true})
+    {:ok, lowered} = Lowerer.lower(AgentDocuments.counter("counter", "Counter"))
+    stored = StoredAgent.from_document(lowered.document, :lazy, DateTime.utc_now())
+    {:ok, agent} = Lowerer.lower(%{stored | enabled: true})
 
     signal = Jido.Signal.new!("counter.increment", %{"amount" => 2}, source: "/test")
 
     assert {:ok, %Jido.Agent{state: %{data: %{"count" => 2}}}} =
-             Runtime.call(actor, signal, [])
+             Runtime.call(agent, signal, [])
 
-    assert :ok = Runtime.hibernate(actor, [])
+    assert :ok = Runtime.hibernate(agent, [])
     assert {:ok, records} = Jidoka.Storage.checkpoint_records()
     assert length(records) == 1
   end

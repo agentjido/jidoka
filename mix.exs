@@ -62,7 +62,7 @@ defmodule Jidoka.MixProject do
   defp deps do
     [
       # Jido packages
-      {:jido, github: "agentjido/jido", branch: "release/v3", override: true},
+      {:jido, path: "../jido", override: true},
       {:jido_ai, github: "agentjido/jido_ai", branch: "release/v3"},
       # Integrations
       # {:jido_browser, path: "../jido_browser"},

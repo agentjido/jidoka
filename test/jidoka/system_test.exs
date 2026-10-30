@@ -10,9 +10,9 @@ defmodule Jidoka.SystemTest do
                status: :degraded,
                event_stream: %{status: :unknown, continuous: nil},
                projection: %{status: :unhealthy, matches_replay: false},
-               error: :actor_projection_mismatch
+               error: :agent_projection_mismatch
              }
-           } = System.health({:error, :pool_down}, {:error, :actor_projection_mismatch})
+           } = System.health({:error, :pool_down}, {:error, :agent_projection_mismatch})
 
     assert %{
              pool: %{status: :unavailable, error: :unknown_runtime_status},
@@ -29,19 +29,19 @@ defmodule Jidoka.SystemTest do
     audit = %{
       compiled_target: :desktop,
       migration_versions: [1, 2],
-      actor_count: 2,
-      enabled_actor_count: 1,
+      agent_count: 2,
+      enabled_agent_count: 1,
       event_count: 4,
       checkpoint_count: 1,
       event_continuity: true,
-      actor_digest: "stored",
+      agent_digest: "stored",
       replay_digest: "replayed",
       schema_fingerprint: "schema",
       audited_at: ~U[2026-10-29 00:00:00Z]
     }
 
     assert %{
-             pool: %{status: "ready", ready: true, actors: 2, running_actors: 1},
+             pool: %{status: "ready", ready: true, agents: 2, running_agents: 1},
              storage: %{
                status: :healthy,
                migration_count: 2,
@@ -52,8 +52,8 @@ defmodule Jidoka.SystemTest do
                %{
                  "status" => "ready",
                  "ready" => true,
-                 "actors" => 2,
-                 "running_actors" => 1
+                 "agents" => 2,
+                 "running_agents" => 1
                },
                {:ok, audit}
              )

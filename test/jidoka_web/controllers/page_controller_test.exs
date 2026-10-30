@@ -3,7 +3,7 @@ defmodule JidokaWeb.PageControllerTest do
 
   test "GET / sends a completed system to the product", %{conn: conn} do
     conn = get(conn, ~p"/")
-    assert redirected_to(conn) == ~p"/actors"
+    assert redirected_to(conn) == ~p"/agents"
   end
 
   @tag authenticated: false

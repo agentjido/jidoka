@@ -17,7 +17,7 @@ defmodule Jidoka.Release.CommandsTest do
   test "release audit prints a redacted JSON manifest" do
     audit = capture_io(fn -> assert :ok = Release.audit() end) |> Jason.decode!()
     assert audit["compiled_target"] == "desktop"
-    assert is_integer(audit["actor_count"])
+    assert is_integer(audit["agent_count"])
     assert is_binary(audit["schema_fingerprint"])
   end
 

@@ -11,7 +11,7 @@ reporter only when consent is `:granted`.
 
 Each event name has a versioned allowlist of property names and types. The
 allowlist has no free-text product fields. It rejects unknown fields and fields
-that can contain prompts, responses, API keys, email addresses, Actor
+that can contain prompts, responses, API keys, email addresses, Agent
 definitions, file paths, or raw errors. A reporter receives only a validated
 `Jidoka.Analytics.Event`. Validation errors do not repeat unknown or prohibited
 field names or values.

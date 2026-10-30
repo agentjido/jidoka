@@ -1,36 +1,36 @@
 defmodule JidokaTest.AshData do
   @moduledoc false
 
-  alias Jidoka.Actors.{Actor, ActorEvent, Domain}
+  alias Jidoka.Agents.{Agent, AgentEvent, Domain}
 
-  def actor(id) do
-    Ash.get!(Actor, id, domain: Domain, authorize?: false, not_found_error?: false)
+  def agent(id) do
+    Ash.get!(Agent, id, domain: Domain, authorize?: false, not_found_error?: false)
   end
 
-  def actors do
-    Actor
+  def agents do
+    Agent
     |> Ash.Query.sort(:id)
     |> Ash.read!(domain: Domain, authorize?: false)
   end
 
   def events do
-    ActorEvent
+    AgentEvent
     |> Ash.Query.sort([:subject_id, :subject_version, :id])
     |> Ash.read!(domain: Domain, authorize?: false)
   end
 
-  def count(resource) when resource in [Actor, ActorEvent] do
+  def count(resource) when resource in [Agent, AgentEvent] do
     Ash.count!(resource, domain: Domain, authorize?: false)
   end
 
-  def delete_actors! do
-    actors = actors()
-    Enum.each(actors, &Ash.destroy!(&1, domain: Domain, authorize?: false))
-    length(actors)
+  def delete_agents! do
+    agents = agents()
+    Enum.each(agents, &Ash.destroy!(&1, domain: Domain, authorize?: false))
+    length(agents)
   end
 
   def create_event!(attrs) do
-    ActorEvent
+    AgentEvent
     |> Ash.Changeset.for_create(:create, attrs)
     |> Ash.create!(domain: Domain, authorize?: false)
   end

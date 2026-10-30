@@ -2,6 +2,7 @@ import Config
 
 config :jidoka, load_development_seed: false
 config :jidoka, reconcile_runtime: false
+config :jidoka, Jidoka.Agents.ScheduleCoordinator, enabled: false
 config :jidoka, dev_routes: true
 config :ash, :disable_async?, true
 config :jidoka, Jidoka.Inference.Credentials.Vault, key: :binary.copy(<<23>>, 32)

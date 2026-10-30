@@ -8,20 +8,20 @@ web
 
 ## Users
 
-Jidoka is for one owner who develops and operates Jido Actors. The owner can
+Jidoka is for one owner who develops and operates Jido Agents. The owner can
 use it in the packaged desktop application or through the hosted server.
 
 ## Product Purpose
 
-Jidoka is an Actor server and control plane built on Jido. It lets the owner
-create, operate, inspect, and converse with Actors.
+Jidoka is an Agent server and control plane built on Jido. It lets the owner
+create, operate, inspect, and converse with Agents.
 
 The first-run experience must help the owner configure an LLM, enter one
 working example Agent, and start a useful conversation with that Agent.
 
 ## Positioning
 
-Jidoka combines durable, data-defined Actor records with the Jido Agent
+Jidoka combines durable, data-defined Agent records with the Jido Agent
 runtime. The interface must make stored configuration, runtime state, and
 conversation activity understandable without exposing internal complexity by
 default.
@@ -29,7 +29,7 @@ default.
 ## Operating Context
 
 The owner can connect a local model server or save credentials for a remote
-provider. After setup, the owner works with Actors, conversations, trusted
+provider. After setup, the owner works with Agents, conversations, trusted
 Actions, system health, and model settings.
 
 The primary first-run path is:
@@ -47,7 +47,7 @@ The primary first-run path is:
 - Jidoka is single-user.
 - Local and remote model providers are supported.
 - Saved provider keys stay encrypted and are not returned to the browser.
-- The current Actor, Action, System, Settings, authentication, and onboarding
+- The current Agent, Action, System, Settings, authentication, and onboarding
   functions must remain available.
 - The first mockup focuses on onboarding through the first Agent conversation.
 
@@ -67,8 +67,8 @@ The icon is at `rel/app/src-tauri/icons/icon-1024.png`.
 - Application routes are defined in `lib/jidoka_web/router.ex`.
 - The current onboarding surface is in
   `lib/jidoka_web/live/onboarding_live.html.heex`.
-- The main Actor and conversation surface is in
-  `lib/jidoka_web/live/actor_workbench_live.html.heex`.
+- The main Agent and conversation surface is in
+  `lib/jidoka_web/live/agent_workbench_live.html.heex`.
 - The Tauri application icon is the approved visual reference.
 - No customer claims, benchmarks, testimonials, or commercial proof are
   available. Future design work must not invent them.

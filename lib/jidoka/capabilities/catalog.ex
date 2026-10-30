@@ -19,6 +19,8 @@ defmodule Jidoka.Capabilities.Catalog do
     {"actions/reset-counter/v1", 1} => {:action, ResetCounter},
     {"jidoka/keys/amount", 1} => {:atom, :amount},
     {"jidoka/keys/data", 1} => {:atom, :data},
+    {"jidoka/keys/scheduler", 1} => {:atom, :scheduler},
+    {"plugins/scheduler", 1} => {:plugin, Jido.Plugin.Scheduler},
     {"jido.ai/agent", 1} => {:plugin, Jido.AI.Agent.Plugin},
     {"jido.ai/reasoning/react", 1} => {:flow, Jido.AI.Reasoning.ReAct},
     {"jidoka/schemas/counter-state", 1} => {:schema, Counter.definition().schema},

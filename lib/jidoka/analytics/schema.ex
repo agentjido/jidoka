@@ -29,7 +29,7 @@ defmodule Jidoka.Analytics.Schema do
         elapsed_ms: :non_neg_integer
       }
     },
-    actor_created: %{
+    agent_created: %{
       version: 1,
       required: [:source],
       properties: %{
@@ -55,8 +55,8 @@ defmodule Jidoka.Analytics.Schema do
     "credential",
     "secret",
     "email",
-    "actor_definition",
-    "actor_document",
+    "agent_definition",
+    "agent_document",
     "file_path",
     "filesystem_path",
     "working_directory",

@@ -13,7 +13,7 @@ defmodule Jidoka.Capabilities.CodecTest do
     assert {:ok, decoded} = Capabilities.decode_agent(document)
     assert decoded.id == definition.id
     assert decoded.name == definition.name
-    assert Enum.map(decoded.routes, & &1.path) == ["actor.greet"]
+    assert Enum.map(decoded.routes, & &1.path) == ["agent.greet"]
   end
 
   test "projects a public operation contract from a trusted route" do
@@ -23,7 +23,7 @@ defmodule Jidoka.Capabilities.CodecTest do
 
     assert operation == %{
              "kind" => "action",
-             "signal_type" => "actor.greet",
+             "signal_type" => "agent.greet",
              "target_id" => "actions/greet/v1",
              "target_version" => 1,
              "name" => "greet",
@@ -43,22 +43,22 @@ defmodule Jidoka.Capabilities.CodecTest do
     definition = Greeter.definition()
 
     assert {:ok, %{message: "Hello"}} =
-             Capabilities.normalize_agent_input(definition, "actor.greet", %{"message" => "Hello"})
+             Capabilities.normalize_agent_input(definition, "agent.greet", %{"message" => "Hello"})
 
     assert {:ok, %{message: "Hello"}} =
-             Capabilities.normalize_agent_input(definition, "actor.greet", %{message: "Hello"})
+             Capabilities.normalize_agent_input(definition, "agent.greet", %{message: "Hello"})
 
     unknown = "unknown-#{System.unique_integer([:positive])}"
     assert_raise ArgumentError, fn -> String.to_existing_atom(unknown) end
 
     assert {:error, {:unknown_agent_input, ^unknown}} =
-             Capabilities.normalize_agent_input(definition, "actor.greet", %{unknown => true})
+             Capabilities.normalize_agent_input(definition, "agent.greet", %{unknown => true})
 
     assert {:error, :unknown_signal_type} =
-             Capabilities.normalize_agent_input(definition, "actor.missing", %{})
+             Capabilities.normalize_agent_input(definition, "agent.missing", %{})
 
     assert {:error, :invalid_agent_input} =
-             Capabilities.normalize_agent_input(definition, "actor.greet", :invalid)
+             Capabilities.normalize_agent_input(definition, "agent.greet", :invalid)
 
     assert_raise ArgumentError, fn -> String.to_existing_atom(unknown) end
   end
@@ -91,33 +91,33 @@ defmodule Jidoka.Capabilities.CodecTest do
     definition = Greeter.definition()
 
     unregistered = %{
-      path: "actor.unregistered",
+      path: "agent.unregistered",
       handler: %{kind: :action, target: String},
       defaults: %{}
     }
 
     assert {:error, _reason} = Capabilities.operation(unregistered)
 
-    missing_schema = %{path: "actor.missing-schema", handler: %{target: String}}
+    missing_schema = %{path: "agent.missing-schema", handler: %{target: String}}
 
     assert {:error, :invalid_capability_target} =
              Capabilities.normalize_agent_input(
                %{definition | routes: [missing_schema]},
-               "actor.missing-schema",
+               "agent.missing-schema",
                %{}
              )
 
-    invalid_route = %{path: "actor.invalid", handler: %{}}
+    invalid_route = %{path: "agent.invalid", handler: %{}}
 
     assert {:error, :invalid_agent_route} =
              Capabilities.normalize_agent_input(
                %{definition | routes: [invalid_route]},
-               "actor.invalid",
+               "agent.invalid",
                %{}
              )
 
     invalid_schema = %{
-      path: "actor.invalid-schema",
+      path: "agent.invalid-schema",
       handler: %{target: JidokaTest.InvalidSchemaCapability}
     }
 
@@ -127,7 +127,7 @@ defmodule Jidoka.Capabilities.CodecTest do
     assert {:error, :invalid_agent_input_schema} =
              Capabilities.normalize_agent_input(
                %{definition | routes: [invalid_schema]},
-               "actor.invalid-schema",
+               "agent.invalid-schema",
                %{}
              )
   end

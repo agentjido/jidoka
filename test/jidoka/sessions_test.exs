@@ -15,22 +15,22 @@ defmodule Jidoka.SessionsTest do
   end
 
   test "creates, lists, and gets durable Sessions" do
-    actor_id = unique_id("session-list")
-    assert {:ok, _actor} = Jidoka.create_actor(ai_actor_document(actor_id))
+    agent_id = unique_id("session-list")
+    assert {:ok, _agent} = Jidoka.create_agent(ai_agent_document(agent_id))
 
-    assert {:ok, first} = Jidoka.create_session(actor_id)
-    assert first.actor_id == actor_id
-    assert first.actor_stream_version == 1
-    assert first.actor_definition_version == 1
+    assert {:ok, first} = Jidoka.create_session(agent_id)
+    assert first.agent_id == agent_id
+    assert first.agent_stream_version == 1
+    assert first.agent_definition_version == 1
     assert first.title == "New conversation"
     assert first.status == :open
     assert is_nil(first.closed_at)
     assert first.messages == []
 
-    assert {:ok, second} = Jidoka.create_session(actor_id, title: "Second conversation")
+    assert {:ok, second} = Jidoka.create_session(agent_id, title: "Second conversation")
     assert second.id != first.id
 
-    assert {:ok, sessions} = Jidoka.list_sessions(actor_id)
+    assert {:ok, sessions} = Jidoka.list_sessions(agent_id)
     assert MapSet.new(sessions, & &1.id) == MapSet.new([first.id, second.id])
 
     assert {:ok, selected} = Jidoka.get_session(second.id)
@@ -42,34 +42,34 @@ defmodule Jidoka.SessionsTest do
     assert %DateTime{} = closed.closed_at
   end
 
-  test "validates Session creation against the Actor and accepted options" do
-    actor_id = unique_id("session-options")
-    assert {:ok, _actor} = Jidoka.create_actor(ai_actor_document(actor_id))
+  test "validates Session creation against the Agent and accepted options" do
+    agent_id = unique_id("session-options")
+    assert {:ok, _agent} = Jidoka.create_agent(ai_agent_document(agent_id))
 
     assert {:ok, session} =
-             Jidoka.create_session(actor_id, %{
+             Jidoka.create_session(agent_id, %{
                "title" => "Selected conversation",
                "metadata" => %{"source" => "test"}
              })
 
     assert session.title == "Selected conversation"
     assert session.metadata == %{"source" => "test"}
-    assert {:error, :invalid_session} = Jidoka.create_session(actor_id, unknown: true)
+    assert {:error, :invalid_session} = Jidoka.create_session(agent_id, unknown: true)
 
     non_ai_id = unique_id("session-non-ai")
 
-    assert {:ok, _actor} =
-             Jidoka.create_actor(JidokaTest.ActorDocuments.greeter(non_ai_id, "Greeter"))
+    assert {:ok, _agent} =
+             Jidoka.create_agent(JidokaTest.AgentDocuments.greeter(non_ai_id, "Greeter"))
 
-    assert {:error, :actor_has_no_ai_session} = Jidoka.create_session(non_ai_id)
-    assert {:error, :actor_not_found} = Jidoka.Sessions.create("missing")
+    assert {:error, :agent_has_no_ai_session} = Jidoka.create_session(non_ai_id)
+    assert {:error, :agent_not_found} = Jidoka.Sessions.create("missing")
     assert {:error, :invalid_session} = Jidoka.Sessions.create("missing", :invalid)
   end
 
   test "stores ordered Messages from one Jido AI entry delta idempotently" do
-    actor_id = unique_id("session-messages")
-    assert {:ok, _actor} = Jidoka.create_actor(ai_actor_document(actor_id))
-    assert {:ok, stored_session} = Jidoka.create_session(actor_id)
+    agent_id = unique_id("session-messages")
+    assert {:ok, _agent} = Jidoka.create_agent(ai_agent_document(agent_id))
+    assert {:ok, stored_session} = Jidoka.create_session(agent_id)
 
     entries =
       completed_entries(stored_session.id, "Explain durable sessions.", "They use messages.")
@@ -94,9 +94,9 @@ defmodule Jidoka.SessionsTest do
   end
 
   test "keeps a failed request as Messages with failed status" do
-    actor_id = unique_id("session-failed")
-    assert {:ok, _actor} = Jidoka.create_actor(ai_actor_document(actor_id))
-    assert {:ok, stored_session} = Jidoka.create_session(actor_id)
+    agent_id = unique_id("session-failed")
+    assert {:ok, _agent} = Jidoka.create_agent(ai_agent_document(agent_id))
+    assert {:ok, stored_session} = Jidoka.create_session(agent_id)
 
     refs = %{request_id: "request-failed", run_id: "run-failed"}
 
@@ -112,9 +112,9 @@ defmodule Jidoka.SessionsTest do
   end
 
   test "rejects invalid or incomplete entry deltas" do
-    actor_id = unique_id("session-invalid")
-    assert {:ok, _actor} = Jidoka.create_actor(ai_actor_document(actor_id))
-    assert {:ok, stored_session} = Jidoka.create_session(actor_id)
+    agent_id = unique_id("session-invalid")
+    assert {:ok, _agent} = Jidoka.create_agent(ai_agent_document(agent_id))
+    assert {:ok, stored_session} = Jidoka.create_session(agent_id)
 
     assert {:error, :invalid_session_entries} =
              Store.append(stored_session.id, [%{"bad" => true}])
@@ -146,11 +146,11 @@ defmodule Jidoka.SessionsTest do
     session
   end
 
-  defp ai_actor_document(id) do
+  defp ai_agent_document(id) do
     {:ok, document} =
       Jidoka.Capabilities.instantiate_agent("jidoka/agents/react", %{
         id: id,
-        name: "Session Actor"
+        name: "Session Agent"
       })
 
     document

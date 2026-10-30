@@ -1,9 +1,9 @@
 defmodule Jidoka.RuntimeLifecycleTest do
   use Jidoka.StorageCase, async: false
 
-  alias Jidoka.Actors
+  alias Jidoka.Agents
   alias Jidoka.Runtime
-  alias JidokaTest.ActorDocuments
+  alias JidokaTest.AgentDocuments
 
   setup do
     :ok = Runtime.reconcile([])
@@ -15,47 +15,47 @@ defmodule Jidoka.RuntimeLifecycleTest do
     :ok
   end
 
-  test "public hibernate and thaw preserve Actor state without product events" do
+  test "public hibernate and thaw preserve Agent state without product events" do
     id = "counter"
-    document = ActorDocuments.counter(id, "Counter", %{"count" => 4})
+    document = AgentDocuments.counter(id, "Counter", %{"count" => 4})
 
     assert {:ok, %{status: :dormant, stored: %{stream_version: 2}}} =
-             Actors.create_and_enable(document)
+             Agents.create_and_enable(document)
 
     assert {:ok, %Jido.Agent{state: %{data: %{"count" => 6}}}} =
-             Actors.call(id, "counter.increment", %{})
+             Agents.call(id, "counter.increment", %{})
 
     assert {:ok, %{status: :hibernated, stored: %{stream_version: 2}}} =
-             Actors.hibernate(id)
+             Agents.hibernate(id)
 
     assert {:ok, %{status: :running, runtime: %{state: %{"count" => 6}}}} =
-             Actors.thaw(id)
+             Agents.thaw(id)
   end
 
-  test "disable removes a live Actor and enable can restore it" do
+  test "disable removes a live Agent and enable can restore it" do
     id = "disable-enable"
-    document = ActorDocuments.counter(id, "Counter", %{"count" => 4})
+    document = AgentDocuments.counter(id, "Counter", %{"count" => 4})
 
-    assert {:ok, _actor} = Actors.create_and_enable(document)
+    assert {:ok, _agent} = Agents.create_and_enable(document)
 
     assert {:ok, %Jido.Agent{state: %{data: %{"count" => 6}}}} =
-             Actors.call(id, "counter.increment", %{})
+             Agents.call(id, "counter.increment", %{})
 
-    assert {:ok, %{status: :saved, stored: %{enabled: false}}} = Actors.disable(id)
+    assert {:ok, %{status: :saved, stored: %{enabled: false}}} = Agents.disable(id)
     assert [] = Jidoka.Jido.list_agents()
 
-    assert {:ok, %{status: :hibernated, stored: %{enabled: true}}} = Actors.enable(id)
+    assert {:ok, %{status: :hibernated, stored: %{enabled: true}}} = Agents.enable(id)
 
     assert {:ok, %Jido.Agent{state: %{data: %{"count" => 8}}}} =
-             Actors.call(id, "counter.increment", %{})
+             Agents.call(id, "counter.increment", %{})
   end
 
-  test "lifecycle commands reject missing and disabled Actors" do
-    assert {:error, :actor_not_found} = Actors.hibernate("missing")
-    assert {:error, :actor_not_found} = Actors.thaw("missing")
+  test "lifecycle commands reject missing and disabled Agents" do
+    assert {:error, :agent_not_found} = Agents.hibernate("missing")
+    assert {:error, :agent_not_found} = Agents.thaw("missing")
 
-    assert {:ok, _actor} = Actors.create(ActorDocuments.greeter("disabled", "Disabled"))
-    assert {:error, :actor_must_be_enabled} = Actors.hibernate("disabled")
-    assert {:error, :actor_must_be_enabled} = Actors.thaw("disabled")
+    assert {:ok, _agent} = Agents.create(AgentDocuments.greeter("disabled", "Disabled"))
+    assert {:error, :agent_must_be_enabled} = Agents.hibernate("disabled")
+    assert {:error, :agent_must_be_enabled} = Agents.thaw("disabled")
   end
 end

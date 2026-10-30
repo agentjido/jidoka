@@ -4,7 +4,7 @@ defmodule Jidoka.Repo.Sqlite.Migrations.CreateJidokaSessionsAndMessages do
   def up do
     create table(:jidoka_sessions, primary_key: false) do
       add :id, :varchar, size: 255, null: false, primary_key: true
-      add :actor_id, :varchar, size: 255, null: false
+      add :agent_id, :varchar, size: 255, null: false
       add :title, :text, null: false, default: "New conversation"
 
       add :status, :varchar,
@@ -26,8 +26,8 @@ defmodule Jidoka.Repo.Sqlite.Migrations.CreateJidokaSessionsAndMessages do
       timestamps(type: :utc_datetime_usec)
     end
 
-    create index(:jidoka_sessions, [:actor_id, :updated_at],
-             name: :jidoka_sessions_actor_activity_index
+    create index(:jidoka_sessions, [:agent_id, :updated_at],
+             name: :jidoka_sessions_agent_activity_index
            )
 
     create table(:jidoka_messages, primary_key: false) do

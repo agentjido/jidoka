@@ -1,12 +1,12 @@
 defmodule Jidoka.Sessions.StoreTest do
   use Jidoka.StorageCase, async: false
 
-  alias Jidoka.Sessions.{ActorBoundary, Store}
+  alias Jidoka.Sessions.{AgentBoundary, Store}
 
   test "validates public store inputs and reports missing sessions" do
     assert {:error, :invalid_session} = Store.create(:invalid, %{})
-    assert {:error, :invalid_session} = Store.create(boundary("actor"), :invalid)
-    assert {:error, :invalid_actor_id} = Store.list(:invalid)
+    assert {:error, :invalid_session} = Store.create(boundary("agent"), :invalid)
+    assert {:error, :invalid_agent_id} = Store.list(:invalid)
     assert {:error, :session_not_found} = Store.get(:invalid)
     assert {:error, :invalid_session_entries} = Store.append(:invalid, [])
     assert {:error, :invalid_session_entries} = Store.append("session_missing", :invalid)
@@ -61,25 +61,25 @@ defmodule Jidoka.Sessions.StoreTest do
     assert preserved.title == "Keep this title"
   end
 
-  test "lists only sessions for the selected actor" do
-    first = create_session!(%{actor_id: "actor-one"})
-    second = create_session!(%{actor_id: "actor-one"})
-    _other = create_session!(%{actor_id: "actor-two"})
+  test "lists only sessions for the selected agent" do
+    first = create_session!(%{agent_id: "agent-one"})
+    second = create_session!(%{agent_id: "agent-one"})
+    _other = create_session!(%{agent_id: "agent-two"})
 
-    assert {:ok, sessions} = Store.list("actor-one")
+    assert {:ok, sessions} = Store.list("agent-one")
     assert MapSet.new(sessions, & &1.id) == MapSet.new([first.id, second.id])
   end
 
   test "uses create defaults and normalizes invalid persistence attributes" do
-    assert {:ok, session} = Store.create(boundary("actor-default"))
+    assert {:ok, session} = Store.create(boundary("agent-default"))
     assert session.title == "New conversation"
     assert session.metadata == %{}
-    assert session.actor_stream_version == 1
-    assert session.actor_definition_version == 1
+    assert session.agent_stream_version == 1
+    assert session.agent_definition_version == 1
     assert is_nil(session.closed_at)
 
     assert {:error, :session_storage_error} =
-             Store.create(boundary("actor-invalid"), %{id: nil, metadata: self()})
+             Store.create(boundary("agent-invalid"), %{id: nil, metadata: self()})
   end
 
   test "repeating an identical delta is idempotent" do
@@ -110,15 +110,15 @@ defmodule Jidoka.Sessions.StoreTest do
   end
 
   defp create_session!(attrs \\ %{}) do
-    actor_id = Map.get(attrs, :actor_id, "actor-store")
-    attrs = attrs |> Map.delete(:actor_id) |> Map.put(:id, unique_id("session_store"))
-    assert {:ok, session} = Store.create(boundary(actor_id), attrs)
+    agent_id = Map.get(attrs, :agent_id, "agent-store")
+    attrs = attrs |> Map.delete(:agent_id) |> Map.put(:id, unique_id("session_store"))
+    assert {:ok, session} = Store.create(boundary(agent_id), attrs)
     session
   end
 
   defp create_closed_session! do
     id = unique_id("session_closed")
-    assert {:ok, _session} = Store.create(boundary("actor-store"), %{id: id})
+    assert {:ok, _session} = Store.create(boundary("agent-store"), %{id: id})
     assert {:ok, session} = Store.close(id)
     session
   end
@@ -147,7 +147,7 @@ defmodule Jidoka.Sessions.StoreTest do
 
   defp unique_id(prefix), do: "#{prefix}_#{System.unique_integer([:positive])}"
 
-  defp boundary(actor_id) do
-    %ActorBoundary{actor_id: actor_id, stream_version: 1, definition_version: 1}
+  defp boundary(agent_id) do
+    %AgentBoundary{agent_id: agent_id, stream_version: 1, definition_version: 1}
   end
 end

@@ -4,11 +4,11 @@ defmodule Jidoka.Runtime do
 
   The selected `Jido` instance supplies one DynamicSupervisor and one unique
   Registry. This module is a stateless product boundary over that pool. It
-  accepts only derived Actor values and does not read Actor persistence.
+  accepts only derived Agent values and does not read Agent persistence.
   """
 
   alias Jido.{Agent, Persistence, Signal}
-  alias Jidoka.Actors.DerivedActor
+  alias Jidoka.Agents.DerivedAgent
 
   @default_timeout 60_000
 
@@ -20,96 +20,96 @@ defmodule Jidoka.Runtime do
           required(:error) => term() | nil
         }
 
-  @doc "Reconciles one complete set of enabled Actors with the Agent pool."
-  @spec reconcile([DerivedActor.t()], keyword()) :: :ok | {:error, term()}
-  def reconcile(actors, opts \\ []) do
-    with {:ok, actors} <- validate_actor_set(actors),
+  @doc "Reconciles one complete set of enabled Agents with the Agent pool."
+  @spec reconcile([DerivedAgent.t()], keyword()) :: :ok | {:error, term()}
+  def reconcile(agents, opts \\ []) do
+    with {:ok, agents} <- validate_agent_set(agents),
          {:ok, config} <- config(opts),
-         :ok <- preflight(actors, config),
-         :ok <- stop_unexpected(actors, config),
-         do: start_eager(actors, config)
+         :ok <- preflight(agents, config),
+         :ok <- stop_unexpected(agents, config),
+         do: start_eager(agents, config)
   end
 
-  @doc "Returns current process, state, and persistence data for one Actor."
-  @spec observe(DerivedActor.t(), keyword()) :: observation() | {:error, term()}
-  def observe(actor, opts) do
-    with :ok <- DerivedActor.validate(actor),
+  @doc "Returns current process, state, and persistence data for one Agent."
+  @spec observe(DerivedAgent.t(), keyword()) :: observation() | {:error, term()}
+  def observe(agent, opts) do
+    with :ok <- DerivedAgent.validate(agent),
          {:ok, config} <- config(opts) do
-      observe_valid(actor, config)
+      observe_valid(agent, config)
     end
   end
 
-  @doc "Starts or restores one enabled Actor, then calls it through its stable Agent Ref."
-  @spec call(DerivedActor.t(), Signal.t(), keyword()) :: term()
-  def call(actor, signal, opts) do
-    with :ok <- DerivedActor.validate(actor),
-         :ok <- enabled_for_call(actor),
+  @doc "Starts or restores one enabled Agent, then calls it through its stable Agent Ref."
+  @spec call(DerivedAgent.t(), Signal.t(), keyword()) :: term()
+  def call(agent, signal, opts) do
+    with :ok <- DerivedAgent.validate(agent),
+         :ok <- enabled_for_call(agent),
          :ok <- trusted_signal(signal),
          {:ok, config} <- config(opts),
-         {:ok, ref} <- actor_ref(actor.id, config),
-         :ok <- ensure_running(actor, ref, config),
+         {:ok, ref} <- agent_ref(agent.id, config),
+         :ok <- ensure_running(agent, ref, config),
          do: dispatch_call(ref, signal, config)
   end
 
-  @doc "Calls one enabled Actor only if its exact definition is already live."
-  @spec dispatch(DerivedActor.t(), Signal.t(), keyword()) :: term()
-  def dispatch(actor, signal, opts) do
-    with :ok <- DerivedActor.validate(actor),
-         :ok <- enabled_for_call(actor),
+  @doc "Calls one enabled Agent only if its exact definition is already live."
+  @spec dispatch(DerivedAgent.t(), Signal.t(), keyword()) :: term()
+  def dispatch(agent, signal, opts) do
+    with :ok <- DerivedAgent.validate(agent),
+         :ok <- enabled_for_call(agent),
          :ok <- trusted_signal(signal),
          {:ok, config} <- config(opts),
-         {:ok, ref} <- actor_ref(actor.id, config),
-         :ok <- exact_live_definition(actor, ref, config),
+         {:ok, ref} <- agent_ref(agent.id, config),
+         :ok <- exact_live_definition(agent, ref, config),
          do: dispatch_call(ref, signal, config)
   end
 
-  @doc "Starts or restores one enabled Actor without sending work to it."
-  @spec materialize(DerivedActor.t(), keyword()) :: :ok | {:error, term()}
-  def materialize(actor, opts) do
-    with :ok <- DerivedActor.validate(actor),
-         :ok <- enabled_for_lifecycle(actor),
+  @doc "Starts or restores one enabled Agent without sending work to it."
+  @spec materialize(DerivedAgent.t(), keyword()) :: :ok | {:error, term()}
+  def materialize(agent, opts) do
+    with :ok <- DerivedAgent.validate(agent),
+         :ok <- enabled_for_lifecycle(agent),
          {:ok, config} <- config(opts),
-         {:ok, ref} <- actor_ref(actor.id, config),
-         :ok <- run_step(config, :before_agent_materialize, actor.id),
-         :ok <- ensure_running(actor, ref, config),
-         do: run_step(config, :after_agent_materialize, actor.id)
+         {:ok, ref} <- agent_ref(agent.id, config),
+         :ok <- run_step(config, :before_agent_materialize, agent.id),
+         :ok <- ensure_running(agent, ref, config),
+         do: run_step(config, :after_agent_materialize, agent.id)
   end
 
-  @doc "Persists and stops one enabled Actor."
-  @spec hibernate(DerivedActor.t(), keyword()) :: :ok | {:error, term()}
-  def hibernate(actor, opts) do
-    with :ok <- DerivedActor.validate(actor),
-         :ok <- enabled_for_lifecycle(actor),
+  @doc "Persists and stops one enabled Agent."
+  @spec hibernate(DerivedAgent.t(), keyword()) :: :ok | {:error, term()}
+  def hibernate(agent, opts) do
+    with :ok <- DerivedAgent.validate(agent),
+         :ok <- enabled_for_lifecycle(agent),
          {:ok, config} <- config(opts),
-         {:ok, ref} <- actor_ref(actor.id, config),
-         :ok <- live_definition_if_present(actor, ref, config),
+         {:ok, ref} <- agent_ref(agent.id, config),
+         :ok <- live_definition_if_present(agent, ref, config),
          do: hibernate_ref(ref, config)
   end
 
-  @doc "Starts or restores one enabled Actor."
-  @spec thaw(DerivedActor.t(), keyword()) :: :ok | {:error, term()}
-  def thaw(actor, opts) do
-    with :ok <- DerivedActor.validate(actor),
-         :ok <- enabled_for_lifecycle(actor),
+  @doc "Starts or restores one enabled Agent."
+  @spec thaw(DerivedAgent.t(), keyword()) :: :ok | {:error, term()}
+  def thaw(agent, opts) do
+    with :ok <- DerivedAgent.validate(agent),
+         :ok <- enabled_for_lifecycle(agent),
          {:ok, config} <- config(opts),
-         {:ok, ref} <- actor_ref(actor.id, config),
-         do: ensure_running(actor, ref, config)
+         {:ok, ref} <- agent_ref(agent.id, config),
+         do: ensure_running(agent, ref, config)
   end
 
-  @doc "Validates or resets one inactive Actor checkpoint for a candidate definition."
+  @doc "Validates or resets one inactive Agent checkpoint for a candidate definition."
   @spec prepare_definition(
-          DerivedActor.t(),
-          DerivedActor.t(),
+          DerivedAgent.t(),
+          DerivedAgent.t(),
           :preserve | :reset,
           keyword()
         ) :: :ok | {:error, term()}
   def prepare_definition(source, candidate, policy, opts) do
-    with :ok <- DerivedActor.validate(source),
-         :ok <- DerivedActor.validate(candidate),
+    with :ok <- DerivedAgent.validate(source),
+         :ok <- DerivedAgent.validate(candidate),
          :ok <- definition_identity(source, candidate),
          :ok <- definition_policy(policy),
          {:ok, config} <- config(opts),
-         {:ok, ref} <- actor_ref(candidate.id, config),
+         {:ok, ref} <- agent_ref(candidate.id, config),
          :ok <- require_inactive(ref, config),
          :ok <- run_step(config, :before_definition_prepare, candidate.id),
          :ok <- prepare_checkpoint(source, candidate, policy, config),
@@ -125,42 +125,42 @@ defmodule Jidoka.Runtime do
       %{
         "status" => "ready",
         "ready" => true,
-        "actors" => length(agents),
-        "running_actors" => length(agents),
+        "agents" => length(agents),
+        "running_agents" => length(agents),
         "last_error" => nil
       }
     end
   end
 
-  defp validate_actor_set(actors) when is_list(actors) do
-    with :ok <- validate_all_actors(actors),
-         :ok <- validate_enabled_actors(actors),
-         :ok <- validate_unique_ids(actors),
-         do: {:ok, actors}
+  defp validate_agent_set(agents) when is_list(agents) do
+    with :ok <- validate_all_agents(agents),
+         :ok <- validate_enabled_agents(agents),
+         :ok <- validate_unique_ids(agents),
+         do: {:ok, agents}
   end
 
-  defp validate_actor_set(_actors),
-    do: {:error, {:invalid_derived_actor, :expected_actor_list}}
+  defp validate_agent_set(_agents),
+    do: {:error, {:invalid_derived_agent, :expected_agent_list}}
 
-  defp validate_all_actors(actors) do
-    Enum.reduce_while(actors, :ok, fn actor, :ok ->
-      case DerivedActor.validate(actor) do
+  defp validate_all_agents(agents) do
+    Enum.reduce_while(agents, :ok, fn agent, :ok ->
+      case DerivedAgent.validate(agent) do
         :ok -> {:cont, :ok}
         {:error, _reason} = error -> {:halt, error}
       end
     end)
   end
 
-  defp validate_enabled_actors(actors) do
-    case Enum.find(actors, &(&1.enabled != true)) do
+  defp validate_enabled_agents(agents) do
+    case Enum.find(agents, &(&1.enabled != true)) do
       nil -> :ok
-      actor -> {:error, {:invalid_derived_actor, {:actor_not_enabled, actor.id}}}
+      agent -> {:error, {:invalid_derived_agent, {:agent_not_enabled, agent.id}}}
     end
   end
 
-  defp validate_unique_ids(actors) do
+  defp validate_unique_ids(agents) do
     duplicates =
-      actors
+      agents
       |> Enum.map(& &1.id)
       |> Enum.frequencies()
       |> Enum.filter(fn {_id, count} -> count > 1 end)
@@ -169,7 +169,7 @@ defmodule Jidoka.Runtime do
 
     if duplicates == [],
       do: :ok,
-      else: {:error, {:invalid_derived_actor, {:duplicate_actor_ids, duplicates}}}
+      else: {:error, {:invalid_derived_agent, {:duplicate_agent_ids, duplicates}}}
   end
 
   defp config(opts) when is_list(opts) do
@@ -217,11 +217,11 @@ defmodule Jidoka.Runtime do
 
   defp pool_running?(_jido), do: false
 
-  defp preflight(actors, config) do
-    Enum.reduce_while(actors, :ok, fn actor, :ok ->
+  defp preflight(agents, config) do
+    Enum.reduce_while(agents, :ok, fn agent, :ok ->
       result =
-        with {:ok, ref} <- actor_ref(actor.id, config),
-             do: exact_stored_or_live_definition(actor, ref, config)
+        with {:ok, ref} <- agent_ref(agent.id, config),
+             do: exact_stored_or_live_definition(agent, ref, config)
 
       case result do
         :ok -> {:cont, :ok}
@@ -230,8 +230,8 @@ defmodule Jidoka.Runtime do
     end)
   end
 
-  defp stop_unexpected(actors, config) do
-    desired = MapSet.new(actors, & &1.id)
+  defp stop_unexpected(agents, config) do
+    desired = MapSet.new(agents, & &1.id)
 
     with {:ok, agents} <- live_agents(config) do
       agents
@@ -239,7 +239,7 @@ defmodule Jidoka.Runtime do
       |> Enum.reduce_while(:ok, fn {id, _pid}, :ok ->
         result =
           with :ok <- run_step(config, :before_agent_stop, id),
-               {:ok, ref} <- actor_ref(id, config),
+               {:ok, ref} <- agent_ref(id, config),
                :ok <- hibernate_ref(ref, config),
                do: run_step(config, :after_agent_stop, id)
 
@@ -251,17 +251,17 @@ defmodule Jidoka.Runtime do
     end
   end
 
-  defp start_eager(actors, config) do
-    Enum.reduce_while(actors, :ok, fn
-      %DerivedActor{activation: :lazy}, :ok ->
+  defp start_eager(agents, config) do
+    Enum.reduce_while(agents, :ok, fn
+      %DerivedAgent{activation: :lazy}, :ok ->
         {:cont, :ok}
 
-      %DerivedActor{} = actor, :ok ->
+      %DerivedAgent{} = agent, :ok ->
         result =
-          with :ok <- run_step(config, :before_agent_start, actor.id),
-               {:ok, ref} <- actor_ref(actor.id, config),
-               :ok <- ensure_running(actor, ref, config),
-               do: run_step(config, :after_agent_start, actor.id)
+          with :ok <- run_step(config, :before_agent_start, agent.id),
+               {:ok, ref} <- agent_ref(agent.id, config),
+               :ok <- ensure_running(agent, ref, config),
+               do: run_step(config, :after_agent_start, agent.id)
 
         case result do
           :ok -> {:cont, :ok}
@@ -270,10 +270,10 @@ defmodule Jidoka.Runtime do
     end)
   end
 
-  defp observe_valid(%DerivedActor{enabled: false} = actor, config) do
-    with {:ok, ref} <- actor_ref(actor.id, config) do
+  defp observe_valid(%DerivedAgent{enabled: false} = agent, config) do
+    with {:ok, ref} <- agent_ref(agent.id, config) do
       case resolve(ref, config) do
-        {:ok, _pid} -> observe_running(actor, ref, config)
+        {:ok, _pid} -> observe_running(agent, ref, config)
         {:error, :not_found} -> observation(:absent, false, false, nil, nil)
         {:error, reason} -> observation(:unavailable, false, false, nil, reason)
       end
@@ -282,14 +282,14 @@ defmodule Jidoka.Runtime do
     end
   end
 
-  defp observe_valid(%DerivedActor{} = actor, config) do
-    with {:ok, ref} <- actor_ref(actor.id, config) do
+  defp observe_valid(%DerivedAgent{} = agent, config) do
+    with {:ok, ref} <- agent_ref(agent.id, config) do
       case resolve(ref, config) do
         {:ok, _pid} ->
-          observe_running(actor, ref, config)
+          observe_running(agent, ref, config)
 
         {:error, :not_found} ->
-          observe_inactive(actor, config)
+          observe_inactive(agent, config)
 
         {:error, reason} ->
           observation(:unavailable, false, false, nil, runtime_unavailable(reason))
@@ -299,10 +299,10 @@ defmodule Jidoka.Runtime do
     end
   end
 
-  defp observe_running(actor, ref, config) do
+  defp observe_running(agent, ref, config) do
     case runtime_result(config, fn timeout -> config.jido.agent(ref, bounded_timeout(timeout)) end) do
       %Agent{} = live ->
-        case matching_definition(live, actor) do
+        case matching_definition(live, agent) do
           :ok ->
             case live.state do
               %{data: state} when is_map(state) and not is_struct(state) ->
@@ -314,7 +314,7 @@ defmodule Jidoka.Runtime do
                   true,
                   true,
                   nil,
-                  runtime_unavailable(:invalid_live_actor)
+                  runtime_unavailable(:invalid_live_agent)
                 )
             end
 
@@ -326,14 +326,14 @@ defmodule Jidoka.Runtime do
         observation(:unavailable, true, false, nil, reason)
 
       _other ->
-        observation(:unavailable, true, false, nil, runtime_unavailable(:invalid_live_actor))
+        observation(:unavailable, true, false, nil, runtime_unavailable(:invalid_live_agent))
     end
   end
 
-  defp observe_inactive(actor, config) do
-    case checkpoint(actor, config) do
+  defp observe_inactive(agent, config) do
+    case checkpoint(agent, config) do
       {:ok, saved, _revision} ->
-        case matching_definition(saved, actor) do
+        case matching_definition(saved, agent) do
           :ok -> observation(:hibernated, true, false, nil, nil)
           {:error, reason} -> observation(:unavailable, true, false, nil, reason)
         end
@@ -349,44 +349,44 @@ defmodule Jidoka.Runtime do
     end
   end
 
-  defp ensure_running(actor, ref, config) do
+  defp ensure_running(agent, ref, config) do
     case resolve(ref, config) do
       {:ok, _pid} ->
-        exact_live_definition(actor, ref, config)
+        exact_live_definition(agent, ref, config)
 
       {:error, :recovering} ->
-        with :ok <- await_ready(ref, config), do: exact_live_definition(actor, ref, config)
+        with :ok <- await_ready(ref, config), do: exact_live_definition(agent, ref, config)
 
       {:error, :not_found} ->
-        start_inactive(actor, ref, config)
+        start_inactive(agent, ref, config)
 
       {:error, reason} ->
         unavailable(reason)
     end
   end
 
-  defp start_inactive(actor, ref, config) do
-    case checkpoint(actor, config) do
+  defp start_inactive(agent, ref, config) do
+    case checkpoint(agent, config) do
       {:ok, saved, _revision} ->
-        with :ok <- matching_definition(saved, actor),
-             do: start_agent(actor, ref, :restore, config)
+        with :ok <- matching_definition(saved, agent),
+             do: start_agent(agent, ref, :restore, config)
 
       {:error, :not_found} ->
-        start_agent(actor, ref, :create, config)
+        start_agent(agent, ref, :create, config)
 
       {:error, :persistence_not_configured} ->
-        start_agent(actor, ref, :create, config)
+        start_agent(agent, ref, :create, config)
 
       {:error, reason} ->
         unavailable(reason)
     end
   end
 
-  defp start_agent(actor, ref, mode, config) do
+  defp start_agent(agent, ref, mode, config) do
     source =
       case mode do
-        :restore -> actor.jido_definition
-        :create -> Agent.instantiate(actor.jido_definition, id: actor.id)
+        :restore -> agent.jido_definition
+        :create -> Agent.instantiate(agent.jido_definition, id: agent.id)
       end
 
     with {:ok, source} <- normalize_agent_source(source),
@@ -403,7 +403,7 @@ defmodule Jidoka.Runtime do
            ),
          {:ok, server} <- normalize_start(result),
          :ok <- await_server_ready(server, config),
-         do: exact_live_definition(actor, ref, config)
+         do: exact_live_definition(agent, ref, config)
   end
 
   defp normalize_agent_source({:ok, %Agent{} = agent}), do: {:ok, agent}
@@ -494,14 +494,14 @@ defmodule Jidoka.Runtime do
     |> normalize_call()
   end
 
-  defp exact_stored_or_live_definition(actor, ref, config) do
+  defp exact_stored_or_live_definition(agent, ref, config) do
     case resolve(ref, config) do
       {:ok, _pid} ->
-        exact_live_definition(actor, ref, config)
+        exact_live_definition(agent, ref, config)
 
       {:error, :not_found} ->
-        case checkpoint(actor, config) do
-          {:ok, saved, _revision} -> matching_definition(saved, actor)
+        case checkpoint(agent, config) do
+          {:ok, saved, _revision} -> matching_definition(saved, agent)
           {:error, reason} when reason in [:not_found, :persistence_not_configured] -> :ok
           {:error, reason} -> unavailable(reason)
         end
@@ -511,10 +511,10 @@ defmodule Jidoka.Runtime do
     end
   end
 
-  defp exact_live_definition(actor, ref, config) do
+  defp exact_live_definition(agent, ref, config) do
     case resolve(ref, config) do
       {:error, :not_found} ->
-        unavailable(:actor_not_running)
+        unavailable(:agent_not_running)
 
       {:error, reason} ->
         unavailable(reason)
@@ -523,31 +523,31 @@ defmodule Jidoka.Runtime do
         case runtime_result(config, fn timeout ->
                config.jido.agent(ref, bounded_timeout(timeout))
              end) do
-          %Agent{} = live -> matching_definition(live, actor)
+          %Agent{} = live -> matching_definition(live, agent)
           {:error, reason} -> {:error, reason}
-          other -> unavailable({:invalid_live_actor, other})
+          other -> unavailable({:invalid_live_agent, other})
         end
     end
   end
 
-  defp live_definition_if_present(actor, ref, config) do
+  defp live_definition_if_present(agent, ref, config) do
     case resolve(ref, config) do
       {:error, :not_found} -> :ok
       {:error, reason} -> unavailable(reason)
-      {:ok, _pid} -> exact_live_definition(actor, ref, config)
+      {:ok, _pid} -> exact_live_definition(agent, ref, config)
     end
   end
 
-  defp matching_definition(%Agent{} = live, actor) do
+  defp matching_definition(%Agent{} = live, agent) do
     definition = Agent.definition(live)
-    expected = actor.jido_definition
+    expected = agent.jido_definition
 
     cond do
       %{definition | initial_state: %{}} !== %{expected | initial_state: %{}} ->
-        {:error, {:actor_definition_conflict, actor.id}}
+        {:error, {:agent_definition_conflict, agent.id}}
 
       definition.initial_state !== expected.initial_state ->
-        {:error, {:actor_initial_state_conflict, actor.id}}
+        {:error, {:agent_initial_state_conflict, agent.id}}
 
       true ->
         :ok
@@ -608,12 +608,12 @@ defmodule Jidoka.Runtime do
     |> normalize_agent_source()
   end
 
-  defp checkpoint(actor, config) do
+  defp checkpoint(agent, config) do
     runtime_result(config, fn _timeout ->
       Persistence.load_agent_with_revision(
         config.jido,
-        actor.jido_definition.module,
-        actor.id
+        agent.jido_definition.module,
+        agent.id
       )
     end)
   end
@@ -621,7 +621,7 @@ defmodule Jidoka.Runtime do
   defp require_inactive(ref, config) do
     case resolve(ref, config) do
       {:error, :not_found} -> :ok
-      {:ok, _pid} -> {:error, :actor_must_be_inactive}
+      {:ok, _pid} -> {:error, :agent_must_be_inactive}
       {:error, reason} -> unavailable(reason)
     end
   end
@@ -634,7 +634,7 @@ defmodule Jidoka.Runtime do
     end
   end
 
-  defp actor_ref(id, config) do
+  defp agent_ref(id, config) do
     case config.jido.agent_ref(id) do
       {:ok, ref} -> {:ok, ref}
       {:error, reason} -> unavailable(reason)
@@ -645,22 +645,22 @@ defmodule Jidoka.Runtime do
     runtime_value(config, fn _timeout -> config.jido.resolve_agent(ref) end)
   end
 
-  defp enabled_for_call(%DerivedActor{enabled: true}), do: :ok
-  defp enabled_for_call(%DerivedActor{id: id}), do: {:error, {:actor_pending, id}}
+  defp enabled_for_call(%DerivedAgent{enabled: true}), do: :ok
+  defp enabled_for_call(%DerivedAgent{id: id}), do: {:error, {:agent_pending, id}}
 
-  defp enabled_for_lifecycle(%DerivedActor{enabled: true}), do: :ok
-  defp enabled_for_lifecycle(%DerivedActor{}), do: {:error, :actor_must_be_enabled}
+  defp enabled_for_lifecycle(%DerivedAgent{enabled: true}), do: :ok
+  defp enabled_for_lifecycle(%DerivedAgent{}), do: {:error, :agent_must_be_enabled}
 
   defp trusted_signal(%Signal{}), do: :ok
   defp trusted_signal(_signal), do: unavailable(:invalid_signal)
 
-  defp definition_identity(%DerivedActor{id: id}, %DerivedActor{id: id}), do: :ok
-  defp definition_identity(_source, _candidate), do: {:error, :actor_identity_mismatch}
+  defp definition_identity(%DerivedAgent{id: id}, %DerivedAgent{id: id}), do: :ok
+  defp definition_identity(_source, _candidate), do: {:error, :agent_identity_mismatch}
 
   defp definition_policy(policy) when policy in [:preserve, :reset], do: :ok
 
   defp definition_policy(policy),
-    do: {:error, {:unsupported_actor_state_policy, policy}}
+    do: {:error, {:unsupported_agent_state_policy, policy}}
 
   defp run_step(%{on_step: nil}, _step, _id), do: :ok
 

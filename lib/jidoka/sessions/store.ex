@@ -7,7 +7,7 @@ defmodule Jidoka.Sessions.Store do
 
   require Ash.Query
 
-  alias Jidoka.Sessions.{ActorBoundary, Domain, Message, Session, ThreadCodec}
+  alias Jidoka.Sessions.{AgentBoundary, Domain, Message, Session, ThreadCodec}
 
   @resources [Message, Session]
   @storage Application.compile_env!(:jidoka, :storage)
@@ -16,10 +16,10 @@ defmodule Jidoka.Sessions.Store do
   @transaction_error_key {__MODULE__, :transaction_error}
 
   @doc "Creates one durable Session."
-  @spec create(ActorBoundary.t(), map()) :: {:ok, map()} | {:error, term()}
+  @spec create(AgentBoundary.t(), map()) :: {:ok, map()} | {:error, term()}
   def create(boundary, attrs \\ %{})
 
-  def create(%ActorBoundary{} = boundary, attrs) when is_map(attrs) do
+  def create(%AgentBoundary{} = boundary, attrs) when is_map(attrs) do
     with {:ok, record} <- create_session(boundary, attrs),
          do: {:ok, public_session(record, [])}
   rescue
@@ -28,11 +28,11 @@ defmodule Jidoka.Sessions.Store do
 
   def create(_boundary, _attrs), do: {:error, :invalid_session}
 
-  @doc "Lists one Actor's Sessions in recent activity order."
+  @doc "Lists one Agent's Sessions in recent activity order."
   @spec list(String.t()) :: {:ok, [map()]} | {:error, term()}
-  def list(actor_id) when is_binary(actor_id) do
+  def list(agent_id) when is_binary(agent_id) do
     Session
-    |> Ash.Query.filter(actor_id == ^actor_id)
+    |> Ash.Query.filter(agent_id == ^agent_id)
     |> Ash.Query.sort(updated_at: :desc, id: :asc)
     |> Ash.read(domain: Domain, authorize?: false)
     |> case do
@@ -43,7 +43,7 @@ defmodule Jidoka.Sessions.Store do
     _exception -> {:error, @storage_error}
   end
 
-  def list(_actor_id), do: {:error, :invalid_actor_id}
+  def list(_agent_id), do: {:error, :invalid_agent_id}
 
   @doc "Returns one Session and its ordered Messages."
   @spec get(String.t()) :: {:ok, map()} | {:error, term()}
@@ -89,12 +89,12 @@ defmodule Jidoka.Sessions.Store do
 
   def append(_id, _entries), do: {:error, :invalid_session_entries}
 
-  defp create_session(%ActorBoundary{} = boundary, attrs) do
+  defp create_session(%AgentBoundary{} = boundary, attrs) do
     values = %{
       id: Map.get(attrs, :id, "session_#{Jido.generate_id()}"),
-      actor_id: boundary.actor_id,
-      actor_stream_version: boundary.stream_version,
-      actor_definition_version: boundary.definition_version,
+      agent_id: boundary.agent_id,
+      agent_stream_version: boundary.stream_version,
+      agent_definition_version: boundary.definition_version,
       title: Map.get(attrs, :title, "New conversation"),
       metadata: Map.get(attrs, :metadata, %{}),
       status: :open,
@@ -286,9 +286,9 @@ defmodule Jidoka.Sessions.Store do
   defp public_session(session, messages) do
     %{
       id: session.id,
-      actor_id: session.actor_id,
-      actor_stream_version: session.actor_stream_version,
-      actor_definition_version: session.actor_definition_version,
+      agent_id: session.agent_id,
+      agent_stream_version: session.agent_stream_version,
+      agent_definition_version: session.agent_definition_version,
       title: session.title,
       status: session.status,
       closed_at: session.closed_at,

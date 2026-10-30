@@ -6,7 +6,7 @@
       </p>
       <h1 class="text-2xl font-semibold tracking-tight">Inspect and test Actions</h1>
       <p class="mt-1 max-w-2xl text-sm text-base-content/60">
-        Actions are trusted, in-memory behavior units. Actor definitions select them by stable ID.
+        Actions are trusted, in-memory behavior units. Agent definitions select them by stable ID.
       </p>
     </header>
 
@@ -151,7 +151,7 @@
         <section id="action-usage" class="rounded-xl border border-base-300">
           <header class="flex items-center justify-between border-b border-base-300 p-4">
             <div>
-              <h3 class="font-semibold">Used by Actors</h3>
+              <h3 class="font-semibold">Used by Agents</h3>
               <p class="text-sm text-base-content/55">
                 Stored definitions that route Signals here.
               </p>
@@ -160,21 +160,21 @@
           </header>
           <div id="action-usage-items" phx-update="stream" class="divide-y divide-base-300">
             <.empty_state :if={@usage == []} id="action-usage-empty">
-              No Actor uses this Action.
+              No Agent uses this Action.
             </.empty_state>
             <.link
-              :for={{dom_id, actor} <- @streams.usage}
+              :for={{dom_id, agent} <- @streams.usage}
               id={dom_id}
-              navigate={~p"/actors/#{actor.id}/derived"}
+              navigate={~p"/agents/#{agent.id}/derived"}
               class="flex items-center justify-between gap-3 p-4 transition hover:bg-base-200/60"
             >
               <div>
-                <p class="text-sm font-semibold">{actor.name}</p>
+                <p class="text-sm font-semibold">{agent.name}</p>
                 <p class="font-mono text-xs text-base-content/50">
-                  {Enum.join(actor.routes, ", ")}
+                  {Enum.join(agent.routes, ", ")}
                 </p>
               </div>
-              <.status_badge status={actor.status} />
+              <.status_badge status={agent.status} />
             </.link>
           </div>
         </section>
@@ -210,7 +210,7 @@
             </p>
             <h2 class="mt-1 text-lg font-semibold">Test this Action</h2>
             <p class="mt-1 text-xs leading-5 text-base-content/55">
-              This test does not route a Signal and does not change an Actor or Runtime process.
+              This test does not route a Signal and does not change an Agent or Runtime process.
             </p>
           </header>
           <.form

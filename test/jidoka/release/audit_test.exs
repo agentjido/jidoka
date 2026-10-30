@@ -2,16 +2,16 @@ defmodule Jidoka.Release.AuditTest do
   use Jidoka.StorageCase, async: false
 
   alias Jido.Persistence.Store, as: PersistenceStore
-  alias Jidoka.Actors
-  alias Jidoka.Actors.{Actor, Domain}
+  alias Jidoka.Agents
+  alias Jidoka.Agents.{Agent, Domain}
   alias Jidoka.Release.Audit
-  alias JidokaTest.ActorDocuments
+  alias JidokaTest.AgentDocuments
 
   test "audit returns counts and digests without durable content" do
     secret = "private-audit-value"
-    document = ActorDocuments.greeter("audit-actor", secret)
+    document = AgentDocuments.greeter("audit-agent", secret)
 
-    assert :ok = Actors.import_missing([document])
+    assert :ok = Agents.import_missing([document])
     persistence = Jidoka.Storage.persistence()
 
     assert :ok =
@@ -24,14 +24,14 @@ defmodule Jidoka.Release.AuditTest do
 
     assert {:ok, manifest} = Audit.run()
     assert manifest.compiled_target == Jidoka.Storage.target()
-    assert manifest.actor_count == 1
+    assert manifest.agent_count == 1
     assert manifest.event_count == 2
     assert manifest.checkpoint_count == 1
-    assert manifest.actor_digest == manifest.replay_digest
+    assert manifest.agent_digest == manifest.replay_digest
 
     for field <- [
           :schema_fingerprint,
-          :actor_digest,
+          :agent_digest,
           :event_digest,
           :replay_digest,
           :checkpoint_digest
@@ -45,16 +45,16 @@ defmodule Jidoka.Release.AuditTest do
   end
 
   test "audit rejects a projection that does not match canonical replay" do
-    document = ActorDocuments.greeter("audit-mismatch", "Original")
-    assert :ok = Actors.import_missing([document])
+    document = AgentDocuments.greeter("audit-mismatch", "Original")
+    assert :ok = Agents.import_missing([document])
 
-    actor = Ash.get!(Actor, "audit-mismatch", domain: Domain)
+    agent = Ash.get!(Agent, "audit-mismatch", domain: Domain)
 
-    assert {:ok, %Actor{name: "Changed outside the event stream"}} =
-             actor
+    assert {:ok, %Agent{name: "Changed outside the event stream"}} =
+             agent
              |> Ash.Changeset.for_update(:update, %{name: "Changed outside the event stream"})
              |> Ash.update(domain: Domain)
 
-    assert {:error, :actor_projection_mismatch} = Audit.run()
+    assert {:error, :agent_projection_mismatch} = Audit.run()
   end
 end

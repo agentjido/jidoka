@@ -3,8 +3,8 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
 
   if Application.compile_env!(:jidoka, :storage).target == :desktop do
     alias Jidoka.Release.Backup
-    alias JidokaTest.ActorFixture
-    alias JidokaTest.ActorFixture.Actor
+    alias JidokaTest.AgentFixture
+    alias JidokaTest.AgentFixture.Agent
     alias JidokaTest.SqliteLifecycleRepo, as: LifecycleRepo
 
     setup do
@@ -38,12 +38,14 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
                20_261_028_000_755,
                20_261_028_210_000,
                20_261_029_193_546,
-               20_261_029_215_719
+               20_261_029_215_719,
+               20_261_029_223_039,
+               20_261_030_002_846
              ] = migrate!()
 
       assert [] = migrate!()
 
-      ActorFixture.seed!(LifecycleRepo)
+      AgentFixture.seed!(LifecycleRepo)
       checkpoint_key = <<0, 10, 0, 11>>
       first_checkpoint = <<255, 0, 1, 0>>
       assert :ok = put_checkpoint(checkpoint_key, first_checkpoint)
@@ -51,7 +53,7 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
       stop_repo()
       start_repo!(context.database)
 
-      assert LifecycleRepo.aggregate(Actor, :count) == 2
+      assert LifecycleRepo.aggregate(Agent, :count) == 2
       assert {:ok, ^first_checkpoint} = get_checkpoint(checkpoint_key)
 
       second_checkpoint = <<255, 0, 2, 0>>
@@ -73,7 +75,7 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
                  database: context.database
                )
 
-      LifecycleRepo.insert!(%Actor{
+      LifecycleRepo.insert!(%Agent{
         id: "after-backup",
         name: "After Backup",
         description: "must not survive restore",
@@ -109,13 +111,13 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
 
       start_repo!(context.database)
 
-      assert LifecycleRepo.aggregate(Actor, :count) == 2
-      refute LifecycleRepo.get(Actor, "after-backup")
+      assert LifecycleRepo.aggregate(Agent, :count) == 2
+      refute LifecycleRepo.get(Agent, "after-backup")
       assert {:ok, ^second_checkpoint} = get_checkpoint(checkpoint_key)
       assert :ok = Backup.validate(context.database)
     end
 
-    test "live Turso backup includes committed Actor and checkpoint values", context do
+    test "live Turso backup includes committed Agent and checkpoint values", context do
       start_repo!(context.database)
       unload_packaged_migration()
 
@@ -127,16 +129,18 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
                20_261_028_000_755,
                20_261_028_210_000,
                20_261_029_193_546,
-               20_261_029_215_719
+               20_261_029_215_719,
+               20_261_029_223_039,
+               20_261_030_002_846
              ] = migrate!()
 
       checkpoint_key = <<0, 20, 0, 21>>
       checkpoint_value = <<255, 10, 0, 11>>
-      actor_id = "live-wal-actor"
+      agent_id = "live-wal-agent"
 
-      LifecycleRepo.insert!(%Actor{
-        id: actor_id,
-        name: "Live WAL Actor",
+      LifecycleRepo.insert!(%Agent{
+        id: agent_id,
+        name: "Live WAL Agent",
         description: "committed while the Repo remains open",
         definition: %{"schema" => %{}, "routes" => []},
         initial_state: %{"source" => "wal"},
@@ -159,9 +163,9 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
                  destination: context.backup
                )
 
-      assert "Live WAL Actor" ==
-               sqlite_scalar(context.backup, "SELECT name FROM jidoka_actors WHERE id = ?", [
-                 actor_id
+      assert "Live WAL Agent" ==
+               sqlite_scalar(context.backup, "SELECT name FROM jidoka_agents WHERE id = ?", [
+                 agent_id
                ])
 
       assert checkpoint_value ==
@@ -239,7 +243,7 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
 
     defp unload_packaged_migration do
       [
-        Jidoka.Repo.Sqlite.Migrations.CreateJidokaActorPersistence,
+        Jidoka.Repo.Sqlite.Migrations.CreateJidokaAgentPersistence,
         Jidoka.Repo.Sqlite.Migrations.CreateJidokaSessionsAndMessages,
         Jidoka.Repo.Sqlite.Migrations.AddProviderCredentials,
         Jidoka.Repo.Sqlite.Migrations.AddSingleUserAuthentication

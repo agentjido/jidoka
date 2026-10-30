@@ -8,7 +8,7 @@
           </p>
           <h1 class="text-2xl font-semibold tracking-tight">Agent pool and storage health</h1>
           <p class="mt-1 max-w-2xl text-sm text-base-content/60">
-            Read-only evidence for Runtime readiness, durable storage, and Actor projection integrity.
+            Read-only evidence for Runtime readiness, durable storage, and Agent projection integrity.
           </p>
         </div>
         <button
@@ -49,15 +49,15 @@
             </dd>
           </div>
           <div class="rounded-lg bg-base-200/60 p-3">
-            <dt class="text-xs text-base-content/55">Registered Actors</dt>
+            <dt class="text-xs text-base-content/55">Registered Agents</dt>
             <dd class="mt-1 font-mono text-lg font-semibold">
-              {value(@health.pool, :actors)}
+              {value(@health.pool, :agents)}
             </dd>
           </div>
           <div class="rounded-lg bg-base-200/60 p-3">
-            <dt class="text-xs text-base-content/55">Running Actors</dt>
+            <dt class="text-xs text-base-content/55">Running Agents</dt>
             <dd class="mt-1 font-mono text-lg font-semibold">
-              {value(@health.pool, :running_actors)}
+              {value(@health.pool, :running_agents)}
             </dd>
           </div>
           <div class="rounded-lg bg-base-200/60 p-3">
@@ -101,9 +101,9 @@
             </dd>
           </div>
           <div class="rounded-lg bg-base-200/60 p-3">
-            <dt class="text-xs text-base-content/55">Actors</dt>
+            <dt class="text-xs text-base-content/55">Agents</dt>
             <dd class="mt-1 font-mono text-lg font-semibold">
-              {value(@health.storage, :actor_count)}
+              {value(@health.storage, :agent_count)}
             </dd>
           </div>
           <div class="rounded-lg bg-base-200/60 p-3">
@@ -130,7 +130,7 @@
             <p class="text-xs font-semibold uppercase tracking-wide text-base-content/55">
               Stored history
             </p>
-            <h2 class="mt-1 text-lg font-semibold">Actor event stream</h2>
+            <h2 class="mt-1 text-lg font-semibold">Agent event stream</h2>
           </div>
           <span class={[
             "rounded-full border px-3 py-1 text-xs font-semibold capitalize",
@@ -154,7 +154,7 @@
           </div>
         </dl>
         <p class="mt-4 text-sm text-base-content/60">
-          This check verifies the ordered durable event sequence for every Actor.
+          This check verifies the ordered durable event sequence for every Agent.
         </p>
       </section>
 
@@ -167,7 +167,7 @@
             <p class="text-xs font-semibold uppercase tracking-wide text-base-content/55">
               Rebuildable view
             </p>
-            <h2 class="mt-1 text-lg font-semibold">Actor projection</h2>
+            <h2 class="mt-1 text-lg font-semibold">Agent projection</h2>
           </div>
           <span class={[
             "rounded-full border px-3 py-1 text-xs font-semibold capitalize",
@@ -183,7 +183,7 @@
           </p>
         </div>
         <p class="mt-4 text-sm text-base-content/60">
-          The current Actor projection is compared with a replay of the durable event stream.
+          The current Agent projection is compared with a replay of the durable event stream.
         </p>
       </section>
     </div>

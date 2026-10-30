@@ -50,15 +50,21 @@ defmodule JidokaWeb.Router do
 
     ash_authentication_live_session :authenticated,
       on_mount: {JidokaWeb.LiveUserAuth, :live_user_required} do
-      live "/actors", ActorWorkbenchLive, :index
-      live "/actors/new", ActorWorkbenchLive, :new
-      live "/actors/:actor", ActorWorkbenchLive, :show
-      live "/actors/:actor/:panel", ActorWorkbenchLive, :show
+      live "/agents", AgentWorkbenchLive, :index
+      live "/agents/new", AgentWorkbenchLive, :new
+      live "/agents/:agent", AgentWorkbenchLive, :show
+      live "/agents/:agent/:panel", AgentWorkbenchLive, :show
       live "/actions", ActionWorkbenchLive, :index
       live "/actions/:action", ActionWorkbenchLive, :show
       live "/system", SystemWorkbenchLive, :index
       live "/settings", SettingsLive, :index
     end
+  end
+
+  scope "/api", JidokaWeb do
+    pipe_through :api
+
+    post "/agents/:agent_id/inbox/signals", InboxController, :create
   end
 
   scope "/api" do

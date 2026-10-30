@@ -21,7 +21,7 @@
       "references": null,
       "scale": null,
       "size": 255,
-      "source": "actor_id",
+      "source": "agent_id",
       "type": "varchar"
     },
     {
@@ -33,7 +33,7 @@
       "references": null,
       "scale": null,
       "size": null,
-      "source": "actor_stream_version",
+      "source": "agent_stream_version",
       "type": "integer"
     },
     {
@@ -45,7 +45,7 @@
       "references": null,
       "scale": null,
       "size": null,
-      "source": "actor_definition_version",
+      "source": "agent_definition_version",
       "type": "integer"
     },
     {
@@ -153,19 +153,19 @@
     },
     {
       "attribute": [
-        "actor_stream_version"
+        "agent_stream_version"
       ],
       "base_filter": null,
-      "check": "actor_stream_version > 0",
-      "name": "jidoka_sessions_actor_stream_version_positive"
+      "check": "agent_stream_version > 0",
+      "name": "jidoka_sessions_agent_stream_version_positive"
     },
     {
       "attribute": [
-        "actor_definition_version"
+        "agent_definition_version"
       ],
       "base_filter": null,
-      "check": "actor_definition_version > 0",
-      "name": "jidoka_sessions_actor_definition_version_positive"
+      "check": "agent_definition_version > 0",
+      "name": "jidoka_sessions_agent_definition_version_positive"
     },
     {
       "attribute": [
@@ -182,13 +182,13 @@
       "all_tenants?": false,
       "concurrently": false,
       "error_fields": [
-        "actor_id",
+        "agent_id",
         "updated_at"
       ],
       "fields": [
         {
           "type": "atom",
-          "value": "actor_id"
+          "value": "agent_id"
         },
         {
           "type": "atom",
@@ -198,7 +198,7 @@
       "include": null,
       "include_base_filter?": true,
       "message": null,
-      "name": "jidoka_sessions_actor_activity_index",
+      "name": "jidoka_sessions_agent_activity_index",
       "nulls_distinct": true,
       "prefix": null,
       "table": null,
@@ -210,23 +210,23 @@
       "all_tenants?": false,
       "concurrently": false,
       "error_fields": [
-        "actor_id",
-        "actor_definition_version"
+        "agent_id",
+        "agent_definition_version"
       ],
       "fields": [
         {
           "type": "atom",
-          "value": "actor_id"
+          "value": "agent_id"
         },
         {
           "type": "atom",
-          "value": "actor_definition_version"
+          "value": "agent_definition_version"
         }
       ],
       "include": null,
       "include_base_filter?": true,
       "message": null,
-      "name": "jidoka_sessions_actor_definition_index",
+      "name": "jidoka_sessions_agent_definition_index",
       "nulls_distinct": true,
       "prefix": null,
       "table": null,

@@ -28,7 +28,7 @@ defmodule JidokaWeb.LiveUserAuth do
   def on_mount(:live_no_user, _params, _session, socket) do
     case socket.assigns[:current_user] do
       %User{} = user ->
-        path = if Onboarding.access(:protected, user) == :allow, do: "/actors", else: "/"
+        path = if Onboarding.access(:protected, user) == :allow, do: "/agents", else: "/"
 
         {:halt, Phoenix.LiveView.redirect(socket, to: path)}
 

@@ -3,7 +3,7 @@ defmodule JidokaWeb.OnboardingLive do
 
   require Logger
 
-  import JidokaWeb.ActorWorkbenchLive.Components, only: [agent_mark: 1]
+  import JidokaWeb.AgentWorkbenchLive.Components, only: [agent_mark: 1]
 
   alias Jidoka.{Inference, Onboarding}
   alias Jidoka.Onboarding.{Access, GuideAgent, ScanResult, Snapshot}

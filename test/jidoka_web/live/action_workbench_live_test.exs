@@ -3,7 +3,7 @@ defmodule JidokaWeb.ActionWorkbenchLiveTest do
 
   import Phoenix.LiveViewTest
 
-  alias JidokaTest.ActorDocuments
+  alias JidokaTest.AgentDocuments
 
   test "shows Actions as a peer library with shareable routes", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/actions/greet")
@@ -23,14 +23,14 @@ defmodule JidokaWeb.ActionWorkbenchLiveTest do
     assert has_element?(view, "#action-inspector", "actions/increment/v1")
   end
 
-  test "shows Actors that use the selected Action", %{conn: conn} do
+  test "shows Agents that use the selected Action", %{conn: conn} do
     id = "action-usage-#{System.unique_integer([:positive])}"
-    assert {:ok, _actor} = Jidoka.create_actor(ActorDocuments.greeter(id, "Usage Actor"))
+    assert {:ok, _agent} = Jidoka.create_agent(AgentDocuments.greeter(id, "Usage Agent"))
 
     {:ok, view, _html} = live(conn, ~p"/actions/greet")
 
-    assert has_element?(view, "#action-usage-#{id}", "Usage Actor")
-    assert has_element?(view, "#action-usage-#{id}", "actor.greet")
+    assert has_element?(view, "#action-usage-#{id}", "Usage Agent")
+    assert has_element?(view, "#action-usage-#{id}", "agent.greet")
   end
 
   test "runs an Action in memory and shows state before and after", %{conn: conn} do

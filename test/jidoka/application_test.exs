@@ -14,8 +14,14 @@ defmodule Jidoka.ApplicationTest do
 
     assert Jidoka.Storage.repo() in children
     assert JidokaMCP.Supervisor in children
+    assert Jidoka.Agents.ScheduleCoordinator in children
     assert Enum.at(children, 1) == Jidoka.Inference.Credentials.Vault
     assert Enum.at(children, 2) == Jidoka.Storage.repo()
+
+    jido_index = Enum.find_index(children, &(&1 == Jidoka.Jido))
+    coordinator_index = Enum.find_index(children, &(&1 == Jidoka.Agents.ScheduleCoordinator))
+    assert coordinator_index == jido_index + 1
+    assert coordinator_index < startup_index
 
     assert {Startup, startup_options} = Enum.at(children, startup_index)
     refute startup_options[:load_development_seed]
@@ -25,6 +31,18 @@ defmodule Jidoka.ApplicationTest do
 
   test "forwards runtime configuration changes to the endpoint" do
     assert :ok = Jidoka.Application.config_change(%{}, %{}, [])
+  end
+
+  test "durable scheduling replaces local timers and uses idle hibernation" do
+    agent_server = Keyword.fetch!(Jidoka.Jido.config(), :agent_server)
+
+    assert agent_server[:persistence] == :inherit
+    assert agent_server[:idle_timeout] == 60_000
+    assert agent_server[:idle_policy] == :hibernate
+
+    assert agent_server[:plugin_runtime_options] == [
+             {Jido.Plugin.Scheduler, [delivery_adapter: Jidoka.Agents.ScheduleDispatcher]}
+           ]
   end
 
   test "startup stops at the first failed stage" do
@@ -56,7 +74,7 @@ defmodule Jidoka.ApplicationTest do
     refute_received :runtime_reconcile
   end
 
-  test "startup runs schema, credentials, development setup, and Actor reconciliation in order" do
+  test "startup runs schema, credentials, development setup, and Agent reconciliation in order" do
     test_process = self()
 
     assert :ok =

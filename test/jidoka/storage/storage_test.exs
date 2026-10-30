@@ -1,7 +1,7 @@
 defmodule Jidoka.StorageTest do
   use ExUnit.Case, async: true
 
-  alias Jidoka.Actors.{Actor, ActorEvent}
+  alias Jidoka.Agents.{Agent, AgentEvent}
   alias Jidoka.Storage
   alias Jidoka.Storage.Domain
   alias Jidoka.Storage.JidoStore
@@ -16,8 +16,8 @@ defmodule Jidoka.StorageTest do
     assert String.ends_with?(Storage.migration_path(), storage.migration_path)
     assert String.ends_with?(Storage.snapshot_path(), storage.snapshot_path)
     assert Application.fetch_env!(:jidoka, :ecto_repos) == [storage.repo]
-    assert Ash.DataLayer.data_layer(Actor) == storage.data_layer
-    assert Ash.DataLayer.data_layer(ActorEvent) == storage.data_layer
+    assert Ash.DataLayer.data_layer(Agent) == storage.data_layer
+    assert Ash.DataLayer.data_layer(AgentEvent) == storage.data_layer
   end
 
   test "the Resource, application, Jido, and migration path use the selected Repo" do
@@ -32,8 +32,8 @@ defmodule Jidoka.StorageTest do
     assert Ash.Domain.Info.resources(Domain) == [JidoStore]
     assert Storage.migration_path() == Ecto.Migrator.migrations_path(repo)
 
-    assert resource_repo(Actor, Storage.data_layer()) == repo
-    assert resource_repo(ActorEvent, Storage.data_layer()) == repo
+    assert resource_repo(Agent, Storage.data_layer()) == repo
+    assert resource_repo(AgentEvent, Storage.data_layer()) == repo
     assert resource_repo(JidoStore, Storage.data_layer()) == repo
   end
 

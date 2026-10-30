@@ -10,8 +10,8 @@ defmodule Jidoka.Release.SchemaContractBranchesTest do
           {:ok,
            %{
              rows: [
-               ["jidoka_actors", "id", "CHARACTER VARYING", "NO", nil],
-               ["jidoka_actors", "name", "TEXT", "YES", "  'Actor'  "]
+               ["jidoka_agents", "id", "CHARACTER VARYING", "NO", nil],
+               ["jidoka_agents", "name", "TEXT", "YES", "  'Agent'  "]
              ]
            }}
 
@@ -20,9 +20,9 @@ defmodule Jidoka.Release.SchemaContractBranchesTest do
            %{
              rows: [
                [
-                 "jidoka_actors",
-                 "actors_id_index",
-                 "CREATE INDEX actors_id_index ON jidoka_actors (id)"
+                 "jidoka_agents",
+                 "agents_id_index",
+                 "CREATE INDEX agents_id_index ON jidoka_agents (id)"
                ]
              ]
            }}
@@ -31,8 +31,8 @@ defmodule Jidoka.Release.SchemaContractBranchesTest do
           {:ok,
            %{
              rows: [
-               ["jidoka_actors", "actors_pk", ~s|PRIMARY KEY ("id", name)|],
-               ["jidoka_actors", "actors_check", "CHECK (id <> '')"]
+               ["jidoka_agents", "agents_pk", ~s|PRIMARY KEY ("id", name)|],
+               ["jidoka_agents", "agents_check", "CHECK (id <> '')"]
              ]
            }}
 
@@ -42,32 +42,32 @@ defmodule Jidoka.Release.SchemaContractBranchesTest do
     end
 
     assert {:ok, catalog} = Schema.catalog(:repo, query, :server)
-    assert catalog.tables == ["jidoka_actors"]
-    assert catalog.columns == %{"jidoka_actors" => ["id", "name"]}
-    assert catalog.primary_keys == %{"jidoka_actors" => ["id", "name"]}
+    assert catalog.tables == ["jidoka_agents"]
+    assert catalog.columns == %{"jidoka_agents" => ["id", "name"]}
+    assert catalog.primary_keys == %{"jidoka_agents" => ["id", "name"]}
     assert catalog.migration_versions == [1, 2]
-    assert get_in(catalog, [:column_details, "jidoka_actors", "id", :type]) == "character varying"
-    assert get_in(catalog, [:column_details, "jidoka_actors", "name", :default]) == "'Actor'"
+    assert get_in(catalog, [:column_details, "jidoka_agents", "id", :type]) == "character varying"
+    assert get_in(catalog, [:column_details, "jidoka_agents", "name", :default]) == "'Agent'"
   end
 
   test "handles malformed PostgreSQL constraints and unavailable catalogs" do
     malformed_query = fn _repo, statement, [] ->
       cond do
         String.contains?(statement, "information_schema.columns") ->
-          {:ok, %{rows: [["jidoka_actors", "id", "text", "NO", ""]]}}
+          {:ok, %{rows: [["jidoka_agents", "id", "text", "NO", ""]]}}
 
         String.contains?(statement, "pg_indexes") ->
           {:ok, %{rows: []}}
 
         String.contains?(statement, "pg_constraint") ->
-          {:ok, %{rows: [["jidoka_actors", "not-a-primary-key", "PRIMARY KEY malformed"]]}}
+          {:ok, %{rows: [["jidoka_agents", "not-a-primary-key", "PRIMARY KEY malformed"]]}}
 
         String.contains?(statement, "schema_migrations") ->
           {:ok, %{rows: [[1]]}}
       end
     end
 
-    assert {:ok, %{primary_keys: %{"jidoka_actors" => []}}} =
+    assert {:ok, %{primary_keys: %{"jidoka_agents" => []}}} =
              Schema.catalog(:repo, malformed_query, :server)
 
     unavailable = fn _repo, _statement, [] -> {:error, :offline} end
@@ -79,7 +79,7 @@ defmodule Jidoka.Release.SchemaContractBranchesTest do
 
   test "validates the server migration ledger" do
     minimal = %{
-      tables: ["jido_persistence_records", "jidoka_actor_events", "jidoka_actors"],
+      tables: ["jido_persistence_records", "jidoka_agent_events", "jidoka_agents"],
       migration_versions: []
     }
 

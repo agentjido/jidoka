@@ -2,11 +2,11 @@ defmodule Jidoka.Release.Audit do
   @moduledoc """
   Produces redacted, read-only storage evidence for release qualification.
 
-  The manifest contains counts and digests. It never contains Actor documents,
+  The manifest contains counts and digests. It never contains Agent documents,
   database credentials, or checkpoint bytes.
   """
 
-  alias Jidoka.Actors.{Store, StoredActor}
+  alias Jidoka.Agents.{Store, StoredAgent}
   alias Jidoka.Release.Schema
 
   @doc "Reads the selected database and returns a redacted evidence manifest."
@@ -26,15 +26,15 @@ defmodule Jidoka.Release.Audit do
          artifact_version: to_string(Application.spec(:jidoka, :vsn)),
          compiled_target: Jidoka.Storage.target(),
          migration_versions: versions,
-         actor_count: length(snapshot.actors),
-         enabled_actor_count: Enum.count(snapshot.actors, & &1.enabled),
+         agent_count: length(snapshot.agents),
+         enabled_agent_count: Enum.count(snapshot.agents, & &1.enabled),
          event_count: length(snapshot.events),
          checkpoint_count: length(checkpoints),
          event_continuity: true,
          schema_fingerprint: digest(schema_value(versions, snapshot.schema, catalog)),
-         actor_digest: digest(Enum.map(snapshot.actors, &StoredActor.canonical/1)),
+         agent_digest: digest(Enum.map(snapshot.agents, &StoredAgent.canonical/1)),
          event_digest: digest(snapshot.events),
-         replay_digest: digest(Enum.map(snapshot.replayed, &StoredActor.canonical/1)),
+         replay_digest: digest(Enum.map(snapshot.replayed, &StoredAgent.canonical/1)),
          checkpoint_digest: digest(Enum.map(checkpoints, &checkpoint_value/1)),
          audited_at: DateTime.utc_now() |> DateTime.to_iso8601()
        }}
@@ -74,7 +74,7 @@ defmodule Jidoka.Release.Audit do
   defp schema_value(versions, resource_schema, catalog) do
     %{
       migration_versions: versions,
-      actors: resource_schema.actors,
+      agents: resource_schema.agents,
       events: resource_schema.events,
       checkpoints: [:key, :value, :write_token],
       live_catalog: catalog

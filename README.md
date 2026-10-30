@@ -1,8 +1,8 @@
 # Jidoka
 
-Jidoka is an Actor server built on Jido. It starts one Jido instance. That
-instance supplies one DynamicSupervisor and one unique Agent Registry. Stored
-Actor definitions start as Jido Agents in this pool.
+Jidoka is an Agent server built on Jido. An Agent Definition is reusable. An
+Agent is one durable use of a definition. Jidoka starts one Jido runtime. That
+runtime supplies one DynamicSupervisor and one unique Agent Registry.
 
 ## Run locally
 
@@ -70,8 +70,8 @@ releases do not depend on a terminal environment or `.env` file.
 ## Authentication
 
 Jidoka is single-user. The guided first-run flow registers the owner before it
-saves provider credentials or creates the permanent Jido Actor. Local
-development does not seed an owner or sample Actors. Desktop and hosted
+saves provider credentials or creates the permanent Jido Agent. Local
+development does not seed an owner or sample Agents. Desktop and hosted
 artifacts use `/sign-in`. Both profiles use AshAuthentication password
 sessions. Their public routes and callback prefix are shared. Their strategy
 names stay separate so each profile can change independently. See
@@ -80,50 +80,75 @@ names stay separate so each profile can change independently. See
 ## Public server API
 
 `Jidoka` is the transport-neutral API. It can create, list, inspect, and call
-Actors. It also returns the available Action descriptions and Agent pool status.
+Agents. It also returns the available Action descriptions and Agent pool status.
 The LiveView is one client of this API. Future HTTP, socket, and DASP endpoints
 must use the same API.
 
 AI conversation history uses durable Sessions and ordered Messages.
 `create_session/2`, `list_sessions/1`, `get_session/1`, and `close_session/1`
-manage that history. A Session records the Actor stream version and Agent
+manage that history. A Session records the Agent stream version and Agent
 definition version that existed when it started. `send_message/3` stops if the
-Actor now uses a different definition. Otherwise, it rebuilds the selected
-portable `Jido.Session`, calls the Actor, and stores the new message entries
+Agent now uses a different definition. Otherwise, it rebuilds the selected
+portable `Jido.Session`, calls the Agent, and stores the new message entries
 from the reply. The selected Session does not enter Agent state. Runtime Turns
 and checkpoint bytes remain owned by Jido and do not enter the Session tables.
 
-`create_actor/1` validates and stores a disabled definition.
-`enable_actor/1` enables it and materializes enabled definitions in Jido.
-`create_and_enable_actor/1` is a convenience operation that does both. If
+`create_agent/1` validates and stores a disabled definition.
+`enable_agent/1` enables it and materializes enabled definitions in Jido.
+`create_and_enable_agent/1` is a convenience operation that does both. If
 creation succeeds and Runtime reconciliation fails, its tagged error states
-that the Actor is stored and enabled but is not materialized.
+that the Agent is stored and enabled but is not materialized.
 
-`revise_actor/3` replaces the complete canonical document of a disabled Actor.
+`revise_agent/3` replaces the complete canonical document of a disabled Agent.
 It accepts `expected_stream_version` and a `state_policy` of `:preserve` or
-`:reset`. `actor_definition_history/1` returns the accepted definition
-versions. `restore_actor/3` copies one historical document to a new head
-version. It does not move a version counter back. `set_actor_activation/3`
-changes only the activation intent of a disabled Actor with a ready definition.
+`:reset`. `agent_definition_history/1` returns the accepted definition
+versions. `restore_agent/3` copies one historical document to a new head
+version. It does not move a version counter back. `set_agent_activation/3`
+changes only the activation intent of a disabled Agent with a ready definition.
 
-`hibernate_actor/2` saves state and stops an enabled Actor without changing its
-stored intent. `thaw_actor/2` starts a hibernated Actor and waits for readiness.
-A call also thaws a hibernated Actor. Hibernation does not add an Actor event or
-change an Actor version. Normal eager or lazy activation applies during
-reconciliation. Disable is separate. It removes the Actor from the live pool.
+`hibernate_agent/2` saves state and stops an enabled Agent without changing its
+stored intent. `thaw_agent/2` starts a hibernated Agent and waits for readiness.
+A call also thaws a hibernated Agent. Hibernation does not add an Agent event or
+change an Agent version. Normal eager or lazy activation applies during
+reconciliation. Disable is separate. It removes the Agent from the live pool.
+The durable Agent ID is also the ID in its stable `Jido.Agent.Ref`.
+Hibernate and Thaw can replace the local process but cannot replace this ID.
+Jido Scheduler owns schedule definitions, cron rules, generations, and
+occurrence IDs. `Jidoka.Agents.Schedule` stores the durable next occurrence and
+its lease. The schedule coordinator delivers a due Signal directly to the same
+Agent ID. This starts or thaws that Agent when necessary. It acknowledges the
+occurrence only after successful delivery. Hibernate and Thaw do not change
+schedule rows. Disable prevents schedule delivery. Archive deletes the rows.
 
-`disable_actor/1` commits disabled intent and removes the Actor from the live
-pool. `archive_actor/1` removes a disabled Actor projection while keeping
+`disable_agent/1` commits disabled intent and removes the Agent from the live
+pool. `archive_agent/1` removes a disabled Agent projection while keeping
 its event history. Enable, disable, archive, and an unchanged revision are
 idempotent.
 
-An Actor creation request is one versioned JSON document. The document contains
+Each Agent has one durable Inbox address:
+`jidoka://agents/<agent-id>/inbox`. `put_inbox_signal/3`
+stores a complete `Jido.Signal` envelope. The Agent ID, Signal source,
+and Signal ID make the item idempotent. The buffer remains available while the
+live process is stopped, disabled, or hibernated. `pause_inbox/1` and
+`resume_inbox/1` control consumption. Terminal items can be retried or
+discarded.
+
+This change does not include automatic delivery or wake coordination. The
+claim and lease fields support a later Agent Inbox plugin. That plugin can use
+the existing Jido Scheduler plugin to check the buffer.
+
+External producers send a structured CloudEvent to
+`POST /api/agents/:agent_id/inbox/signals`. The route uses the
+bearer token from `rotate_inbox_token/1`. Jidoka stores only the token hash. A
+token rotation revokes the prior token.
+
+An Agent creation request is one versioned JSON document. The document contains
 an inline JSON Schema, initial state, and routes. Each route selects one Action
 with a stable string ID. `Jidoka.Capabilities` maps that ID to an approved
 Elixir Action module. An unknown Action ID makes the request fail. The Action
-owns its input schema and execution. The Actor document owns its state schema.
+owns its input schema and execution. The Agent document owns its state schema.
 Each approved Action also declares the state fields that it reads and writes.
-Jidoka rejects a route when those requirements do not match the Actor state
+Jidoka rejects a route when those requirements do not match the Agent state
 schema. This check prevents a valid document from failing only after its first
 runtime call. An Action must also declare each schema refinement that its writes
 preserve. Jidoka rejects an unproved refinement on a written field.
@@ -139,14 +164,14 @@ Action IDs are a durable product contract:
 The inline schema and initial state remain plain JSON data. Jidoka validates
 them and derives a trusted Jido Agent value. Jido does not know the product
 document format. Deployment settings, such as enabled state and eager or lazy
-activation, are stored with the Actor record. They are not part of version 1
+activation, are stored with the Agent record. They are not part of version 1
 of the portable product document.
 
 ## Stored, Derived, and Runtime authority
 
-Each public Actor view has three sections:
+Each public Agent view has three sections:
 
-- `stored` is the durable authority. It contains the canonical Actor document,
+- `stored` is the durable authority. It contains the canonical Agent document,
   stream version, definition version, definition status, enabled intent, and
   activation intent.
 - `derived` is rebuildable. It contains the public contract and operations that
@@ -154,14 +179,14 @@ Each public Actor view has three sections:
 - `runtime` is observed. It contains current materialization, process state,
   user state, and runtime error data from Jido.
 
-Jidoka stores accepted product changes as append-only Actor events. The active
-event types are `actor.created`, `actor.revised`, `actor.activation_changed`,
-`actor.definition_prepared`, `actor.enabled`, `actor.disabled`, and
-`actor.archived`. `jidoka_actors` is the rebuildable current projection of
-`jidoka_actor_events`. An archived Actor is not present in the active
+Jidoka stores accepted product changes as append-only Agent events. The active
+event types are `agent.created`, `agent.revised`, `agent.activation_changed`,
+`agent.definition_prepared`, `agent.enabled`, `agent.disabled`, and
+`agent.archived`. `jidoka_agents` is the rebuildable current projection of
+`jidoka_agent_events`. An archived Agent is not present in the active
 projection. Jido owns the Agent pool, unique process registration, and committed
 runtime checkpoints. Jidoka does not read or write checkpoint bytes. Runtime
-Signals, Hibernate, Thaw, and checkpoints do not enter the Actor event stream.
+Signals, Hibernate, Thaw, and checkpoints do not enter the Agent event stream.
 Calls do not change the stored initial state.
 
 ### Version names
@@ -170,47 +195,49 @@ These values have separate purposes:
 
 | Value | Purpose |
 | --- | --- |
-| Actor document `"version"` | Selects the portable Jidoka Actor document format. It is `1` for the current format. |
-| `stored.stream_version` | Counts all accepted Actor events. `expected_stream_version` is the optimistic concurrency token for Actor commands. |
+| Agent document `"version"` | Selects the portable Jidoka Agent document format. It is `1` for the current format. |
+| `stored.stream_version` | Counts all accepted Agent events. `expected_stream_version` is the optimistic concurrency token for Agent commands. |
 | `stored.definition_version` | Counts accepted canonical document heads. Only create, revise, and restore define this sequence. Use it to select definition history. |
-| Actor event `subject_version` | Stores the same event-stream position as `stream_version` in an event row. |
-| Actor event `event_version` | Selects the Actor event payload format. It is independent of both Actor counters. |
-| Jido Agent `vsn` | Identifies a Jido Agent definition version. Data-defined Jidoka Actors use version `1`. |
+| Agent event `subject_version` | Stores the same event-stream position as `stream_version` in an event row. |
+| Agent event `event_version` | Selects the Agent event payload format. It is independent of both Agent counters. |
+| Jido Agent `vsn` | Identifies a Jido Agent definition version. Data-defined Jidoka Agents use version `1`. |
 | Jido checkpoint `version` | Selects the nested Agent checkpoint envelope format. Jido owns this value. |
 | Jido persistence record `format` | Selects the outer persistence record format. Jido owns this value. |
-| Jido persistence `revision` | Fences checkpoint writes and records committed Agent state progress. It is not an Actor event or definition version. |
+| Jido persistence `revision` | Fences checkpoint writes and records committed Agent state progress. It is not an Agent event or definition version. |
 
-Every accepted Actor event increases `stream_version`. Only a document revision
+Every accepted Agent event increases `stream_version`. Only a document revision
 or restore increases `definition_version`. An activation change, enable,
 disable, or definition preparation event does not increase
 `definition_version`.
 
 ### Reset recovery
 
-A definition reset uses two durable Actor events around one Jido checkpoint
+A definition reset uses two durable Agent events around one Jido checkpoint
 operation. The revision or restore first sets `definition_status` to
 `:reset_pending`. Jido then replaces the inactive checkpoint with the new
-initial state. A final `actor.definition_prepared` event sets the status to
+initial state. A final `agent.definition_prepared` event sets the status to
 `:ready`.
 
 A reset can stop after the first event or after checkpoint replacement. The
-tagged `actor_definition_reset_pending` error contains the current Actor view
-and `stream_version`. Keep the Actor disabled. Retry the same revision or
+tagged `agent_definition_reset_pending` error contains the current Agent view
+and `stream_version`. Keep the Agent disabled. Retry the same revision or
 restore with `state_policy: :reset` and that value as
-`expected_stream_version`. The retry is idempotent. Other Actor write commands
+`expected_stream_version`. The retry is idempotent. Other Agent write commands
 stay closed while the definition is pending. Do not edit Jido checkpoint bytes
 or add a product event to finish recovery.
 
-On startup, `Jidoka.Startup` checks the schema and asks `Jidoka.Actors` to
-reconcile all enabled Actors through `Jidoka.Runtime`. A lazy Actor stays
+On startup, `Jidoka.Startup` checks the schema and asks `Jidoka.Agents` to
+reconcile all enabled Agents through `Jidoka.Runtime`. A lazy Agent stays
 dormant until the first call. Jido then restores its latest committed
 checkpoint.
 
-`Jidoka.Capabilities.Catalog` stores the trusted Agent, Action, Flow, Plugin,
-schema, and atom references. Catalog Agents are read-only definitions. They do
-not create Actor records. `Jidoka.Capabilities.instantiate_agent/2` builds one
-Actor document from a selected Catalog Agent. The onboarding workflow uses the
-ReAct Agent definition to create `jido` as the first durable Actor.
+`Jidoka.Capabilities.Catalog` stores trusted Agent Definition, Action, Flow,
+Plugin, schema, and atom references. Catalog Agent Definitions are read-only.
+They do not create Agent records. `Jidoka.Capabilities.instantiate_agent/2`
+builds one independent Agent document from a selected definition. Each call
+copies the definition and requires a unique Agent ID. The new Agent has no
+durable ownership link to the Catalog entry. The onboarding workflow uses the
+ReAct Agent Definition to create `jido` as the first durable Agent.
 
 ## Storage targets
 
@@ -223,19 +250,16 @@ Jidoka builds one fixed store into each artifact:
 A production build must set `MIX_TARGET` to `server` or `desktop`.
 
 The Desktop database is `$JIDO_HOME/state/jidoka.sqlite3`; the default home is
-`~/.jido`. A request or Actor cannot select or change the store. There is no
+`~/.jido`. A request or Agent cannot select or change the store. There is no
 Desktop-to-Server synchronization in this release.
 
-Jidoka Actor definitions and events use Ash resources. Jido runtime checkpoint
-bytes use the official `AshJido.Persistence.Adapter` against the same selected
-Repo. The existing `jido_persistence_records` table and its byte format do not
-change.
+Jidoka Agents and Agent events use Ash resources. Jido runtime checkpoint bytes
+use the official `AshJido.Persistence.Adapter` against the same selected Repo.
+The existing `jido_persistence_records` table and its byte format do not change.
 
-This schema is a clean break for an unreleased product. It does not open a
-database that has the old Agent-named product tables. It also does not upgrade
-an earlier Actor schema that is missing the current version or definition
-status fields. Use a fresh Server database or reset the Desktop data before you
-start this version. No rename or upgrade migration exists.
+This schema is a clean break for an unreleased product. It does not upgrade a
+prior product schema. Use a fresh Server database or reset the Desktop data
+before you start this version. No rename or upgrade migration exists.
 
 Server migration is an explicit release operation. Desktop must start through
 the packaged `bin/desktop` launcher, which prepares the data path and runs

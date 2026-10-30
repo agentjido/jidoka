@@ -56,8 +56,9 @@ config :jidoka,
   storage: storage,
   ash_domains: [
     Jidoka.Accounts.Domain,
-    Jidoka.Actors.Domain,
+    Jidoka.Agents.Domain,
     Jidoka.Inference.Credentials.Domain,
+    Jidoka.Inboxes.Domain,
     Jidoka.Onboarding.Domain,
     Jidoka.Sessions.Domain,
     Jidoka.Settings.Domain,
@@ -68,8 +69,24 @@ config :jidoka,
 
 config :jidoka, storage.repo, priv: Path.dirname(storage.migration_path)
 
-# Stop idle Agents after 60 seconds. Explicit Hibernate still saves state.
-config :jidoka, Jidoka.Jido, agent_server: [idle_timeout: 60_000, idle_policy: :stop]
+# Hibernate idle Agents after durable Scheduler state is saved.
+config :jidoka, Jidoka.Jido,
+  agent_server: [
+    persistence: :inherit,
+    idle_timeout: 60_000,
+    idle_policy: :hibernate,
+    plugin_runtime_options: [
+      {Jido.Plugin.Scheduler, [delivery_adapter: Jidoka.Agents.ScheduleDispatcher]}
+    ]
+  ]
+
+config :jidoka, Jidoka.Agents.Schedules, misfire_policy: :fire_once
+
+config :jidoka, Jidoka.Agents.ScheduleCoordinator,
+  enabled: true,
+  poll_interval: 1_000,
+  lease_ms: 60_000,
+  batch_size: 100
 
 config :ash, default_string_length_count: :codepoints
 

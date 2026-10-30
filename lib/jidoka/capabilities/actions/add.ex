@@ -8,7 +8,7 @@ defmodule Jidoka.Capabilities.Actions.Add do
     schema: Zoi.object(%{left: Zoi.number(), right: Zoi.number()}),
     output_schema: Zoi.object(%{value: Zoi.number()})
 
-  @doc "Declares that this Action does not read or write Actor state."
+  @doc "Declares that this Action does not read or write Agent state."
   def state_requirements do
     %{"reads" => %{}, "writes" => %{}, "write_refinements" => %{}}
   end

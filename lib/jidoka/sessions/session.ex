@@ -9,9 +9,9 @@ defmodule Jidoka.Sessions.Session do
 
     migration_types(
       id: {:varchar, 255},
-      actor_id: {:varchar, 255},
-      actor_stream_version: :integer,
-      actor_definition_version: :integer,
+      agent_id: {:varchar, 255},
+      agent_stream_version: :integer,
+      agent_definition_version: :integer,
       status: {:varchar, 255},
       last_message_at_ms: :bigint
     )
@@ -25,10 +25,10 @@ defmodule Jidoka.Sessions.Session do
     )
 
     custom_indexes do
-      index([:actor_id, :updated_at], name: "jidoka_sessions_actor_activity_index")
+      index([:agent_id, :updated_at], name: "jidoka_sessions_agent_activity_index")
 
-      index([:actor_id, :actor_definition_version],
-        name: "jidoka_sessions_actor_definition_index"
+      index([:agent_id, :agent_definition_version],
+        name: "jidoka_sessions_agent_definition_index"
       )
     end
 
@@ -39,14 +39,14 @@ defmodule Jidoka.Sessions.Session do
         check: "last_message_at_ms >= 0"
       )
 
-      check_constraint(:actor_stream_version, "jidoka_sessions_actor_stream_version_positive",
-        check: "actor_stream_version > 0"
+      check_constraint(:agent_stream_version, "jidoka_sessions_agent_stream_version_positive",
+        check: "agent_stream_version > 0"
       )
 
       check_constraint(
-        :actor_definition_version,
-        "jidoka_sessions_actor_definition_version_positive",
-        check: "actor_definition_version > 0"
+        :agent_definition_version,
+        "jidoka_sessions_agent_definition_version_positive",
+        check: "agent_definition_version > 0"
       )
 
       check_constraint(:closed_at, "jidoka_sessions_closed_at_status",
@@ -63,9 +63,9 @@ defmodule Jidoka.Sessions.Session do
 
     migration_types(
       id: {:varchar, 255},
-      actor_id: {:varchar, 255},
-      actor_stream_version: :integer,
-      actor_definition_version: :integer,
+      agent_id: {:varchar, 255},
+      agent_stream_version: :integer,
+      agent_definition_version: :integer,
       status: {:varchar, 255},
       last_message_at_ms: :bigint
     )
@@ -79,10 +79,10 @@ defmodule Jidoka.Sessions.Session do
     )
 
     custom_indexes do
-      index([:actor_id, :updated_at], name: "jidoka_sessions_actor_activity_index")
+      index([:agent_id, :updated_at], name: "jidoka_sessions_agent_activity_index")
 
-      index([:actor_id, :actor_definition_version],
-        name: "jidoka_sessions_actor_definition_index"
+      index([:agent_id, :agent_definition_version],
+        name: "jidoka_sessions_agent_definition_index"
       )
     end
   end
@@ -93,9 +93,9 @@ defmodule Jidoka.Sessions.Session do
     create :create do
       accept([
         :id,
-        :actor_id,
-        :actor_stream_version,
-        :actor_definition_version,
+        :agent_id,
+        :agent_stream_version,
+        :agent_definition_version,
         :title,
         :status,
         :metadata,
@@ -121,17 +121,17 @@ defmodule Jidoka.Sessions.Session do
       constraints(max_length: 255, match: ~r/^session_[A-Za-z0-9_-]+$/)
     end
 
-    attribute :actor_id, :string do
+    attribute :agent_id, :string do
       allow_nil?(false)
       constraints(max_length: 64)
     end
 
-    attribute :actor_stream_version, :integer do
+    attribute :agent_stream_version, :integer do
       allow_nil?(false)
       constraints(min: 1)
     end
 
-    attribute :actor_definition_version, :integer do
+    attribute :agent_definition_version, :integer do
       allow_nil?(false)
       constraints(min: 1)
     end

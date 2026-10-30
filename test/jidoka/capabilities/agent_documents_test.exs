@@ -1,21 +1,21 @@
 defmodule Jidoka.Capabilities.AgentDocumentsTest do
   use Jidoka.StorageCase, async: false
 
-  alias Jidoka.Actors.Actor
+  alias Jidoka.Agents.Agent
   alias Jidoka.Capabilities
   alias JidokaTest.AshData
 
-  test "the Catalog lists Agent definitions without creating Actors" do
-    assert Enum.map(Capabilities.agents(), & &1["id"]) == [
+  test "the Catalog lists Agent definitions without creating Agents" do
+    assert Enum.map(Capabilities.agent_definitions(), & &1["id"]) == [
              "jidoka/agents/counter",
              "jidoka/agents/greeter",
              "jidoka/agents/react"
            ]
 
-    assert AshData.count(Actor) == 0
+    assert AshData.count(Agent) == 0
   end
 
-  test "a Catalog Agent definition creates one canonical Actor document" do
+  test "a Catalog Agent definition creates one canonical Agent document" do
     assert {:ok, document} =
              Capabilities.instantiate_agent("jidoka/agents/greeter", %{
                id: "welcome",
@@ -32,15 +32,31 @@ defmodule Jidoka.Capabilities.AgentDocumentsTest do
              "vsn" => 1
            }
 
-    assert {:ok, canonical} = Jidoka.Actors.validate(document)
+    assert {:ok, canonical} = Jidoka.Agents.validate(document)
     assert canonical == document
-    assert AshData.count(Actor) == 0
+    assert AshData.count(Agent) == 0
 
-    assert {:ok, %{id: "welcome"}} = Jidoka.Actors.create(document)
-    assert AshData.count(Actor) == 1
+    assert {:ok, %{id: "welcome"}} = Jidoka.Agents.create(document)
+    assert AshData.count(Agent) == 1
   end
 
-  test "an instance uses Catalog display defaults when optional values are nil" do
+  test "one Agent Definition creates independent Agents" do
+    assert {:ok, first} =
+             Capabilities.instantiate_agent("jidoka/agents/greeter", %{id: "first-agent"})
+
+    assert {:ok, second} =
+             Capabilities.instantiate_agent("jidoka/agents/greeter", %{id: "second-agent"})
+
+    assert first["id"] == "first-agent"
+    assert second["id"] == "second-agent"
+    assert first["definition"] == second["definition"]
+
+    assert {:ok, %{id: "first-agent"}} = Jidoka.Agents.create(first)
+    assert {:ok, %{id: "second-agent"}} = Jidoka.Agents.create(second)
+    assert AshData.count(Agent) == 2
+  end
+
+  test "an Agent uses Catalog display defaults when optional values are nil" do
     assert {:ok, document} =
              Capabilities.instantiate_agent("jidoka/agents/greeter", %{
                id: "welcome",
@@ -50,10 +66,10 @@ defmodule Jidoka.Capabilities.AgentDocumentsTest do
 
     assert document["name"] == "jidoka_greeter"
     assert document["description"] == "A JSON-authored greeter."
-    assert {:ok, ^document} = Jidoka.Actors.validate(document)
+    assert {:ok, ^document} = Jidoka.Agents.validate(document)
   end
 
-  test "the ReAct Agent accepts an instance model and keeps its Catalog tools" do
+  test "the ReAct Agent accepts its model and keeps its Catalog tools" do
     assert {:ok, document} =
              Capabilities.instantiate_agent("jidoka/agents/react", %{
                id: "jido",
@@ -70,15 +86,15 @@ defmodule Jidoka.Capabilities.AgentDocumentsTest do
              %{"id" => "actions/multiply/v1", "vsn" => 1}
            ]
 
-    assert {:ok, canonical} = Jidoka.Actors.validate(document)
+    assert {:ok, canonical} = Jidoka.Agents.validate(document)
     assert canonical == document
   end
 
-  test "invalid Agent references and instance values fail before Actor storage" do
+  test "invalid Agent Definition references and Agent values fail before storage" do
     assert {:error, :unknown_agent_capability} =
              Capabilities.instantiate_agent("missing/agent", %{id: "missing"})
 
-    assert {:error, :invalid_agent_instance} =
+    assert {:error, :invalid_agent} =
              Capabilities.instantiate_agent("jidoka/agents/greeter", %{})
 
     assert {:error, :agent_capability_has_no_model} =
@@ -87,12 +103,12 @@ defmodule Jidoka.Capabilities.AgentDocumentsTest do
                model: "openai:gpt-5-mini"
              })
 
-    assert {:error, :invalid_agent_instance} =
+    assert {:error, :invalid_agent} =
              Capabilities.instantiate_agent("jidoka/agents/greeter", %{
                id: "greeter",
                name: String.duplicate("n", 201)
              })
 
-    assert AshData.count(Actor) == 0
+    assert AshData.count(Agent) == 0
   end
 end

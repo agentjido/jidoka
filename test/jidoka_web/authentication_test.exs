@@ -16,7 +16,7 @@ defmodule JidokaWeb.AuthenticationTest do
        %{
          conn: conn
        } do
-    assert {:error, {:redirect, %{to: path}}} = live(conn, ~p"/actors")
+    assert {:error, {:redirect, %{to: path}}} = live(conn, ~p"/agents")
     assert path == ~p"/"
   end
 
@@ -82,9 +82,9 @@ defmodule JidokaWeb.AuthenticationTest do
   test "an authenticated session can open protected LiveViews", %{conn: conn} do
     conn = JidokaWeb.ConnCase.register_and_log_in_user(conn)
 
-    assert {:ok, _view, html} = live(conn, ~p"/actors")
-    assert html =~ ~s(id="actor-library")
-    assert html =~ ~s(id="new-actor-control")
+    assert {:ok, _view, html} = live(conn, ~p"/agents")
+    assert html =~ ~s(id="agent-library")
+    assert html =~ ~s(id="new-agent-control")
   end
 
   test "the sign-in callback sends an incomplete desktop account to the first-run entry", %{
@@ -112,7 +112,7 @@ defmodule JidokaWeb.AuthenticationTest do
       |> init_test_session(%{})
       |> AshAuthentication.Phoenix.Plug.store_in_session(user)
 
-    assert {:error, {:redirect, %{to: path}}} = live(conn, ~p"/actors")
+    assert {:error, {:redirect, %{to: path}}} = live(conn, ~p"/agents")
     assert path == ~p"/"
   end
 

@@ -1,90 +1,90 @@
 defmodule Jidoka do
   @moduledoc """
-  The public API for the Jidoka Actor server.
+  The public API for the Jidoka Agent server.
   """
 
-  @doc "Creates one disabled data-defined Actor."
-  @spec create_actor(map(), keyword()) :: {:ok, Jidoka.Actors.actor_view()} | {:error, term()}
-  defdelegate create_actor(attrs, opts \\ []), to: Jidoka.Actors, as: :create
+  @doc "Creates one disabled data-defined Agent."
+  @spec create_agent(map(), keyword()) :: {:ok, Jidoka.Agents.agent_view()} | {:error, term()}
+  defdelegate create_agent(attrs, opts \\ []), to: Jidoka.Agents, as: :create
 
-  @doc "Creates and enables one data-defined Actor."
-  @spec create_and_enable_actor(map(), keyword()) ::
-          {:ok, Jidoka.Actors.actor_view()} | {:error, term()}
-  defdelegate create_and_enable_actor(attrs, opts \\ []),
-    to: Jidoka.Actors,
+  @doc "Creates and enables one data-defined Agent."
+  @spec create_and_enable_agent(map(), keyword()) ::
+          {:ok, Jidoka.Agents.agent_view()} | {:error, term()}
+  defdelegate create_and_enable_agent(attrs, opts \\ []),
+    to: Jidoka.Agents,
     as: :create_and_enable
 
-  @doc "Revises one disabled Actor definition."
-  @spec revise_actor(String.t(), map(), keyword()) ::
-          {:ok, Jidoka.Actors.actor_view()} | {:error, term()}
-  defdelegate revise_actor(identity, attrs, opts \\ []), to: Jidoka.Actors, as: :revise
+  @doc "Revises one disabled Agent definition."
+  @spec revise_agent(String.t(), map(), keyword()) ::
+          {:ok, Jidoka.Agents.agent_view()} | {:error, term()}
+  defdelegate revise_agent(identity, attrs, opts \\ []), to: Jidoka.Agents, as: :revise
 
-  @doc "Returns accepted canonical definition versions for one Actor."
-  @spec actor_definition_history(String.t()) ::
-          {:ok, [Jidoka.Actors.definition_history_entry()]} | {:error, term()}
-  defdelegate actor_definition_history(identity), to: Jidoka.Actors, as: :definition_history
+  @doc "Returns accepted canonical definition versions for one Agent."
+  @spec agent_definition_history(String.t()) ::
+          {:ok, [Jidoka.Agents.definition_history_entry()]} | {:error, term()}
+  defdelegate agent_definition_history(identity), to: Jidoka.Agents, as: :definition_history
 
-  @doc "Returns durable Actor events in stream order."
-  @spec actor_event_history(String.t()) ::
-          {:ok, [Jidoka.Actors.event_history_entry()]} | {:error, term()}
-  defdelegate actor_event_history(identity), to: Jidoka.Actors, as: :event_history
+  @doc "Returns durable Agent events in stream order."
+  @spec agent_event_history(String.t()) ::
+          {:ok, [Jidoka.Agents.event_history_entry()]} | {:error, term()}
+  defdelegate agent_event_history(identity), to: Jidoka.Agents, as: :event_history
 
-  @doc "Restores one historical Actor definition as a new head version."
-  @spec restore_actor(String.t(), pos_integer(), keyword()) ::
-          {:ok, Jidoka.Actors.actor_view()} | {:error, term()}
-  defdelegate restore_actor(identity, definition_version, opts \\ []),
-    to: Jidoka.Actors,
+  @doc "Restores one historical Agent definition as a new head version."
+  @spec restore_agent(String.t(), pos_integer(), keyword()) ::
+          {:ok, Jidoka.Agents.agent_view()} | {:error, term()}
+  defdelegate restore_agent(identity, definition_version, opts \\ []),
+    to: Jidoka.Agents,
     as: :restore
 
-  @doc "Changes activation for one disabled Actor with a ready definition."
-  @spec set_actor_activation(String.t(), :eager | :lazy, keyword()) ::
-          {:ok, Jidoka.Actors.actor_view()} | {:error, term()}
-  defdelegate set_actor_activation(identity, activation, opts \\ []),
-    to: Jidoka.Actors,
+  @doc "Changes activation for one disabled Agent with a ready definition."
+  @spec set_agent_activation(String.t(), :eager | :lazy, keyword()) ::
+          {:ok, Jidoka.Agents.agent_view()} | {:error, term()}
+  defdelegate set_agent_activation(identity, activation, opts \\ []),
+    to: Jidoka.Agents,
     as: :set_activation
 
-  @doc "Enables one Actor and reconciles Runtime."
-  @spec enable_actor(String.t(), keyword()) ::
-          {:ok, Jidoka.Actors.actor_view()} | {:error, term()}
-  defdelegate enable_actor(identity, opts \\ []), to: Jidoka.Actors, as: :enable
+  @doc "Enables one Agent and reconciles Runtime."
+  @spec enable_agent(String.t(), keyword()) ::
+          {:ok, Jidoka.Agents.agent_view()} | {:error, term()}
+  defdelegate enable_agent(identity, opts \\ []), to: Jidoka.Agents, as: :enable
 
-  @doc "Disables one Actor and reconciles Runtime."
-  @spec disable_actor(String.t(), keyword()) ::
-          {:ok, Jidoka.Actors.actor_view()} | {:error, term()}
-  defdelegate disable_actor(identity, opts \\ []), to: Jidoka.Actors, as: :disable
+  @doc "Disables one Agent and reconciles Runtime."
+  @spec disable_agent(String.t(), keyword()) ::
+          {:ok, Jidoka.Agents.agent_view()} | {:error, term()}
+  defdelegate disable_agent(identity, opts \\ []), to: Jidoka.Agents, as: :disable
 
-  @doc "Hibernates one enabled Actor without changing stored intent."
-  @spec hibernate_actor(String.t(), keyword()) ::
-          {:ok, Jidoka.Actors.actor_view()} | {:error, term()}
-  defdelegate hibernate_actor(identity, opts \\ []), to: Jidoka.Actors, as: :hibernate
+  @doc "Hibernates one enabled Agent without changing stored intent."
+  @spec hibernate_agent(String.t(), keyword()) ::
+          {:ok, Jidoka.Agents.agent_view()} | {:error, term()}
+  defdelegate hibernate_agent(identity, opts \\ []), to: Jidoka.Agents, as: :hibernate
 
-  @doc "Thaws one enabled Actor without changing stored intent."
-  @spec thaw_actor(String.t(), keyword()) ::
-          {:ok, Jidoka.Actors.actor_view()} | {:error, term()}
-  defdelegate thaw_actor(identity, opts \\ []), to: Jidoka.Actors, as: :thaw
+  @doc "Thaws one enabled Agent without changing stored intent."
+  @spec thaw_agent(String.t(), keyword()) ::
+          {:ok, Jidoka.Agents.agent_view()} | {:error, term()}
+  defdelegate thaw_agent(identity, opts \\ []), to: Jidoka.Agents, as: :thaw
 
-  @doc "Archives one disabled Actor."
-  @spec archive_actor(String.t(), keyword()) :: :ok | {:error, term()}
-  defdelegate archive_actor(identity, opts \\ []), to: Jidoka.Actors, as: :archive
+  @doc "Archives one disabled Agent."
+  @spec archive_agent(String.t(), keyword()) :: :ok | {:error, term()}
+  defdelegate archive_agent(identity, opts \\ []), to: Jidoka.Agents, as: :archive
 
-  @doc "Lists the stored Actor definitions and current pool observations."
-  @spec list_actors(keyword()) :: {:ok, [Jidoka.Actors.actor_view()]} | {:error, term()}
-  defdelegate list_actors(opts \\ []), to: Jidoka.Actors, as: :list
+  @doc "Lists the stored Agent definitions and current pool observations."
+  @spec list_agents(keyword()) :: {:ok, [Jidoka.Agents.agent_view()]} | {:error, term()}
+  defdelegate list_agents(opts \\ []), to: Jidoka.Agents, as: :list
 
-  @doc "Returns one stored Actor and its current pool observation."
-  @spec get_actor(String.t(), keyword()) ::
-          {:ok, Jidoka.Actors.actor_view()} | {:error, term()}
-  defdelegate get_actor(identity, opts \\ []), to: Jidoka.Actors, as: :get
+  @doc "Returns one stored Agent and its current pool observation."
+  @spec get_agent(String.t(), keyword()) ::
+          {:ok, Jidoka.Agents.agent_view()} | {:error, term()}
+  defdelegate get_agent(identity, opts \\ []), to: Jidoka.Agents, as: :get
 
-  @doc "Lists the Agent definitions in the capability Catalog."
-  @spec agent_catalog() :: [map()]
-  defdelegate agent_catalog(), to: Jidoka.Capabilities, as: :agents
+  @doc "Lists Agent Definitions in the capability Catalog."
+  @spec agent_definitions() :: [map()]
+  defdelegate agent_definitions(), to: Jidoka.Capabilities
 
-  @doc "Builds one Actor document from an Agent in the capability Catalog."
+  @doc "Builds one Agent document from a Catalog Agent Definition."
   @spec instantiate_agent(String.t(), map() | keyword()) :: {:ok, map()} | {:error, term()}
-  defdelegate instantiate_agent(agent_id, attrs), to: Jidoka.Capabilities
+  defdelegate instantiate_agent(definition_id, attrs), to: Jidoka.Capabilities
 
-  @doc "Returns the Actions that product Actor definitions can select."
+  @doc "Returns the Actions that product Agent definitions can select."
   @spec actions() :: [map()]
   defdelegate actions(), to: Jidoka.Capabilities, as: :entries
 
@@ -100,18 +100,60 @@ defmodule Jidoka do
   @spec status(keyword()) :: map() | {:error, term()}
   defdelegate status(opts \\ []), to: Jidoka.Runtime
 
-  @doc "Sends one Signal to an enabled Actor in the Agent pool."
+  @doc "Sends one Signal to an enabled Agent in the Agent pool."
   @spec call(String.t(), String.t(), map(), keyword()) ::
           term() | {:error, term()}
-  defdelegate call(identity, signal_type, input, opts \\ []), to: Jidoka.Actors
+  defdelegate call(identity, signal_type, input, opts \\ []), to: Jidoka.Agents
 
-  @doc "Creates one durable AI Session for an Actor."
+  @doc "Sends one complete Signal envelope to an enabled Agent."
+  @spec deliver(String.t(), Jido.Signal.t(), keyword()) :: term() | {:error, term()}
+  defdelegate deliver(identity, signal, opts \\ []), to: Jidoka.Agents
+
+  @doc "Stores one complete Signal in an Agent Inbox."
+  @spec put_inbox_signal(String.t(), Jido.Signal.t() | map(), keyword()) ::
+          {:ok, {:created | :duplicate, map()}} | {:error, term()}
+  defdelegate put_inbox_signal(agent_id, signal, opts \\ []),
+    to: Jidoka.Inboxes,
+    as: :put
+
+  @doc "Returns one Agent Inbox."
+  @spec get_inbox(String.t()) :: {:ok, map()} | {:error, term()}
+  defdelegate get_inbox(agent_id), to: Jidoka.Inboxes, as: :get
+
+  @doc "Lists recent items for one Agent Inbox."
+  @spec list_inbox_items(String.t(), keyword()) :: {:ok, [map()]} | {:error, term()}
+  defdelegate list_inbox_items(agent_id, opts \\ []),
+    to: Jidoka.Inboxes,
+    as: :list
+
+  @doc "Pauses consumption for one Agent Inbox."
+  @spec pause_inbox(String.t()) :: {:ok, map()} | {:error, term()}
+  defdelegate pause_inbox(agent_id), to: Jidoka.Inboxes, as: :pause
+
+  @doc "Resumes consumption for one Agent Inbox."
+  @spec resume_inbox(String.t()) :: {:ok, map()} | {:error, term()}
+  defdelegate resume_inbox(agent_id), to: Jidoka.Inboxes, as: :resume
+
+  @doc "Retries one terminal Inbox item."
+  @spec retry_inbox_item(String.t()) :: {:ok, map()} | {:error, term()}
+  defdelegate retry_inbox_item(item_id), to: Jidoka.Inboxes, as: :retry
+
+  @doc "Discards one Inbox item that is not being processed."
+  @spec discard_inbox_item(String.t()) :: {:ok, map()} | {:error, term()}
+  defdelegate discard_inbox_item(item_id), to: Jidoka.Inboxes, as: :discard
+
+  @doc "Rotates the bearer token for external Agent Inbox ingress."
+  @spec rotate_inbox_token(String.t()) ::
+          {:ok, %{token: String.t(), token_prefix: String.t()}} | {:error, term()}
+  defdelegate rotate_inbox_token(agent_id), to: Jidoka.Inboxes, as: :rotate_token
+
+  @doc "Creates one durable AI Session for an Agent."
   @spec create_session(String.t(), map() | keyword()) :: {:ok, map()} | {:error, term()}
-  defdelegate create_session(actor_id, attrs \\ %{}), to: Jidoka.Sessions, as: :create
+  defdelegate create_session(agent_id, attrs \\ %{}), to: Jidoka.Sessions, as: :create
 
-  @doc "Lists one Actor's durable AI Sessions."
+  @doc "Lists one Agent's durable AI Sessions."
   @spec list_sessions(String.t()) :: {:ok, [map()]} | {:error, term()}
-  defdelegate list_sessions(actor_id), to: Jidoka.Sessions, as: :list
+  defdelegate list_sessions(agent_id), to: Jidoka.Sessions, as: :list
 
   @doc "Returns one durable AI Session and its ordered Messages."
   @spec get_session(String.t()) :: {:ok, map()} | {:error, term()}
@@ -125,8 +167,8 @@ defmodule Jidoka do
   @spec send_message(String.t(), String.t(), keyword()) :: term() | {:error, term()}
   defdelegate send_message(session_id, input, opts \\ []), to: Jidoka.Sessions
 
-  @doc "Rebuilds the current Actor projection from the accepted event stream."
-  @spec rebuild_actor_projection() ::
-          {:ok, %{actors: non_neg_integer(), events: non_neg_integer()}} | {:error, term()}
-  defdelegate rebuild_actor_projection(), to: Jidoka.Actors, as: :rebuild_projection
+  @doc "Rebuilds the current Agent projection from the accepted event stream."
+  @spec rebuild_agent_projection() ::
+          {:ok, %{agents: non_neg_integer(), events: non_neg_integer()}} | {:error, term()}
+  defdelegate rebuild_agent_projection(), to: Jidoka.Agents, as: :rebuild_projection
 end

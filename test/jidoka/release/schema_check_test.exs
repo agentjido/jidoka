@@ -14,7 +14,7 @@ defmodule Jidoka.Release.SchemaCheckTest do
 
     missing_index =
       update_in(catalog.indexes, fn indexes ->
-        Enum.reject(indexes, &(&1.name == "jidoka_actor_events_subject_version_index"))
+        Enum.reject(indexes, &(&1.name == "jidoka_agent_events_subject_version_index"))
       end)
 
     assert {:error, :required_indexes} =
@@ -23,7 +23,7 @@ defmodule Jidoka.Release.SchemaCheckTest do
     wrong_column_type =
       put_in(
         catalog,
-        [:column_details, "jidoka_actors", "stream_version", :type],
+        [:column_details, "jidoka_agents", "stream_version", :type],
         "text"
       )
 
@@ -33,7 +33,7 @@ defmodule Jidoka.Release.SchemaCheckTest do
     nullable_column =
       put_in(
         catalog,
-        [:column_details, "jidoka_actors", "definition", :nullable],
+        [:column_details, "jidoka_agents", "definition", :nullable],
         true
       )
 
@@ -43,14 +43,14 @@ defmodule Jidoka.Release.SchemaCheckTest do
     wrong_default =
       put_in(
         catalog,
-        [:column_details, "jidoka_actors", "definition_status", :default],
+        [:column_details, "jidoka_agents", "definition_status", :default],
         "'pending'"
       )
 
     assert {:error, :column_contracts} =
              Schema.validate(wrong_default, Jidoka.Storage.target(), :current)
 
-    wrong_primary_key = put_in(catalog, [:primary_keys, "jidoka_actors"], ["name"])
+    wrong_primary_key = put_in(catalog, [:primary_keys, "jidoka_agents"], ["name"])
 
     assert {:error, :primary_keys} =
              Schema.validate(wrong_primary_key, Jidoka.Storage.target(), :current)
@@ -58,8 +58,8 @@ defmodule Jidoka.Release.SchemaCheckTest do
     wrong_index =
       update_in(catalog.indexes, fn indexes ->
         Enum.map(indexes, fn
-          %{name: "jidoka_actor_events_subject_version_index"} = index ->
-            %{index | definition: "CREATE UNIQUE INDEX ON jidoka_actor_events (event_type)"}
+          %{name: "jidoka_agent_events_subject_version_index"} = index ->
+            %{index | definition: "CREATE UNIQUE INDEX ON jidoka_agent_events (event_type)"}
 
           index ->
             index
@@ -72,7 +72,7 @@ defmodule Jidoka.Release.SchemaCheckTest do
     wrong_constraint =
       update_in(catalog.constraints, fn constraints ->
         Enum.map(constraints, fn
-          %{name: "jidoka_actors_stream_version_positive"} = constraint ->
+          %{name: "jidoka_agents_stream_version_positive"} = constraint ->
             %{constraint | definition: "CHECK (stream_version >= 0)"}
 
           constraint ->
@@ -97,7 +97,7 @@ defmodule Jidoka.Release.SchemaCheckTest do
              )
   end
 
-  test "a completed old Actor schema requires a database reset" do
+  test "a completed old Agent schema requires a database reset" do
     query = fn _repo, statement, [] ->
       cond do
         String.contains?(statement, "stream_version") -> {:error, :missing_new_columns}

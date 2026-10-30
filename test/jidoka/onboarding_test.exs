@@ -555,18 +555,18 @@ defmodule Jidoka.OnboardingTest do
     end
   end
 
-  describe "permanent Jido Actor provisioning" do
-    test "completion creates the selected Jido Actor once without a session or checkpoint" do
+  describe "permanent Jido Agent provisioning" do
+    test "completion creates the selected Jido Agent once without a session or checkpoint" do
       model = "anthropic:claude-sonnet-4-5"
       assert :ok = prepare_verified_onboarding("Ada", model)
 
       assert {:ok, %Snapshot{phase: :complete}} = Onboarding.complete()
-      assert {:ok, actor} = Jidoka.get_actor("jido")
-      assert actor.name == "Ada"
-      assert actor.stored.enabled
-      assert actor.stored.activation == :lazy
+      assert {:ok, agent} = Jidoka.get_agent("jido")
+      assert agent.name == "Ada"
+      assert agent.stored.enabled
+      assert agent.stored.activation == :lazy
 
-      assert get_in(actor.stored.document, [
+      assert get_in(agent.stored.document, [
                "definition",
                "definition",
                "plugins",
@@ -576,19 +576,19 @@ defmodule Jidoka.OnboardingTest do
                "model"
              ]) == model
 
-      assert {:ok, events} = Jidoka.actor_event_history("jido")
-      assert Enum.map(events, & &1.event_type) == ["actor.created", "actor.enabled"]
-      assert {:ok, [_definition]} = Jidoka.actor_definition_history("jido")
+      assert {:ok, events} = Jidoka.agent_event_history("jido")
+      assert Enum.map(events, & &1.event_type) == ["agent.created", "agent.enabled"]
+      assert {:ok, [_definition]} = Jidoka.agent_definition_history("jido")
       assert Ash.count!(Session, domain: Jidoka.Sessions.Domain, authorize?: false) == 0
       assert {:ok, []} = Jidoka.Storage.checkpoint_records()
 
       assert {:ok, %Snapshot{phase: :complete}} = Onboarding.complete()
-      assert {:ok, ^events} = Jidoka.actor_event_history("jido")
+      assert {:ok, ^events} = Jidoka.agent_event_history("jido")
       assert Ash.count!(Session, domain: Jidoka.Sessions.Domain, authorize?: false) == 0
       assert {:ok, []} = Jidoka.Storage.checkpoint_records()
     end
 
-    test "a retry enables a matching Actor left by a partial provision" do
+    test "a retry enables a matching Agent left by a partial provision" do
       model = "openai:gpt-5-mini"
       assert :ok = prepare_verified_onboarding("Jido", model)
 
@@ -599,14 +599,14 @@ defmodule Jidoka.OnboardingTest do
                  model: model
                })
 
-      assert {:ok, %{stored: %{enabled: false}}} = Jidoka.create_actor(document)
+      assert {:ok, %{stored: %{enabled: false}}} = Jidoka.create_agent(document)
 
       assert {:ok, %{stored: %{enabled: true}}} = Onboarding.provision_agent()
       assert {:ok, %Snapshot{phase: :complete}} = Onboarding.complete()
 
-      assert {:ok, events} = Jidoka.actor_event_history("jido")
-      assert Enum.map(events, & &1.event_type) == ["actor.created", "actor.enabled"]
-      assert {:ok, [_definition]} = Jidoka.actor_definition_history("jido")
+      assert {:ok, events} = Jidoka.agent_event_history("jido")
+      assert Enum.map(events, & &1.event_type) == ["agent.created", "agent.enabled"]
+      assert {:ok, [_definition]} = Jidoka.agent_definition_history("jido")
       assert {:ok, []} = Jidoka.Storage.checkpoint_records()
     end
 
@@ -621,14 +621,14 @@ defmodule Jidoka.OnboardingTest do
                  model: "openai:gpt-4o-mini"
                })
 
-      assert {:ok, _actor} = Jidoka.create_actor(stale)
+      assert {:ok, _agent} = Jidoka.create_agent(stale)
 
       assert {:ok, %Snapshot{phase: :complete}} = Onboarding.complete()
-      assert {:ok, actor} = Jidoka.get_actor("jido")
-      assert actor.name == "Anchor"
-      assert actor.stored.enabled
+      assert {:ok, agent} = Jidoka.get_agent("jido")
+      assert agent.name == "Anchor"
+      assert agent.stored.enabled
 
-      assert get_in(actor.stored.document, [
+      assert get_in(agent.stored.document, [
                "definition",
                "definition",
                "plugins",
@@ -638,15 +638,15 @@ defmodule Jidoka.OnboardingTest do
                "model"
              ]) == model
 
-      assert {:ok, events} = Jidoka.actor_event_history("jido")
+      assert {:ok, events} = Jidoka.agent_event_history("jido")
 
       assert Enum.map(events, & &1.event_type) == [
-               "actor.created",
-               "actor.revised",
-               "actor.enabled"
+               "agent.created",
+               "agent.revised",
+               "agent.enabled"
              ]
 
-      assert {:ok, [_original, _selected]} = Jidoka.actor_definition_history("jido")
+      assert {:ok, [_original, _selected]} = Jidoka.agent_definition_history("jido")
       assert {:ok, []} = Jidoka.Storage.checkpoint_records()
     end
 
@@ -666,9 +666,9 @@ defmodule Jidoka.OnboardingTest do
                _other -> false
              end)
 
-      assert {:ok, events} = Jidoka.actor_event_history("jido")
-      assert Enum.map(events, & &1.event_type) == ["actor.created", "actor.enabled"]
-      assert {:ok, [_definition]} = Jidoka.actor_definition_history("jido")
+      assert {:ok, events} = Jidoka.agent_event_history("jido")
+      assert Enum.map(events, & &1.event_type) == ["agent.created", "agent.enabled"]
+      assert {:ok, [_definition]} = Jidoka.agent_definition_history("jido")
       assert {:ok, []} = Jidoka.Storage.checkpoint_records()
     end
   end

@@ -304,8 +304,8 @@ defmodule JidokaWeb.OnboardingLiveTest do
     view |> element("#retry-connection") |> render_click()
 
     assert_redirect(view, ~p"/", 2_000)
-    assert {:ok, actor} = Jidoka.get_actor("jido")
-    assert actor.name == "Anchor"
+    assert {:ok, agent} = Jidoka.get_agent("jido")
+    assert agent.name == "Anchor"
   end
 
   test "the owner can import all environment keys into the vault", %{conn: conn} do
@@ -332,7 +332,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
     conn = JidokaWeb.ConnCase.register_and_log_in_user(conn)
 
     assert {:error, {:redirect, %{to: path}}} = live(conn, ~p"/")
-    assert path == ~p"/actors"
+    assert path == ~p"/agents"
   end
 
   test "the guided shell includes the rail and full-width chat", %{conn: conn} do

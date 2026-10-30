@@ -32,6 +32,6 @@ defmodule Jidoka.Capabilities.Agents.Greeter do
 
   routes do
     signal_source("/jidoka/agents/greeter")
-    route("actor.greet", Jidoka.Capabilities.Actions.Greet)
+    route("agent.greet", Jidoka.Capabilities.Actions.Greet)
   end
 end

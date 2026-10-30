@@ -1,60 +1,60 @@
 defmodule Jidoka.Onboarding.AgentProvisioner do
   @moduledoc false
 
-  alias Jidoka.Actors
+  alias Jidoka.Agents
   alias Jidoka.Capabilities
 
-  @actor_id "jido"
+  @agent_id "jido"
 
   @spec provision(String.t(), String.t()) ::
-          {:ok, Jidoka.Actors.actor_view()} | {:error, term()}
+          {:ok, Jidoka.Agents.agent_view()} | {:error, term()}
   def provision(name, model) when is_binary(name) and is_binary(model) do
-    :global.trans({{__MODULE__, @actor_id}, self()}, fn -> do_provision(name, model) end)
+    :global.trans({{__MODULE__, @agent_id}, self()}, fn -> do_provision(name, model) end)
   end
 
   defp do_provision(name, model) do
     with {:ok, document} <-
            Capabilities.instantiate_agent("jidoka/agents/react", %{
-             id: @actor_id,
+             id: @agent_id,
              name: name,
              model: model
            }),
-         {:ok, actor} <- ensure_definition(document),
-         {:ok, actor} <- ensure_enabled(actor) do
-      {:ok, actor}
+         {:ok, agent} <- ensure_definition(document),
+         {:ok, agent} <- ensure_enabled(agent) do
+      {:ok, agent}
     end
   end
 
   defp ensure_definition(document) do
-    case Actors.get(@actor_id) do
-      {:ok, actor} -> align_definition(actor, document)
-      {:error, :actor_not_found} -> Actors.create(document, activation: :lazy)
+    case Agents.get(@agent_id) do
+      {:ok, agent} -> align_definition(agent, document)
+      {:error, :agent_not_found} -> Agents.create(document, activation: :lazy)
       {:error, _reason} = error -> error
     end
   end
 
-  defp align_definition(%{stored: %{document: document}} = actor, document), do: {:ok, actor}
+  defp align_definition(%{stored: %{document: document}} = agent, document), do: {:ok, agent}
 
-  defp align_definition(actor, document) do
-    with {:ok, actor} <- ensure_disabled(actor),
-         {:ok, actor} <-
-           Actors.revise(@actor_id, document,
-             expected_stream_version: actor.stored.stream_version,
+  defp align_definition(agent, document) do
+    with {:ok, agent} <- ensure_disabled(agent),
+         {:ok, agent} <-
+           Agents.revise(@agent_id, document,
+             expected_stream_version: agent.stored.stream_version,
              state_policy: :preserve
            ) do
-      {:ok, actor}
+      {:ok, agent}
     end
   end
 
-  defp ensure_disabled(%{stored: %{enabled: false}} = actor), do: {:ok, actor}
+  defp ensure_disabled(%{stored: %{enabled: false}} = agent), do: {:ok, agent}
 
-  defp ensure_disabled(actor) do
-    Actors.disable(@actor_id, expected_stream_version: actor.stored.stream_version)
+  defp ensure_disabled(agent) do
+    Agents.disable(@agent_id, expected_stream_version: agent.stored.stream_version)
   end
 
-  defp ensure_enabled(%{stored: %{enabled: true}} = actor), do: {:ok, actor}
+  defp ensure_enabled(%{stored: %{enabled: true}} = agent), do: {:ok, agent}
 
-  defp ensure_enabled(actor) do
-    Actors.enable(@actor_id, expected_stream_version: actor.stored.stream_version)
+  defp ensure_enabled(agent) do
+    Agents.enable(@agent_id, expected_stream_version: agent.stored.stream_version)
   end
 end

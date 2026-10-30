@@ -3,7 +3,7 @@ defmodule Jidoka.System do
   Builds the read-only System health view for application entry points.
 
   The view combines Runtime status with redacted storage audit evidence. It
-  does not expose Actor documents, checkpoint bytes, or datastore records.
+  does not expose Agent documents, checkpoint bytes, or datastore records.
   """
 
   alias Jidoka.Release.Audit
@@ -27,8 +27,8 @@ defmodule Jidoka.System do
     %{
       status: status,
       ready: runtime["ready"],
-      actors: runtime["actors"],
-      running_actors: runtime["running_actors"]
+      agents: runtime["agents"],
+      running_agents: runtime["running_agents"]
     }
   end
 
@@ -40,26 +40,26 @@ defmodule Jidoka.System do
       status: :healthy,
       target: audit.compiled_target,
       migration_count: length(audit.migration_versions),
-      actor_count: audit.actor_count,
-      enabled_actor_count: audit.enabled_actor_count,
+      agent_count: audit.agent_count,
+      enabled_agent_count: audit.enabled_agent_count,
       event_count: audit.event_count,
       checkpoint_count: audit.checkpoint_count,
       event_stream: %{status: :healthy, continuous: audit.event_continuity},
       projection: %{
         status: projection_status(audit),
-        matches_replay: audit.actor_digest == audit.replay_digest
+        matches_replay: audit.agent_digest == audit.replay_digest
       },
       schema_fingerprint: audit.schema_fingerprint,
       checked_at: audit.audited_at
     }
   end
 
-  defp storage_health({:error, :actor_projection_mismatch}) do
+  defp storage_health({:error, :agent_projection_mismatch}) do
     %{
       status: :degraded,
       event_stream: %{status: :unknown, continuous: nil},
       projection: %{status: :unhealthy, matches_replay: false},
-      error: :actor_projection_mismatch
+      error: :agent_projection_mismatch
     }
   end
 
@@ -72,6 +72,6 @@ defmodule Jidoka.System do
     }
   end
 
-  defp projection_status(%{actor_digest: digest, replay_digest: digest}), do: :healthy
+  defp projection_status(%{agent_digest: digest, replay_digest: digest}), do: :healthy
   defp projection_status(_audit), do: :unhealthy
 end

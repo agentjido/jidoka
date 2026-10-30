@@ -1,7 +1,7 @@
 defmodule JidokaWeb.ActionWorkbenchLive do
   use JidokaWeb, :live_view
 
-  import JidokaWeb.ActorWorkbenchLive.Components
+  import JidokaWeb.AgentWorkbenchLive.Components
 
   @impl true
   def mount(_params, _session, socket) do
@@ -11,7 +11,7 @@ defmodule JidokaWeb.ActionWorkbenchLive do
       socket
       |> assign(:page_title, "Action workbench")
       |> assign(:actions, actions)
-      |> assign(:actors, actors())
+      |> assign(:agents, agents())
       |> assign(:selected_action, nil)
       |> assign(:usage, [])
       |> assign(:runner_form, runner_form(nil))
@@ -26,7 +26,7 @@ defmodule JidokaWeb.ActionWorkbenchLive do
   def handle_params(params, _uri, socket) do
     action = action_for_slug(socket.assigns.actions, params["action"])
     action = action || List.first(socket.assigns.actions)
-    usage = action_usage(action, socket.assigns.actors)
+    usage = action_usage(action, socket.assigns.agents)
 
     {:noreply,
      socket
@@ -66,9 +66,9 @@ defmodule JidokaWeb.ActionWorkbenchLive do
     {:noreply, put_flash(socket, :error, "Select an Action before you run a test.")}
   end
 
-  defp actors do
-    case Jidoka.list_actors() do
-      {:ok, actors} -> actors
+  defp agents do
+    case Jidoka.list_agents() do
+      {:ok, agents} -> agents
       {:error, _reason} -> []
     end
   end
@@ -79,20 +79,20 @@ defmodule JidokaWeb.ActionWorkbenchLive do
 
   defp action_for_slug(_actions, _slug), do: nil
 
-  defp action_usage(nil, _actors), do: []
+  defp action_usage(nil, _agents), do: []
 
-  defp action_usage(action, actors) do
-    actors
-    |> Enum.filter(fn actor ->
-      Enum.any?(actor.derived.operations, &(&1["target_id"] == action["id"]))
+  defp action_usage(action, agents) do
+    agents
+    |> Enum.filter(fn agent ->
+      Enum.any?(agent.derived.operations, &(&1["target_id"] == action["id"]))
     end)
-    |> Enum.map(fn actor ->
+    |> Enum.map(fn agent ->
       routes =
-        actor.derived.operations
+        agent.derived.operations
         |> Enum.filter(&(&1["target_id"] == action["id"]))
         |> Enum.map(& &1["signal_type"])
 
-      %{id: actor.id, name: actor.name, status: actor.status, routes: routes}
+      %{id: agent.id, name: agent.name, status: agent.status, routes: routes}
     end)
   end
 
@@ -139,7 +139,7 @@ defmodule JidokaWeb.ActionWorkbenchLive do
   defp sample("boolean", _field), do: false
   defp sample("array", _field), do: []
   defp sample("object", _field), do: %{}
-  defp sample(_type, "label"), do: "Workbench Actor"
+  defp sample(_type, "label"), do: "Workbench Agent"
   defp sample(_type, _field), do: ""
 
   defp decode_json_object(json, label) do
@@ -181,5 +181,5 @@ defmodule JidokaWeb.ActionWorkbenchLive do
 
   defp action_path(action), do: ~p"/actions/#{action_slug(action)}"
   defp action_dom_id(action), do: "action-#{action_slug(action)}"
-  defp usage_dom_id(actor), do: "action-usage-#{actor.id}"
+  defp usage_dom_id(agent), do: "action-usage-#{agent.id}"
 end

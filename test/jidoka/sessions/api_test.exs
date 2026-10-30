@@ -1,16 +1,16 @@
-defmodule Jidoka.SessionsTestActorClient do
+defmodule Jidoka.SessionsTestAgentClient do
   @moduledoc false
 
-  def call(actor_id, signal_type, request, opts) do
+  def call(agent_id, signal_type, request, opts) do
     :jidoka
-    |> Application.fetch_env!(:sessions_actor_call)
-    |> then(& &1.(actor_id, signal_type, request, opts))
+    |> Application.fetch_env!(:sessions_agent_call)
+    |> then(& &1.(agent_id, signal_type, request, opts))
   end
 
-  def get(actor_id) do
+  def get(agent_id) do
     :jidoka
-    |> Application.fetch_env!(:sessions_actor_get)
-    |> then(& &1.(actor_id))
+    |> Application.fetch_env!(:sessions_agent_get)
+    |> then(& &1.(agent_id))
   end
 end
 
@@ -18,20 +18,20 @@ defmodule Jidoka.Sessions.ApiTest do
   use Jidoka.StorageCase, async: false
 
   alias Jidoka.Sessions
-  alias Jidoka.Sessions.{ActorBoundary, Store}
+  alias Jidoka.Sessions.{AgentBoundary, Store}
 
   setup do
-    previous_client = Application.get_env(:jidoka, :sessions_actor_client)
-    previous_call = Application.get_env(:jidoka, :sessions_actor_call)
-    previous_get = Application.get_env(:jidoka, :sessions_actor_get)
+    previous_client = Application.get_env(:jidoka, :sessions_agent_client)
+    previous_call = Application.get_env(:jidoka, :sessions_agent_call)
+    previous_get = Application.get_env(:jidoka, :sessions_agent_get)
 
-    Application.put_env(:jidoka, :sessions_actor_client, Jidoka.SessionsTestActorClient)
-    Application.put_env(:jidoka, :sessions_actor_get, &matching_actor/1)
+    Application.put_env(:jidoka, :sessions_agent_client, Jidoka.SessionsTestAgentClient)
+    Application.put_env(:jidoka, :sessions_agent_get, &matching_agent/1)
 
     on_exit(fn ->
-      restore_env(:sessions_actor_client, previous_client)
-      restore_env(:sessions_actor_call, previous_call)
-      restore_env(:sessions_actor_get, previous_get)
+      restore_env(:sessions_agent_client, previous_client)
+      restore_env(:sessions_agent_call, previous_call)
+      restore_env(:sessions_agent_get, previous_get)
     end)
 
     :ok
@@ -41,8 +41,8 @@ defmodule Jidoka.Sessions.ApiTest do
     session = create_session!()
     entries = completed_entries("message-1", "request-1", "run-1", "Hello")
 
-    Application.put_env(:jidoka, :sessions_actor_call, fn actor_id, type, request, opts ->
-      assert actor_id == session.actor_id
+    Application.put_env(:jidoka, :sessions_agent_call, fn agent_id, type, request, opts ->
+      assert agent_id == session.agent_id
       assert type == "jido.ai.request"
       assert request == %{"input" => "Hello", "stream" => true}
       assert opts[:jido] == :test_jido
@@ -69,10 +69,10 @@ defmodule Jidoka.Sessions.ApiTest do
     assert [%{id: "message-1", role: :user, status: :completed}] = stored.messages
   end
 
-  test "validates the message and caller options before an Actor call" do
+  test "validates the message and caller options before an Agent call" do
     session = create_session!()
 
-    Application.put_env(:jidoka, :sessions_actor_call, fn _, _, _, _ ->
+    Application.put_env(:jidoka, :sessions_agent_call, fn _, _, _, _ ->
       flunk("unexpected call")
     end)
 
@@ -97,47 +97,47 @@ defmodule Jidoka.Sessions.ApiTest do
              Sessions.send_message("session_missing", "message")
   end
 
-  test "normalizes invalid Actor responses to stable session errors" do
+  test "normalizes invalid Agent responses to stable session errors" do
     session = create_session!()
 
-    set_actor_result({:ok, %{session_id: "session_other", session_entries: []}})
+    set_agent_result({:ok, %{session_id: "session_other", session_entries: []}})
     assert {:error, :invalid_session_response} = Sessions.send_message(session.id, "message")
 
-    set_actor_result({:ok, %{session_id: session.id}})
+    set_agent_result({:ok, %{session_id: session.id}})
     assert {:error, :missing_session_entries} = Sessions.send_message(session.id, "message")
 
-    set_actor_result({:ok, %{session_id: session.id, session_entries: :invalid}})
+    set_agent_result({:ok, %{session_id: session.id, session_entries: :invalid}})
     assert {:error, :invalid_session_response} = Sessions.send_message(session.id, "message")
 
-    set_actor_result({:ok, :invalid})
+    set_agent_result({:ok, :invalid})
     assert {:error, :missing_session_entries} = Sessions.send_message(session.id, "message")
 
-    set_actor_result({:error, :actor_unavailable})
-    assert {:error, :actor_unavailable} = Sessions.send_message(session.id, "message")
+    set_agent_result({:error, :agent_unavailable})
+    assert {:error, :agent_unavailable} = Sessions.send_message(session.id, "message")
   end
 
   test "does not send to a closed session" do
     session = create_closed_session!()
 
-    Application.put_env(:jidoka, :sessions_actor_call, fn _, _, _, _ ->
+    Application.put_env(:jidoka, :sessions_agent_call, fn _, _, _, _ ->
       flunk("unexpected call")
     end)
 
     assert {:error, :session_closed} = Sessions.send_message(session.id, "message")
   end
 
-  test "does not send a Session through a different Actor definition" do
+  test "does not send a Session through a different Agent definition" do
     session = create_session!()
 
-    Application.put_env(:jidoka, :sessions_actor_get, fn actor_id ->
-      {:ok, %{id: actor_id, stored: %{stream_version: 4, definition_version: 2}}}
+    Application.put_env(:jidoka, :sessions_agent_get, fn agent_id ->
+      {:ok, %{id: agent_id, stored: %{stream_version: 4, definition_version: 2}}}
     end)
 
-    Application.put_env(:jidoka, :sessions_actor_call, fn _, _, _, _ ->
+    Application.put_env(:jidoka, :sessions_agent_call, fn _, _, _, _ ->
       flunk("unexpected call")
     end)
 
-    assert {:error, :session_actor_definition_changed} =
+    assert {:error, :session_agent_definition_changed} =
              Sessions.send_message(session.id, "message")
   end
 
@@ -145,7 +145,7 @@ defmodule Jidoka.Sessions.ApiTest do
     id = unique_id("session_api")
 
     assert {:ok, session} =
-             Store.create(boundary("actor-api"), %{
+             Store.create(boundary("agent-api"), %{
                id: id,
                metadata: %{"source" => "test"}
              })
@@ -155,7 +155,7 @@ defmodule Jidoka.Sessions.ApiTest do
 
   defp create_closed_session! do
     id = unique_id("session_closed")
-    assert {:ok, _session} = Store.create(boundary("actor-api"), %{id: id})
+    assert {:ok, _session} = Store.create(boundary("agent-api"), %{id: id})
     assert {:ok, session} = Store.close(id)
     session
   end
@@ -182,18 +182,18 @@ defmodule Jidoka.Sessions.ApiTest do
     |> Enum.map(&Jido.Thread.Entry.encode/1)
   end
 
-  defp set_actor_result(result) do
-    Application.put_env(:jidoka, :sessions_actor_call, fn _, _, _, _ -> result end)
+  defp set_agent_result(result) do
+    Application.put_env(:jidoka, :sessions_agent_call, fn _, _, _, _ -> result end)
   end
 
   defp unique_id(prefix), do: "#{prefix}_#{System.unique_integer([:positive])}"
 
-  defp boundary(actor_id) do
-    %ActorBoundary{actor_id: actor_id, stream_version: 3, definition_version: 1}
+  defp boundary(agent_id) do
+    %AgentBoundary{agent_id: agent_id, stream_version: 3, definition_version: 1}
   end
 
-  defp matching_actor(actor_id) do
-    {:ok, %{id: actor_id, stored: %{stream_version: 3, definition_version: 1}}}
+  defp matching_agent(agent_id) do
+    {:ok, %{id: agent_id, stored: %{stream_version: 3, definition_version: 1}}}
   end
 
   defp restore_env(key, nil), do: Application.delete_env(:jidoka, key)

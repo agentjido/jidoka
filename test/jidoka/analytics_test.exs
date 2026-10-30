@@ -75,7 +75,7 @@ defmodule Jidoka.AnalyticsTest do
       response: "private response",
       api_key: "private key",
       email: "person@example.test",
-      actor_definition: %{},
+      agent_definition: %{},
       file_path: "/private/file",
       error: RuntimeError.exception("private error")
     ]
@@ -116,16 +116,16 @@ defmodule Jidoka.AnalyticsTest do
     )
 
     assert {:error, :reporter_failed} =
-             Analytics.emit(:actor_created, %{source: :onboarding, enabled?: true})
+             Analytics.emit(:agent_created, %{source: :onboarding, enabled?: true})
 
-    assert_received {:telemetry_event, %{count: 1}, %{event_name: :actor_created} = metadata}
+    assert_received {:telemetry_event, %{count: 1}, %{event_name: :agent_created} = metadata}
     refute Map.has_key?(metadata, :error)
     refute Map.has_key?(metadata, :reason)
   end
 
   test "publishes the closed event catalog and schema API" do
     assert Analytics.events() == [
-             :actor_created,
+             :agent_created,
              :ai_request_completed,
              :application_started,
              :onboarding_completed
@@ -168,7 +168,7 @@ defmodule Jidoka.AnalyticsTest do
       )
 
       assert {:error, :reporter_failed} =
-               Analytics.emit(:actor_created, %{source: :api, enabled?: false})
+               Analytics.emit(:agent_created, %{source: :api, enabled?: false})
     end
   end
 

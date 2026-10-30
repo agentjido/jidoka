@@ -6,7 +6,7 @@ defmodule Jidoka.Sessions do
   stores the returned message entries. Jido runtime Turns remain runtime data.
   """
 
-  alias Jidoka.Sessions.{ActorBoundary, Store, ThreadCodec}
+  alias Jidoka.Sessions.{AgentBoundary, Store, ThreadCodec}
 
   @request_type "jido.ai.request"
   @allowed_create_keys [:metadata, :title]
@@ -14,25 +14,25 @@ defmodule Jidoka.Sessions do
 
   @type session_view :: map()
 
-  @doc "Creates one durable Session for an Actor."
+  @doc "Creates one durable Session for an Agent."
   @spec create(String.t(), map() | keyword()) :: {:ok, session_view()} | {:error, term()}
-  def create(actor_id, attrs \\ %{})
+  def create(agent_id, attrs \\ %{})
 
-  def create(actor_id, attrs) do
+  def create(agent_id, attrs) do
     with {:ok, attrs} <- create_attributes(attrs),
-         {:ok, actor} <- Jidoka.Actors.get(actor_id),
-         true <- Enum.any?(actor.derived.operations, &ai_operation?/1),
-         {:ok, boundary} <- ActorBoundary.from_actor(actor) do
+         {:ok, agent} <- Jidoka.Agents.get(agent_id),
+         true <- Enum.any?(agent.derived.operations, &ai_operation?/1),
+         {:ok, boundary} <- AgentBoundary.from_agent(agent) do
       Store.create(boundary, attrs)
     else
-      false -> {:error, :actor_has_no_ai_session}
+      false -> {:error, :agent_has_no_ai_session}
       {:error, _reason} = error -> error
     end
   end
 
-  @doc "Lists one Actor's durable Sessions."
+  @doc "Lists one Agent's durable Sessions."
   @spec list(String.t()) :: {:ok, [session_view()]} | {:error, term()}
-  def list(actor_id), do: Store.list(actor_id)
+  def list(agent_id), do: Store.list(agent_id)
 
   @doc "Returns one durable Session and its ordered Messages."
   @spec get(String.t()) :: {:ok, session_view()} | {:error, term()}
@@ -66,16 +66,16 @@ defmodule Jidoka.Sessions do
     with input when input != "" <- String.trim(input),
          {:ok, session} <- Store.get(session_id),
          :open <- session.status,
-         {:ok, boundary} <- ActorBoundary.from_session(session),
-         {:ok, actor} <- actor_client().get(session.actor_id),
-         true <- ActorBoundary.matches_definition?(boundary, actor),
+         {:ok, boundary} <- AgentBoundary.from_session(session),
+         {:ok, agent} <- agent_client().get(session.agent_id),
+         true <- AgentBoundary.matches_definition?(boundary, agent),
          {:ok, context} <- caller_context(opts),
          selected = ThreadCodec.to_session(session),
          context = Map.put(context, :jido_ai_session, selected),
          call_opts = call_options(opts, context),
          request = %{"input" => input, "stream" => Keyword.get(opts, :stream, false)},
          {:ok, response} <-
-           actor_client().call(session.actor_id, @request_type, request, call_opts),
+           agent_client().call(session.agent_id, @request_type, request, call_opts),
          ^session_id <- field(response, :session_id),
          entries when is_list(entries) <- field(response, :session_entries),
          {:ok, _session} <- Store.append(session_id, entries) do
@@ -83,7 +83,7 @@ defmodule Jidoka.Sessions do
     else
       "" -> {:error, :empty_session_message}
       :closed -> {:error, :session_closed}
-      false -> {:error, :session_actor_definition_changed}
+      false -> {:error, :session_agent_definition_changed}
       nil -> {:error, :missing_session_entries}
       {:error, _reason} = error -> error
       _other -> {:error, :invalid_session_response}
@@ -136,7 +136,7 @@ defmodule Jidoka.Sessions do
 
   defp field(_value, _key), do: nil
 
-  defp actor_client do
-    Application.get_env(:jidoka, :sessions_actor_client, Jidoka.Actors)
+  defp agent_client do
+    Application.get_env(:jidoka, :sessions_agent_client, Jidoka.Agents)
   end
 end

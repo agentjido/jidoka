@@ -1,0 +1,1002 @@
+<Layouts.app
+  flash={@flash}
+  current_scope={@current_scope}
+  agent_workspace
+>
+  <div id="agent-workbench" class="jidoka-agent-app">
+    <div class={[
+      "jidoka-workbench-grid",
+      @selected_agent && ai_agent?(@selected_agent) && "has-workspace",
+      @workspace_open && "workspace-open",
+      @workspace_maximized && "workspace-maximized"
+    ]}>
+      <aside id="agent-library" class="jidoka-rail">
+        <div class="jidoka-rail-controls">
+          <button type="button" aria-label="Search agents">
+            <.icon name="hero-magnifying-glass" class="size-4" />
+          </button>
+          <.link id="new-agent-control" patch={~p"/agents/new"} aria-label="New agent">
+            <.icon name="hero-plus" class="size-5" />
+          </.link>
+        </div>
+
+        <%= if lead = lead_agent(@agents) do %>
+          <section id="lead-agent" class="jidoka-lead-agent">
+            <p>Lead agent</p>
+            <.link
+              id={"agent-#{lead.id}"}
+              patch={agent_path(lead.id, @panel)}
+              class={@selected_id == lead.id && "selected"}
+            >
+              <span>{lead.name}</span>
+              <span
+                class={["jidoka-agent-state", lead.stored.enabled && "online"]}
+                aria-label={if(lead.stored.enabled, do: "available", else: "disabled")}
+              ></span>
+            </.link>
+          </section>
+        <% end %>
+
+        <nav aria-label="Agents" class="jidoka-rail-agents">
+          <p>Agents</p>
+          <.empty_state :if={@agents == []} id="agents-empty" icon="hero-circle-stack">
+            No stored Agents
+          </.empty_state>
+          <.link
+            :for={agent <- supporting_agents(@agents)}
+            id={"agent-#{agent.id}"}
+            patch={agent_path(agent.id, @panel)}
+            class={@selected_id == agent.id && "selected"}
+          >
+            <span>{agent.name}</span>
+            <span
+              class={["jidoka-agent-state", agent.stored.enabled && "online"]}
+              aria-label={if(agent.stored.enabled, do: "available", else: "disabled")}
+            ></span>
+          </.link>
+        </nav>
+
+        <Layouts.profile_menu current_scope={@current_scope} />
+      </aside>
+      <div class={[
+        "jidoka-shell-body",
+        @selected_agent && ai_agent?(@selected_agent) && @workspace_open && "show-canvas",
+        @workspace_maximized && "canvas-maximized"
+      ]}>
+        <main :if={@selected_agent} id="agent-chat" class="jidoka-chat-pane">
+          <header class="jidoka-chat-controls">
+            <details id="agent-session-menu" class="jidoka-session-menu">
+              <summary aria-label={"Open #{@selected_agent.name} conversations"}>
+                <.agent_mark label={@selected_agent.name} />
+                <span class={[
+                  "jidoka-presence-dot",
+                  @selected_agent.stored.enabled && "online"
+                ]}></span>
+              </summary>
+              <div class="jidoka-session-popover">
+                <div>
+                  <strong>{@selected_agent.name}</strong>
+                  <span>Conversations</span>
+                </div>
+                <nav :if={ai_agent?(@selected_agent)} id="sessions" aria-label="Agent sessions">
+                  <button
+                    :for={session <- sessions_for(@selected_agent, @sessions_by_agent)}
+                    id={"session-#{session.id}"}
+                    type="button"
+                    phx-click="select-session"
+                    phx-value-id={session.id}
+                    class={@selected_session_id == session.id && "selected"}
+                  >
+                    <strong>{session.title}</strong>
+                    <span>{session.activity}</span>
+                  </button>
+                </nav>
+                <button
+                  :if={ai_agent?(@selected_agent)}
+                  id="new-session"
+                  type="button"
+                  phx-click="new-session"
+                  class="jidoka-new-session"
+                >
+                  <.icon name="hero-plus" class="size-4" /> New conversation
+                </button>
+              </div>
+            </details>
+
+            <div class="jidoka-chat-actions">
+              <button
+                :if={ai_agent?(@selected_agent) && !@workspace_open}
+                id="open-workspace-canvas"
+                type="button"
+                phx-click="toggle-workspace"
+                aria-label="Open app workspace"
+              >
+                <.icon name="hero-window" class="size-4" />
+              </button>
+              <button
+                id="open-agent-settings"
+                type="button"
+                phx-click="toggle-settings"
+                aria-label="Open agent settings"
+              >
+                <.icon name="hero-cog-6-tooth" class="size-4" />
+              </button>
+            </div>
+          </header>
+
+          <%= if ai_agent?(@selected_agent) do %>
+            <div id="conversation" class="jidoka-conversation">
+              <%= if session = selected_session(@selected_agent, @sessions_by_agent, @selected_session_id) do %>
+                <div
+                  :if={session.messages == []}
+                  id="conversation-empty"
+                  class="jidoka-empty-conversation"
+                >
+                  <.agent_mark label={@selected_agent.name} />
+                  <div>
+                    <strong>Start a new conversation</strong>
+                    <p>
+                      Chat with {@selected_agent.name}. Its Agent definition sets the tools it can use.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    phx-click="toggle-workspace"
+                    class="jidoka-example-workspace"
+                  >
+                    <.icon name="hero-squares-2x2" class="size-4" />
+                    <span><strong>Example workspace</strong> Customer Operations</span>
+                    <.icon name="hero-chevron-right" class="size-4" />
+                  </button>
+                </div>
+
+                <article
+                  :for={message <- session.messages}
+                  id={message.id}
+                  class={[
+                    "jidoka-message",
+                    Atom.to_string(message.role),
+                    message.streaming && "streaming"
+                  ]}
+                >
+                  <.agent_mark
+                    :if={message.role == :assistant}
+                    label={@selected_agent.name}
+                    class="jidoka-message-avatar"
+                  />
+                  <div class="jidoka-message-content">
+                    <div :if={message.role == :assistant} class="jidoka-message-meta">
+                      <strong>{@selected_agent.name}</strong>
+                      <span>Now</span>
+                    </div>
+                    <.markdown
+                      :if={message.role == :assistant && message.content != ""}
+                      content={message.content}
+                      bare
+                    />
+                    <div
+                      :if={message.role == :assistant && message.tools != []}
+                      class="jidoka-tool-calls"
+                      aria-label="Tool calls"
+                    >
+                      <div :for={tool <- message.tools} class="jidoka-tool-call">
+                        <.icon name="hero-command-line" class="size-4" />
+                        <span>{tool_call_label(tool)}</span>
+                        <code>{tool_call_text(tool)}</code>
+                        <span :if={tool_result_text(tool)} class="jidoka-tool-result">
+                          {tool_result_text(tool)}
+                        </span>
+                      </div>
+                    </div>
+                    <p :if={message.role == :user}>{message.content}</p>
+                    <span
+                      :if={message.streaming}
+                      class="jidoka-streaming-indicator"
+                      aria-label={"#{@selected_agent.name} is responding"}
+                    >
+                      <span></span><span></span><span></span>
+                    </span>
+                  </div>
+                </article>
+              <% end %>
+            </div>
+
+            <.form
+              for={@interaction_form}
+              id={"agent-message-form-#{@selected_agent.id}"}
+              phx-submit="send-message"
+              class="jidoka-composer"
+            >
+              <.input
+                field={@interaction_form[:input]}
+                type="textarea"
+                rows="1"
+                placeholder={"Message #{@selected_agent.name}…"}
+                aria-label={"Message #{@selected_agent.name}"}
+                disabled={
+                  streaming_session?(
+                    @streaming_request,
+                    @selected_agent,
+                    @selected_session_id
+                  )
+                }
+                class="jidoka-prompt-input"
+                error_class="jidoka-prompt-input"
+              />
+              <button
+                id="send-message"
+                type="submit"
+                phx-disable-with="…"
+                class="jidoka-send-button"
+                aria-label="Send message"
+                disabled={
+                  streaming_session?(
+                    @streaming_request,
+                    @selected_agent,
+                    @selected_session_id
+                  )
+                }
+              >
+                <.icon name="hero-paper-airplane" class="size-4" />
+              </button>
+            </.form>
+          <% else %>
+            <section id="direct-interaction" class="jidoka-direct-interaction">
+              <div class="jidoka-direct-icon"><.icon name="hero-bolt" class="size-6" /></div>
+              <h2>{interaction_title(@selected_operation, @actions)}</h2>
+              <p>{@selected_operation["description"] || "Run this agent action."}</p>
+              <.form
+                for={@interaction_form}
+                id={"agent-interaction-form-#{@selected_agent.id}"}
+                phx-submit="run-interaction"
+                class="jidoka-direct-form"
+              >
+                <.input
+                  :if={primary_input_label(@selected_operation)}
+                  field={@interaction_form[:input]}
+                  type="text"
+                  label={primary_input_label(@selected_operation)}
+                  class="jidoka-direct-input"
+                  error_class="jidoka-direct-input"
+                />
+                <button
+                  id="run-interaction"
+                  type="submit"
+                  class="jidoka-primary-action"
+                  phx-disable-with="Working…"
+                >
+                  {interaction_button_label(@selected_operation, @actions)}
+                </button>
+              </.form>
+              <div
+                :if={response = response_for(@selected_agent, @responses)}
+                id={"consumer-response-#{@selected_agent.id}"}
+                class="jidoka-direct-response"
+              >
+                <.icon name="hero-check-circle" class="size-5" />
+                <.markdown content={response} />
+              </div>
+            </section>
+          <% end %>
+        </main>
+
+        <.workspace_canvas
+          :if={@selected_agent && ai_agent?(@selected_agent) && @workspace_open}
+          tab={@workspace_tab}
+          view={@workspace_view}
+          maximized={@workspace_maximized}
+          customers={workspace_customers()}
+        />
+
+        <section :if={is_nil(@selected_agent)} id="agent-builder" class="space-y-5 p-5">
+          <header class="border-b border-base-300 pb-4">
+            <p class="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+              New Agent
+            </p>
+            <h2 class="mt-1 text-xl font-semibold">Add a stored Agent definition</h2>
+            <p class="mt-1 text-sm text-base-content/60">
+              Jidoka validates the document and its Action IDs before it saves and enables the Agent.
+            </p>
+          </header>
+
+          <.form for={@document_form} id="agent-document-form" phx-submit="create-agent">
+            <.input
+              field={@document_form[:json]}
+              type="textarea"
+              label="Portable Agent document"
+              rows="28"
+              spellcheck="false"
+              class="textarea textarea-bordered min-h-[34rem] w-full font-mono text-xs"
+              error_class="textarea textarea-error w-full"
+            />
+            <div class="mt-3 flex justify-end">
+              <button id="create-agent" type="submit" class="btn btn-primary btn-sm gap-2">
+                <.icon name="hero-code-bracket" class="size-4" /> Validate, create, and enable
+              </button>
+            </div>
+          </.form>
+        </section>
+        <button
+          :if={@selected_agent}
+          id="agent-settings-backdrop"
+          type="button"
+          phx-click="close-settings"
+          class={["jidoka-settings-backdrop", !@settings_open && "closed"]}
+          aria-label="Close agent settings"
+        ></button>
+
+        <section
+          :if={@selected_agent}
+          id="agent-inspector"
+          aria-hidden={to_string(!@settings_open)}
+          class={["jidoka-settings-drawer", !@settings_open && "closed"]}
+        >
+          <div class="jidoka-settings-heading">
+            <div>
+              <p>Agent settings</p>
+              <h2>{@selected_agent.name}</h2>
+            </div>
+            <button
+              id="close-agent-settings"
+              type="button"
+              phx-click="close-settings"
+              class="jidoka-icon-button"
+              aria-label="Close agent settings"
+            >
+              <.icon name="hero-x-mark" class="size-5" />
+            </button>
+          </div>
+
+          <header class="space-y-4 border-b border-base-300 px-5 pt-5">
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div class="min-w-0">
+                <div class="flex flex-wrap items-center gap-2">
+                  <h2 class="text-xl font-semibold">{@selected_agent.name}</h2>
+                  <.status_badge status={@selected_agent.status} />
+                </div>
+                <p class="font-mono text-xs text-base-content/50">{@selected_agent.id}</p>
+                <p class="mt-2 text-sm text-base-content/60">{@selected_agent.description}</p>
+              </div>
+              <div class="flex flex-wrap gap-1">
+                <.source_badge source="stored" />
+                <.source_badge source="derived" />
+                <.source_badge source="runtime" />
+              </div>
+            </div>
+
+            <nav role="tablist" class="tabs tabs-border" aria-label="Agent views">
+              <.link
+                :for={
+                  {panel, label, icon} <- [
+                    {"stored", "Stored", "hero-circle-stack"},
+                    {"derived", "Derived", "hero-sparkles"},
+                    {"runtime", "Runtime", "hero-bolt"}
+                  ]
+                }
+                id={"panel-#{panel}"}
+                patch={agent_path(@selected_agent.id, panel)}
+                role="tab"
+                aria-selected={to_string(@panel == panel)}
+                class={["tab gap-2", @panel == panel && "tab-active"]}
+              >
+                <.icon name={icon} class="size-4" /> {label}
+              </.link>
+            </nav>
+          </header>
+
+          <div class="p-5">
+            <div :if={@panel == "stored"} id="stored-agent-panel" class="space-y-5">
+              <section
+                id="desired-intent"
+                class="rounded-xl border border-secondary/30 bg-secondary/5 p-4"
+              >
+                <div class="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+                  <div>
+                    <div class="flex items-center gap-2">
+                      <.source_badge source="stored" />
+                      <h3 class="font-semibold">Desired intent</h3>
+                    </div>
+                    <dl class="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+                      <div>
+                        <dt class="text-xs text-base-content/55">Availability</dt>
+                        <dd id="agent-enabled-intent" class="font-semibold">
+                          {if(@selected_agent.stored.enabled, do: "Enabled", else: "Disabled")}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt class="text-xs text-base-content/55">Activation</dt>
+                        <dd id="agent-activation-intent" class="font-semibold capitalize">
+                          {@selected_agent.stored.activation}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt class="text-xs text-base-content/55">Definition</dt>
+                        <dd class="font-semibold">{@selected_agent.stored.definition_status}</dd>
+                      </div>
+                    </dl>
+                  </div>
+
+                  <div id="agent-command-controls" class="flex flex-wrap items-end gap-2">
+                    <button
+                      :if={enable_available?(@selected_agent)}
+                      id={"enable-agent-#{@selected_agent.id}"}
+                      type="button"
+                      phx-click="enable-agent"
+                      phx-disable-with="Enabling…"
+                      class="btn btn-primary btn-sm"
+                    >
+                      Enable
+                    </button>
+                    <button
+                      :if={disable_available?(@selected_agent)}
+                      id={"disable-agent-#{@selected_agent.id}"}
+                      type="button"
+                      phx-click="disable-agent"
+                      phx-disable-with="Disabling…"
+                      class="btn btn-neutral btn-sm"
+                    >
+                      Disable
+                    </button>
+                    <.form
+                      :if={definition_commands_available?(@selected_agent)}
+                      for={@activation_form}
+                      id="agent-activation-form"
+                      phx-submit="set-activation"
+                      class="flex items-end gap-2"
+                    >
+                      <.input
+                        field={@activation_form[:activation]}
+                        type="select"
+                        label="Activation"
+                        options={[{"Lazy", "lazy"}, {"Eager", "eager"}]}
+                        class="select select-bordered select-sm"
+                      />
+                      <button type="submit" class="btn btn-ghost btn-sm">Save intent</button>
+                    </.form>
+                  </div>
+                </div>
+              </section>
+
+              <dl id="stored-version-summary" class="grid gap-3 sm:grid-cols-3">
+                <div class="rounded-lg border border-base-300 bg-base-200/50 p-3">
+                  <dt class="text-xs font-semibold uppercase tracking-wide text-base-content/55">
+                    Stream version
+                  </dt>
+                  <dd
+                    id={"agent-stream-version-#{@selected_agent.id}"}
+                    class="mt-1 font-mono text-lg font-semibold"
+                  >
+                    {@selected_agent.stored.stream_version}
+                  </dd>
+                </div>
+                <div class="rounded-lg border border-base-300 bg-base-200/50 p-3">
+                  <dt class="text-xs font-semibold uppercase tracking-wide text-base-content/55">
+                    Definition version
+                  </dt>
+                  <dd
+                    id={"agent-definition-version-#{@selected_agent.id}"}
+                    class="mt-1 font-mono text-lg font-semibold"
+                  >
+                    {@selected_agent.stored.definition_version}
+                  </dd>
+                </div>
+                <div class="rounded-lg border border-base-300 bg-base-200/50 p-3">
+                  <dt class="text-xs font-semibold uppercase tracking-wide text-base-content/55">
+                    Definition status
+                  </dt>
+                  <dd
+                    id={"agent-definition-status-#{@selected_agent.id}"}
+                    class="mt-1 font-mono text-lg font-semibold"
+                  >
+                    {@selected_agent.stored.definition_status}
+                  </dd>
+                </div>
+              </dl>
+
+              <details
+                id="revise-agent"
+                class="group rounded-xl border border-base-300 bg-base-100"
+              >
+                <summary class="flex cursor-pointer list-none items-center justify-between p-4">
+                  <div>
+                    <h3 class="font-semibold">Create a definition revision</h3>
+                    <p class="text-sm text-base-content/55">The Agent must be disabled.</p>
+                  </div>
+                  <.icon name="hero-chevron-down" class="size-4 transition group-open:rotate-180" />
+                </summary>
+                <.form
+                  for={@revision_form}
+                  id="agent-revision-form"
+                  phx-submit="revise-agent"
+                  class="space-y-3 border-t border-base-300 p-4"
+                >
+                  <.input
+                    field={@revision_form[:json]}
+                    type="textarea"
+                    label="Candidate definition"
+                    rows="16"
+                    spellcheck="false"
+                    disabled={!definition_commands_available?(@selected_agent)}
+                    class="textarea textarea-bordered w-full font-mono text-xs"
+                  />
+                  <.input
+                    field={@revision_form[:state_policy]}
+                    type="select"
+                    label="Saved state policy"
+                    options={[
+                      {"Preserve compatible state", "preserve"},
+                      {"Reset to initial state", "reset"}
+                    ]}
+                    disabled={!definition_commands_available?(@selected_agent)}
+                    class="select select-bordered w-full"
+                  />
+                  <div class="flex justify-end">
+                    <button
+                      id="submit-agent-revision"
+                      type="submit"
+                      disabled={!definition_commands_available?(@selected_agent)}
+                      class="btn btn-primary btn-sm"
+                    >
+                      Save revision
+                    </button>
+                  </div>
+                </.form>
+              </details>
+
+              <section id="definition-history" class="rounded-xl border border-base-300">
+                <header class="flex items-center justify-between border-b border-base-300 p-4">
+                  <div>
+                    <h3 class="font-semibold">Definition history</h3>
+                    <p class="text-sm text-base-content/55">
+                      Accepted definitions in version order.
+                    </p>
+                  </div>
+                  <span class="badge badge-ghost">{length(@definition_history)} versions</span>
+                </header>
+                <div
+                  id="definition-history-items"
+                  phx-update="stream"
+                  class="divide-y divide-base-300"
+                >
+                  <article
+                    :for={{dom_id, entry} <- @streams.definition_history}
+                    id={dom_id}
+                    class="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div>
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span class="font-mono text-sm font-semibold">Definition v{entry.definition_version}</span>
+                        <span class="badge badge-ghost badge-sm">Stream {entry.stream_version}</span>
+                        <span :if={entry[:state_policy]} class="badge badge-outline badge-sm">
+                          {entry[:state_policy]}
+                        </span>
+                      </div>
+                      <p class="mt-1 text-xs text-base-content/55">
+                        {event_time(entry.created_at)}
+                      </p>
+                      <p
+                        :if={entry[:restored_from_definition_version]}
+                        class="mt-1 text-xs text-primary"
+                      >
+                        Restored from definition v{entry.restored_from_definition_version}
+                      </p>
+                    </div>
+                    <button
+                      id={"compare-definition-#{entry.definition_version}"}
+                      type="button"
+                      phx-click="compare-definition"
+                      phx-value-version={entry.definition_version}
+                      class="btn btn-ghost btn-sm"
+                    >
+                      Compare
+                    </button>
+                  </article>
+                </div>
+              </section>
+
+              <section
+                :if={@comparison}
+                id="definition-comparison"
+                class="space-y-4 rounded-xl border border-info/30 bg-info/5 p-4"
+              >
+                <header class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <h3 class="font-semibold">
+                      Definition v{@comparison.selected_version} compared with v{@comparison.current_version}
+                    </h3>
+                    <p class="text-sm text-base-content/55">
+                      Changed fields: {if(@comparison.changed_fields == [],
+                        do: "None",
+                        else: Enum.join(@comparison.changed_fields, ", ")
+                      )}
+                    </p>
+                  </div>
+                  <.form
+                    :if={
+                      @comparison.selected_version != @comparison.current_version and
+                        definition_commands_available?(@selected_agent)
+                    }
+                    for={@restore_form}
+                    id="restore-definition-form"
+                    phx-submit="restore-definition"
+                    class="flex items-end gap-2"
+                  >
+                    <.input field={@restore_form[:definition_version]} type="hidden" />
+                    <.input
+                      field={@restore_form[:state_policy]}
+                      type="select"
+                      label="Restore state"
+                      options={[{"Preserve", "preserve"}, {"Reset", "reset"}]}
+                      class="select select-bordered select-sm"
+                    />
+                    <button id="restore-definition" type="submit" class="btn btn-primary btn-sm">
+                      Restore as new head
+                    </button>
+                  </.form>
+                </header>
+                <div class="grid gap-3 lg:grid-cols-2">
+                  <.json_panel
+                    id="compared-definition"
+                    title={"Definition v#{@comparison.selected_version}"}
+                    description="Selected historical definition."
+                    source="stored"
+                    json={encode_json(@comparison.selected_document)}
+                  />
+                  <.json_panel
+                    id="current-definition"
+                    title={"Definition v#{@comparison.current_version}"}
+                    description="Current head definition."
+                    source="stored"
+                    json={encode_json(@comparison.current_document)}
+                  />
+                </div>
+              </section>
+
+              <section id="agent-event-history" class="rounded-xl border border-base-300">
+                <header class="border-b border-base-300 p-4">
+                  <h3 class="font-semibold">Agent event history</h3>
+                  <p class="text-sm text-base-content/55">
+                    Durable definition and intent events. Runtime Hibernate and Thaw do not appear here.
+                  </p>
+                </header>
+                <div
+                  id="agent-event-history-items"
+                  phx-update="stream"
+                  class="divide-y divide-base-300"
+                >
+                  <article
+                    :for={{dom_id, event} <- @streams.event_history}
+                    id={dom_id}
+                    class="flex items-start gap-3 p-4"
+                  >
+                    <span class="flex size-8 shrink-0 items-center justify-center rounded-full bg-base-200 font-mono text-xs font-semibold">
+                      {event.stream_version}
+                    </span>
+                    <div class="min-w-0">
+                      <p class="font-semibold">{event_label(event.event_type)}</p>
+                      <p class="break-all font-mono text-xs text-base-content/55">
+                        {event.event_type}
+                      </p>
+                      <p class="mt-1 text-xs text-base-content/45">
+                        {event_time(event.occurred_at)}
+                      </p>
+                    </div>
+                  </article>
+                </div>
+              </section>
+
+              <details id="stored-agent" class="group rounded-xl border border-base-300">
+                <summary class="flex cursor-pointer list-none items-center justify-between p-4">
+                  <div>
+                    <h3 class="font-semibold">Raw Stored view</h3>
+                    <p class="text-sm text-base-content/55">
+                      Canonical document, versions, and intent.
+                    </p>
+                  </div>
+                  <.icon name="hero-chevron-down" class="size-4 transition group-open:rotate-180" />
+                </summary>
+                <div class="border-t border-base-300 p-4">
+                  <.json_panel
+                    id="stored-agent-json"
+                    title="Stored Agent"
+                    description="Transport-neutral Stored view."
+                    source="stored"
+                    json={encode_json(@selected_agent.stored)}
+                  />
+                </div>
+              </details>
+            </div>
+
+            <div :if={@panel == "derived"} id="derived-agent-panel" class="space-y-5">
+              <section class="rounded-xl border border-info/30 bg-info/5 p-4">
+                <div class="flex items-center gap-2">
+                  <.source_badge source="derived" />
+                  <h3 class="font-semibold">Derived contract</h3>
+                </div>
+                <dl class="mt-3 grid gap-3 sm:grid-cols-3">
+                  <div>
+                    <dt class="text-xs text-base-content/55">Contract</dt>
+                    <dd class="font-mono text-sm">{@selected_agent.derived.contract["type"]}</dd>
+                  </div>
+                  <div>
+                    <dt class="text-xs text-base-content/55">Version</dt>
+                    <dd class="font-mono text-sm">
+                      {@selected_agent.derived.contract["version"]}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt class="text-xs text-base-content/55">Operations</dt>
+                    <dd class="font-mono text-sm">
+                      {length(@selected_agent.derived.operations)}
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+
+              <section id="derived-operations" class="space-y-3">
+                <header>
+                  <h3 class="font-semibold">Derived operations</h3>
+                  <p class="text-sm text-base-content/55">
+                    Each operation is one approved Signal route to a registered Action.
+                  </p>
+                </header>
+                <article
+                  :for={operation <- @selected_agent.derived.operations}
+                  id={"derived-operation-#{operation["signal_type"]}"}
+                  class="rounded-xl border border-base-300 bg-base-100 p-4"
+                >
+                  <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div class="min-w-0">
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span class="badge badge-info badge-sm">{operation_kind(operation)}</span>
+                        <h4 class="break-all font-mono text-sm font-semibold">
+                          {operation["signal_type"]}
+                        </h4>
+                      </div>
+                      <p class="mt-2 text-sm text-base-content/60">
+                        Target:
+                        <span class="font-semibold">{target_name(operation, @actions)}</span>
+                      </p>
+                      <p class="break-all font-mono text-xs text-base-content/45">
+                        {target_id(operation)}
+                      </p>
+                    </div>
+                    <span class="badge badge-ghost">Priority {operation["priority"]}</span>
+                  </div>
+                  <div class="mt-4 grid gap-3 lg:grid-cols-3">
+                    <div class="rounded-lg bg-base-200/70 p-3">
+                      <p class="text-xs font-semibold uppercase tracking-wide text-base-content/55">
+                        Input schema
+                      </p>
+                      <p class="mt-1 font-mono text-xs">
+                        {encode_json(operation["input_schema"])}
+                      </p>
+                    </div>
+                    <div class="rounded-lg bg-base-200/70 p-3">
+                      <p class="text-xs font-semibold uppercase tracking-wide text-base-content/55">
+                        Defaults
+                      </p>
+                      <p class="mt-1 font-mono text-xs">
+                        {encode_json(operation["defaults"] || %{})}
+                      </p>
+                    </div>
+                    <div class="rounded-lg bg-base-200/70 p-3">
+                      <p class="text-xs font-semibold uppercase tracking-wide text-base-content/55">
+                        State contract
+                      </p>
+                      <%= if action = action_for(operation, @actions) do %>
+                        <p class="mt-1 text-xs">
+                          Reads {map_size(action["state_requirements"]["reads"])} fields · Writes {map_size(
+                            action["state_requirements"]["writes"]
+                          )} fields
+                        </p>
+                      <% else %>
+                        <p class="mt-1 text-xs">Unavailable</p>
+                      <% end %>
+                    </div>
+                  </div>
+                </article>
+              </section>
+
+              <details id="derived-agent" class="group rounded-xl border border-base-300">
+                <summary class="flex cursor-pointer list-none items-center justify-between p-4">
+                  <div>
+                    <h3 class="font-semibold">Raw Derived view</h3>
+                    <p class="text-sm text-base-content/55">
+                      Public contract and operation data.
+                    </p>
+                  </div>
+                  <.icon name="hero-chevron-down" class="size-4 transition group-open:rotate-180" />
+                </summary>
+                <div class="border-t border-base-300 p-4">
+                  <.json_panel
+                    id="derived-agent-json"
+                    title="Derived Agent"
+                    description="Rebuildable contract data."
+                    source="derived"
+                    json={encode_json(@selected_agent.derived)}
+                  />
+                </div>
+              </details>
+            </div>
+
+            <div :if={@panel == "runtime"} id="runtime-agent-panel" class="space-y-5">
+              <section
+                id="observed-runtime"
+                class="rounded-xl border border-success/30 bg-success/5 p-4"
+              >
+                <div class="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <div class="flex items-center gap-2">
+                      <.source_badge source="runtime" />
+                      <h3 class="font-semibold">Observed Runtime state</h3>
+                    </div>
+                    <dl class="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+                      <div>
+                        <dt class="text-xs text-base-content/55">Lifecycle</dt>
+                        <dd
+                          id={"agent-runtime-lifecycle-#{@selected_agent.id}"}
+                          class="font-semibold capitalize"
+                        >
+                          {@selected_agent.runtime.lifecycle}
+                        </dd>
+                      </div>
+                      <div>
+                        <dt class="text-xs text-base-content/55">Materialized</dt>
+                        <dd class="font-semibold">{@selected_agent.runtime.materialized}</dd>
+                      </div>
+                      <div>
+                        <dt class="text-xs text-base-content/55">Running</dt>
+                        <dd class="font-semibold">{@selected_agent.runtime.running}</dd>
+                      </div>
+                    </dl>
+                  </div>
+                  <div id="runtime-lifecycle-actions" class="flex items-center gap-2">
+                    <button
+                      :if={hibernate_available?(@selected_agent)}
+                      id={"hibernate-agent-#{@selected_agent.id}"}
+                      type="button"
+                      phx-click="hibernate-agent"
+                      phx-disable-with="Hibernating…"
+                      class="btn btn-neutral btn-sm"
+                    >
+                      <.icon name="hero-moon" class="size-4" /> Hibernate
+                    </button>
+                    <button
+                      :if={thaw_available?(@selected_agent)}
+                      id={"thaw-agent-#{@selected_agent.id}"}
+                      type="button"
+                      phx-click="thaw-agent"
+                      phx-disable-with="Thawing…"
+                      class="btn btn-primary btn-sm"
+                    >
+                      <.icon name="hero-play" class="size-4" /> Thaw
+                    </button>
+                  </div>
+                </div>
+                <p class="mt-3 text-xs text-base-content/55">
+                  Hibernate and Thaw are volatile Runtime commands. They do not change Stored intent or Agent event history.
+                </p>
+              </section>
+
+              <details id="runtime-agent" open class="group rounded-xl border border-base-300">
+                <summary class="flex cursor-pointer list-none items-center justify-between p-4">
+                  <div>
+                    <h3 class="font-semibold">Runtime observation</h3>
+                    <p class="text-sm text-base-content/55">Live state, lifecycle, and errors.</p>
+                  </div>
+                  <.icon name="hero-chevron-down" class="size-4 transition group-open:rotate-180" />
+                </summary>
+                <div class="border-t border-base-300 p-4">
+                  <.json_panel
+                    id="runtime-agent-json"
+                    title="Runtime Agent"
+                    description="Current observation from Jido."
+                    source="runtime"
+                    json={encode_json(@selected_agent.runtime)}
+                  />
+                </div>
+              </details>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <aside class="hidden" aria-hidden="true">
+        <section
+          id="agent-operation-runner"
+          class="rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm"
+        >
+          <header>
+            <p class="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
+              Signal console
+            </p>
+            <h2 class="mt-1 text-lg font-semibold">Run an Agent operation</h2>
+            <p class="mt-1 text-xs text-base-content/55">
+              This console can invoke only routes declared by the selected Agent.
+            </p>
+          </header>
+
+          <.empty_state :if={is_nil(@selected_agent)}>
+            Select an Agent to inspect its operations.
+          </.empty_state>
+
+          <.empty_state :if={@selected_agent && @selected_agent.derived.operations == []}>
+            This Agent declares no operations.
+          </.empty_state>
+
+          <div :if={@selected_operation} class="mt-4 space-y-4">
+            <.form for={@operation_form} id="operation-picker" phx-change="select-operation">
+              <fieldset class="fieldset">
+                <legend class="fieldset-legend">Signal route</legend>
+                <select
+                  id="operation-signal-type"
+                  name="operation[signal_type]"
+                  class="select select-bordered w-full font-mono text-xs"
+                >
+                  <option
+                    :for={operation <- @selected_agent.derived.operations}
+                    value={operation["signal_type"]}
+                    selected={operation["signal_type"] == @selected_operation["signal_type"]}
+                  >
+                    {operation_label(operation)}
+                  </option>
+                </select>
+              </fieldset>
+            </.form>
+
+            <div class="rounded-lg bg-base-200/70 p-3">
+              <p class="text-xs text-base-content/55">Approved target</p>
+              <p class="mt-1 text-sm font-semibold">
+                {target_name(@selected_operation, @actions)}
+              </p>
+              <p class="break-all font-mono text-xs text-base-content/50">
+                {target_id(@selected_operation)}
+              </p>
+            </div>
+
+            <.form
+              for={@operation_form}
+              id={"agent-operation-form-#{@selected_agent.id}"}
+              phx-submit="invoke"
+            >
+              <.input field={@operation_form[:agent_id]} type="hidden" />
+              <.input field={@operation_form[:signal_type]} type="hidden" />
+              <.input
+                field={@operation_form[:input]}
+                type="textarea"
+                label="Input JSON"
+                rows="7"
+                spellcheck="false"
+                class="textarea textarea-bordered w-full font-mono text-xs"
+              />
+              <button id="run-operation" type="submit" class="btn btn-neutral mt-2 w-full">
+                <.icon name="hero-paper-airplane" class="size-4" /> Send Signal
+              </button>
+            </.form>
+
+            <div
+              :if={response = response_for(@selected_agent, @responses)}
+              id={"agent-response-#{@selected_agent.id}"}
+            >
+              <.markdown content={response} />
+            </div>
+          </div>
+        </section>
+
+        <section
+          id="agent-boundary-note"
+          class="rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm"
+        >
+          <h2 class="text-sm font-semibold">Workbench boundary</h2>
+          <p class="mt-2 text-xs leading-5 text-base-content/60">
+            Agents run declared operations through Signal routes. Use the Action workbench for direct, in-memory Action tests.
+          </p>
+          <.link navigate={~p"/actions"} class="btn btn-ghost btn-sm mt-3 w-full">
+            Open Action workbench
+          </.link>
+        </section>
+      </aside>
+    </div>
+  </div>
+</Layouts.app>

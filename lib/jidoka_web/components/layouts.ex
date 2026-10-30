@@ -48,7 +48,7 @@ defmodule JidokaWeb.Layouts do
     doc: "the label shown beside the brand mark"
 
   attr :brand_path, :string,
-    default: "/actors",
+    default: "/agents",
     doc: "the path opened from the brand"
 
   slot :navigation,
@@ -67,7 +67,7 @@ defmodule JidokaWeb.Layouts do
 
         <nav class="jidoka-utility-nav" aria-label="Application">
           <%= if @navigation == [] do %>
-            <.link navigate={~p"/actors"} class={@section == :actors && "selected"}>
+            <.link navigate={~p"/agents"} class={@section == :agents && "selected"}>
               <.icon name="hero-chat-bubble-left-right" class="size-4" />
               <span class="jidoka-nav-label">Agents</span>
             </.link>
@@ -117,7 +117,7 @@ defmodule JidokaWeb.Layouts do
     """
   end
 
-  attr :id, :string, default: "actor-profile"
+  attr :id, :string, default: "agent-profile"
   attr :current_scope, :map, default: nil
 
   def profile_menu(assigns) do

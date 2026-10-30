@@ -21,73 +21,73 @@ defmodule JidokaWeb.Admin.DashboardLive do
   end
 
   def handle_event(
-        "actor-command",
-        %{"actor" => actor_id, "command" => command},
+        "agent-command",
+        %{"agent" => agent_id, "command" => command},
         socket
       ) do
-    result = run_actor_command(actor_id, command)
+    result = run_agent_command(agent_id, command)
     socket = load_dashboard(socket)
 
     case result do
-      {:ok, _actor} ->
-        {:noreply, put_flash(socket, :info, command_success_message(actor_id, command))}
+      {:ok, _agent} ->
+        {:noreply, put_flash(socket, :info, command_success_message(agent_id, command))}
 
       {:error, reason} ->
-        {:noreply, put_flash(socket, :error, command_error_message(actor_id, reason))}
+        {:noreply, put_flash(socket, :error, command_error_message(agent_id, reason))}
     end
   end
 
-  def handle_event("actor-command", _params, socket) do
-    {:noreply, put_flash(socket, :error, "The Actor command is invalid.")}
+  def handle_event("agent-command", _params, socket) do
+    {:noreply, put_flash(socket, :error, "The Agent command is invalid.")}
   end
 
   defp load_dashboard(socket) do
     health = Jidoka.system_health()
 
-    case Jidoka.list_actors() do
-      {:ok, actors} ->
-        actors = Enum.sort_by(actors, &{String.downcase(&1.name), &1.id})
+    case Jidoka.list_agents() do
+      {:ok, agents} ->
+        agents = Enum.sort_by(agents, &{String.downcase(&1.name), &1.id})
 
         socket
         |> assign(:health, health)
-        |> assign(:actors, actors)
-        |> assign(:actor_counts, actor_counts(actors))
+        |> assign(:agents, agents)
+        |> assign(:agent_counts, agent_counts(agents))
 
       {:error, reason} ->
         socket
         |> assign(:health, health)
-        |> assign(:actors, [])
-        |> assign(:actor_counts, actor_counts([]))
-        |> put_flash(:error, "Actors could not load: #{error_message(reason)}")
+        |> assign(:agents, [])
+        |> assign(:agent_counts, agent_counts([]))
+        |> put_flash(:error, "Agents could not load: #{error_message(reason)}")
     end
   end
 
-  defp run_actor_command(actor_id, "enable") do
-    with {:ok, actor} <- Jidoka.get_actor(actor_id),
+  defp run_agent_command(agent_id, "enable") do
+    with {:ok, agent} <- Jidoka.get_agent(agent_id),
          do:
-           Jidoka.enable_actor(actor_id,
-             expected_stream_version: actor.stored.stream_version
+           Jidoka.enable_agent(agent_id,
+             expected_stream_version: agent.stored.stream_version
            )
   end
 
-  defp run_actor_command(actor_id, "disable") do
-    with {:ok, actor} <- Jidoka.get_actor(actor_id),
+  defp run_agent_command(agent_id, "disable") do
+    with {:ok, agent} <- Jidoka.get_agent(agent_id),
          do:
-           Jidoka.disable_actor(actor_id,
-             expected_stream_version: actor.stored.stream_version
+           Jidoka.disable_agent(agent_id,
+             expected_stream_version: agent.stored.stream_version
            )
   end
 
-  defp run_actor_command(actor_id, "hibernate"), do: Jidoka.hibernate_actor(actor_id)
-  defp run_actor_command(actor_id, "thaw"), do: Jidoka.thaw_actor(actor_id)
-  defp run_actor_command(_actor_id, _command), do: {:error, :invalid_actor_command}
+  defp run_agent_command(agent_id, "hibernate"), do: Jidoka.hibernate_agent(agent_id)
+  defp run_agent_command(agent_id, "thaw"), do: Jidoka.thaw_agent(agent_id)
+  defp run_agent_command(_agent_id, _command), do: {:error, :invalid_agent_command}
 
-  defp actor_counts(actors) do
+  defp agent_counts(agents) do
     %{
-      total: length(actors),
-      enabled: Enum.count(actors, & &1.stored.enabled),
-      running: Enum.count(actors, &(&1.runtime.lifecycle == :running)),
-      attention: Enum.count(actors, &(&1.status in [:pending, :unavailable]))
+      total: length(agents),
+      enabled: Enum.count(agents, & &1.stored.enabled),
+      running: Enum.count(agents, &(&1.runtime.lifecycle == :running)),
+      attention: Enum.count(agents, &(&1.status in [:pending, :unavailable]))
     }
   end
 
@@ -115,7 +115,7 @@ defmodule JidokaWeb.Admin.DashboardLive do
        ),
        do: true
 
-  defp command_available?(_actor, _command), do: false
+  defp command_available?(_agent, _command), do: false
 
   defp health_value(map, key, default \\ "Unavailable")
 
@@ -147,11 +147,11 @@ defmodule JidokaWeb.Admin.DashboardLive do
     end
   end
 
-  defp command_success_message(actor_id, command),
-    do: "Actor #{actor_id} command completed: #{command}."
+  defp command_success_message(agent_id, command),
+    do: "Agent #{agent_id} command completed: #{command}."
 
-  defp command_error_message(actor_id, reason),
-    do: "Actor #{actor_id} command failed: #{error_message(reason)}"
+  defp command_error_message(agent_id, reason),
+    do: "Agent #{agent_id} command failed: #{error_message(reason)}"
 
   defp error_message(error) when is_exception(error), do: Exception.message(error)
   defp error_message(reason) when is_binary(reason), do: reason

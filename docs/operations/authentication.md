@@ -63,7 +63,7 @@ Keep the shared `Jidoka.Accounts.User`, `Jidoka.Accounts.Token`, and
   a loopback-bound service and the local owner account.
 - Hosted can replace `hosted_password` with OIDC, magic link, passkey, or
   another remote strategy. Its policy must fail closed and can later add
-  tenant, role, and Actor access checks.
+  tenant, role, and Agent access checks.
 - API authentication stays separate from browser authentication. The current
   MCP principal is the single stored `owner` user. Its current access policy is
   the exact `mcp:catalog:read` bearer scope for the compiled profile.

@@ -20,7 +20,7 @@
         "varchar",
         255
       ],
-      "source": "actor_id",
+      "source": "agent_id",
       "references": null,
       "allow_nil?": false,
       "primary_key?": false,
@@ -104,11 +104,11 @@
   "custom_indexes": [
     {
       "message": null,
-      "name": "jidoka_sessions_actor_activity_index",
+      "name": "jidoka_sessions_agent_activity_index",
       "table": null,
       "include": null,
       "fields": [
-        "actor_id",
+        "agent_id",
         "updated_at"
       ],
       "where": null,

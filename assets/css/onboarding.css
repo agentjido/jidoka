@@ -214,7 +214,7 @@ body:has(#onboarding-workbench) {
   white-space: nowrap;
 }
 
-.jidoka-actor-state.starting {
+.jidoka-agent-state.starting {
   background: var(--jidoka-warning);
 }
 

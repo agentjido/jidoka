@@ -51,7 +51,7 @@ defmodule Jidoka.CapabilitiesTest do
   end
 
   test "the Catalog lists the predefined Agent definitions" do
-    assert Enum.map(Capabilities.agents(), & &1["id"]) == [
+    assert Enum.map(Capabilities.agent_definitions(), & &1["id"]) == [
              "jidoka/agents/counter",
              "jidoka/agents/greeter",
              "jidoka/agents/react"
@@ -238,7 +238,7 @@ defmodule Jidoka.CapabilitiesTest do
     assert_raise ArgumentError, fn -> String.to_existing_atom(unknown) end
   end
 
-  test "the product Actions update string-key Actor state" do
+  test "the product Actions update string-key Agent state" do
     greeter = %{
       data: %{
         "label" => "Alice",
@@ -266,7 +266,7 @@ defmodule Jidoka.CapabilitiesTest do
              ResetCounter.run(%{}, %{agent_state: counter})
   end
 
-  test "the arithmetic tool Actions return JSON-safe values without Actor state" do
+  test "the arithmetic tool Actions return JSON-safe values without Agent state" do
     assert {:ok, %{value: 7}} = Add.run(%{left: 3, right: 4}, %{})
     assert {:ok, %{value: 12}} = Multiply.run(%{left: 3, right: 4}, %{})
 

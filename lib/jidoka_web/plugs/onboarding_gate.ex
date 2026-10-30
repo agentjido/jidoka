@@ -9,7 +9,7 @@ defmodule JidokaWeb.Plugs.OnboardingGate do
   alias Jidoka.Accounts.User
   alias Jidoka.Onboarding
 
-  @product_prefixes ["/actors", "/actions", "/system", "/settings"]
+  @product_prefixes ["/agents", "/actions", "/system", "/settings"]
 
   @impl Plug
   def init(opts), do: opts
@@ -66,7 +66,7 @@ defmodule JidokaWeb.Plugs.OnboardingGate do
     end
   end
 
-  defp completed_entry_path(%Plug.Conn{assigns: %{current_user: %User{}}}), do: "/actors"
+  defp completed_entry_path(%Plug.Conn{assigns: %{current_user: %User{}}}), do: "/agents"
   defp completed_entry_path(_conn), do: Jidoka.Authentication.sign_in_path()
 
   defp registration_request?(%Plug.Conn{method: "GET", request_path: path}) do
