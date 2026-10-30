@@ -158,6 +158,12 @@ defmodule Jidoka.Onboarding.GuideAgent do
     transition(:retry_scan, from: :scanning, route: :retry_scan, to: :scanning)
     transition(:rescan, from: :connection_setup, route: :rescan, to: :scanning)
 
+    transition(:refresh_owner_models,
+      from: :owner_registration,
+      route: :refresh_owner_models,
+      to: :scanning
+    )
+
     transition(:refresh_models,
       from: :model_verification,
       route: :refresh_models,
@@ -212,6 +218,7 @@ defmodule Jidoka.Onboarding.GuideAgent do
     route(@signals.scan_started, BeginScan, as: :start_scan)
     route(@signals.scan_started, BeginScan, as: :retry_scan)
     route(@signals.scan_started, BeginScan, as: :rescan)
+    route(@signals.scan_started, BeginScan, as: :refresh_owner_models)
     route(@signals.scan_started, BeginScan, as: :refresh_models)
     route(@signals.scan_owner_required, FinishWork, as: :require_owner)
     route(@signals.scan_connection_required, FinishWork, as: :require_connection)

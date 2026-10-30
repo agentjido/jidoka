@@ -235,14 +235,17 @@ defmodule JidokaWeb.OnboardingLiveTest do
     start_agent(view)
     render_async(view)
 
-    assert has_element?(view, "#model-recommendation", "Best match")
-    assert has_element?(view, "#model-recommendation", @model)
+    assert has_element?(view, "#model-choice-form[phx-submit='choose-model']")
+    assert has_element?(view, "#model-choice-select option[value='#{@model}'][selected]")
+    assert has_element?(view, "#model-choice-details", "Recommended")
+    assert has_element?(view, "#model-choice-details", "OpenAI")
+    assert has_element?(view, "#model-choice-details", "Environment")
     assert has_element?(view, "#finding-group-providers", "Process environment")
-    assert has_element?(view, "#owner-auth-action[phx-click='confirm-model']", "Use this model")
+    assert has_element?(view, "#use-selected-model", "Use this model")
     refute has_element?(view, "#provider-key-form")
   end
 
-  test "selects another local model from the expanded scan finding", %{conn: conn} do
+  test "chooses another local model from the final model picker", %{conn: conn} do
     recommended = "ollama:qwen3:8b"
     alternative = "ollama:llama3.2:latest"
 
@@ -259,34 +262,39 @@ defmodule JidokaWeb.OnboardingLiveTest do
     start_agent(view)
     render_async(view)
 
-    assert has_element?(view, "#model-select-ollama")
-    assert has_element?(view, "#model-choice-ollama option[value='#{recommended}']")
-    assert has_element?(view, "#model-choice-ollama option[value='#{alternative}']")
+    refute has_element?(view, "#model-select-ollama")
+    assert has_element?(view, "#model-choice-select option[value='#{recommended}'][selected]")
+    assert has_element?(view, "#model-choice-select option[value='#{alternative}']")
 
     view
     |> element("#finding-details-local-models > summary")
     |> render_click()
 
-    assert has_element?(view, "#finding-details-local-models[open]")
+    assert has_element?(view, "#finding-details-local-models[open]", "final picker")
 
     view
-    |> form("#model-select-ollama", model: alternative)
+    |> form("#model-choice-form", model: alternative)
     |> render_change()
 
-    assert has_element?(view, "#model-recommendation", "Selected model")
-    assert has_element?(view, "#model-recommendation", alternative)
+    assert has_element?(view, "#model-choice-select option[value='#{alternative}'][selected]")
+    assert has_element?(view, "#model-choice-details", "Ollama")
+    assert has_element?(view, "#model-choice-details", "Local model server")
     assert has_element?(view, "#finding-details-local-models[open]")
-
-    assert has_element?(
-             view,
-             "#owner-auth-action[phx-value-model='#{alternative}']",
-             "Use this model"
-           )
 
     assert {:ok, snapshot} = Onboarding.snapshot()
     assert snapshot.phase == :owner_required
-    assert snapshot.connection.model == alternative
+    refute snapshot.connection
     refute snapshot.connection_confirmed_at
+
+    view
+    |> form("#model-choice-form", model: alternative)
+    |> render_submit()
+
+    assert has_element?(view, "#model-recommendation", alternative)
+    assert has_element?(view, "#owner-registration-card")
+    assert {:ok, snapshot} = Onboarding.snapshot()
+    assert snapshot.connection.model == alternative
+    assert %DateTime{} = snapshot.connection_confirmed_at
   end
 
   test "confirms one model and shows the local owner claim", %{conn: conn} do
@@ -297,7 +305,9 @@ defmodule JidokaWeb.OnboardingLiveTest do
     start_agent(view)
     render_async(view)
 
-    view |> element("#owner-auth-action") |> render_click()
+    view
+    |> form("#model-choice-form", model: @model)
+    |> render_submit()
 
     assert has_element?(view, "#owner-registration-card", "Tell me who owns this Jidoka")
     assert has_element?(view, "#owner-registration-form[action='/auth/local-device/claim']")
@@ -335,15 +345,18 @@ defmodule JidokaWeb.OnboardingLiveTest do
     refute has_element?(view, "#workflow-error")
   end
 
-  test "keeps the completed scan visible after a remount", %{conn: conn} do
+  test "rebuilds all model choices after an unconfirmed remount", %{conn: conn} do
+    alternative = "anthropic:claude-fable-5"
+    set_scan_models([@model, alternative])
     assert :ok = prepare_selected_model("Resume", @model)
 
     {:ok, view, _html} = live(conn, ~p"/")
+    render_async(view)
 
-    assert has_element?(view, "#model-recommendation", @model)
-    assert has_element?(view, "#model-recommendation", "Selected model")
-    refute has_element?(view, "#system-scan-summary")
-    refute has_element?(view, "#system-scan-findings")
+    assert has_element?(view, "#model-choice-select option[value='#{@model}'][selected]")
+    assert has_element?(view, "#model-choice-select option[value='#{alternative}']")
+    assert has_element?(view, "#use-selected-model", "Use this model")
+    assert has_element?(view, "#system-scan-findings")
   end
 
   test "resumes a scan that was interrupted after the guide started", %{conn: conn} do
@@ -461,8 +474,12 @@ defmodule JidokaWeb.OnboardingLiveTest do
     {:ok, view, _html} = live(conn, ~p"/")
     render_async(view)
 
-    assert has_element?(view, "#start-recommended-model", "Use this model")
-    view |> element("#start-recommended-model") |> render_click()
+    assert has_element?(view, "#use-selected-model", "Use this model")
+
+    view
+    |> form("#model-choice-form", model: @model)
+    |> render_submit()
+
     render_async(view)
 
     assert has_element?(view, "#workflow-error", "rate limited")

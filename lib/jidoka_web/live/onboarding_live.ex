@@ -76,26 +76,38 @@ defmodule JidokaWeb.OnboardingLive do
     {:noreply, assign(socket, :open_findings, open_findings)}
   end
 
-  def handle_event("confirm-model", %{"model" => model_id}, socket) do
-    case socket.assigns.snapshot.connection do
-      %{model: ^model_id} = connection ->
-        case Onboarding.confirm_connection(connection) do
-          {:ok, snapshot} ->
-            socket =
-              socket
-              |> assign(:snapshot, snapshot)
-              |> assign(:owner_form, owner_form(snapshot))
+  def handle_event("preview-model", %{"model" => model_id}, socket) do
+    with true <- scan_authorized?(socket),
+         %{} <- model_choice_connection(socket, model_id) do
+      {:noreply, assign(socket, :model_choice_id, model_id)}
+    else
+      false -> denied(socket)
+      nil -> {:noreply, put_flash(socket, :error, "Choose a model from this system scan.")}
+    end
+  end
 
-            if socket.assigns.owner?,
-              do: {:noreply, start_finish(socket)},
-              else: {:noreply, socket}
+  def handle_event("choose-model", %{"model" => model_id}, socket) do
+    with true <- scan_authorized?(socket),
+         %{} = connection <- model_choice_connection(socket, model_id),
+         {:ok, snapshot} <- Onboarding.choose_connection(connection) do
+      socket =
+        socket
+        |> assign(:snapshot, snapshot)
+        |> assign(:model_choice_id, model_id)
+        |> assign(:owner_form, owner_form(snapshot))
 
-          {:error, _reason} ->
-            {:noreply, put_flash(socket, :error, "Jidoka could not confirm this model.")}
-        end
+      if socket.assigns.owner?,
+        do: {:noreply, start_finish(socket)},
+        else: {:noreply, socket}
+    else
+      false ->
+        denied(socket)
 
-      _connection ->
-        {:noreply, put_flash(socket, :error, "Choose the model found by this system scan.")}
+      nil ->
+        {:noreply, put_flash(socket, :error, "Choose a model from this system scan.")}
+
+      {:error, _reason} ->
+        {:noreply, put_flash(socket, :error, "Jidoka could not save this model.")}
     end
   end
 
@@ -161,28 +173,6 @@ defmodule JidokaWeb.OnboardingLive do
       end
     else
       denied(socket)
-    end
-  end
-
-  def handle_event("select-model", %{"model" => model_id}, socket) do
-    with true <- scan_authorized?(socket),
-         %{} = model <- scan_model(socket.assigns.scan_result, model_id),
-         {:ok, snapshot} <-
-           Onboarding.select_connection(%{
-             source: model.source,
-             provider: model.provider,
-             model: model.id
-           }) do
-      {:noreply, assign(socket, :snapshot, snapshot)}
-    else
-      false ->
-        denied(socket)
-
-      nil ->
-        {:noreply, put_flash(socket, :error, "Choose a model from this system scan.")}
-
-      {:error, _reason} ->
-        {:noreply, put_flash(socket, :error, "Jidoka could not select this model.")}
     end
   end
 
@@ -346,20 +336,23 @@ defmodule JidokaWeb.OnboardingLive do
 
   defp resume_workflow(socket) do
     if connected?(socket) do
-      case {socket.assigns.snapshot, socket.assigns.owner?} do
-        {%Snapshot{phase: :welcome, started_at: %DateTime{}}, _owner?} ->
+      case {socket.assigns.snapshot, socket.assigns.owner?, socket.assigns.can_scan?} do
+        {%Snapshot{phase: :welcome, started_at: %DateTime{}}, _owner?, true} ->
           start_scan(socket)
 
-        {%Snapshot{phase: :provisioning, connection_confirmed_at: %DateTime{}}, true} ->
-          start_finish(socket)
-
-        {%Snapshot{phase: :provisioning, connection_verified_at: %DateTime{}}, true} ->
-          start_finish(socket)
-
-        {%Snapshot{phase: :provisioning}, true} ->
+        {%Snapshot{phase: :owner_required, connection_confirmed_at: nil}, _owner?, true} ->
           start_scan(socket)
 
-        {_snapshot, _owner?} ->
+        {%Snapshot{phase: :provisioning, connection_confirmed_at: %DateTime{}}, true, _can_scan?} ->
+          start_finish(socket)
+
+        {%Snapshot{phase: :provisioning, connection_verified_at: %DateTime{}}, true, _can_scan?} ->
+          start_finish(socket)
+
+        {%Snapshot{phase: :provisioning}, true, true} ->
+          start_scan(socket)
+
+        {_snapshot, _owner?, _can_scan?} ->
           socket
       end
     else
@@ -441,6 +434,19 @@ defmodule JidokaWeb.OnboardingLive do
 
   defp scan_model(_scan_result, _model_id), do: nil
 
+  defp model_choice_connection(socket, model_id) do
+    case scan_model(socket.assigns.scan_result, model_id) do
+      %{id: id, provider: provider, source: source} ->
+        %{model: id, provider: provider, source: source}
+
+      nil ->
+        case socket.assigns.snapshot.connection do
+          %{model: ^model_id} = connection -> connection
+          _connection -> nil
+        end
+    end
+  end
+
   defp imported_keys_message([]), do: "No environment keys needed import."
   defp imported_keys_message([_provider]), do: "Imported 1 key into the encrypted Jidoka vault."
 
@@ -466,6 +472,7 @@ defmodule JidokaWeb.OnboardingLive do
     |> assign(:page_title, "Welcome to Jidoka")
     |> assign(:snapshot, snapshot)
     |> assign(:scan_result, nil)
+    |> assign(:model_choice_id, get_in(snapshot.connection, [:model]))
     |> assign(:scan_started_at, nil)
     |> assign(:scan_token, nil)
     |> assign(:presentation_stage, initial_presentation_stage(snapshot))
@@ -510,6 +517,7 @@ defmodule JidokaWeb.OnboardingLive do
         socket
         |> assign(:snapshot, result.snapshot)
         |> assign(:scan_result, result)
+        |> assign(:model_choice_id, default_model_choice(result))
         |> apply_guide_transition(:scan_succeeded, %{phase: result.snapshot.phase})
         |> refresh_access()
         |> load_providers("")
@@ -729,16 +737,85 @@ defmodule JidokaWeb.OnboardingLive do
     Enum.filter(models, &(&1.provider == provider))
   end
 
-  defp model_option_text(%{id: id, provider: provider}) do
-    String.replace_prefix(id, provider <> ":", "")
+  defp model_picker_groups(scan_result, snapshot) do
+    models = model_picker_models(scan_result, snapshot)
+    recommendation_id = recommendation_id(scan_result)
+    {recommended, other} = Enum.split_with(models, &(&1.id == recommendation_id))
+    {local, connected} = Enum.split_with(other, &(&1.source == :local))
+
+    [
+      {"Recommended", recommended},
+      {"Connected providers", connected},
+      {"Local models", local}
+    ]
+    |> Enum.reject(fn {_label, choices} -> choices == [] end)
   end
 
-  defp selected_model?(%{connection: %{model: model}}, %{id: model}), do: true
-  defp selected_model?(_snapshot, _model), do: false
-
-  defp finding_has_selected_model?(item, snapshot) do
-    Enum.any?(item.models, &selected_model?(snapshot, &1))
+  defp model_picker_models(%ScanResult{models: models}, snapshot) do
+    add_current_model(models, snapshot)
   end
+
+  defp model_picker_models(_scan_result, snapshot), do: add_current_model([], snapshot)
+
+  defp add_current_model(models, %{connection: connection}) when is_map(connection) do
+    current = %{
+      id: connection.model,
+      provider: connection.provider,
+      source: connection.source
+    }
+
+    [current | models]
+    |> Enum.uniq_by(& &1.id)
+    |> Enum.sort_by(&{&1.source == :local, &1.provider, &1.id})
+  end
+
+  defp add_current_model(models, _snapshot), do: models
+
+  defp selected_model(scan_result, snapshot, model_id) do
+    Enum.find(model_picker_models(scan_result, snapshot), &(&1.id == model_id))
+  end
+
+  defp model_picker_available?(scan_result, snapshot) do
+    model_picker_models(scan_result, snapshot) != []
+  end
+
+  defp default_model_choice(%ScanResult{} = result) do
+    get_in(result.snapshot.connection, [:model]) ||
+      recommendation_id(result) ||
+      get_in(List.first(result.models), [:id])
+  end
+
+  defp model_option_text(model, scan_result) do
+    name = String.replace_prefix(model.id, model.provider <> ":", "")
+
+    if model.id == recommendation_id(scan_result),
+      do: name <> " — Recommended",
+      else: name <> " — " <> provider_label(model.provider)
+  end
+
+  defp recommendation_id(%ScanResult{recommendation: %{model: model}}), do: model
+  defp recommendation_id(_scan_result), do: nil
+
+  defp model_recommended?(model, scan_result),
+    do: model.id == recommendation_id(scan_result)
+
+  defp provider_label("openai"), do: "OpenAI"
+  defp provider_label("openrouter"), do: "OpenRouter"
+  defp provider_label("xai"), do: "xAI"
+  defp provider_label("lmstudio"), do: "LM Studio"
+  defp provider_label("vllm"), do: "vLLM"
+
+  defp provider_label(provider) do
+    provider
+    |> String.replace("_", " ")
+    |> String.split()
+    |> Enum.map_join(" ", &String.capitalize/1)
+  end
+
+  defp model_source_label(:stored), do: "Jidoka vault"
+  defp model_source_label(:environment), do: "Environment"
+  defp model_source_label(:local), do: "Local model server"
+  defp model_source_label(_source), do: "Detected connection"
 
   defp model_choice_label(%ScanResult{recommendation: %{model: model}}, %{model: model}),
     do: "Best match"
@@ -768,7 +845,7 @@ defmodule JidokaWeb.OnboardingLive do
   defp no_model_found?(scan_result, snapshot, guide) do
     guide.activity == :idle and is_nil(guide.error) and is_nil(snapshot.connection) and
       match?(%DateTime{}, snapshot.scan_completed_at) and
-      (is_nil(scan_result) or is_nil(scan_result.recommendation))
+      not model_picker_available?(scan_result, snapshot)
   end
 
   defp guide_status(%{activity: :scanning}, _snapshot), do: "Finding a model"

@@ -206,32 +206,10 @@
                           <span>{item.name}</span>
                           <small>{item.detail}</small>
                         </div>
-                        <form
-                          :if={item.models != []}
-                          id={"model-select-#{item.id}"}
-                          phx-change="select-model"
-                          class="jidoka-guide-model-select"
-                        >
-                          <label for={"model-choice-#{item.id}"}>
-                            Choose a model from {item.name}
-                          </label>
-                          <select id={"model-choice-#{item.id}"} name="model">
-                            <option
-                              value=""
-                              disabled
-                              selected={!finding_has_selected_model?(item, @snapshot)}
-                            >
-                              Choose a model
-                            </option>
-                            <option
-                              :for={model <- item.models}
-                              value={model.id}
-                              selected={selected_model?(@snapshot, model)}
-                            >
-                              {model_option_text(model)}
-                            </option>
-                          </select>
-                        </form>
+                        <small :if={item.models != []} class="jidoka-guide-model-count">
+                          {length(item.models)} {plural(length(item.models), "model")} available in
+                          the final picker
+                        </small>
                       </li>
                     </ul>
                   </details>
@@ -241,37 +219,61 @@
           </article>
 
           <article
-            :if={!@chat_ready? && @presentation_stage >= 3 && @snapshot.connection}
+            :if={
+              !@chat_ready? && @presentation_stage >= 3 &&
+                model_picker_available?(@scan_result, @snapshot)
+            }
             id="model-recommendation"
             class="jidoka-guide-message"
           >
             <.agent_mark label="Setup guide" />
             <div>
               <strong>Setup guide</strong>
-              <p>
+              <p :if={not is_nil(@snapshot.connection_confirmed_at) && @snapshot.connection}>
                 {model_choice_label(@scan_result, @snapshot.connection)}:
                 <b>{@snapshot.connection.model}</b>
               </p>
-              <button
-                :if={!@owner? && is_nil(@snapshot.connection_confirmed_at)}
-                id="owner-auth-action"
-                type="button"
-                phx-click="confirm-model"
-                phx-value-model={@snapshot.connection.model}
-                class="jidoka-button primary"
+              <form
+                :if={is_nil(@snapshot.connection_confirmed_at)}
+                id="model-choice-form"
+                class="jidoka-model-picker"
+                phx-change="preview-model"
+                phx-submit="choose-model"
               >
-                Use this model
-              </button>
-              <button
-                :if={@owner? && @scan_result && is_nil(@snapshot.connection_confirmed_at)}
-                id="start-recommended-model"
-                type="button"
-                phx-click="confirm-model"
-                phx-value-model={@snapshot.connection.model}
-                class="jidoka-button primary"
-              >
-                Use this model
-              </button>
+                <label for="model-choice-select">Choose a model</label>
+                <select id="model-choice-select" name="model" required>
+                  <optgroup
+                    :for={{label, models} <- model_picker_groups(@scan_result, @snapshot)}
+                    label={label}
+                  >
+                    <option
+                      :for={model <- models}
+                      value={model.id}
+                      selected={model.id == @model_choice_id}
+                    >
+                      {model_option_text(model, @scan_result)}
+                    </option>
+                  </optgroup>
+                </select>
+                <% chosen_model =
+                  selected_model(@scan_result, @snapshot, @model_choice_id) %>
+                <div :if={chosen_model} id="model-choice-details" class="jidoka-model-choice">
+                  <span class="jidoka-model-choice-badge">
+                    {if(model_recommended?(chosen_model, @scan_result),
+                      do: "Recommended",
+                      else: "Ready"
+                    )}
+                  </span>
+                  <span>
+                    <strong>{provider_label(chosen_model.provider)}</strong>
+                    <small>{model_source_label(chosen_model.source)}</small>
+                  </span>
+                  <span class="jidoka-model-choice-status">Ready</span>
+                </div>
+                <button id="use-selected-model" type="submit" class="jidoka-button primary">
+                  Use this model
+                </button>
+              </form>
               <div
                 :if={@owner? && @environment_provider_count > 0}
                 class="jidoka-guide-key-note"

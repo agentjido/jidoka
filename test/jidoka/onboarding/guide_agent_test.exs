@@ -85,6 +85,14 @@ defmodule Jidoka.Onboarding.GuideAgentTest do
                GuideAgent.transition(model_verification, :scan_started)
 
       assert refreshing.state.fsm.current == :scanning
+
+      assert {:ok, owner_registration} =
+               GuideAgent.from_snapshot(snapshot(:owner_required, started_at: DateTime.utc_now()))
+
+      assert {:ok, refreshing_owner_models, []} =
+               GuideAgent.transition(owner_registration, :scan_started)
+
+      assert refreshing_owner_models.state.fsm.current == :scanning
     end
 
     test "keeps the current scene when recoverable work fails" do

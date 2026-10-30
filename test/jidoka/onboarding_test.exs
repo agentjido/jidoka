@@ -382,6 +382,31 @@ defmodule Jidoka.OnboardingTest do
   end
 
   describe "model selection and verification" do
+    test "selects and confirms one model in one operation" do
+      recommendation = %{
+        source: :environment,
+        provider: "openai",
+        model: "openai:gpt-5-mini"
+      }
+
+      selected = %{
+        source: :local,
+        provider: "ollama",
+        model: "ollama:qwen3:8b"
+      }
+
+      assert {:ok, _snapshot} = Onboarding.start("Jido")
+      assert {:ok, _snapshot} = Onboarding.record_scan(recommendation)
+
+      assert {:ok, snapshot} = Onboarding.choose_connection(selected)
+      assert snapshot.phase == :owner_required
+      assert snapshot.connection == selected
+      assert %DateTime{} = snapshot.connection_confirmed_at
+
+      assert {:ok, repeated} = Onboarding.choose_connection(selected)
+      assert repeated.connection_confirmed_at == snapshot.connection_confirmed_at
+    end
+
     test "claims the local owner and advances the confirmed connection atomically" do
       connection = %{
         source: :environment,

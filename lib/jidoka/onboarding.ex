@@ -160,6 +160,18 @@ defmodule Jidoka.Onboarding do
     end
   end
 
+  @doc "Selects and confirms one normalized connection in one transaction."
+  @spec choose_connection(map()) :: {:ok, Snapshot.t()} | {:error, error()}
+  def choose_connection(connection) do
+    with {:ok, connection} <- Connection.normalize(connection),
+         false <- is_nil(connection) do
+      transact_connection_choice(connection)
+    else
+      true -> {:error, :invalid_connection}
+      {:error, _reason} = error -> error
+    end
+  end
+
   @doc "Claims the one local owner and advances onboarding in one transaction."
   @spec claim_local_owner(String.t(), String.t()) ::
           {:ok, %{owner: User.t(), snapshot: Snapshot.t()}} | {:error, error() | term()}
@@ -192,6 +204,9 @@ defmodule Jidoka.Onboarding do
               Connection.matches?(current, connection)
             end
           )
+
+        state.phase == :owner_required and Connection.matches?(state, connection) ->
+          {:ok, to_snapshot(state, not is_nil(owner))}
 
         state.phase == :connection_required and is_nil(owner) ->
           {:error, :owner_required}
@@ -378,10 +393,34 @@ defmodule Jidoka.Onboarding do
          {:ok, state} <- reconcile_owner(state, owner) do
       {state, owner}
     else
-      {:ok, %User{}} -> halt_owner_claim(:invalid_transition)
-      false -> halt_owner_claim(:invalid_transition)
-      {:error, reason} -> halt_owner_claim(reason)
+      {:ok, %User{}} -> halt_transaction(:invalid_transition)
+      false -> halt_transaction(:invalid_transition)
+      {:error, reason} -> halt_transaction(reason)
     end
+  end
+
+  defp transact_connection_choice(connection) do
+    Process.delete(@transaction_error_key)
+
+    result =
+      Ash.transact([User, State], fn ->
+        with {:ok, %Snapshot{}} <- select_connection(connection),
+             {:ok, %Snapshot{} = snapshot} <- confirm_connection(connection) do
+          snapshot
+        else
+          {:error, reason} -> halt_transaction(reason)
+        end
+      end)
+
+    original_error = Process.delete(@transaction_error_key)
+
+    case result do
+      {:ok, %Snapshot{} = snapshot} -> {:ok, snapshot}
+      {:error, _reason} when not is_nil(original_error) -> {:error, original_error}
+      {:error, _reason} -> {:error, :onboarding_storage_error}
+    end
+  after
+    Process.delete(@transaction_error_key)
   end
 
   defp transact_owner_claim(name, email) do
@@ -406,7 +445,7 @@ defmodule Jidoka.Onboarding do
     Process.delete(@transaction_error_key)
   end
 
-  defp halt_owner_claim(reason) do
+  defp halt_transaction(reason) do
     Process.put(@transaction_error_key, reason)
     {:error, reason}
   end
