@@ -7,6 +7,19 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
     alias JidokaTest.AgentFixture.Agent
     alias JidokaTest.SqliteLifecycleRepo, as: LifecycleRepo
 
+    @migration_versions [
+      20_261_006_001_904,
+      20_261_027_210_942,
+      20_261_027_215_223,
+      20_261_027_231_900,
+      20_261_029_193_546,
+      20_261_029_215_719,
+      20_261_029_223_039,
+      20_261_030_002_846,
+      20_261_030_143_250,
+      20_261_030_190_000
+    ]
+
     setup do
       root =
         Path.join(
@@ -30,22 +43,7 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
       start_repo!(context.database)
       unload_packaged_migration()
 
-      assert [
-               20_261_006_001_904,
-               20_261_027_210_942,
-               20_261_027_215_223,
-               20_261_027_231_900,
-               20_261_028_000_755,
-               20_261_028_210_000,
-               20_261_029_193_546,
-               20_261_029_215_719,
-               20_261_029_223_039,
-               20_261_030_002_846,
-               20_261_030_143_250,
-               20_261_030_170_000,
-               20_261_030_180_000,
-               20_261_030_190_000
-             ] = migrate!()
+      assert @migration_versions = migrate!()
 
       assert [] = migrate!()
 
@@ -125,22 +123,7 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
       start_repo!(context.database)
       unload_packaged_migration()
 
-      assert [
-               20_261_006_001_904,
-               20_261_027_210_942,
-               20_261_027_215_223,
-               20_261_027_231_900,
-               20_261_028_000_755,
-               20_261_028_210_000,
-               20_261_029_193_546,
-               20_261_029_215_719,
-               20_261_029_223_039,
-               20_261_030_002_846,
-               20_261_030_143_250,
-               20_261_030_170_000,
-               20_261_030_180_000,
-               20_261_030_190_000
-             ] = migrate!()
+      assert @migration_versions = migrate!()
 
       checkpoint_key = <<0, 20, 0, 21>>
       checkpoint_value = <<255, 10, 0, 11>>

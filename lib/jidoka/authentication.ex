@@ -1,5 +1,7 @@
 defmodule Jidoka.Authentication do
-  use Boundary, deps: []
+  use Boundary,
+    deps: [Jidoka.Vault],
+    exports: [TokenSigningSecret]
 
   @moduledoc "Compile-selected authentication profile for Desktop or hosted Jidoka."
 

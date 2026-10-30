@@ -38,8 +38,11 @@
     },
     {
       "default": "nil",
-      "size": null,
-      "type": "text",
+      "size": 200,
+      "type": [
+        "varchar",
+        200
+      ],
       "source": "name",
       "references": null,
       "allow_nil?": true,
@@ -53,16 +56,6 @@
       "source": "hashed_password",
       "references": null,
       "allow_nil?": false,
-      "primary_key?": false,
-      "generated?": false
-    },
-    {
-      "default": "nil",
-      "size": null,
-      "type": "utc_datetime_usec",
-      "source": "onboarding_completed_at",
-      "references": null,
-      "allow_nil?": true,
       "primary_key?": false,
       "generated?": false
     },
@@ -88,7 +81,7 @@
     }
   ],
   "table": "jidoka_users",
-  "hash": "6501A89A47D7EF622E87AD2F264A5C69206ED86A53186B782AE7075C9C702864",
+  "hash": "803C27B3472BB788C5AB488D3AAEBA643D86382F774C67792183CBF77E37E45F",
   "repo": "Elixir.Jidoka.Repo.Sqlite",
   "strict?": false,
   "custom_indexes": [],

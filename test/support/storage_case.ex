@@ -51,6 +51,9 @@ defmodule Jidoka.StorageCase do
     unless Process.whereis(repo), do: ExUnit.Callbacks.start_supervised!(repo)
     unless Process.whereis(Jidoka.Jido), do: ExUnit.Callbacks.start_supervised!(Jidoka.Jido)
 
+    unless Process.whereis(Jidoka.Onboarding.GuideSession),
+      do: ExUnit.Callbacks.start_supervised!(Jidoka.Onboarding.GuideSession)
+
     case Application.fetch_env!(:jidoka, :storage).target do
       :server ->
         pid = Ecto.Adapters.SQL.Sandbox.start_owner!(repo, shared: not tags[:async])
@@ -60,6 +63,12 @@ defmodule Jidoka.StorageCase do
         reset_sqlite!(repo)
         on_exit(fn -> if Process.whereis(repo), do: reset_sqlite!(repo) end)
     end
+
+    if not tags[:async] do
+      {:ok, _guide} = Jidoka.Onboarding.reset_guide()
+    end
+
+    :ok
   end
 
   defp adapter_application do
@@ -81,7 +90,6 @@ defmodule Jidoka.StorageCase do
           "jidoka_chat_rooms",
           "jidoka_messages",
           "jidoka_sessions",
-          "jidoka_onboarding_states",
           "jidoka_storage_credentials",
           "jidoka_provider_credentials",
           "jidoka_agent_events",

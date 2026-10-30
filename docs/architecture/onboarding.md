@@ -11,13 +11,33 @@ first Agent, and hands the durable onboarding room to that Agent.
 | Route classification | `JidokaWeb.Router` | A router scope selects the onboarding or protected pipeline. |
 | Browser access decision | `JidokaWeb.Plugs.OnboardingGate` | The gate accepts a semantic surface. It does not inspect product paths. |
 | Registration routes | `JidokaWeb.Plugs.RegistrationGate` | This authentication adapter limits the AshAuthentication registration endpoints. |
-| Workflow state and transitions | `Jidoka.Onboarding` | This is the only public coordinator for onboarding. |
+| Active workflow and conversation state | `Jidoka.Onboarding.GuideAgent` | The Guide Agent owns the FSM and all transient setup state. |
+| Side-effect coordination | `Jidoka.Onboarding` | The coordinator scans, verifies, provisions, and delegates transitions to the Guide Agent. |
+| Durable completion | `Jidoka.Settings` | The system setting `onboarding.completed` is the only durable onboarding value. |
 | Model detection and recommendation | `Jidoka.Inference` | The scan recommends the configured `fast` model when it is usable. |
 | Model-role persistence | `Jidoka.Inference` settings | A successful probe aligns `fast` with the selected concrete model. |
 | Default Agent definition | `Jidoka.Onboarding.AgentProvisioner` | Code defines the stable Agent identity, template, and model role. |
 | Scripted room turns | `Jidoka.Onboarding.ConversationScript` | Stable message IDs make deterministic turns safe to apply more than once. |
 | Room and Agent messages | `Jidoka.Chat` | The onboarding room is permanent chat history. |
 | Desktop factory reset | Desktop host or launcher | The host stops all services and removes the complete local data set. |
+
+## State ownership
+
+Onboarding has no resource, table, or database domain. The supervised
+`GuideSession` holds one `GuideAgent` process state. The Agent owns the current
+FSM scene, the selected name and model, owner facts, retry errors, and the
+transient guide conversation.
+
+A browser reconnect reads the same Guide Agent while the application is
+running. If the application stops before completion, the transient setup flow
+starts again. Durable facts remain with their normal owners: Accounts owns the
+owner, Inference settings own the selected `fast` model, Agents owns the
+permanent Agent, and Chat owns the permanent room.
+
+After a successful handoff, `Jidoka.Onboarding` writes the system setting
+`onboarding.completed` as `true`. Route and API gates use this boolean. They do
+not infer completion from a user field, Agent row, chat row, or transient Guide
+Agent scene.
 
 ## Route gate
 
@@ -76,8 +96,9 @@ Add or change deterministic copy in `ConversationScript`. Each scripted turn
 must have a stable message ID and step name. Do not put passwords, provider
 keys, raw scan output, or raw session identifiers in the script.
 
-`Jidoka.Onboarding` remains the workflow authority. The script presents facts
-from a completed transition. It does not decide a transition or change state.
+`Jidoka.Onboarding.GuideAgent` remains the workflow authority. The script
+presents facts from a completed transition. It does not decide a transition or
+change state.
 
 ## Clean reset
 

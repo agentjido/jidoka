@@ -14,8 +14,8 @@ execution: code
 
 - **Objective:** Add one durable onboarding workflow that connects a usable chat model, registers the single owner, creates the permanent Jido Actor, and gates all product features until completion.
 - **Product authority:** The confirmed first-run flow in this plan governs user-visible behavior.
-- **Technical authority:** `Jidoka.Onboarding` is the only public coordinator for onboarding state and transitions.
-- **Security authority:** AshAuthentication owns passwords and sessions. `Jidoka.Credentials` owns encrypted provider keys. The onboarding record never stores secrets.
+- **Technical authority:** `Jidoka.Onboarding.GuideAgent` owns the active FSM and conversation. `Jidoka.Onboarding` coordinates side effects.
+- **Security authority:** AshAuthentication owns passwords and sessions. `Jidoka.Credentials` owns encrypted provider keys. `Jidoka.Settings` owns the one durable completion boolean.
 - **Execution profile:** Implement data and transition contracts first. Add connection verification, global gates, Jido provisioning, and the guided LiveView in that order.
 - **Stop conditions:** Stop if a compatible ReqLLM model cannot be selected without inventing a quality score, or if a route can bypass the global gate.
 - **Tail ownership:** Run focused tests for each unit, both storage-target schema checks, `mix precommit`, and desktop and mobile browser checks.
@@ -28,7 +28,7 @@ execution: code
 
 Jidoka starts with one short action: start and name the main agent. The default name is Jido. Jido then runs a deterministic system scan inside a conversation-shaped interface. The flow registers the single owner, connects and verifies a compatible model, creates the permanent Jido Actor, and opens the normal workbench.
 
-The onboarding workflow is global. A refresh or process restart resumes from durable progress. No Actor, Action, System, Settings, session, or MCP feature is available before onboarding completes.
+The onboarding workflow is global. A browser reconnect resumes from the supervised Guide Agent while the application runs. A process restart starts an incomplete transient flow again. Durable owner, model, Agent, and chat facts stay with their existing owners. No Actor, Action, System, Settings, session, or MCP feature is available before onboarding completes.
 
 ### Problem Frame
 
@@ -47,10 +47,10 @@ The new flow needs one coordinator because onboarding will grow. It must keep se
 
 **Durable workflow**
 
-- R1. Jidoka shall store one global onboarding record with a fixed identity and durable milestones.
-- R2. `Jidoka.Onboarding` shall own initialization, scan result normalization, connection selection, owner reconciliation, model verification, Jido provisioning, completion, and route decisions.
-- R3. The coordinator shall reject stale or invalid transitions and shall make repeated valid transitions idempotent.
-- R4. A refresh or process restart shall resume at the next unmet onboarding condition without a duplicate owner, Actor, or session.
+- R1. The supervised `GuideAgent` shall own the active FSM and transient onboarding conversation.
+- R2. `Jidoka.Onboarding` shall own side-effect coordination for scan normalization, owner reconciliation, model verification, Jido provisioning, completion, and route decisions.
+- R3. The Guide Agent shall reject invalid transitions. Durable side effects shall be idempotent.
+- R4. A browser reconnect shall resume the active Guide Agent. A process restart may restart an incomplete flow, but it shall not duplicate an owner, Agent, or chat.
 
 **Guided first run**
 
@@ -74,12 +74,12 @@ The new flow needs one coordinator because onboarding will grow. It must keep se
 - R16. An unauthenticated user may start and scan only in the Desktop loopback profile. Hosted scanning shall require an authenticated owner in this iteration.
 - R17. Provider credentials shall not be saved before the owner is registered and authenticated.
 - R18. Provider keys shall remain in the AshCloak credential resource. Passwords shall remain in the AshAuthentication user resource.
-- R19. The onboarding record, rendered page, logs, telemetry, and deterministic transcript shall not contain passwords, provider keys, environment values, raw session identifiers, or raw scan output.
+- R19. The Guide Agent state, rendered page, logs, telemetry, and deterministic transcript shall not contain passwords, provider keys, environment values, raw session identifiers, or raw scan output.
 - R20. Registration shall close after the owner account exists and shall not disclose owner details to another visitor.
 
 **Global gate and completion**
 
-- R21. The onboarding record shall be the global completion authority. `User.onboarding_completed_at` may remain as an audit field, but route decisions shall not use it alone.
+- R21. The system setting `onboarding.completed` shall be the only durable global completion authority.
 - R22. The gate shall cover the root route, all protected LiveViews, controller entry points, settings mutations, session creation, MCP token use, and MCP tools.
 - R23. The gate shall allow only first-run, registration, sign-in, sign-out, authentication callbacks, required static assets, and development-only diagnostics before completion.
 - R24. Completion shall require an owner, a verified compatible model, and one durable permanent Jido Actor.
@@ -109,10 +109,10 @@ The new flow needs one coordinator because onboarding will grow. It must keep se
   - **Covered by:** R14-R24
 
 - F3. **Onboarding is interrupted**
-  - **Trigger:** The browser refreshes or Jidoka restarts before completion.
+  - **Trigger:** The browser reconnects or Jidoka restarts before completion.
   - **Actors:** A1 or A2, A3
-  - **Steps:** The coordinator reads the singleton, derives owner presence, repairs a stale registration milestone, and resumes at the next unmet condition.
-  - **Outcome:** Progress continues without duplicate durable objects.
+  - **Steps:** A browser reconnect reads the active Guide Agent. A restarted process creates a new Guide Agent and reads existing owner facts.
+  - **Outcome:** Transient progress can restart without duplicate durable objects.
   - **Covered by:** R1-R4, R21, R24
 
 - F4. **A step fails**
@@ -124,8 +124,8 @@ The new flow needs one coordinator because onboarding will grow. It must keep se
 
 ### Acceptance Examples
 
-- AE1. **Fresh start:** Given no owner and no onboarding record, when the root route opens, then only the Start your Agent view is available and product routes redirect to onboarding. Covers R1, R5, R21-R23.
-- AE2. **Public secret rejection:** Given no owner, when a client tries to save a provider key, then the coordinator rejects the transition and neither the onboarding record nor the credential table changes. Covers R17-R19.
+- AE1. **Fresh start:** Given no owner and no completion setting, when the root route opens, then only the Start your Agent view is available and product routes redirect to onboarding. Covers R1, R5, R21-R23.
+- AE2. **Public secret rejection:** Given no owner, when a client tries to save a provider key, then the coordinator rejects the transition and neither Guide Agent state nor the credential table changes. Covers R17-R19.
 - AE3. **Harness-only scan:** Given a ready coding harness and no ReqLLM-compatible model, when scanning ends, then the harness appears as a finding and onboarding still requires a model connection. Covers R9, R10, R13.
 - AE4. **Registration recovery:** Given registration succeeds but the callback cannot update onboarding, when the owner next opens onboarding, then owner reconciliation advances the workflow safely. Covers R3, R4, R15, R21.
 - AE5. **Idempotent completion:** Given Jido already exists and setup is complete, when completion is retried, then the same Actor remains and no second owner or session is created. Covers R3, R4, R24, R26-R29.
@@ -138,8 +138,8 @@ The new flow needs one coordinator because onboarding will grow. It must keep se
 - A clean Desktop database reaches working Jido chat without a manual seed command.
 - Every incomplete state has one visible next action and one safe retry path.
 - No protected browser or MCP entry point bypasses the global gate.
-- The database contains one onboarding record, one owner, and one permanent Jido Actor after repeated completion attempts.
-- The onboarding table contains no secret value.
+- The database contains the global completion setting, one owner, and one permanent Jido Actor after repeated completion attempts.
+- No onboarding table exists.
 
 ### Scope Boundaries
 
@@ -163,15 +163,15 @@ The new flow needs one coordinator because onboarding will grow. It must keep se
 
 ### Key Technical Decisions
 
-- KTD1. **Use a fixed-key singleton resource behind one coordinator.** Add a normal Ash resource with the primary key `global`. Give it a non-null phase, agent name, normalized connection identifiers, verification time, and completion time. Keep its resource actions private to `Jidoka.Onboarding`. This supports both AshPostgres and AshSqlite and gives later onboarding work one extension point. Governs R1-R4, R21.
-- KTD2. **Make transitions atomic and phase-checked.** Each transition accepts one expected phase and uses Ash's atomic transaction defaults. Concurrent initialization uses upsert on the singleton primary key. A stale browser reloads the current snapshot instead of forcing a transition. Governs R2-R4.
-- KTD3. **Keep scan execution transient and persist only its decision.** Do not store command output, executable paths, versions, local endpoint responses, model lists, or environment values. Persist only the scan time and the normalized selected source, provider, and model. A scan interrupted by restart runs again. Governs R9, R19.
+- KTD1. **Let the Guide Agent own the active flow.** The supervised Guide Agent owns the FSM, normalized connection identifiers, retry state, and transient conversation. There is no onboarding Ash resource or table. Governs R1-R4.
+- KTD2. **Route transitions through the Guide Agent.** `Jidoka.Onboarding` coordinates external work and sends facts back as Guide Agent events. A stale browser reads the current in-memory Guide Agent. Governs R2-R4.
+- KTD3. **Keep scan execution and decisions transient.** Do not store command output, executable paths, versions, local endpoint responses, model lists, environment values, scan times, or connection decisions in an onboarding record. A scan interrupted by restart runs again. Governs R9, R19.
 - KTD4. **Use a deterministic compatibility policy, not a guessed intelligence score.** Resolve the configured `fast` alias when its provider is configured. Otherwise, use `ReqLLM.available_models/1` with required chat, tool, and streaming capabilities plus an explicit provider preference. A bounded live probe proves current execution. Governs R10-R14.
 - KTD5. **Separate human-only security actions from the guide.** Jido explains registration and key entry, but AshAuthentication owns the password form and `Jidoka.Credentials` owns key encryption. The guide receives only success or failure state. (session-settled: user-approved — chosen over a free-text NLP interview: the system cannot guarantee a model before setup and must not handle secrets through chat.) Governs R15-R20.
-- KTD6. **Use the singleton as the gate authority.** `Jidoka.Onboarding.complete?/0` and its route decision API drive the Plug, LiveView hook, root redirect, authentication redirects, and MCP decision. Update the legacy user completion timestamp in the final coordinator transition only. (session-settled: user-directed — chosen over per-user onboarding state: Jidoka is a single-owner system and the whole product must stay closed until setup completes.) Governs R21-R25.
+- KTD6. **Use one Settings boolean as the gate authority.** `Jidoka.Onboarding.complete?/0` reads `onboarding.completed`. Its route decision API drives the Plug, LiveView hook, root redirect, authentication redirects, ingress API, and MCP decision. There is no user completion field. Governs R21-R25.
 - KTD7. **Preserve the current first-owner contract and reduce its exposure.** Desktop permits public start and scan only on the loopback-bound profile. Hosted requires authentication before scan. Registration closes after the owner exists. Record the missing hosted bootstrap proof as deferred security work instead of implying that the first claimant is verified. Governs R15, R16, R20, R23.
 - KTD8. **Provision Jido through the Actor API.** Build the Jido document from one template, inject the chosen name and exact model, and call the idempotent create-or-revise Actor boundary. Do not save runtime state in onboarding. (session-settled: user-directed — chosen over a temporary tutorial agent: Jido remains the permanent anchor after setup.) Governs R24, R26, R27, R29.
-- KTD9. **Script the durable handoff conversation.** The onboarding record owns milestones. After verification, the handoff appends fixed messages with stable IDs to the permanent onboarding room and starts the normal Jido Session there. This keeps retries idempotent and prevents raw scan data from entering chat history. Governs R4, R6-R8, R19.
+- KTD9. **Script the durable handoff conversation.** The Guide Agent owns transient milestones. After verification, the handoff appends fixed messages with stable IDs to the permanent onboarding room and starts the normal Jido Session there. This keeps retries idempotent and prevents raw scan data from entering chat history. Governs R4, R6-R8, R19.
 - KTD10. **Use progressive disclosure in the normal visual language.** Keep the first view minimal. After Start, reuse or extract the agent rail and conversation shell. Reveal registration, connection, and retry controls inside the conversation. (session-settled: user-directed — chosen over a separate advanced setup page: the user asked for a fully conversational path into the main design.) Governs R5-R8.
 - KTD11. **Treat completion as stable.** Do not move the global state backward when a provider later fails. The normal runtime reports the model error and the owner repairs it in Settings. Governs R25.
 
@@ -199,11 +199,11 @@ flowchart TB
   Complete --> Workbench
 ```
 
-The singleton phase uses `welcome`, `owner_required`, `connection_required`, `provisioning`, and `complete`. Scanning does not get a durable phase because a process can stop during an external check. The coordinator keeps the previous durable phase until it has a normalized result.
+The Guide Agent view uses `welcome`, `owner_required`, `connection_required`, `provisioning`, and `complete`. Its FSM also has transient scan, verification, and ready scenes. Only the global completion boolean is durable onboarding state.
 
 ### System-Wide Impact
 
-- **Storage:** Add one resource, two target-specific migrations, two snapshot sets, and release schema assertions.
+- **Storage:** Reuse `jidoka_settings` for the global completion boolean. Add no onboarding resource, migration, snapshot, or release table assertion.
 - **Authentication:** Registration and sign-in redirects use global state. A successful registration is reconciled on the next coordinator read because the callback is not part of the create-user transaction.
 - **Authorization:** Browser, LiveView, service mutation, and MCP paths use the same coordinator decision.
 - **Credentials:** The existing AshCloak table remains the only persisted provider-secret store.
@@ -216,8 +216,8 @@ The singleton phase uses `welcome`, `owner_required`, `connection_required`, `pr
 - The LLM catalog has capability metadata but no stable intelligence score. The plan uses the product's `capable` alias and calls the result a recommendation.
 - A live model probe can cost money and can fail for network or rate-limit reasons. Keep the prompt and output bound small, show retry, and never complete on probe failure.
 - A global gate in only one web layer is incomplete. Tests must cover direct HTTP, connected LiveView navigation, mutation handlers, and MCP bearer access.
-- Registration can succeed while coordinator reconciliation fails. Reads must repair this state idempotently.
-- A new table affects both supported data layers and the release schema contract.
+- Registration can succeed before the Guide Agent sees it. Guide reads must reconcile the owner fact.
+- An application restart loses incomplete Guide Agent state by design. Existing owner, model, Agent, and chat records must remain safe to reuse.
 - The current hosted first-owner contract does not prove claimant identity. This plan closes registration after claim but defers a stronger hosted bootstrap method.
 
 ### Sources and Research
@@ -228,7 +228,7 @@ The singleton phase uses `welcome`, `owner_required`, `connection_required`, `pr
 - `priv/actors/charlie.json` fixes the current model to `openai:gpt-4o-mini`.
 - `docs/solutions/architecture-patterns/separate-durable-actor-definitions-from-runtime-lifecycle.md` requires Jidoka to own durable Actor definitions and Jido to own runtime state.
 - [Phoenix LiveView security model](https://phoenix-live-view.hexdocs.pm/1.2.13/security-model.html) requires authorization at mount and at protected events.
-- [Ash API](https://ash.hexdocs.pm/Ash.html) documents upsert and atomic action behavior used by the singleton.
+- [Jido Agent documentation](https://hexdocs.pm/jido/) defines the Agent and FSM behavior used by the guide.
 - [AshCloak design](https://ash-cloak.hexdocs.pm/how-does-ash-cloak-work.html) supports the existing encrypted credential boundary.
 - [OWASP Authorization Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html) requires deny-by-default checks on every request path.
 - [OWASP Session Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html) requires session renewal after authentication.
@@ -238,16 +238,16 @@ The singleton phase uses `welcome`, `owner_required`, `connection_required`, `pr
 
 ## Implementation Units
 
-### U1. Add the durable onboarding coordinator
+### U1. Add the transient onboarding Guide Agent
 
-- **Goal:** Create the global state resource and make `Jidoka.Onboarding` the only workflow API.
+- **Goal:** Make the Guide Agent own the active FSM and make `Jidoka.Onboarding` coordinate external effects.
 - **Requirements:** R1-R4, R19, R21
-- **Files:** `lib/jidoka/onboarding.ex`, `lib/jidoka/onboarding/domain.ex`, `lib/jidoka/onboarding/state.ex`, `config/config.exs`, `priv/repo/sqlite/migrations/`, `priv/repo/postgres/migrations/`, `priv/repo/sqlite/resource_snapshots/`, `priv/repo/postgres/resource_snapshots/`, `lib/jidoka/release/schema.ex`, `lib/jidoka/release/migrator.ex`, `test/jidoka/onboarding_test.exs`, storage schema fixtures and tests
-- **Approach:** Add a fixed-key resource with private create and phase-specific update actions. Add a sanitized snapshot struct or map at the coordinator boundary. Initialize with upsert. Reconcile owner presence on every read. Keep raw scan results and secrets outside the record.
-- **Execution note:** Start with failing tests for concurrent initialization, valid transitions, stale transition rejection, restart resume, and secret absence.
-- **Patterns to follow:** `lib/jidoka/credentials/provider_credential.ex`, `lib/jidoka/sessions/session.ex`, and the dual-storage schema contract.
-- **Test scenarios:** New state, concurrent initialization, every valid transition, invalid transition, stale phase, owner reconciliation, completed-state stability, and serialized state inspection.
-- **Verification:** Focused coordinator tests pass on Desktop. Server compile and schema-contract tests pass with the Postgres resource definition.
+- **Files:** `lib/jidoka/onboarding.ex`, `lib/jidoka/onboarding/guide_agent.ex`, `lib/jidoka/onboarding/guide_session.ex`, `lib/jidoka/onboarding/guide_step.ex`, `lib/jidoka/onboarding/access.ex`, and focused tests
+- **Approach:** Supervise one Guide Agent session. Send all active workflow events through its FSM. Return a sanitized snapshot at the coordinator boundary. Reconcile owner presence on reads. Store only `onboarding.completed` in Settings.
+- **Execution note:** Test valid transitions, invalid transition rejection, process reset behavior, owner reconciliation, completion setting behavior, and secret absence.
+- **Patterns to follow:** Jido Agent FSM plugins and the existing Settings boundary.
+- **Test scenarios:** New state, every valid transition, invalid transition, owner reconciliation, process reset, completed-state stability, and serialized state inspection.
+- **Verification:** Focused coordinator tests pass. Both storage targets have no onboarding table.
 - **Dependencies:** None.
 
 ### U2. Select and verify a compatible model
@@ -306,7 +306,7 @@ The singleton phase uses `welcome`, `owner_required`, `connection_required`, `pr
 - **Approach:** Run a bypass search for direct completion, credential mutation, session creation, and MCP access. Add one end-to-end first-run test with a fake model. Update operational documentation for fresh development startup and hosted first-owner risk.
 - **Execution note:** Treat a bypass or secret exposure as a release blocker.
 - **Patterns to follow:** Existing release audit, schema contract, authentication operations guide, and `mix precommit` alias.
-- **Test scenarios:** Complete fresh flow, process restart, concurrent browser sessions, probe failure and retry, registration callback repair, one global row, one owner, one Jido Actor, secret scan, and completed-state model outage.
+- **Test scenarios:** Complete fresh flow, Guide Agent reset, concurrent browser sessions, probe failure and retry, registration callback repair, one completion setting, one owner, one Jido Actor, secret scan, and completed-state model outage.
 - **Verification:** All focused suites, `MIX_TARGET=server mix compile --warnings-as-errors`, storage schema contracts, `mix precommit`, and browser checks pass.
 - **Dependencies:** U1-U5.
 
@@ -321,7 +321,7 @@ The singleton phase uses `welcome`, `owner_required`, `connection_required`, `pr
 | Web gate | `mix test test/jidoka_web/authentication_test.exs test/jidoka_web/live/onboarding_live_test.exs` | U3, U5 | Public and protected routes follow the global state |
 | MCP gate | `mix test test/jidoka/authentication/mcp_test.exs` | U3 | Incomplete setup cannot use an MCP bearer token |
 | Actor handoff | `mix test test/jidoka/seeds_test.exs test/jidoka/runtime_lifecycle_test.exs test/jidoka/sessions_test.exs test/jidoka_web/live/actor_workbench_live_test.exs` | U4 | One Jido Actor uses the selected model and opens normally |
-| Storage contract | `mix test test/jidoka/storage/schema_contract_test.exs` | U1, U6 | Desktop schema contains the singleton and required constraints |
+| Storage contract | `mix test test/jidoka/storage/schema_contract_test.exs` | U1, U6 | Desktop and Server schemas contain no onboarding table |
 | Server build | `MIX_TARGET=server mix compile --warnings-as-errors` | U1, U6 | Postgres resource and release schema compile without warnings |
 | Full quality gate | `mix precommit` | U1-U6 | Compile, dependency, format, and full tests pass |
 | Browser desktop | Inspect first run and completed handoff at a desktop width | U5, U6 | No overflow, fake waiting, inaccessible control, or early composer |
@@ -332,8 +332,8 @@ The singleton phase uses `welcome`, `owner_required`, `connection_required`, `pr
 
 ## Definition of Done
 
-- The singleton onboarding state exists on Desktop and Server storage targets.
-- `Jidoka.Onboarding` is the only workflow coordinator and returns a sanitized snapshot.
+- No onboarding resource or table exists on either storage target.
+- `Jidoka.Onboarding.GuideAgent` owns the active FSM and conversation, and `Jidoka.Onboarding` returns a sanitized snapshot.
 - Invalid, stale, and concurrent transitions fail safely.
 - A coding harness alone cannot complete onboarding.
 - A compatible model is recommended and passes a bounded live probe after registration.
@@ -343,8 +343,8 @@ The singleton phase uses `welcome`, `owner_required`, `connection_required`, `pr
 - Fresh development startup reaches first run without a seeded completed owner.
 - One permanent Jido Actor uses the selected name and model.
 - The first view is minimal. Later steps use the agent-and-conversation visual language.
-- Refresh and process restart resume safely.
-- Repeated completion creates no duplicate owner, Actor, session, or onboarding row.
+- Browser reconnect resumes the active Guide Agent. Process restart safely restarts an incomplete flow.
+- Repeated completion creates no duplicate owner, Actor, session, or completion setting.
 - Onboarding state, HTML, logs, telemetry, and errors contain no submitted secret.
 - Both storage-target contracts, focused tests, full tests, and browser checks pass.
 - Dead-end code and obsolete Alice, Bob, and Charlie first-run paths are removed from the final diff.

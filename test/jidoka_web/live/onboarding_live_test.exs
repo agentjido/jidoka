@@ -328,17 +328,6 @@ defmodule JidokaWeb.OnboardingLiveTest do
     assert {:ok, snapshot} = Onboarding.record_scan(connection(@model))
     assert {:ok, _snapshot} = Onboarding.confirm_connection(snapshot.connection)
 
-    assert {:ok, [state]} =
-             Ash.read(Jidoka.Onboarding.State,
-               domain: Jidoka.Onboarding.Domain,
-               authorize?: false
-             )
-
-    assert {:ok, _state} =
-             state
-             |> Ash.Changeset.for_update(:owner_with_connection, %{})
-             |> Ash.update(domain: Jidoka.Onboarding.Domain, authorize?: false)
-
     set_probe({:error, :rate_limited})
     {:ok, view, _html} = live(conn, ~p"/")
 
@@ -584,6 +573,8 @@ defmodule JidokaWeb.OnboardingLiveTest do
     assert has_element?(agent_view, "#conversation", "What can you do?")
     assert {:ok, agent} = Jidoka.get_agent("jido")
     assert agent.name == "Anchor"
+    assert Onboarding.complete?()
+    assert {:ok, true} = Jidoka.Settings.get("onboarding.completed")
   end
 
   test "the owner can import all environment keys into the vault", %{conn: conn} do

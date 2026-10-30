@@ -10,6 +10,7 @@ defmodule JidokaWeb.IngressControllerTest do
   test "POST /api/agents/:id/ingress/signals accepts and deduplicates a Signal", %{
     conn: conn
   } do
+    assert :ok = Jidoka.Settings.put("onboarding.completed", true)
     id = unique_id("http")
     assert {:ok, _agent} = Agents.create(AgentDocuments.greeter(id, "HTTP"))
     assert {:ok, %{token: token}} = Ingress.rotate_token(id)
@@ -44,6 +45,7 @@ defmodule JidokaWeb.IngressControllerTest do
 
   @tag authenticated: false
   test "Ingress requires its Agent token", %{conn: conn} do
+    assert :ok = Jidoka.Settings.put("onboarding.completed", true)
     id = unique_id("unauthorized")
     assert {:ok, _agent} = Agents.create(AgentDocuments.greeter(id, "Unauthorized"))
 
@@ -51,6 +53,23 @@ defmodule JidokaWeb.IngressControllerTest do
     conn = post(conn, "/api/agents/#{id}/ingress/signals", Signal.to_map(signal))
 
     assert %{"error" => %{"code" => "missing_inbox_token"}} = json_response(conn, 401)
+    assert {:ok, []} = Ingress.list(id)
+  end
+
+  @tag authenticated: false
+  test "Ingress is closed until global setup is complete", %{conn: conn} do
+    id = unique_id("setup-required")
+    assert {:ok, _agent} = Agents.create(AgentDocuments.greeter(id, "Setup required"))
+    assert {:ok, %{token: token}} = Ingress.rotate_token(id)
+
+    signal = Signal.new!("agent.greet", %{"message" => "Hello"}, source: "/tests/http")
+
+    conn =
+      conn
+      |> put_req_header("authorization", "Bearer #{token}")
+      |> post("/api/agents/#{id}/ingress/signals", Signal.to_map(signal))
+
+    assert %{"error" => %{"code" => "setup_required"}} = json_response(conn, 503)
     assert {:ok, []} = Ingress.list(id)
   end
 

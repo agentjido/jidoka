@@ -24,33 +24,9 @@ defmodule Jidoka.Onboarding.Connection do
 
   def normalize(_connection), do: {:error, :invalid_connection}
 
-  @spec attributes(t() | nil) :: map()
-  def attributes(nil) do
-    %{connection_source: nil, connection_provider: nil, connection_model: nil}
-  end
-
-  def attributes(connection) do
-    %{
-      connection_source: connection.source,
-      connection_provider: connection.provider,
-      connection_model: connection.model
-    }
-  end
-
-  @spec present?(map()) :: boolean()
-  def present?(state) do
-    not is_nil(state.connection_source) and not is_nil(state.connection_provider) and
-      not is_nil(state.connection_model)
-  end
-
   @spec matches?(map(), t() | nil) :: boolean()
-  def matches?(state, nil), do: not present?(state)
-
-  def matches?(state, connection) do
-    state.connection_source == connection.source and
-      state.connection_provider == connection.provider and
-      state.connection_model == connection.model
-  end
+  def matches?(%{connection: current}, connection), do: current == connection
+  def matches?(_state, _connection), do: false
 
   defp normalize_source(source) when source in @sources, do: {:ok, source}
 

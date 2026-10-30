@@ -19,12 +19,13 @@ defmodule Jidoka.ApplicationTest do
     assert Enum.at(children, 2) == Jidoka.Storage.Database.repo()
 
     jido_index = Enum.find_index(children, &(&1 == Jidoka.Jido))
+    guide_index = Enum.find_index(children, &(&1 == Jidoka.Onboarding.GuideSession))
     coordinator_index = Enum.find_index(children, &(&1 == Jidoka.Agents.ScheduleCoordinator))
-    assert coordinator_index == jido_index + 1
+    assert guide_index == jido_index + 1
+    assert coordinator_index == guide_index + 1
     assert coordinator_index < startup_index
 
-    assert {Startup, startup_options} = Enum.at(children, startup_index)
-    refute startup_options[:load_development_seed]
+    assert {Startup, _startup_options} = Enum.at(children, startup_index)
     assert is_pid(Process.whereis(JidokaMCP.Supervisor))
     assert is_pid(Process.whereis(JidokaMCP.Runtime))
   end
@@ -48,7 +49,7 @@ defmodule Jidoka.ApplicationTest do
   test "startup stops at the first failed stage" do
     test_process = self()
 
-    assert {:error, {:startup_failed, :development_seed, :seed_failure}} =
+    assert {:error, {:startup_failed, :credential_sync, :credential_failure}} =
              Startup.run(
                schema_check: fn ->
                  send(test_process, :schema_check)
@@ -64,11 +65,7 @@ defmodule Jidoka.ApplicationTest do
                end,
                credential_sync: fn ->
                  send(test_process, :credential_sync)
-                 :ok
-               end,
-               development_seed: fn ->
-                 send(test_process, :development_seed)
-                 {:error, :seed_failure}
+                 {:error, :credential_failure}
                end,
                runtime_reconcile: fn ->
                  send(test_process, :runtime_reconcile)
@@ -80,7 +77,6 @@ defmodule Jidoka.ApplicationTest do
     assert_received :storage_credentials
     assert_received :object_storage
     assert_received :credential_sync
-    assert_received :development_seed
     refute_received :runtime_reconcile
   end
 
@@ -108,13 +104,8 @@ defmodule Jidoka.ApplicationTest do
                  send(test_process, :credential_sync)
                  :ok
                end,
-               development_seed: fn ->
-                 assert_received :credential_sync
-                 send(test_process, :development_seed)
-                 :ok
-               end,
                runtime_reconcile: fn ->
-                 assert_received :development_seed
+                 assert_received :credential_sync
                  send(test_process, :runtime_reconcile)
                  :ok
                end
@@ -135,7 +126,6 @@ defmodule Jidoka.ApplicationTest do
                storage_credentials: fn -> :ok end,
                object_storage: fn -> {:error, :s3_unavailable} end,
                credential_sync: fn -> send(test_process, :credential_sync) end,
-               load_development_seed: false,
                reconcile_runtime: false
              )
 
@@ -147,7 +137,6 @@ defmodule Jidoka.ApplicationTest do
     assert {:error, {:startup_failed, :schema_check, :bad_schema}} =
              Startup.start(
                schema_check: fn -> {:error, :bad_schema} end,
-               load_development_seed: false,
                reconcile_runtime: false
              )
   end
@@ -161,7 +150,6 @@ defmodule Jidoka.ApplicationTest do
       assert {:error, {:startup_failed, :schema_check, ^expected}} =
                Startup.run(
                  schema_check: operation,
-                 load_development_seed: false,
                  reconcile_runtime: false
                )
     end
@@ -172,10 +160,7 @@ defmodule Jidoka.ApplicationTest do
     Process.flag(:trap_exit, true)
 
     startup =
-      {Startup,
-       schema_check: fn -> {:error, :bad_schema} end,
-       load_development_seed: false,
-       reconcile_runtime: false}
+      {Startup, schema_check: fn -> {:error, :bad_schema} end, reconcile_runtime: false}
 
     endpoint_probe =
       Supervisor.child_spec(

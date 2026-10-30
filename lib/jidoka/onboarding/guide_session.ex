@@ -52,7 +52,7 @@ defmodule Jidoka.Onboarding.GuideSession do
           GuideAgent.new(owner_options(owner))
 
         true ->
-          GuideAgent.sync_owner(guide, owner)
+          sync_active_owner(guide, owner)
       end
 
     case result do
@@ -78,4 +78,28 @@ defmodule Jidoka.Onboarding.GuideSession do
       owner_email: to_string(owner.email)
     )
   end
+
+  defp sync_active_owner(guide, owner) do
+    with {:ok, guide} <- GuideAgent.sync_owner(guide, owner) do
+      reconcile_owner_scene(guide, owner)
+    end
+  end
+
+  defp reconcile_owner_scene(
+         %{state: %{fsm: %{current: :owner_registration}}} = guide,
+         owner
+       )
+       when not is_nil(owner) do
+    case GuideAgent.transition(guide, :owner_registered, %{
+           owner_registered?: true,
+           owner_name: owner.name,
+           owner_email: to_string(owner.email),
+           connection: guide.state.connection
+         }) do
+      {:ok, next, _directives} -> {:ok, next}
+      {:error, _reason} = error -> error
+    end
+  end
+
+  defp reconcile_owner_scene(guide, _owner), do: {:ok, guide}
 end

@@ -1,13 +1,12 @@
 defmodule Jidoka.Startup do
   use Boundary,
-    deps: [Jidoka.{Accounts, Agents, Inference, Release, Storage}]
+    deps: [Jidoka.{Agents, Inference, Release, Storage}]
 
   @moduledoc """
   Runs the synchronous application startup gate.
 
-  The endpoint starts only after schema validation, storage credential import,
-  object storage setup, development owner setup, and Agent reconciliation
-  succeed in that order.
+  The endpoint starts only after schema validation, credential import, object
+  storage setup, and Agent reconciliation succeed in that order.
   """
 
   @doc false
@@ -28,7 +27,7 @@ defmodule Jidoka.Startup do
     end
   end
 
-  @doc "Runs schema, storage, credential, development owner, and Agent checks in order."
+  @doc "Runs schema, storage, credential, and Agent checks in order."
   @spec run(keyword()) :: :ok | {:error, term()}
   def run(opts \\ []) do
     schema_check = Keyword.get(opts, :schema_check, &Jidoka.Release.check_schema/0)
@@ -39,21 +38,12 @@ defmodule Jidoka.Startup do
     object_storage = Keyword.get(opts, :object_storage, &Jidoka.Storage.S3.ensure_ready/0)
     credential_sync = Keyword.get(opts, :credential_sync, &Jidoka.Inference.sync_credentials/0)
 
-    development_seed =
-      Keyword.get(opts, :development_seed, &Jidoka.Accounts.load_development_seed/0)
-
     agent_reconcile = Keyword.get(opts, :runtime_reconcile, &Jidoka.Agents.reconcile/0)
 
     with :ok <- stage(:schema_check, schema_check),
          :ok <- stage(:storage_credentials, storage_credentials),
          :ok <- stage(:object_storage, object_storage),
          :ok <- stage(:credential_sync, credential_sync),
-         :ok <-
-           maybe_stage(
-             Keyword.get(opts, :load_development_seed, true),
-             :development_seed,
-             development_seed
-           ),
          :ok <-
            maybe_stage(
              Keyword.get(opts, :reconcile_runtime, true),

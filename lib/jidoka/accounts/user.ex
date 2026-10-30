@@ -38,7 +38,7 @@ defmodule Jidoka.Accounts.User do
     tokens do
       enabled?(true)
       token_resource(Jidoka.Accounts.Token)
-      signing_secret(Jidoka.Accounts.AuthenticationSecrets)
+      signing_secret(Jidoka.Authentication.TokenSigningSecret)
       store_all_tokens?(true)
       require_token_presence_for_authentication?(true)
     end
@@ -71,11 +71,6 @@ defmodule Jidoka.Accounts.User do
 
     update :set_name do
       accept([:name])
-    end
-
-    update :complete_onboarding do
-      accept([])
-      change(set_attribute(:onboarding_completed_at, &DateTime.utc_now/0))
     end
 
     read :get_by_subject do
@@ -122,11 +117,6 @@ defmodule Jidoka.Accounts.User do
       end)
 
       sensitive?(true)
-    end
-
-    attribute :onboarding_completed_at, :utc_datetime_usec do
-      public?(true)
-      writable?(false)
     end
 
     create_timestamp(:inserted_at)

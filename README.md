@@ -53,7 +53,8 @@ On macOS, the Desktop menu app creates two keys in the login Keychain and
 passes them only to the packaged BEAM process. Both entries use service
 `dev.jido.Jidoka`. Account `database-encryption-key-v1` protects the complete
 Turso database. Account `credential-vault-key-v1` protects provider keys with
-AshCloak. A backup needs both keys before it can expose a provider key.
+AshCloak and derives the authentication token signing key. A backup needs both
+keys before it can expose a provider key.
 
 Set a provider environment variable to override a saved credential. Supported
 variables are `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`, and

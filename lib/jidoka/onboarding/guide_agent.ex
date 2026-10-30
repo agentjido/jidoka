@@ -96,11 +96,15 @@ defmodule Jidoka.Onboarding.GuideAgent do
 
   state_machine do
     initial(:idle)
-    terminal(:ready)
 
     transition(:start_scan, from: :idle, route: :start_scan, to: :scanning)
     transition(:retry_scan, from: :scanning, route: :retry_scan, to: :scanning)
-    transition(:rescan_for_owner, from: :owner_registration, route: :rescan_for_owner, to: :scanning)
+
+    transition(:rescan_for_owner,
+      from: :owner_registration,
+      route: :rescan_for_owner,
+      to: :scanning
+    )
 
     transition(:rescan_for_connection,
       from: :connection_setup,
@@ -296,7 +300,7 @@ defmodule Jidoka.Onboarding.GuideAgent do
         true -> @signals.scan_provisioning
       end
 
-    input_signal(definition(), signal_type, data, source: agent.signal_source)
+    Jido.Agent.input_signal(definition(), signal_type, data, source: agent.signal_source)
   end
 
   defp signal(agent, :connection_selected, data) do
@@ -305,7 +309,7 @@ defmodule Jidoka.Onboarding.GuideAgent do
         do: @signals.connection_selected,
         else: @signals.connection_selected_owner_required
 
-    input_signal(definition(), signal_type, data, source: agent.signal_source)
+    Jido.Agent.input_signal(definition(), signal_type, data, source: agent.signal_source)
   end
 
   defp signal(agent, :owner_registered, data) do
@@ -314,13 +318,16 @@ defmodule Jidoka.Onboarding.GuideAgent do
         do: @signals.owner_connection_required,
         else: @signals.owner_provisioning
 
-    input_signal(definition(), signal_type, data, source: agent.signal_source)
+    Jido.Agent.input_signal(definition(), signal_type, data, source: agent.signal_source)
   end
 
   defp signal(agent, event, data) do
     case Map.fetch(@signals, event) do
-      {:ok, signal_type} -> input_signal(definition(), signal_type, data, source: agent.signal_source)
-      :error -> {:error, :unknown_guide_event}
+      {:ok, signal_type} ->
+        Jido.Agent.input_signal(definition(), signal_type, data, source: agent.signal_source)
+
+      :error ->
+        {:error, :unknown_guide_event}
     end
   end
 
@@ -371,5 +378,7 @@ defmodule Jidoka.Onboarding.GuideAgent do
   defp phase(%{fsm: %{current: scene}}) when scene in [:idle, :scanning], do: :welcome
   defp phase(%{fsm: %{current: :owner_registration}}), do: :owner_required
   defp phase(%{fsm: %{current: :connection_setup}}), do: :connection_required
-  defp phase(%{fsm: %{current: scene}}) when scene in [:model_verification, :ready], do: :provisioning
+
+  defp phase(%{fsm: %{current: scene}}) when scene in [:model_verification, :ready],
+    do: :provisioning
 end

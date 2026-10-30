@@ -31,6 +31,7 @@ defmodule Jidoka.Application do
       {Task.Supervisor, name: Jidoka.RuntimeTaskSupervisor},
       Jidoka.Capabilities.Catalog,
       Jidoka.Jido,
+      Jidoka.Onboarding.GuideSession,
       Jidoka.Agents.ScheduleCoordinator,
       JidokaMCP.Supervisor,
       {Jidoka.Startup, startup_options()},
@@ -48,7 +49,6 @@ defmodule Jidoka.Application do
 
   defp startup_options do
     [
-      load_development_seed: Application.get_env(:jidoka, :load_development_seed, false),
       reconcile_runtime: Application.get_env(:jidoka, :reconcile_runtime, true)
     ]
   end

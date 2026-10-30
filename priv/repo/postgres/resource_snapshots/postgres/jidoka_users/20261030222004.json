@@ -44,9 +44,9 @@
       "primary_key?": false,
       "references": null,
       "scale": null,
-      "size": null,
+      "size": 200,
       "source": "name",
-      "type": "text"
+      "type": "varchar"
     },
     {
       "allow_nil?": false,
@@ -59,18 +59,6 @@
       "size": null,
       "source": "hashed_password",
       "type": "text"
-    },
-    {
-      "allow_nil?": true,
-      "default": "nil",
-      "generated?": false,
-      "precision": null,
-      "primary_key?": false,
-      "references": null,
-      "scale": null,
-      "size": null,
-      "source": "onboarding_completed_at",
-      "type": "utc_datetime_usec"
     },
     {
       "allow_nil?": false,
@@ -103,7 +91,7 @@
   "custom_indexes": [],
   "custom_statements": [],
   "has_create_action": true,
-  "hash": "BDDD1F96C4BFBA022803DEDCE7786A805CF42B860C54912B78421422E95BBABF",
+  "hash": "C56F8A25394FB7EF82D10B41F58A0D0163F6D5ED19E927B11EE14EAC9D90D717",
   "identities": [
     {
       "all_tenants?": false,

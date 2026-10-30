@@ -10,6 +10,7 @@ defmodule Jidoka.Repo.Postgres.Migrations.AddSingleUserAuthentication do
       add(:id, :varchar, size: 36, null: false, primary_key: true)
       add(:account_slot, :varchar, size: 32, null: false, default: "owner")
       add(:email, :citext, null: false)
+      add(:name, :varchar, size: 200)
       add(:hashed_password, :text, null: false)
       add(:inserted_at, :utc_datetime_usec, null: false)
       add(:updated_at, :utc_datetime_usec, null: false)

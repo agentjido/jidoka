@@ -2,8 +2,6 @@ import Config
 
 secret_key_base = "7IHHEfObvn5+7KtggMzwMXrYfUkLxThtoc+JHm0i+c1Bn3nkFyaknullYsFvPvWN"
 
-config :jidoka, :authentication_signing_secret, secret_key_base
-
 # For development, we disable any cache and enable
 # debugging and code reloading.
 #

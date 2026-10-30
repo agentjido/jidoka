@@ -7,18 +7,18 @@ defmodule JidokaWeb.OnboardingLive do
 
   alias Jido.Chat.Message
   alias Jidoka.{Inference, Onboarding}
-  alias Jidoka.Onboarding.{Access, GuideAgent, ScanResult, Snapshot}
+  alias Jidoka.Onboarding.{GuideAgent, ScanResult, Snapshot}
 
   @minimum_scan_time 4_800
   @message_delay 1_200
 
   @impl true
   def mount(_params, _session, socket) do
-    case Onboarding.snapshot() do
-      {:ok, snapshot} ->
+    case Onboarding.guide() do
+      {:ok, guide_agent} ->
         socket =
           socket
-          |> assign_initial_state(snapshot)
+          |> assign_initial_state(guide_agent)
           |> refresh_access()
           |> load_providers("")
           |> resume_workflow()
@@ -26,10 +26,11 @@ defmodule JidokaWeb.OnboardingLive do
         {:ok, socket}
 
       {:error, _reason} ->
+        {:ok, guide_agent} = GuideAgent.new(error: :state_unavailable)
+
         {:ok,
          socket
-         |> assign_initial_state(fallback_snapshot())
-         |> set_guide_error(:state_unavailable)
+         |> assign_initial_state(guide_agent)
          |> assign(:owner?, false)
          |> assign(:can_scan?, false)
          |> assign(:provider_results, [])}
@@ -45,6 +46,7 @@ defmodule JidokaWeb.OnboardingLive do
            socket
            |> assign(:snapshot, snapshot)
            |> assign(:agent_form, agent_form(snapshot.agent_name))
+           |> refresh_guide()
            |> refresh_access()
            |> start_scan()}
 
@@ -95,6 +97,7 @@ defmodule JidokaWeb.OnboardingLive do
         |> assign(:snapshot, snapshot)
         |> assign(:model_choice_id, model_id)
         |> assign(:owner_form, owner_form(snapshot))
+        |> refresh_guide()
 
       if socket.assigns.owner?,
         do: {:noreply, start_finish(socket)},
@@ -184,7 +187,7 @@ defmodule JidokaWeb.OnboardingLive do
            socket
            |> assign(:snapshot, snapshot)
            |> assign(:selected_provider, nil)
-           |> apply_guide_transition(:connection_reset)
+           |> refresh_guide()
            |> refresh_access()
            |> load_providers("")}
 
@@ -282,25 +285,23 @@ defmodule JidokaWeb.OnboardingLive do
      |> assign(:chat_room, chat.room)
      |> assign(:chat_messages, chat.messages)
      |> assign(:chat_sending?, false)
-     |> apply_guide_transition(:completed)
+     |> refresh_guide()
      |> refresh_access()}
   end
 
   def handle_async(:finish_setup, {:ok, {:error, reason}}, socket) do
     Logger.error("Onboarding Agent handoff failed: #{inspect(reason)}")
     error = finish_error(reason)
+    _result = Onboarding.fail_finish(error)
 
-    {:noreply,
-     socket
-     |> apply_guide_transition(:finish_failed, %{error: error})}
+    {:noreply, refresh_guide(socket)}
   end
 
   def handle_async(:finish_setup, {:exit, _reason}, socket) do
     Logger.error("Onboarding Agent handoff exited before it completed")
+    _result = Onboarding.fail_finish(:connection_unavailable)
 
-    {:noreply,
-     socket
-     |> apply_guide_transition(:finish_failed, %{error: :connection_unavailable})}
+    {:noreply, refresh_guide(socket)}
   end
 
   def handle_async(:send_onboarding_message, {:ok, {:ok, _result}}, socket) do
@@ -361,38 +362,56 @@ defmodule JidokaWeb.OnboardingLive do
   end
 
   defp start_scan(%{assigns: %{snapshot: %Snapshot{started_at: %DateTime{}}}} = socket) do
-    token = System.unique_integer([:positive, :monotonic])
+    scan_start =
+      if socket.assigns.guide.activity == :scanning,
+        do: {:ok, socket.assigns.snapshot},
+        else: Onboarding.begin_scan()
 
-    socket
-    |> assign(:scan_started_at, System.monotonic_time(:millisecond))
-    |> assign(:scan_token, token)
-    |> assign(:scan_result, nil)
-    |> assign(:presentation_stage, 0)
-    |> schedule_scan_progress(token)
-    |> start_guide_async(:scan_started, :scan_system, fn ->
-      {token, Onboarding.scan(scan_options())}
-    end)
+    case scan_start do
+      {:ok, snapshot} ->
+        token = System.unique_integer([:positive, :monotonic])
+
+        socket
+        |> assign(:snapshot, snapshot)
+        |> refresh_guide()
+        |> assign(:scan_started_at, System.monotonic_time(:millisecond))
+        |> assign(:scan_token, token)
+        |> assign(:scan_result, nil)
+        |> assign(:presentation_stage, 0)
+        |> schedule_scan_progress(token)
+        |> start_async(:scan_system, fn -> {token, Onboarding.scan(scan_options())} end)
+
+      {:error, _reason} ->
+        set_guide_error(socket, :state_unavailable)
+    end
   end
 
   defp start_scan(socket), do: socket
 
   defp start_finish(socket) do
-    start_guide_async(socket, :finish_started, :finish_setup, fn ->
-      with {:ok, snapshot} <- Onboarding.verify_connection(verify_options()),
-           {:ok, chat} <- Onboarding.start_agent_chat() do
-        {:ok, %{snapshot: snapshot, chat: chat}}
-      end
-    end)
+    case Onboarding.begin_finish() do
+      {:ok, snapshot} ->
+        socket
+        |> assign(:snapshot, snapshot)
+        |> refresh_guide()
+        |> start_async(:finish_setup, fn ->
+          with {:ok, snapshot} <- Onboarding.verify_connection(verify_options()),
+               {:ok, chat} <- Onboarding.start_agent_chat() do
+            {:ok, %{snapshot: snapshot, chat: chat}}
+          end
+        end)
+
+      {:error, _reason} ->
+        set_guide_error(socket, :state_unavailable)
+    end
   end
 
   defp refresh_access(socket) do
     user = socket.assigns[:current_user]
-    snapshot = socket.assigns.snapshot
-    profile = Jidoka.Authentication.profile()
 
     socket
-    |> assign(:owner?, Access.decide(:owner_mutation, snapshot, user, profile) == :allow)
-    |> assign(:can_scan?, Access.decide(:scan, snapshot, user, profile) == :allow)
+    |> assign(:owner?, Onboarding.access(:owner_mutation, user) == :allow)
+    |> assign(:can_scan?, Onboarding.access(:scan, user) == :allow)
   end
 
   defp load_providers(%{assigns: %{owner?: false}} = socket, _query) do
@@ -465,8 +484,8 @@ defmodule JidokaWeb.OnboardingLive do
     Application.get_env(:jidoka, :onboarding_message_delay, @message_delay)
   end
 
-  defp assign_initial_state(socket, snapshot) do
-    {:ok, guide_agent} = GuideAgent.from_snapshot(snapshot)
+  defp assign_initial_state(socket, guide_agent) do
+    snapshot = GuideAgent.snapshot(guide_agent)
 
     socket
     |> assign(:page_title, "Welcome to Jidoka")
@@ -492,13 +511,6 @@ defmodule JidokaWeb.OnboardingLive do
     |> put_guide(guide_agent)
   end
 
-  defp start_guide_async(socket, event, name, function) do
-    case transition_guide(socket, event) do
-      {:ok, socket} -> start_async(socket, name, function)
-      {:error, socket} -> socket
-    end
-  end
-
   defp defer_scan_outcome(socket, token, outcome) do
     elapsed = System.monotonic_time(:millisecond) - socket.assigns.scan_started_at
     delay = max(minimum_scan_time() - elapsed, 0)
@@ -518,13 +530,13 @@ defmodule JidokaWeb.OnboardingLive do
         |> assign(:snapshot, result.snapshot)
         |> assign(:scan_result, result)
         |> assign(:model_choice_id, default_model_choice(result))
-        |> apply_guide_transition(:scan_succeeded, %{phase: result.snapshot.phase})
+        |> refresh_guide()
         |> refresh_access()
         |> load_providers("")
         |> start_result_presentation(token)
 
       {:error, _reason} ->
-        apply_guide_transition(socket, :scan_failed)
+        refresh_guide(socket)
     end
   end
 
@@ -574,28 +586,24 @@ defmodule JidokaWeb.OnboardingLive do
   defp initial_presentation_stage(%Snapshot{scan_completed_at: %DateTime{}}), do: 3
   defp initial_presentation_stage(_snapshot), do: 0
 
-  defp apply_guide_transition(socket, event, data \\ %{}) do
-    {_result, socket} = transition_guide(socket, event, data)
-    socket
-  end
-
-  defp transition_guide(socket, event, data \\ %{}) do
-    case GuideAgent.transition(socket.assigns.guide_agent, event, data) do
-      {:ok, guide_agent, []} ->
-        {:ok, put_guide(socket, guide_agent)}
-
-      {:error, reason} ->
-        Logger.error("Onboarding guide transition failed: #{inspect(reason)}")
-        {:error, set_guide_error(socket, :state_unavailable)}
-    end
-  end
-
   defp set_guide_error(socket, error) do
     opts = [id: socket.assigns.guide_agent.id, error: error]
 
-    case GuideAgent.from_snapshot(socket.assigns.snapshot, opts) do
+    case GuideAgent.new(opts) do
       {:ok, guide_agent} -> put_guide(socket, guide_agent)
       {:error, _reason} -> socket
+    end
+  end
+
+  defp refresh_guide(socket) do
+    case Onboarding.guide() do
+      {:ok, guide_agent} ->
+        socket
+        |> assign(:snapshot, GuideAgent.snapshot(guide_agent))
+        |> put_guide(guide_agent)
+
+      {:error, _reason} ->
+        set_guide_error(socket, :state_unavailable)
     end
   end
 
@@ -658,10 +666,6 @@ defmodule JidokaWeb.OnboardingLive do
   defp finish_error(:rate_limited), do: :connection_rate_limited
   defp finish_error(:incompatible_model), do: :connection_incompatible
   defp finish_error(_reason), do: :connection_unavailable
-
-  defp fallback_snapshot do
-    %Snapshot{phase: :welcome, agent_name: "Jido", owner_registered?: false}
-  end
 
   defp finding_groups(findings, models) do
     [:provider, :local_model_server, :harness]

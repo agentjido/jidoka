@@ -8,8 +8,9 @@ normal public API for that namespace.
 
 Foundation boundaries do not depend on product contexts:
 
-- `Authentication`, `Capabilities`, `Mailer`, `Repo`, and `Vault` have no
-  Jidoka context dependencies.
+- `Capabilities`, `Mailer`, `Repo`, and `Vault` have no Jidoka context
+  dependencies.
+- `Authentication` depends on `Vault` for its token signing key.
 - `Storage` can depend on `Repo` and `Vault`.
 
 Platform boundaries have this direction:

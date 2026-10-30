@@ -11,7 +11,7 @@ Registration writes a fixed `owner` account slot. A unique database index makes
 the application single-user even if two registration requests run at the same
 time.
 
-One global onboarding record gates the product. Before setup completes, Jidoka
+The global `onboarding.completed` setting gates the product. Before setup completes, Jidoka
 allows only onboarding, registration, sign-in, sign-out, authentication
 callbacks, required static assets, and development diagnostics. Protected
 LiveViews redirect to `/onboarding`. MCP returns `setup_required` and does not
@@ -48,9 +48,9 @@ revoked tokens all receive the same HTTP 401 response. The MCP handler receives
 the authenticated `Jidoka.Accounts.Scope`. It still publishes only catalog
 list, search, and detail tools.
 
-The token signing key is derived from the Phoenix `SECRET_KEY_BASE` with a
-separate HMAC context. Desktop already generates this secret in its private
-data directory. A hosted release must supply it through its normal secret
+The token signing key is derived from the Jidoka vault root key with a separate
+HMAC context. Desktop receives this root key from its menu application. A
+hosted release must supply `JIDOKA_VAULT_KEY` through its normal secret
 configuration.
 
 ## Planned separation

@@ -2,7 +2,10 @@ defmodule Jidoka.Vault do
   use Boundary, deps: []
 
   @moduledoc """
-  Encrypts application secrets without depending on a storage implementation.
+  Protects application secrets without depending on a storage implementation.
+
+  The vault encrypts stored credentials and derives purpose-specific keys from
+  its root key. A fixed context keeps each derived key separate.
 
   Version 1 ciphertext uses the historical `jidoka/provider-credential/v1`
   authenticated-data label. Keep this label for version 1 so existing
@@ -20,7 +23,10 @@ defmodule Jidoka.Vault do
   @tag_bytes 16
   @version 1
   @key_filename ".credential_vault_key"
+  @authentication_tokens_context "jidoka/authentication/tokens/v1"
   @storage_target Application.compile_env!(:jidoka, :storage).target
+
+  @type key_purpose :: :authentication_tokens
 
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts \\ []) do
@@ -45,6 +51,12 @@ defmodule Jidoka.Vault do
       {:error, :unsupported_ciphertext} ->
         raise ArgumentError, "unsupported credential ciphertext"
     end
+  end
+
+  @doc "Derives a stable, purpose-specific key from the vault root key."
+  @spec derive_key!(key_purpose()) :: binary()
+  def derive_key!(:authentication_tokens) do
+    GenServer.call(__MODULE__, {:derive_key, :authentication_tokens})
   end
 
   @doc false
@@ -110,6 +122,11 @@ defmodule Jidoka.Vault do
 
   def handle_call({:decrypt, _ciphertext}, _from, key) do
     {:reply, {:error, :unsupported_ciphertext}, key}
+  end
+
+  def handle_call({:derive_key, :authentication_tokens}, _from, key) do
+    derived = :crypto.mac(:hmac, :sha256, key, @authentication_tokens_context)
+    {:reply, derived, key}
   end
 
   defp load_key(opts) do

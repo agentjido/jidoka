@@ -1,11 +1,12 @@
 defmodule JidokaWeb.IngressController do
   use JidokaWeb, :controller
 
-  alias Jidoka.Ingress
+  alias Jidoka.{Ingress, Onboarding}
 
   @doc false
   def create(conn, %{"agent_id" => agent_id} = params) do
-    with {:ok, token} <- bearer_token(conn),
+    with :allow <- Onboarding.access(:protected),
+         {:ok, token} <- bearer_token(conn),
          :ok <- Ingress.authenticate(agent_id, token),
          {:ok, {result, item}} <- Ingress.put(agent_id, signal_params(params)) do
       status = if result == :created, do: :accepted, else: :ok
@@ -24,6 +25,12 @@ defmodule JidokaWeb.IngressController do
         }
       })
     else
+      {:deny, :setup_required} ->
+        error(conn, :service_unavailable, "setup_required")
+
+      {:deny, _reason} ->
+        error(conn, :forbidden, "access_denied")
+
       {:error, :missing_inbox_token} ->
         error(conn, :unauthorized, "missing_inbox_token")
 

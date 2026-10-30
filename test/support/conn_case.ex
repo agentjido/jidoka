@@ -95,7 +95,9 @@ defmodule JidokaWeb.ConnCase do
              available_models: fn _opts -> [model] end,
              probe: fn ^model -> :ok end
            ),
-         {:ok, _snapshot} <- Jidoka.Onboarding.complete() do
+         {:ok, _agent} <- Jidoka.Onboarding.provision_agent(),
+         :ok <- Jidoka.Settings.put("onboarding.completed", true),
+         {:ok, _guide} <- Jidoka.Onboarding.guide() do
       :ok
     end
   end
