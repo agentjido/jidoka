@@ -1,4 +1,7 @@
 defmodule Jidoka.Ingress do
+  use Boundary,
+    deps: [Jidoka.{Agents, Repo, Storage}]
+
   @moduledoc """
   Owns one durable Signal buffer for each Agent.
 

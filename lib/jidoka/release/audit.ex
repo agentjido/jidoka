@@ -6,7 +6,7 @@ defmodule Jidoka.Release.Audit do
   database credentials, or checkpoint bytes.
   """
 
-  alias Jidoka.Agents.{Store, StoredAgent}
+  alias Jidoka.Agents
   alias Jidoka.Release.Schema
 
   @doc "Reads the selected database and returns a redacted evidence manifest."
@@ -14,7 +14,7 @@ defmodule Jidoka.Release.Audit do
   def run do
     repo = Jidoka.Storage.Database.repo()
 
-    with {:ok, snapshot} <- Store.audit_snapshot(),
+    with {:ok, snapshot} <- Agents.audit_snapshot(),
          :ok <- event_continuity(snapshot.events),
          {:ok, versions} <- migration_versions(repo),
          {:ok, catalog} <-
@@ -32,9 +32,9 @@ defmodule Jidoka.Release.Audit do
          checkpoint_count: length(checkpoints),
          event_continuity: true,
          schema_fingerprint: digest(schema_value(versions, snapshot.schema, catalog)),
-         agent_digest: digest(Enum.map(snapshot.agents, &StoredAgent.canonical/1)),
+         agent_digest: digest(Enum.map(snapshot.agents, & &1.canonical)),
          event_digest: digest(snapshot.events),
-         replay_digest: digest(Enum.map(snapshot.replayed, &StoredAgent.canonical/1)),
+         replay_digest: digest(snapshot.replayed),
          checkpoint_digest: digest(Enum.map(checkpoints, &checkpoint_value/1)),
          audited_at: DateTime.utc_now() |> DateTime.to_iso8601()
        }}

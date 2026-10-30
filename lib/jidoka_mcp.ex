@@ -1,4 +1,8 @@
 defmodule JidokaMCP do
+  use Boundary,
+    deps: [Jidoka],
+    exports: [Plug.BearerAuth, Supervisor]
+
   @moduledoc """
   The user-scoped MCP API for Jidoka.
 

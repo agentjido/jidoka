@@ -1,4 +1,7 @@
 defmodule Jidoka.Settings do
+  use Boundary,
+    deps: [Jidoka.{Repo, Storage}]
+
   @moduledoc """
   Durable system and user settings.
 
@@ -7,7 +10,6 @@ defmodule Jidoka.Settings do
   do not belong in this store.
   """
 
-  alias Jidoka.Accounts.Scope
   alias Jidoka.Settings.{Setting, Store}
 
   @system_scope_id "global"
@@ -26,30 +28,31 @@ defmodule Jidoka.Settings do
           | :setting_not_found
           | :settings_storage_error
 
-  @doc "Stores one user setting from an authenticated request scope."
-  @spec put_for_user(Scope.t(), String.t(), term(), keyword()) :: :ok | {:error, error()}
-  def put_for_user(%Scope{user: %{id: user_id}}, key, value, opts \\ []) do
+  @doc "Stores one user setting for a stable user ID."
+  @spec put_for_user(String.t(), String.t(), term(), keyword()) :: :ok | {:error, error()}
+  def put_for_user(user_id, key, value, opts \\ []) when is_binary(user_id) do
     put(key, value, Keyword.put(opts, :scope, {:user, user_id}))
   end
 
-  @doc "Returns one user setting from an authenticated request scope."
-  @spec get_for_user(Scope.t(), String.t()) :: {:ok, term()} | {:error, error()}
-  def get_for_user(%Scope{user: %{id: user_id}}, key), do: get(key, scope: {:user, user_id})
+  @doc "Returns one user setting for a stable user ID."
+  @spec get_for_user(String.t(), String.t()) :: {:ok, term()} | {:error, error()}
+  def get_for_user(user_id, key) when is_binary(user_id),
+    do: get(key, scope: {:user, user_id})
 
   @doc "Resolves a user override before the system value."
-  @spec resolve_for_user(Scope.t(), String.t(), keyword()) ::
+  @spec resolve_for_user(String.t(), String.t(), keyword()) ::
           {:ok, term()} | {:error, error()}
-  def resolve_for_user(%Scope{user: %{id: user_id}}, key, opts \\ []) do
+  def resolve_for_user(user_id, key, opts \\ []) when is_binary(user_id) do
     resolve(key, Keyword.put(opts, :user_id, user_id))
   end
 
-  @doc "Lists user settings from an authenticated request scope."
-  @spec list_for_user(Scope.t()) :: {:ok, map()} | {:error, error()}
-  def list_for_user(%Scope{user: %{id: user_id}}), do: list(scope: {:user, user_id})
+  @doc "Lists user settings for a stable user ID."
+  @spec list_for_user(String.t()) :: {:ok, map()} | {:error, error()}
+  def list_for_user(user_id) when is_binary(user_id), do: list(scope: {:user, user_id})
 
-  @doc "Deletes one user setting from an authenticated request scope."
-  @spec delete_for_user(Scope.t(), String.t()) :: :ok | {:error, error()}
-  def delete_for_user(%Scope{user: %{id: user_id}}, key),
+  @doc "Deletes one user setting for a stable user ID."
+  @spec delete_for_user(String.t(), String.t()) :: :ok | {:error, error()}
+  def delete_for_user(user_id, key) when is_binary(user_id),
     do: delete(key, scope: {:user, user_id})
 
   @doc "Stores one JSON-compatible value under a canonical string key."

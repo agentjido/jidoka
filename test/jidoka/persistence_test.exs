@@ -2,7 +2,7 @@ defmodule Jidoka.PersistenceTest do
   use Jidoka.StorageCase, async: false
 
   alias Jido.Persistence.Store
-  alias Jidoka.Agents.{Lowerer, StoredAgent}
+  alias Jidoka.Agents.{DerivedAgent, Lowerer, StoredAgent}
   alias Jidoka.Runtime
   alias JidokaTest.AgentDocuments
 
@@ -35,7 +35,8 @@ defmodule Jidoka.PersistenceTest do
   test "an Agent pool checkpoint is durable" do
     {:ok, lowered} = Lowerer.lower(AgentDocuments.counter("counter", "Counter"))
     stored = StoredAgent.from_document(lowered.document, :lazy, DateTime.utc_now())
-    {:ok, agent} = Lowerer.lower(%{stored | enabled: true})
+    {:ok, derived} = Lowerer.lower(%{stored | enabled: true})
+    {:ok, agent} = DerivedAgent.runtime_input(derived)
 
     signal = Jido.Signal.new!("counter.increment", %{"amount" => 2}, source: "/test")
 

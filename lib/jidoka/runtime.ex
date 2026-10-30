@@ -1,14 +1,18 @@
 defmodule Jidoka.Runtime do
+  use Boundary,
+    deps: [Jidoka.Jido],
+    exports: [AgentInput]
+
   @moduledoc """
   Owns Jidoka Agent pool lifecycle, calls, and live inspection.
 
   The selected `Jido` instance supplies one DynamicSupervisor and one unique
   Registry. This module is a stateless product boundary over that pool. It
-  accepts only derived Agent values and does not read Agent persistence.
+  accepts only Runtime-owned Agent inputs and does not read Agent persistence.
   """
 
   alias Jido.{Agent, Persistence, Signal}
-  alias Jidoka.Agents.DerivedAgent
+  alias Jidoka.Runtime.AgentInput
 
   @default_timeout 60_000
 
@@ -21,7 +25,7 @@ defmodule Jidoka.Runtime do
         }
 
   @doc "Reconciles one complete set of enabled Agents with the Agent pool."
-  @spec reconcile([DerivedAgent.t()], keyword()) :: :ok | {:error, term()}
+  @spec reconcile([AgentInput.t()], keyword()) :: :ok | {:error, term()}
   def reconcile(agents, opts \\ []) do
     with {:ok, agents} <- validate_agent_set(agents),
          {:ok, config} <- config(opts),
@@ -31,18 +35,18 @@ defmodule Jidoka.Runtime do
   end
 
   @doc "Returns current process, state, and persistence data for one Agent."
-  @spec observe(DerivedAgent.t(), keyword()) :: observation() | {:error, term()}
+  @spec observe(AgentInput.t(), keyword()) :: observation() | {:error, term()}
   def observe(agent, opts) do
-    with :ok <- DerivedAgent.validate(agent),
+    with :ok <- AgentInput.validate(agent),
          {:ok, config} <- config(opts) do
       observe_valid(agent, config)
     end
   end
 
   @doc "Starts or restores one enabled Agent, then calls it through its stable Agent Ref."
-  @spec call(DerivedAgent.t(), Signal.t(), keyword()) :: term()
+  @spec call(AgentInput.t(), Signal.t(), keyword()) :: term()
   def call(agent, signal, opts) do
-    with :ok <- DerivedAgent.validate(agent),
+    with :ok <- AgentInput.validate(agent),
          :ok <- enabled_for_call(agent),
          :ok <- trusted_signal(signal),
          {:ok, config} <- config(opts),
@@ -52,9 +56,9 @@ defmodule Jidoka.Runtime do
   end
 
   @doc "Calls one enabled Agent only if its exact definition is already live."
-  @spec dispatch(DerivedAgent.t(), Signal.t(), keyword()) :: term()
+  @spec dispatch(AgentInput.t(), Signal.t(), keyword()) :: term()
   def dispatch(agent, signal, opts) do
-    with :ok <- DerivedAgent.validate(agent),
+    with :ok <- AgentInput.validate(agent),
          :ok <- enabled_for_call(agent),
          :ok <- trusted_signal(signal),
          {:ok, config} <- config(opts),
@@ -64,9 +68,9 @@ defmodule Jidoka.Runtime do
   end
 
   @doc "Starts or restores one enabled Agent without sending work to it."
-  @spec materialize(DerivedAgent.t(), keyword()) :: :ok | {:error, term()}
+  @spec materialize(AgentInput.t(), keyword()) :: :ok | {:error, term()}
   def materialize(agent, opts) do
-    with :ok <- DerivedAgent.validate(agent),
+    with :ok <- AgentInput.validate(agent),
          :ok <- enabled_for_lifecycle(agent),
          {:ok, config} <- config(opts),
          {:ok, ref} <- agent_ref(agent.id, config),
@@ -76,9 +80,9 @@ defmodule Jidoka.Runtime do
   end
 
   @doc "Persists and stops one enabled Agent."
-  @spec hibernate(DerivedAgent.t(), keyword()) :: :ok | {:error, term()}
+  @spec hibernate(AgentInput.t(), keyword()) :: :ok | {:error, term()}
   def hibernate(agent, opts) do
-    with :ok <- DerivedAgent.validate(agent),
+    with :ok <- AgentInput.validate(agent),
          :ok <- enabled_for_lifecycle(agent),
          {:ok, config} <- config(opts),
          {:ok, ref} <- agent_ref(agent.id, config),
@@ -87,9 +91,9 @@ defmodule Jidoka.Runtime do
   end
 
   @doc "Starts or restores one enabled Agent."
-  @spec thaw(DerivedAgent.t(), keyword()) :: :ok | {:error, term()}
+  @spec thaw(AgentInput.t(), keyword()) :: :ok | {:error, term()}
   def thaw(agent, opts) do
-    with :ok <- DerivedAgent.validate(agent),
+    with :ok <- AgentInput.validate(agent),
          :ok <- enabled_for_lifecycle(agent),
          {:ok, config} <- config(opts),
          {:ok, ref} <- agent_ref(agent.id, config),
@@ -98,14 +102,14 @@ defmodule Jidoka.Runtime do
 
   @doc "Validates or resets one inactive Agent checkpoint for a candidate definition."
   @spec prepare_definition(
-          DerivedAgent.t(),
-          DerivedAgent.t(),
+          AgentInput.t(),
+          AgentInput.t(),
           :preserve | :reset,
           keyword()
         ) :: :ok | {:error, term()}
   def prepare_definition(source, candidate, policy, opts) do
-    with :ok <- DerivedAgent.validate(source),
-         :ok <- DerivedAgent.validate(candidate),
+    with :ok <- AgentInput.validate(source),
+         :ok <- AgentInput.validate(candidate),
          :ok <- definition_identity(source, candidate),
          :ok <- definition_policy(policy),
          {:ok, config} <- config(opts),
@@ -144,7 +148,7 @@ defmodule Jidoka.Runtime do
 
   defp validate_all_agents(agents) do
     Enum.reduce_while(agents, :ok, fn agent, :ok ->
-      case DerivedAgent.validate(agent) do
+      case AgentInput.validate(agent) do
         :ok -> {:cont, :ok}
         {:error, _reason} = error -> {:halt, error}
       end
@@ -253,10 +257,10 @@ defmodule Jidoka.Runtime do
 
   defp start_eager(agents, config) do
     Enum.reduce_while(agents, :ok, fn
-      %DerivedAgent{activation: :lazy}, :ok ->
+      %AgentInput{activation: :lazy}, :ok ->
         {:cont, :ok}
 
-      %DerivedAgent{} = agent, :ok ->
+      %AgentInput{} = agent, :ok ->
         result =
           with :ok <- run_step(config, :before_agent_start, agent.id),
                {:ok, ref} <- agent_ref(agent.id, config),
@@ -270,7 +274,7 @@ defmodule Jidoka.Runtime do
     end)
   end
 
-  defp observe_valid(%DerivedAgent{enabled: false} = agent, config) do
+  defp observe_valid(%AgentInput{enabled: false} = agent, config) do
     with {:ok, ref} <- agent_ref(agent.id, config) do
       case resolve(ref, config) do
         {:ok, _pid} -> observe_running(agent, ref, config)
@@ -282,7 +286,7 @@ defmodule Jidoka.Runtime do
     end
   end
 
-  defp observe_valid(%DerivedAgent{} = agent, config) do
+  defp observe_valid(%AgentInput{} = agent, config) do
     with {:ok, ref} <- agent_ref(agent.id, config) do
       case resolve(ref, config) do
         {:ok, _pid} ->
@@ -645,16 +649,16 @@ defmodule Jidoka.Runtime do
     runtime_value(config, fn _timeout -> config.jido.resolve_agent(ref) end)
   end
 
-  defp enabled_for_call(%DerivedAgent{enabled: true}), do: :ok
-  defp enabled_for_call(%DerivedAgent{id: id}), do: {:error, {:agent_pending, id}}
+  defp enabled_for_call(%AgentInput{enabled: true}), do: :ok
+  defp enabled_for_call(%AgentInput{id: id}), do: {:error, {:agent_pending, id}}
 
-  defp enabled_for_lifecycle(%DerivedAgent{enabled: true}), do: :ok
-  defp enabled_for_lifecycle(%DerivedAgent{}), do: {:error, :agent_must_be_enabled}
+  defp enabled_for_lifecycle(%AgentInput{enabled: true}), do: :ok
+  defp enabled_for_lifecycle(%AgentInput{}), do: {:error, :agent_must_be_enabled}
 
   defp trusted_signal(%Signal{}), do: :ok
   defp trusted_signal(_signal), do: unavailable(:invalid_signal)
 
-  defp definition_identity(%DerivedAgent{id: id}, %DerivedAgent{id: id}), do: :ok
+  defp definition_identity(%AgentInput{id: id}, %AgentInput{id: id}), do: :ok
   defp definition_identity(_source, _candidate), do: {:error, :agent_identity_mismatch}
 
   defp definition_policy(policy) when policy in [:preserve, :reset], do: :ok

@@ -1,4 +1,6 @@
 defmodule Jidoka.Analytics do
+  use Boundary, deps: [Jidoka.Settings]
+
   @moduledoc """
   Reports consented, schema-controlled product events.
 

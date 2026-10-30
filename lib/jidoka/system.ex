@@ -1,4 +1,7 @@
 defmodule Jidoka.System do
+  use Boundary,
+    deps: [Jidoka.{Release, Runtime}]
+
   @moduledoc """
   Builds the read-only System health view for application entry points.
 
@@ -6,12 +9,12 @@ defmodule Jidoka.System do
   does not expose Agent documents, checkpoint bytes, or datastore records.
   """
 
-  alias Jidoka.Release.Audit
+  alias Jidoka.Release
 
   @doc "Returns Agent pool, storage, event stream, and projection health."
   @spec health() :: map()
   def health do
-    health(Jidoka.Runtime.status([]), Audit.run())
+    health(Jidoka.Runtime.status([]), Release.audit_report())
   end
 
   @doc false

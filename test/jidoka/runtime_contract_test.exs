@@ -2,7 +2,7 @@ defmodule Jidoka.RuntimeContractTest do
   use ExUnit.Case, async: false
 
   alias Jido.Signal
-  alias Jidoka.Agents.{Lowerer, StoredAgent}
+  alias Jidoka.Agents.{DerivedAgent, Lowerer, StoredAgent}
   alias Jidoka.Runtime
   alias JidokaTest.ScriptedJido
 
@@ -328,7 +328,8 @@ defmodule Jidoka.RuntimeContractTest do
     {:ok, lowered} = Lowerer.lower(document)
     stored = StoredAgent.from_document(lowered.document, activation, DateTime.utc_now())
     {:ok, derived} = Lowerer.lower(%{stored | enabled: enabled})
-    derived
+    {:ok, runtime_input} = DerivedAgent.runtime_input(derived)
+    runtime_input
   end
 
   defp live_agent(agent) do

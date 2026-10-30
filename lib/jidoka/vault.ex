@@ -1,5 +1,14 @@
 defmodule Jidoka.Vault do
-  @moduledoc false
+  use Boundary, deps: []
+
+  @moduledoc """
+  Encrypts application secrets without depending on a storage implementation.
+
+  Version 1 ciphertext uses the historical `jidoka/provider-credential/v1`
+  authenticated-data label. Keep this label for version 1 so existing
+  ciphertext stays readable. A future neutral label needs a new ciphertext
+  version and a compatible decrypt path.
+  """
 
   use GenServer
 
@@ -11,6 +20,7 @@ defmodule Jidoka.Vault do
   @tag_bytes 16
   @version 1
   @key_filename ".credential_vault_key"
+  @storage_target Application.compile_env!(:jidoka, :storage).target
 
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts \\ []) do
@@ -104,7 +114,7 @@ defmodule Jidoka.Vault do
 
   defp load_key(opts) do
     with :missing <- key_from_config(opts) do
-      case Keyword.get(opts, :target, Jidoka.Storage.Profile.target()) do
+      case Keyword.get(opts, :target, @storage_target) do
         :desktop -> load_desktop_key(opts)
         :server -> {:error, :jidoka_vault_key_missing}
       end

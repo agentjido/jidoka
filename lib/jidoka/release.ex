@@ -1,7 +1,18 @@
 defmodule Jidoka.Release do
+  use Boundary,
+    deps: [Jidoka.{Agents, Storage}]
+
   @moduledoc "Commands that run from a packaged Jidoka release without Mix."
 
   alias Jidoka.Release.{Audit, Backup, Migrator}
+
+  @doc "Checks that the selected schema is current."
+  @spec check_schema(keyword()) :: :ok | {:error, term()}
+  def check_schema(opts \\ []), do: Migrator.schema_check(opts)
+
+  @doc "Returns a redacted, read-only storage audit."
+  @spec audit_report() :: {:ok, map()} | {:error, term()}
+  def audit_report, do: Audit.run()
 
   @doc "Runs the selected migration set."
   def migrate do

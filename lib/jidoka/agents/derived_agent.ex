@@ -9,6 +9,7 @@ defmodule Jidoka.Agents.DerivedAgent do
 
   alias Jido.Agent
   alias Jidoka.Capabilities
+  alias Jidoka.Runtime.AgentInput
 
   @enforce_keys [
     :id,
@@ -54,6 +55,14 @@ defmodule Jidoka.Agents.DerivedAgent do
   end
 
   def validate(_value), do: invalid(:expected_derived_agent)
+
+  @doc false
+  @spec runtime_input(t()) :: {:ok, AgentInput.t()} | {:error, term()}
+  def runtime_input(%__MODULE__{} = agent) do
+    with :ok <- validate(agent) do
+      AgentInput.new(agent.id, agent.jido_definition, agent.enabled, agent.activation)
+    end
+  end
 
   defp validate_document(document) when is_map(document) and not is_struct(document) do
     valid_shape? =

@@ -1,4 +1,8 @@
 defmodule Jidoka.Storage do
+  use Boundary,
+    deps: [Jidoka.{Repo, Vault}],
+    exports: [Checkpoints, Credentials, Database, Database.Resource, Filesystems, Profile, S3]
+
   @moduledoc """
   Coordinates Jidoka durable storage without hiding each data shape.
 

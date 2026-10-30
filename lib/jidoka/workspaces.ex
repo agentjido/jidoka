@@ -1,4 +1,8 @@
 defmodule Jidoka.Workspaces do
+  use Boundary,
+    deps: [Jidoka.Storage],
+    exports: [Handle]
+
   @moduledoc """
   Owns the Jidoka integration with Jido Workspace.
 

@@ -3,7 +3,7 @@ defmodule Jidoka.AgentsTest do
 
   alias Jidoka.Agents
   alias Jidoka.Runtime
-  alias Jidoka.Agents.{Agent, AgentEvent, Lowerer, Store, StoredAgent}
+  alias Jidoka.Agents.{Agent, AgentEvent, DerivedAgent, Lowerer, Store, StoredAgent}
   alias JidokaTest.{AgentDocuments, AshData}
 
   test "create returns the final nested view and does not change Runtime" do
@@ -984,8 +984,9 @@ defmodule Jidoka.AgentsTest do
   defp enabled_agent(document, activation) do
     {:ok, lowered} = Lowerer.lower(document, activation: activation)
     stored = StoredAgent.from_document(lowered.document, activation, DateTime.utc_now())
-    {:ok, agent} = Lowerer.lower(%{stored | enabled: true})
-    agent
+    {:ok, derived} = Lowerer.lower(%{stored | enabled: true})
+    {:ok, runtime_input} = DerivedAgent.runtime_input(derived)
+    runtime_input
   end
 
   defp assert_agent_shape(agent) do

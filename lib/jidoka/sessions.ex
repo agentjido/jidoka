@@ -1,4 +1,8 @@
 defmodule Jidoka.Sessions do
+  use Boundary,
+    deps: [Jidoka.{Agents, Repo, Storage}],
+    exports: [Session]
+
   @moduledoc """
   Owns durable AI Sessions and ordered Messages.
 
@@ -41,6 +45,10 @@ defmodule Jidoka.Sessions do
   @doc "Closes one durable Session. A closed Session cannot accept Messages."
   @spec close(String.t()) :: {:ok, session_view()} | {:error, term()}
   def close(session_id), do: Store.close(session_id)
+
+  @doc "Converts portable Session entries to the new messages in order."
+  @spec message_delta([term()]) :: {:ok, [map()]} | {:error, term()}
+  def message_delta(entries), do: ThreadCodec.message_delta(entries)
 
   @doc "Runs one AI request with the selected Session and stores its new Messages."
   @spec send_message(String.t(), String.t(), keyword()) :: term() | {:error, term()}

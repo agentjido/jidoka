@@ -707,6 +707,18 @@ defmodule Jidoka.Agents.Store do
     Ash.create(changeset, domain: Domain, authorize?: false)
   end
 
+  defp replace_replayed_agent(resource, %StoredAgent{} = agent) do
+    attrs = StoredAgent.canonical(agent)
+
+    changeset =
+      resource
+      |> Ash.Changeset.for_update(:update, Map.drop(attrs, [:id, :inserted_at, :updated_at]))
+      |> Ash.Changeset.force_change_attribute(:inserted_at, agent.inserted_at)
+      |> Ash.Changeset.force_change_attribute(:updated_at, agent.updated_at)
+
+    Ash.update(changeset, domain: Domain, authorize?: false)
+  end
+
   defp update_agent(agent, attrs) do
     agent
     |> Ash.Changeset.for_update(:update, attrs)
@@ -997,9 +1009,12 @@ defmodule Jidoka.Agents.Store do
 
   defp replace_projection(agents, opts) do
     with {:ok, current} <- Ash.read(Agent, domain: Domain, authorize?: false),
-         :ok <- destroy_agents(current),
+         current_by_id = Map.new(current, &{&1.id, &1}),
+         desired_ids = MapSet.new(agents, & &1.id),
+         stale = Enum.reject(current, &MapSet.member?(desired_ids, &1.id)),
+         :ok <- destroy_agents(stale),
          :ok <- run_step(opts, :after_projection_delete),
-         :ok <- insert_agents(agents),
+         :ok <- replace_agents(agents, current_by_id),
          :ok <- run_step(opts, :after_projection) do
       :ok
     end
@@ -1014,9 +1029,15 @@ defmodule Jidoka.Agents.Store do
     end)
   end
 
-  defp insert_agents(agents) do
+  defp replace_agents(agents, current_by_id) do
     Enum.reduce_while(agents, :ok, fn agent, :ok ->
-      case create_replayed_agent(agent) do
+      result =
+        case Map.get(current_by_id, agent.id) do
+          nil -> create_replayed_agent(agent)
+          resource -> replace_replayed_agent(resource, agent)
+        end
+
+      case result do
         {:ok, _resource} -> {:cont, :ok}
         {:error, _reason} = error -> {:halt, error}
       end

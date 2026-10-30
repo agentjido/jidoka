@@ -2,7 +2,6 @@ defmodule Jidoka.SettingsTest do
   use Jidoka.StorageCase, async: false
 
   alias Jidoka.Settings
-  alias Jidoka.Accounts.{Scope, User}
   alias Jidoka.Inference
   alias Jidoka.Inference.{Configuration, Selection}
   alias Jidoka.Settings.{Domain, Setting, Store}
@@ -35,16 +34,14 @@ defmodule Jidoka.SettingsTest do
     assert {:ok, "system"} = Settings.resolve("appearance.theme")
   end
 
-  test "accepts an authenticated scope for user settings" do
-    scope = %Scope{user: struct(User, id: "user-1"), profile: :desktop}
-
+  test "accepts a stable user ID for user settings" do
     assert :ok = Settings.put("appearance.theme", "system")
-    assert :ok = Settings.put_for_user(scope, "appearance.theme", "dark")
-    assert {:ok, "dark"} = Settings.get_for_user(scope, "appearance.theme")
-    assert {:ok, "dark"} = Settings.resolve_for_user(scope, "appearance.theme")
-    assert {:ok, %{"appearance.theme" => "dark"}} = Settings.list_for_user(scope)
-    assert :ok = Settings.delete_for_user(scope, "appearance.theme")
-    assert {:ok, "system"} = Settings.resolve_for_user(scope, "appearance.theme")
+    assert :ok = Settings.put_for_user("user-1", "appearance.theme", "dark")
+    assert {:ok, "dark"} = Settings.get_for_user("user-1", "appearance.theme")
+    assert {:ok, "dark"} = Settings.resolve_for_user("user-1", "appearance.theme")
+    assert {:ok, %{"appearance.theme" => "dark"}} = Settings.list_for_user("user-1")
+    assert :ok = Settings.delete_for_user("user-1", "appearance.theme")
+    assert {:ok, "system"} = Settings.resolve_for_user("user-1", "appearance.theme")
   end
 
   test "upserts one scope and key without creating duplicate records" do

@@ -3,7 +3,11 @@ defmodule Jidoka.Repo.Sqlite.Migrations.CreateJidokaIngress do
 
   def up do
     create table(:jidoka_ingress_inboxes, primary_key: false) do
-      add :agent_id, :varchar, size: 255, null: false, primary_key: true
+      add :agent_id,
+          references(:jidoka_agents, type: :varchar, on_delete: :delete_all),
+          size: 255,
+          null: false,
+          primary_key: true
 
       add :status, :varchar,
         size: 255,

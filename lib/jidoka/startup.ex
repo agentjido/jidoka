@@ -1,4 +1,7 @@
 defmodule Jidoka.Startup do
+  use Boundary,
+    deps: [Jidoka.{Accounts, Agents, Inference, Release, Storage}]
+
   @moduledoc """
   Runs the synchronous application startup gate.
 
@@ -28,7 +31,7 @@ defmodule Jidoka.Startup do
   @doc "Runs schema, storage, credential, development owner, and Agent checks in order."
   @spec run(keyword()) :: :ok | {:error, term()}
   def run(opts \\ []) do
-    schema_check = Keyword.get(opts, :schema_check, &Jidoka.Release.Migrator.schema_check/0)
+    schema_check = Keyword.get(opts, :schema_check, &Jidoka.Release.check_schema/0)
 
     storage_credentials =
       Keyword.get(opts, :storage_credentials, &Jidoka.Storage.Credentials.sync/0)
@@ -37,7 +40,7 @@ defmodule Jidoka.Startup do
     credential_sync = Keyword.get(opts, :credential_sync, &Jidoka.Inference.sync_credentials/0)
 
     development_seed =
-      Keyword.get(opts, :development_seed, &Jidoka.Accounts.DevelopmentSeed.load/0)
+      Keyword.get(opts, :development_seed, &Jidoka.Accounts.load_development_seed/0)
 
     agent_reconcile = Keyword.get(opts, :runtime_reconcile, &Jidoka.Agents.reconcile/0)
 

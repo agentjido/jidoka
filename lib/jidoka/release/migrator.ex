@@ -6,8 +6,8 @@ defmodule Jidoka.Release.Migrator do
   before it changes an existing schema.
   """
 
+  alias Jidoka.Agents
   alias Jidoka.Release.{Backup, Schema}
-  alias Jidoka.Agents.Store
 
   @agent_query "SELECT id, name, description, definition, initial_state, enabled, activation, stream_version, definition_version, definition_status, inserted_at, updated_at FROM jidoka_agents WHERE 1 = 0"
   @required_queries [
@@ -75,7 +75,7 @@ defmodule Jidoka.Release.Migrator do
 
     query = Keyword.get(opts, :query, &Ecto.Adapters.SQL.query/3)
 
-    with :ok <- Store.transaction_contract(),
+    with :ok <- Agents.storage_contract(),
          :ok <- check_migrations(migrations.()),
          :ok <- check_queries(repo, query),
          :ok <- Schema.check(repo, query, Jidoka.Storage.Profile.target()),

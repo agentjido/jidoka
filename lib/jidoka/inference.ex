@@ -1,4 +1,8 @@
 defmodule Jidoka.Inference do
+  use Boundary,
+    deps: [Jidoka.{Repo, Settings, Storage, Vault}],
+    exports: [Assessment]
+
   @moduledoc """
   The single Jidoka boundary for model discovery and LLM inference.
 

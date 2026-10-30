@@ -38,7 +38,7 @@ defmodule Jidoka.Accounts.User do
     tokens do
       enabled?(true)
       token_resource(Jidoka.Accounts.Token)
-      signing_secret(Jidoka.Authentication.Secrets)
+      signing_secret(Jidoka.Accounts.AuthenticationSecrets)
       store_all_tokens?(true)
       require_token_presence_for_authentication?(true)
     end

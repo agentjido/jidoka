@@ -1,4 +1,6 @@
 defmodule Jidoka.Capabilities do
+  use Boundary, deps: [], exports: [Catalog]
+
   @moduledoc """
   Trusted capabilities that data-defined Agents can use.
 

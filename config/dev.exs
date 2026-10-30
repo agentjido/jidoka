@@ -1,5 +1,9 @@
 import Config
 
+secret_key_base = "7IHHEfObvn5+7KtggMzwMXrYfUkLxThtoc+JHm0i+c1Bn3nkFyaknullYsFvPvWN"
+
+config :jidoka, :authentication_signing_secret, secret_key_base
+
 # For development, we disable any cache and enable
 # debugging and code reloading.
 #
@@ -13,7 +17,7 @@ config :jidoka, JidokaWeb.Endpoint,
   check_origin: false,
   code_reloader: true,
   debug_errors: true,
-  secret_key_base: "7IHHEfObvn5+7KtggMzwMXrYfUkLxThtoc+JHm0i+c1Bn3nkFyaknullYsFvPvWN",
+  secret_key_base: secret_key_base,
   watchers: [
     esbuild: {Esbuild, :install_and_run, [:jidoka, ~w(--sourcemap=inline --watch)]},
     tailwind: {Tailwind, :install_and_run, [:jidoka, ~w(--watch)]}

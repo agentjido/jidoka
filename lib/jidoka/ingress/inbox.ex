@@ -22,7 +22,7 @@ defmodule Jidoka.Ingress.Inbox do
     end
 
     references do
-      # The Agent table is a rebuildable projection.
+      # The checked-in migration owns the cross-boundary cascade rule.
       reference(:agent, ignore?: true)
     end
   end
@@ -40,7 +40,7 @@ defmodule Jidoka.Ingress.Inbox do
     migration_defaults(status: ~s("active"), inserted_at: "nil", updated_at: "nil")
 
     references do
-      # The Agent table is a rebuildable projection.
+      # The checked-in migration owns the cross-boundary cascade rule.
       reference(:agent, ignore?: true)
     end
   end

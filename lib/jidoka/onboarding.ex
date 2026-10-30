@@ -1,4 +1,10 @@
 defmodule Jidoka.Onboarding do
+  use Boundary,
+    deps: [
+      Jidoka.{Accounts, Agents, Authentication, Capabilities, Chat, Inference, Repo, Storage}
+    ],
+    exports: [Access, GuideAgent, ScanResult, Snapshot]
+
   @moduledoc "Durable coordinator for the one global Jidoka onboarding workflow."
 
   alias Jidoka.{Accounts, Inference}

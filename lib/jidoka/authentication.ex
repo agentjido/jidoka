@@ -1,4 +1,6 @@
 defmodule Jidoka.Authentication do
+  use Boundary, deps: []
+
   @moduledoc "Compile-selected authentication profile for Desktop or hosted Jidoka."
 
   @profile Application.compile_env!(:jidoka, :authentication).profile

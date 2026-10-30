@@ -1,4 +1,8 @@
 defmodule Jidoka.Application do
+  use Boundary,
+    top_level?: true,
+    deps: [Jidoka, JidokaMCP, JidokaWeb]
+
   # See https://elixir.hexdocs.pm/Application.html
   # for more information on OTP Applications
   @moduledoc false

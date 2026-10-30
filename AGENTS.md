@@ -47,6 +47,8 @@ This is a web application written using the Phoenix web framework.
 - Tests must prove the public Jidoka API, both storage targets, the three Actor
   views, and the process ownership, identity, readiness, and failure behavior
   of the Agent pool.
+- Follow `docs/architecture/module-boundaries.md` when you add a namespace,
+  export, or cross-context call.
 
 ## Project guidelines
 

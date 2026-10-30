@@ -3,7 +3,10 @@ defmodule Jidoka.Repo.Postgres.Migrations.CreateJidokaIngress do
 
   def up do
     create table(:jidoka_ingress_inboxes, primary_key: false) do
-      add :agent_id, :string, primary_key: true
+      add :agent_id,
+          references(:jidoka_agents, type: :string, on_delete: :delete_all),
+          primary_key: true
+
       add :status, :string, null: false, default: "active"
       add :current_item_id, :string
       add :lease_expires_at, :utc_datetime_usec

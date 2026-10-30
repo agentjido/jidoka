@@ -1,4 +1,8 @@
 defmodule Jidoka.Agents do
+  use Boundary,
+    deps: [Jidoka.{Capabilities, Jido, Repo, Runtime, Storage}],
+    exports: [Agent, ScheduleCoordinator]
+
   @moduledoc """
   Owns durable Agents and joins them to current Runtime observations.
 
@@ -251,8 +255,7 @@ defmodule Jidoka.Agents do
     with :ok <- keyword_options(opts, "Agent archive options") do
       with_runtime_reconciliation(opts, fn ->
         with :ok <- Store.archive(id, command_opts(opts)),
-             :ok <- destroy_agent_schedules(id),
-             :ok <- destroy_agent_inbox(id) do
+             :ok <- destroy_agent_schedules(id) do
           case reconcile_locked(opts) do
             :ok -> :ok
             {:error, reason} -> {:error, {:agent_archived_but_still_materialized, id, reason}}
@@ -275,13 +278,32 @@ defmodule Jidoka.Agents do
   defp reconcile_locked(opts) do
     with {:ok, agents} <- Store.enabled(),
          {:ok, derived} <- derive_enabled(agents),
-         do: Runtime.reconcile(derived, runtime_opts(opts))
+         {:ok, runtime_inputs} <- traverse(derived, &DerivedAgent.runtime_input/1),
+         do: Runtime.reconcile(runtime_inputs, runtime_opts(opts))
   end
 
   @doc "Rebuilds the current Agent projection from Agent events."
   @spec rebuild_projection() ::
           {:ok, %{agents: non_neg_integer(), events: non_neg_integer()}} | {:error, term()}
   def rebuild_projection, do: Store.rebuild()
+
+  @doc false
+  @spec storage_contract() :: :ok | {:error, :agent_storage_error}
+  def storage_contract, do: Store.transaction_contract()
+
+  @doc "Returns the redacted Agent evidence needed by release audit."
+  @spec audit_snapshot() :: {:ok, map()} | {:error, term()}
+  def audit_snapshot do
+    with {:ok, snapshot} <- Store.audit_snapshot() do
+      {:ok,
+       %{
+         agents: Enum.map(snapshot.agents, &audit_agent/1),
+         events: snapshot.events,
+         replayed: Enum.map(snapshot.replayed, &StoredAgent.canonical/1),
+         schema: snapshot.schema
+       }}
+    end
+  end
 
   @doc "Lists stored Agents with fresh derivations and Runtime observations."
   @spec list(keyword()) :: {:ok, [agent_view()]} | {:error, term()}
@@ -309,11 +331,11 @@ defmodule Jidoka.Agents do
   def call(id, signal_type, input, opts)
       when is_binary(id) and is_binary(signal_type) and is_map(input) and is_list(opts) do
     with :ok <- keyword_options(opts, "Agent call options"),
-         {:ok, {derived, signal}} <-
+         {:ok, {runtime_input, signal}} <-
            with_runtime_reconciliation(opts, fn ->
              prepare_call(id, signal_type, input, opts)
            end) do
-      Runtime.dispatch(derived, signal, runtime_opts(opts))
+      Runtime.dispatch(runtime_input, signal, runtime_opts(opts))
     end
   end
 
@@ -326,11 +348,11 @@ defmodule Jidoka.Agents do
 
   def deliver(id, %Signal{} = signal, opts) when is_binary(id) and is_list(opts) do
     with :ok <- keyword_options(opts, "Agent delivery options"),
-         {:ok, {derived, signal}} <-
+         {:ok, {runtime_input, signal}} <-
            with_runtime_reconciliation(opts, fn ->
              prepare_delivery(id, signal, opts)
            end) do
-      Runtime.dispatch(derived, signal, runtime_opts(opts))
+      Runtime.dispatch(runtime_input, signal, runtime_opts(opts))
     end
   end
 
@@ -351,13 +373,6 @@ defmodule Jidoka.Agents do
   end
 
   def agent_status(_id), do: :not_found
-
-  defp destroy_agent_inbox(id) do
-    case Jidoka.Ingress.destroy(id) do
-      :ok -> :ok
-      {:error, reason} -> {:error, {:agent_archived_but_inbox_retained, id, reason}}
-    end
-  end
 
   defp destroy_agent_schedules(id) do
     case Schedules.destroy(id) do
@@ -383,7 +398,8 @@ defmodule Jidoka.Agents do
         with {:ok, agent} <- Store.get(id),
              :ok <- lifecycle_available(agent),
              {:ok, derived} <- Lowerer.lower(agent),
-             :ok <- execute_lifecycle(command, derived, runtime_opts(opts)),
+             {:ok, runtime_input} <- DerivedAgent.runtime_input(derived),
+             :ok <- execute_lifecycle(command, runtime_input, runtime_opts(opts)),
              do: get(id, opts)
       end)
     end
@@ -393,8 +409,9 @@ defmodule Jidoka.Agents do
     with {:ok, %StoredAgent{definition_status: :ready, enabled: true} = agent} <- Store.get(id),
          {:ok, derived} <- Lowerer.lower(agent),
          {:ok, signal} <- call_signal(derived, StoredAgent.document(agent), signal_type, input),
-         :ok <- Runtime.materialize(derived, runtime_opts(opts)) do
-      {:ok, {derived, signal}}
+         {:ok, runtime_input} <- DerivedAgent.runtime_input(derived),
+         :ok <- Runtime.materialize(runtime_input, runtime_opts(opts)) do
+      {:ok, {runtime_input, signal}}
     else
       {:ok, %StoredAgent{definition_status: :reset_pending}} ->
         {:error, :agent_definition_pending}
@@ -411,8 +428,9 @@ defmodule Jidoka.Agents do
     with {:ok, %StoredAgent{definition_status: :ready, enabled: true} = agent} <- Store.get(id),
          {:ok, derived} <- Lowerer.lower(agent),
          {:ok, signal} <- delivery_signal(derived, StoredAgent.document(agent), signal),
-         :ok <- Runtime.materialize(derived, runtime_opts(opts)) do
-      {:ok, {derived, signal}}
+         {:ok, runtime_input} <- DerivedAgent.runtime_input(derived),
+         :ok <- Runtime.materialize(runtime_input, runtime_opts(opts)) do
+      {:ok, {runtime_input, signal}}
     else
       {:ok, %StoredAgent{definition_status: :reset_pending}} ->
         {:error, :agent_definition_pending}
@@ -501,7 +519,7 @@ defmodule Jidoka.Agents do
 
         state_policy == :preserve ->
           with {:ok, source} <- Lowerer.lower(current),
-               :ok <- Runtime.prepare_definition(source, candidate, :preserve, runtime_opts(opts)),
+               :ok <- prepare_runtime_definition(source, candidate, :preserve, opts),
                {:ok, agent} <-
                  Store.revise(candidate, revision_opts(opts, :preserve)) do
             view(agent, opts)
@@ -554,7 +572,7 @@ defmodule Jidoka.Agents do
 
         state_policy == :preserve ->
           with {:ok, source} <- Lowerer.lower(current),
-               :ok <- Runtime.prepare_definition(source, restored, :preserve, runtime_opts(opts)),
+               :ok <- prepare_runtime_definition(source, restored, :preserve, opts),
                {:ok, agent} <-
                  Store.restore(
                    restored.id,
@@ -581,7 +599,7 @@ defmodule Jidoka.Agents do
   end
 
   defp complete_reset(source, candidate, pending, opts) do
-    with :ok <- Runtime.prepare_definition(source, candidate, :reset, runtime_opts(opts)),
+    with :ok <- prepare_runtime_definition(source, candidate, :reset, opts),
          :ok <-
            ScheduleDispatcher.reconcile_definition(
              candidate,
@@ -679,19 +697,18 @@ defmodule Jidoka.Agents do
   end
 
   defp observe(%DerivedAgent{} = derived, opts) do
-    case Runtime.observe(derived, runtime_opts(opts)) do
-      observation when is_map(observation) ->
-        observation
-
-      {:error, reason} ->
-        %{
-          lifecycle: :unavailable,
-          materialized: false,
-          running: false,
-          state: nil,
-          error: reason
-        }
+    with {:ok, runtime_input} <- DerivedAgent.runtime_input(derived) do
+      case Runtime.observe(runtime_input, runtime_opts(opts)) do
+        observation when is_map(observation) -> observation
+        {:error, reason} -> unavailable_observation(reason)
+      end
+    else
+      {:error, reason} -> unavailable_observation(reason)
     end
+  end
+
+  defp audit_agent(%StoredAgent{} = agent) do
+    %{enabled: agent.enabled, canonical: StoredAgent.canonical(agent)}
   end
 
   defp join(%StoredAgent{} = stored, %DerivedAgent{} = derived, observation) do
@@ -771,6 +788,23 @@ defmodule Jidoka.Agents do
         {:error, reason} -> {:error, {:invalid_agent_projection, agent.id, reason}}
       end
     end)
+  end
+
+  defp prepare_runtime_definition(source, candidate, policy, opts) do
+    with {:ok, source_input} <- DerivedAgent.runtime_input(source),
+         {:ok, candidate_input} <- DerivedAgent.runtime_input(candidate) do
+      Runtime.prepare_definition(source_input, candidate_input, policy, runtime_opts(opts))
+    end
+  end
+
+  defp unavailable_observation(reason) do
+    %{
+      lifecycle: :unavailable,
+      materialized: false,
+      running: false,
+      state: nil,
+      error: reason
+    }
   end
 
   defp runtime_opts(opts),

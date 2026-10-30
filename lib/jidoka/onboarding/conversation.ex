@@ -44,7 +44,7 @@ defmodule Jidoka.Onboarding.Conversation do
   def room_id, do: @room_id
 
   defp append_guide_history(owner, room_id, snapshot) do
-    [
+    Jidoka.Chat.append_messages(owner, room_id, [
       message(
         "onboarding_guide_started",
         room_id,
@@ -59,13 +59,7 @@ defmodule Jidoka.Onboarding.Conversation do
         :user,
         "Use #{snapshot.connection.model}."
       )
-    ]
-    |> Enum.reduce_while(:ok, fn message, :ok ->
-      case Jidoka.Chat.Storage.append_message(Jidoka.Chat.Domain, message) do
-        {:ok, _message} -> {:cont, :ok}
-        {:error, reason} -> {:halt, {:error, reason}}
-      end
-    end)
+    ])
   end
 
   defp agent_reply(owner, room, snapshot, messages, opts) do

@@ -2,7 +2,7 @@ defmodule Jidoka.RuntimeTest do
   use Jidoka.StorageCase, async: false
 
   alias Jido.Signal
-  alias Jidoka.Agents.{Lowerer, StoredAgent}
+  alias Jidoka.Agents.{DerivedAgent, Lowerer, StoredAgent}
   alias Jidoka.Runtime
   alias JidokaTest.AgentDocuments
 
@@ -214,12 +214,14 @@ defmodule Jidoka.RuntimeTest do
     {:ok, lowered} = Lowerer.lower(document, activation: activation)
     stored = StoredAgent.from_document(lowered.document, activation, DateTime.utc_now())
     {:ok, derived} = Lowerer.lower(%{stored | enabled: true})
-    derived
+    {:ok, runtime_input} = DerivedAgent.runtime_input(derived)
+    runtime_input
   end
 
   defp disabled_agent(id) do
-    {:ok, agent} = Lowerer.lower(AgentDocuments.greeter(id, String.capitalize(id)))
-    agent
+    {:ok, derived} = Lowerer.lower(AgentDocuments.greeter(id, String.capitalize(id)))
+    {:ok, runtime_input} = DerivedAgent.runtime_input(derived)
+    runtime_input
   end
 
   defp counter_signal do

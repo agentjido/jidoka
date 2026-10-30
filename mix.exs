@@ -11,7 +11,7 @@ defmodule Jidoka.MixProject do
       releases: releases(),
       aliases: aliases(),
       deps: deps(),
-      compilers: [:phoenix_live_view] ++ Mix.compilers(),
+      compilers: [:boundary, :phoenix_live_view] ++ Mix.compilers(),
       listeners: [Phoenix.CodeReloader]
     ]
   end
@@ -100,6 +100,7 @@ defmodule Jidoka.MixProject do
       {:postgrex, ">= 0.0.0"},
       {:bandit, "~> 1.14"},
       {:bcrypt_elixir, "~> 3.0"},
+      {:boundary, "~> 0.12", runtime: false},
       {:picosat_elixir, "~> 0.2"},
 
       # HTML and LiveView

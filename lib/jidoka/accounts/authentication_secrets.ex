@@ -1,4 +1,4 @@
-defmodule Jidoka.Authentication.Secrets do
+defmodule Jidoka.Accounts.AuthenticationSecrets do
   @moduledoc false
 
   use AshAuthentication.Secret
@@ -10,9 +10,8 @@ defmodule Jidoka.Authentication.Secrets do
         _opts,
         _context
       ) do
-    with endpoint when is_list(endpoint) <-
-           Application.get_env(:jidoka, JidokaWeb.Endpoint, []),
-         secret when is_binary(secret) <- Keyword.get(endpoint, :secret_key_base) do
+    with secret when is_binary(secret) <-
+           Application.get_env(:jidoka, :authentication_signing_secret) do
       derived = :crypto.mac(:hmac, :sha256, secret, "jidoka-authentication-v1")
       {:ok, Base.url_encode64(derived, padding: false)}
     else

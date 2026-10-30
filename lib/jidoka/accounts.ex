@@ -1,4 +1,8 @@
 defmodule Jidoka.Accounts do
+  use Boundary,
+    deps: [Jidoka.{Authentication, Repo, Storage}],
+    exports: [Scope, Token, User]
+
   @moduledoc "Owner account state and onboarding audit operations."
 
   alias Jidoka.Accounts.{Store, User}
@@ -19,4 +23,8 @@ defmodule Jidoka.Accounts do
   @spec complete_onboarding(User.t()) ::
           {:ok, User.t()} | {:error, :accounts_storage_error}
   def complete_onboarding(%User{} = user), do: Store.complete_onboarding(user)
+
+  @doc false
+  @spec load_development_seed() :: :ok | {:error, term()}
+  def load_development_seed, do: Jidoka.Accounts.DevelopmentSeed.load()
 end

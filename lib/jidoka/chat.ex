@@ -1,4 +1,7 @@
 defmodule Jidoka.Chat do
+  use Boundary,
+    deps: [Jidoka.{Agents, Jido, Repo, Sessions, Storage}]
+
   @moduledoc """
   Owns Jidoka rooms while delegating room behavior and message values to Jido Chat.
 
@@ -51,6 +54,23 @@ defmodule Jidoka.Chat do
       Storage.list_messages(@storage_resource, room_id, opts)
     end
   end
+
+  @doc "Appends trusted history messages to one owned room."
+  @spec append_messages(term(), String.t(), [Jido.Chat.Message.t()]) ::
+          :ok | {:error, term()}
+  def append_messages(owner, room_id, messages) when is_list(messages) do
+    with {:ok, owner_id} <- owner_id(owner),
+         {:ok, _room} <- owned_room(owner_id, room_id) do
+      Enum.reduce_while(messages, :ok, fn message, :ok ->
+        case Storage.append_message(@storage_resource, message) do
+          {:ok, _message} -> {:cont, :ok}
+          {:error, _reason} = error -> {:halt, error}
+        end
+      end)
+    end
+  end
+
+  def append_messages(_owner, _room_id, _messages), do: {:error, :invalid_room_messages}
 
   @doc "Posts one human message and runs the selected room Agents."
   def post_message(owner, room_id, post, opts \\ []) do
@@ -275,7 +295,7 @@ defmodule Jidoka.Chat do
 
   defp assistant_text(response) do
     with entries when is_list(entries) <- response_field(response, :session_entries),
-         {:ok, messages} <- Jidoka.Sessions.ThreadCodec.message_delta(entries),
+         {:ok, messages} <- Jidoka.Sessions.message_delta(entries),
          message when not is_nil(message) <-
            Enum.find(Enum.reverse(messages), &(&1.role == :assistant)),
          content when is_binary(content) <- content_text(message.payload) do
