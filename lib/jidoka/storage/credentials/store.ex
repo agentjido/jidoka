@@ -17,39 +17,14 @@ defmodule Jidoka.Storage.Credentials.Store do
   @spec put(String.t(), String.t(), String.t() | nil) ::
           {:ok, Credential.t()} | {:error, term()}
   def put(access_key_id, secret_access_key, session_token) do
-    case get() do
-      {:ok, nil} ->
-        Credential
-        |> Ash.Changeset.for_create(:create, %{
-          name: @name,
-          access_key_id: access_key_id,
-          secret_access_key: secret_access_key,
-          session_token: session_token
-        })
-        |> Ash.create(domain: Domain, authorize?: false)
-
-      {:ok, credential} ->
-        with {:ok, current} <- values(credential) do
-          if current == %{
-               access_key_id: access_key_id,
-               secret_access_key: secret_access_key,
-               session_token: session_token
-             } do
-            {:ok, credential}
-          else
-            credential
-            |> Ash.Changeset.for_update(:replace, %{
-              access_key_id: access_key_id,
-              secret_access_key: secret_access_key,
-              session_token: session_token
-            })
-            |> Ash.update(domain: Domain, authorize?: false)
-          end
-        end
-
-      {:error, reason} ->
-        {:error, reason}
-    end
+    Credential
+    |> Ash.Changeset.for_create(:put, %{
+      name: @name,
+      access_key_id: access_key_id,
+      secret_access_key: secret_access_key,
+      session_token: session_token
+    })
+    |> Ash.create(domain: Domain, authorize?: false)
   end
 
   @spec values(Credential.t()) ::

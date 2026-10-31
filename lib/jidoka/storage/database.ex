@@ -1,5 +1,5 @@
 defmodule Jidoka.Storage.Database do
-  @moduledoc "Compile-selected SQL database configuration."
+  @moduledoc false
 
   @storage Application.compile_env!(:jidoka, :storage)
 

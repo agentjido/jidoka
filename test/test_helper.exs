@@ -1,7 +1,7 @@
 Mimic.copy(ReqLLM)
 ExUnit.start()
 
-repo = Jidoka.Storage.Database.repo()
+repo = Jidoka.Storage.repo()
 
 repo_config = Application.get_env(:jidoka, repo, [])
 

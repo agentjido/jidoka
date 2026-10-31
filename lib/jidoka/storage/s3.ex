@@ -1,11 +1,5 @@
 defmodule Jidoka.Storage.S3 do
-  @moduledoc """
-  Provisions and checks the S3-compatible object store.
-
-  The Desktop launcher owns the local SeaweedFS process. This module owns the
-  S3 API contract: the bucket must exist and must use AES-256 default bucket
-  encryption before Jidoka starts.
-  """
+  @moduledoc false
 
   alias Jidoka.Storage.S3.Client
 
@@ -178,23 +172,72 @@ defmodule Jidoka.Storage.S3 do
       {:error, _reason} = error when attempts == 1 ->
         error
 
-      {:error, _reason} ->
-        Process.sleep(backoff_ms)
-        retry(operation, attempts - 1, backoff_ms)
+      {:error, _reason} = error ->
+        if retryable?(error) do
+          Process.sleep(backoff_ms)
+          retry(operation, attempts - 1, backoff_ms)
+        else
+          error
+        end
     end
   end
 
+  defp retryable?({:error, {operation, reason}})
+       when operation in [
+              :bucket_check_failed,
+              :bucket_create_failed,
+              :encryption_check_failed,
+              :encryption_write_failed
+            ] do
+    transient_reason?(reason)
+  end
+
+  defp retryable?(_error), do: false
+
+  defp transient_reason?(reason) when reason in [:closed, :econnrefused, :nxdomain, :timeout],
+    do: true
+
+  defp transient_reason?({:http_error, status, _body}), do: transient_http_status?(status)
+
+  defp transient_reason?({:http_error, status, _headers, _body}),
+    do: transient_http_status?(status)
+
+  defp transient_reason?({:error, reason}), do: transient_reason?(reason)
+  defp transient_reason?(%{reason: reason}), do: transient_reason?(reason)
+  defp transient_reason?(_reason), do: false
+
+  defp transient_http_status?(status) when status in [408, 425, 429], do: true
+  defp transient_http_status?(status) when status in 500..599, do: true
+  defp transient_http_status?(_status), do: false
+
   defp fetch_module(opts, key) do
     case Keyword.fetch(opts, key) do
-      {:ok, value} when is_atom(value) -> {:ok, value}
+      {:ok, value} when is_atom(value) -> validate_client(value, key)
       _other -> {:error, {:invalid_configuration, key}}
+    end
+  end
+
+  defp validate_client(client, key) do
+    with {:module, _module} <- Code.ensure_loaded(client),
+         true <-
+           Enum.all?(Client.behaviour_info(:callbacks), fn {function, arity} ->
+             function_exported?(client, function, arity)
+           end) do
+      {:ok, client}
+    else
+      _invalid -> {:error, {:invalid_configuration, key}}
     end
   end
 
   defp fetch_list(opts, key) do
     case Keyword.fetch(opts, key) do
-      {:ok, value} when is_list(value) -> {:ok, value}
-      _other -> {:error, {:invalid_configuration, key}}
+      {:ok, value} when is_list(value) ->
+        if Keyword.keyword?(value),
+          do: {:ok, value},
+          else: {:error, {:invalid_configuration, key}}
+
+      _other ->
+        {:error, {:invalid_configuration, key}}
     end
   end
 

@@ -105,7 +105,7 @@ config :spark, :formatter,
   remove_parens?: true,
   "Ash.Domain": [],
   "Ash.Resource": [],
-  "Jidoka.Storage.Database.Resource": [
+  "Jidoka.Storage.Resource": [
     type: Ash.Resource,
     extensions: [
       AshAuthentication,

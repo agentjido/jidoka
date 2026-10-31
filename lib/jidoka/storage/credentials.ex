@@ -1,16 +1,7 @@
 defmodule Jidoka.Storage.Credentials do
-  @moduledoc "The encrypted credential boundary for storage services."
+  @moduledoc false
 
   alias Jidoka.Storage.Credentials.Store
-
-  @environment_names [
-    "JIDOKA_S3_ACCESS_KEY_ID",
-    "JIDOKA_S3_SECRET_ACCESS_KEY",
-    "JIDOKA_S3_SESSION_TOKEN",
-    "AWS_ACCESS_KEY_ID",
-    "AWS_SECRET_ACCESS_KEY",
-    "AWS_SESSION_TOKEN"
-  ]
 
   @spec sync(keyword()) :: :ok | {:error, term()}
   def sync(opts \\ []) do
@@ -26,14 +17,14 @@ defmodule Jidoka.Storage.Credentials do
 
   defp do_sync do
     case environment_credentials() do
-      {:ok, credentials} ->
+      {:ok, credentials, environment_names} ->
         with {:ok, _credential} <-
                Store.put(
                  credentials.access_key_id,
                  credentials.secret_access_key,
                  credentials.session_token
                ) do
-          Enum.each(@environment_names, &System.delete_env/1)
+          Enum.each(environment_names, &System.delete_env/1)
           :ok
         end
 
@@ -68,14 +59,20 @@ defmodule Jidoka.Storage.Credentials do
   end
 
   defp environment_credentials do
-    access_key_id =
-      System.get_env("JIDOKA_S3_ACCESS_KEY_ID") || System.get_env("AWS_ACCESS_KEY_ID")
+    case credential_set("JIDOKA_S3") do
+      :missing -> credential_set("AWS")
+      result -> result
+    end
+  end
 
-    secret_access_key =
-      System.get_env("JIDOKA_S3_SECRET_ACCESS_KEY") || System.get_env("AWS_SECRET_ACCESS_KEY")
+  defp credential_set(prefix) do
+    names = [
+      "#{prefix}_ACCESS_KEY_ID",
+      "#{prefix}_SECRET_ACCESS_KEY",
+      "#{prefix}_SESSION_TOKEN"
+    ]
 
-    session_token =
-      System.get_env("JIDOKA_S3_SESSION_TOKEN") || System.get_env("AWS_SESSION_TOKEN")
+    [access_key_id, secret_access_key, session_token] = Enum.map(names, &System.get_env/1)
 
     case {access_key_id, secret_access_key, session_token} do
       {nil, nil, nil} ->
@@ -83,12 +80,20 @@ defmodule Jidoka.Storage.Credentials do
 
       {access_key_id, secret_access_key, session_token}
       when is_binary(access_key_id) and is_binary(secret_access_key) ->
+        consumed_names =
+          names
+          |> Enum.zip([access_key_id, secret_access_key, session_token])
+          |> Enum.flat_map(fn
+            {name, value} when is_binary(value) -> [name]
+            {_name, nil} -> []
+          end)
+
         {:ok,
          %{
            access_key_id: access_key_id,
            secret_access_key: secret_access_key,
            session_token: session_token
-         }}
+         }, consumed_names}
 
       _partial ->
         {:error, :object_store_credentials_incomplete}

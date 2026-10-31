@@ -1,13 +1,14 @@
 defmodule Jidoka.Storage.ObjectStore do
-  @moduledoc "Content-addressed storage for immutable bytes."
+  @moduledoc false
 
   alias Jidoka.Storage.ObjectStore.Ref
 
   @type error :: {:error, term()}
 
   @spec put(iodata(), keyword()) :: {:ok, Ref.t()} | error()
-  def put(content, opts \\ []) when is_list(opts) do
-    with {:ok, bytes} <- to_bytes(content),
+  def put(content, opts \\ []) do
+    with :ok <- validate_options(opts),
+         {:ok, bytes} <- to_bytes(content),
          {backend, backend_opts, key_prefix} <- configuration(),
          digest <- digest(bytes),
          key <- String.trim_trailing(key_prefix, "/") <> "/" <> digest,
@@ -22,19 +23,35 @@ defmodule Jidoka.Storage.ObjectStore do
   end
 
   @spec get(Ref.t(), keyword()) :: {:ok, binary()} | error()
-  def get(%Ref{} = ref, opts \\ []) when is_list(opts) do
-    {backend, backend_opts, _key_prefix} = configuration()
+  def get(ref, opts \\ [])
 
-    with {:ok, bytes} <- backend.get(backend_opts, ref.key, opts),
+  def get(%Ref{} = ref, opts) do
+    with :ok <- validate_options(opts),
+         :ok <- validate_ref(ref),
+         {backend, backend_opts, _key_prefix} <- configuration(),
+         {:ok, bytes} <- backend.get(backend_opts, ref.key, opts),
          :ok <- verify(ref, bytes) do
       {:ok, bytes}
     end
   end
 
+  def get(_ref, opts) do
+    with :ok <- validate_options(opts), do: {:error, :invalid_reference}
+  end
+
   @spec delete(Ref.t(), keyword()) :: :ok | error()
-  def delete(%Ref{} = ref, opts \\ []) when is_list(opts) do
-    {backend, backend_opts, _key_prefix} = configuration()
-    backend.delete(backend_opts, ref.key, opts)
+  def delete(ref, opts \\ [])
+
+  def delete(%Ref{} = ref, opts) do
+    with :ok <- validate_options(opts),
+         :ok <- validate_ref(ref),
+         {backend, backend_opts, _key_prefix} <- configuration() do
+      backend.delete(backend_opts, ref.key, opts)
+    end
+  end
+
+  def delete(_ref, opts) do
+    with :ok <- validate_options(opts), do: {:error, :invalid_reference}
   end
 
   defp configuration do
@@ -56,12 +73,23 @@ defmodule Jidoka.Storage.ObjectStore do
   defp verify(%Ref{digest: "sha256:" <> expected, size: size}, bytes) do
     actual = digest(bytes)
 
-    if actual == expected and byte_size(bytes) == size do
-      :ok
-    else
-      {:error, {:integrity_error, expected, actual}}
+    cond do
+      actual != expected -> {:error, {:integrity_error, expected, actual}}
+      byte_size(bytes) != size -> {:error, {:size_mismatch, size, byte_size(bytes)}}
+      true -> :ok
     end
   end
+
+  defp validate_options(options) do
+    if Keyword.keyword?(options), do: :ok, else: {:error, :invalid_options}
+  end
+
+  defp validate_ref(%Ref{key: key, digest: "sha256:" <> digest, size: size})
+       when is_binary(key) and key != "" and is_integer(size) and size >= 0 do
+    if String.match?(digest, ~r/\A[0-9a-f]{64}\z/), do: :ok, else: {:error, :invalid_reference}
+  end
+
+  defp validate_ref(_ref), do: {:error, :invalid_reference}
 
   defp digest(bytes) do
     bytes

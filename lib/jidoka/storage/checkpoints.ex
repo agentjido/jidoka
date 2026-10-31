@@ -1,5 +1,5 @@
 defmodule Jidoka.Storage.Checkpoints do
-  @moduledoc "Jido checkpoint persistence through the selected SQL database."
+  @moduledoc false
 
   alias Jidoka.Storage.Checkpoints.{Domain, Record}
 

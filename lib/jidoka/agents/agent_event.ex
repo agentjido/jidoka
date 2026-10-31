@@ -11,7 +11,7 @@ defmodule Jidoka.Agents.AgentEvent do
   @definition_prepared_type "agent.definition_prepared"
   @event_version 1
 
-  use Jidoka.Storage.Database.Resource, domain: Jidoka.Agents.Domain
+  use Jidoka.Storage.Resource, domain: Jidoka.Agents.Domain
 
   postgres do
     table "jidoka_agent_events"

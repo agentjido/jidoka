@@ -1,7 +1,7 @@
 defmodule Jidoka.Ingress.Item do
   @moduledoc false
 
-  use Jidoka.Storage.Database.Resource, domain: Jidoka.Ingress.Domain
+  use Jidoka.Storage.Resource, domain: Jidoka.Ingress.Domain
 
   @states [:available, :claimed, :completed, :dead_letter, :discarded]
 

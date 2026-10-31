@@ -57,6 +57,100 @@ defmodule Jidoka.Storage.S3Test do
              S3.health(options(bucket_exists: false))
   end
 
+  test "rejects a client that does not implement the S3 behaviour" do
+    assert {:error, {:invalid_configuration, :client}} =
+             S3.ensure_ready(options(client: String))
+  end
+
+  test "rejects a non-keyword client configuration" do
+    assert {:error, {:invalid_configuration, :client_config}} =
+             S3.ensure_ready(options(client_config: [:invalid]))
+  end
+
+  test "retries a temporary bucket check failure" do
+    sequence = sequence([{:error, :econnrefused}, true])
+
+    assert :ok =
+             S3.ensure_ready(
+               options(bucket_exists: sequence, startup_attempts: 2, startup_backoff_ms: 0)
+             )
+
+    assert_received {:s3, :bucket_exists?, "jidoka"}
+    assert_received {:s3, :bucket_exists?, "jidoka"}
+  end
+
+  test "retries a temporary bucket creation failure" do
+    create_sequence = sequence([{:error, :econnrefused}, :ok])
+
+    assert :ok =
+             S3.ensure_ready(
+               options(
+                 bucket_exists: false,
+                 create_bucket: create_sequence,
+                 startup_attempts: 2,
+                 startup_backoff_ms: 0
+               )
+             )
+
+    assert_received {:s3, :create_bucket, "jidoka", "us-east-1"}
+    assert_received {:s3, :create_bucket, "jidoka", "us-east-1"}
+  end
+
+  test "retries a temporary encryption write failure" do
+    encryption_sequence = sequence([:none, :none, :aes256])
+    write_sequence = sequence([{:error, :econnrefused}, :ok])
+
+    assert :ok =
+             S3.ensure_ready(
+               options(
+                 bucket_encryption: encryption_sequence,
+                 put_bucket_encryption: write_sequence,
+                 startup_attempts: 2,
+                 startup_backoff_ms: 0
+               )
+             )
+
+    assert_received {:s3, :put_bucket_encryption, "jidoka", :aes256}
+    assert_received {:s3, :put_bucket_encryption, "jidoka", :aes256}
+  end
+
+  test "does not retry a permanent bucket check failure" do
+    sequence = sequence([{:error, :access_denied}, true])
+
+    assert {:error, {:bucket_check_failed, :access_denied}} =
+             S3.ensure_ready(
+               options(bucket_exists: sequence, startup_attempts: 2, startup_backoff_ms: 0)
+             )
+
+    assert_received {:s3, :bucket_exists?, "jidoka"}
+    refute_received {:s3, :bucket_exists?, "jidoka"}
+  end
+
+  test "wraps bucket creation failures" do
+    assert {:error, {:bucket_create_failed, :access_denied}} =
+             S3.ensure_ready(
+               options(bucket_exists: false, create_bucket: {:error, :access_denied})
+             )
+  end
+
+  test "rejects invalid client results" do
+    assert {:error, {:bucket_check_failed, {:invalid_result, {:ok, :invalid}}}} =
+             S3.ensure_ready(options(bucket_exists: :invalid))
+  end
+
+  test "wraps encryption read and write failures" do
+    assert {:error, {:encryption_check_failed, :access_denied}} =
+             S3.ensure_ready(options(bucket_encryption: {:error, :access_denied}))
+
+    assert {:error, {:encryption_write_failed, :access_denied}} =
+             S3.ensure_ready(
+               options(
+                 bucket_encryption: :none,
+                 put_bucket_encryption: {:error, :access_denied}
+               )
+             )
+  end
+
   test "reads SeaweedFS bucket encryption responses" do
     assert {:ok, :aes256} =
              ExAws.parse_encryption("<SSEAlgorithm>AES256</SSEAlgorithm>")

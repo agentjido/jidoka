@@ -7,10 +7,9 @@ defmodule Jidoka.Workspaces do
   Owns the Jidoka integration with Jido Workspace.
 
   Callers select a policy, but storage adapter selection stays in
-  `Jidoka.Storage.Filesystems`.
+  `Jidoka.Storage`.
   """
 
-  alias Jidoka.Storage.Filesystems
   alias Jidoka.Workspaces.Handle
 
   @type result(value) :: {:ok, value} | {:error, term()}
@@ -20,7 +19,7 @@ defmodule Jidoka.Workspaces do
 
   def open(id, opts) when is_binary(id) and is_list(opts) do
     with :ok <- validate_open_options(opts),
-         {:ok, storage_opts} <- Filesystems.workspace_options(),
+         {:ok, storage_opts} <- Jidoka.Storage.workspace_options(),
          workspace_opts <-
            storage_opts
            |> Keyword.merge(Keyword.take(opts, [:owner, :policy, :session_opts, :start_session]))

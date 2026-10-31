@@ -44,7 +44,7 @@ defmodule Jidoka.PersistenceTest do
              Runtime.call(agent, signal, [])
 
     assert :ok = Runtime.hibernate(agent, [])
-    assert {:ok, records} = Jidoka.Storage.Checkpoints.records()
+    assert {:ok, records} = Jidoka.Storage.checkpoint_records()
     assert length(records) == 1
   end
 end

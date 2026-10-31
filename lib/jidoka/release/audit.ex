@@ -12,19 +12,19 @@ defmodule Jidoka.Release.Audit do
   @doc "Reads the selected database and returns a redacted evidence manifest."
   @spec run() :: {:ok, map()} | {:error, term()}
   def run do
-    repo = Jidoka.Storage.Database.repo()
+    repo = Jidoka.Storage.repo()
 
     with {:ok, snapshot} <- Agents.audit_snapshot(),
          :ok <- event_continuity(snapshot.events),
          {:ok, versions} <- migration_versions(repo),
          {:ok, catalog} <-
-           Schema.catalog(repo, &Ecto.Adapters.SQL.query/3, Jidoka.Storage.Profile.target()),
-         :ok <- Schema.validate(catalog, Jidoka.Storage.Profile.target(), :current),
-         {:ok, checkpoints} <- Jidoka.Storage.Checkpoints.records() do
+           Schema.catalog(repo, &Ecto.Adapters.SQL.query/3, Jidoka.Storage.target()),
+         :ok <- Schema.validate(catalog, Jidoka.Storage.target(), :current),
+         {:ok, checkpoints} <- Jidoka.Storage.checkpoint_records() do
       {:ok,
        %{
          artifact_version: to_string(Application.spec(:jidoka, :vsn)),
-         compiled_target: Jidoka.Storage.Profile.target(),
+         compiled_target: Jidoka.Storage.target(),
          migration_versions: versions,
          agent_count: length(snapshot.agents),
          enabled_agent_count: Enum.count(snapshot.agents, & &1.enabled),

@@ -33,9 +33,9 @@ defmodule Jidoka.Startup do
     schema_check = Keyword.get(opts, :schema_check, &Jidoka.Release.check_schema/0)
 
     storage_credentials =
-      Keyword.get(opts, :storage_credentials, &Jidoka.Storage.Credentials.sync/0)
+      Keyword.get(opts, :storage_credentials, &Jidoka.Storage.sync_object_credentials/0)
 
-    object_storage = Keyword.get(opts, :object_storage, &Jidoka.Storage.S3.ensure_ready/0)
+    object_storage = Keyword.get(opts, :object_storage, &Jidoka.Storage.ensure_object_storage/0)
     credential_sync = Keyword.get(opts, :credential_sync, &Jidoka.Inference.sync_credentials/0)
 
     agent_reconcile = Keyword.get(opts, :runtime_reconcile, &Jidoka.Agents.reconcile/0)

@@ -1,7 +1,7 @@
 defmodule Jidoka.Agents.Agent do
   @moduledoc false
 
-  use Jidoka.Storage.Database.Resource, domain: Jidoka.Agents.Domain
+  use Jidoka.Storage.Resource, domain: Jidoka.Agents.Domain
 
   postgres do
     table "jidoka_agents"

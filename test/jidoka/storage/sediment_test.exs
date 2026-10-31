@@ -63,7 +63,7 @@ defmodule Jidoka.Storage.SedimentTest do
     end
   else
     test "Sediment qualification belongs to the Desktop artifact" do
-      assert Jidoka.Storage.Profile.target() == :server
+      assert Jidoka.Storage.target() == :server
     end
   end
 end

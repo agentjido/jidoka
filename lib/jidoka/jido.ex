@@ -6,5 +6,5 @@ defmodule Jidoka.Jido do
   use Jido,
     otp_app: :jidoka,
     namespace: "jidoka/primary",
-    persistence: Jidoka.Storage.Checkpoints.adapter()
+    persistence: Jidoka.Storage.checkpoint_adapter()
 end

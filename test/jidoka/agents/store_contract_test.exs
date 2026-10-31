@@ -28,7 +28,7 @@ defmodule Jidoka.Agents.StoreContractTest do
     assert Jidoka.Agents.Store.Sqlite.transaction_contract?(
              Agent,
              AgentEvent,
-             Jidoka.Storage.Database.repo()
+             Jidoka.Storage.repo()
            )
   end
 

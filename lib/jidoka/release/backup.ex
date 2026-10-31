@@ -13,8 +13,8 @@ defmodule Jidoka.Release.Backup do
   @doc "Creates and validates a new backup without replacing an older backup."
   @spec create(keyword()) :: {:ok, map()} | {:error, term()}
   def create(opts \\ []) do
-    repo = Keyword.get(opts, :repo, Jidoka.Storage.Database.repo())
-    database = Keyword.get(opts, :database, Jidoka.Storage.Database.path())
+    repo = Keyword.get(opts, :repo, Jidoka.Storage.repo())
+    database = Keyword.get(opts, :database, Jidoka.Storage.database_path())
     destination = Keyword.get(opts, :destination) || default_destination(database)
     temporary = destination <> ".tmp-#{System.unique_integer([:positive])}"
 
@@ -75,11 +75,11 @@ defmodule Jidoka.Release.Backup do
   @doc "Restores a validated backup while the selected Repo is stopped."
   @spec restore(Path.t(), keyword()) :: {:ok, map()} | {:error, term()}
   def restore(source, opts \\ []) when is_binary(source) do
-    repo = Keyword.get(opts, :repo, Jidoka.Storage.Database.repo())
-    database = Keyword.get(opts, :database, Jidoka.Storage.Database.path())
+    repo = Keyword.get(opts, :repo, Jidoka.Storage.repo())
+    database = Keyword.get(opts, :database, Jidoka.Storage.database_path())
 
     cond do
-      repo == Jidoka.Storage.Database.repo() and Process.whereis(Jidoka.Supervisor) ->
+      repo == Jidoka.Storage.repo() and Process.whereis(Jidoka.Supervisor) ->
         {:error, :application_running}
 
       Process.whereis(repo) ->
@@ -103,7 +103,7 @@ defmodule Jidoka.Release.Backup do
   end
 
   defp restore_stopped(source, opts) do
-    database = Keyword.get(opts, :database, Jidoka.Storage.Database.path())
+    database = Keyword.get(opts, :database, Jidoka.Storage.database_path())
     state = Path.dirname(database)
     staging = Path.join(state, ".restore-#{System.unique_integer([:positive])}.sqlite3")
 
@@ -114,7 +114,7 @@ defmodule Jidoka.Release.Backup do
       )
 
     try do
-      repo = Keyword.get(opts, :repo, Jidoka.Storage.Database.repo())
+      repo = Keyword.get(opts, :repo, Jidoka.Storage.repo())
       validation_opts = validation_opts(repo, opts)
 
       with :ok <- validate(source, validation_opts),
@@ -314,7 +314,7 @@ defmodule Jidoka.Release.Backup do
   end
 
   defp validation_engine(opts) do
-    repo = Keyword.get(opts, :repo, Jidoka.Storage.Database.repo())
+    repo = Keyword.get(opts, :repo, Jidoka.Storage.repo())
 
     if sediment_repo?(repo) do
       config = repo.config()

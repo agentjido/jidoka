@@ -49,7 +49,7 @@ defmodule Jidoka.Release.Migrator do
   @doc "Checks the schema, and starts only the selected Repo when needed."
   @spec schema_check(keyword()) :: :ok | {:error, term()}
   def schema_check(opts \\ []) do
-    repo = Keyword.get(opts, :repo, Jidoka.Storage.Database.repo())
+    repo = Keyword.get(opts, :repo, Jidoka.Storage.repo())
 
     if Process.whereis(repo) do
       check_schema(opts)
@@ -66,7 +66,7 @@ defmodule Jidoka.Release.Migrator do
   @doc false
   @spec check_schema(keyword()) :: :ok | {:error, term()}
   def check_schema(opts \\ []) do
-    repo = Keyword.get(opts, :repo, Jidoka.Storage.Database.repo())
+    repo = Keyword.get(opts, :repo, Jidoka.Storage.repo())
     path = Keyword.get(opts, :migration_path, migration_path())
 
     migrations =
@@ -77,7 +77,7 @@ defmodule Jidoka.Release.Migrator do
     with :ok <- Agents.storage_contract(),
          :ok <- check_migrations(migrations.()),
          :ok <- check_queries(repo, query),
-         :ok <- Schema.check(repo, query, Jidoka.Storage.Profile.target()),
+         :ok <- Schema.check(repo, query, Jidoka.Storage.target()),
          :ok <- check_integrity(repo, query) do
       :ok
     end
@@ -87,10 +87,10 @@ defmodule Jidoka.Release.Migrator do
 
   @doc false
   @spec migration_path() :: Path.t()
-  def migration_path, do: Jidoka.Storage.Database.migration_path()
+  def migration_path, do: Jidoka.Storage.migration_path()
 
   defp run_migration(opts) do
-    repo = Keyword.get(opts, :repo, Jidoka.Storage.Database.repo())
+    repo = Keyword.get(opts, :repo, Jidoka.Storage.repo())
 
     case Ecto.Migrator.with_repo(repo, fn started_repo -> migrate(started_repo, opts) end) do
       {:ok, {:ok, result}, _apps} ->
@@ -136,7 +136,7 @@ defmodule Jidoka.Release.Migrator do
          :ok <- schema_check.() do
       {:ok,
        %{
-         target: Jidoka.Storage.Profile.target(),
+         target: Jidoka.Storage.target(),
          pending_versions: pending,
          migrated_versions: migrated,
          backup: backup
@@ -157,7 +157,7 @@ defmodule Jidoka.Release.Migrator do
       backup_opts =
         [
           repo: repo,
-          database: Keyword.get(opts, :database, Jidoka.Storage.Database.path()),
+          database: Keyword.get(opts, :database, Jidoka.Storage.database_path()),
           validation: :migration_source
         ]
         |> maybe_put(:destination, Keyword.get(opts, :backup_destination))
@@ -199,7 +199,7 @@ defmodule Jidoka.Release.Migrator do
   defp restore_after_failure(repo, backup, reason, opts) do
     restore_opts = [
       repo: repo,
-      database: Keyword.get(opts, :database, Jidoka.Storage.Database.path()),
+      database: Keyword.get(opts, :database, Jidoka.Storage.database_path()),
       data_root: Keyword.get(opts, :root),
       validation: :migration_source
     ]

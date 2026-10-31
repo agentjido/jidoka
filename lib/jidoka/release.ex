@@ -25,7 +25,7 @@ defmodule Jidoka.Release do
   def schema_check do
     case Migrator.schema_check() do
       :ok ->
-        IO.puts(Jason.encode!(%{status: "current", target: Jidoka.Storage.Profile.target()}))
+        IO.puts(Jason.encode!(%{status: "current", target: Jidoka.Storage.target()}))
         :ok
 
       {:error, reason} ->
@@ -38,7 +38,7 @@ defmodule Jidoka.Release do
     require_desktop!()
 
     result =
-      case Ecto.Migrator.with_repo(Jidoka.Storage.Database.repo(), fn repo ->
+      case Ecto.Migrator.with_repo(Jidoka.Storage.repo(), fn repo ->
              Backup.create(repo: repo)
            end) do
         {:ok, result, _apps} -> result
@@ -71,7 +71,7 @@ defmodule Jidoka.Release do
 
   @doc "Prints a redacted, read-only storage evidence manifest."
   def audit do
-    case Ecto.Migrator.with_repo(Jidoka.Storage.Database.repo(), fn _repo -> Audit.run() end) do
+    case Ecto.Migrator.with_repo(Jidoka.Storage.repo(), fn _repo -> Audit.run() end) do
       {:ok, {:ok, manifest}, _apps} ->
         IO.puts(Jason.encode!(manifest))
         :ok

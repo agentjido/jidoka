@@ -1,5 +1,7 @@
-defmodule Jidoka.Storage.Database.Resource do
-  @moduledoc false
+defmodule Jidoka.Storage.Resource do
+  @moduledoc """
+  Defines a durable Ash resource for the compiled Jidoka storage target.
+  """
 
   @storage Application.compile_env!(:jidoka, :storage)
 

@@ -15,7 +15,7 @@ defmodule Jidoka.StorageCase do
   use ExUnit.CaseTemplate
 
   using do
-    repo = Jidoka.Storage.Database.repo()
+    repo = Jidoka.Storage.repo()
 
     quote do
       alias unquote(repo), as: Repo
@@ -36,7 +36,7 @@ defmodule Jidoka.StorageCase do
   Sets up the sandbox based on the test tags.
   """
   def setup_sandbox(tags) do
-    repo = Jidoka.Storage.Database.repo()
+    repo = Jidoka.Storage.repo()
 
     target = :jidoka |> Application.fetch_env!(:storage) |> Map.fetch!(:target)
 
@@ -72,7 +72,7 @@ defmodule Jidoka.StorageCase do
   end
 
   defp adapter_application do
-    Map.fetch!(%{server: :postgrex, desktop: :sediment}, Jidoka.Storage.Profile.target())
+    Map.fetch!(%{server: :postgrex, desktop: :sediment}, Jidoka.Storage.target())
   end
 
   defp reset_sqlite!(repo) do

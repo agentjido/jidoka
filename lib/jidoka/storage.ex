@@ -1,18 +1,76 @@
 defmodule Jidoka.Storage do
   use Boundary,
     deps: [Jidoka.{Repo, Vault}],
-    exports: [Checkpoints, Credentials, Database, Database.Resource, Filesystems, Profile, S3]
+    exports: [Resource]
 
   @moduledoc """
-  Coordinates Jidoka durable storage without hiding each data shape.
+  Provides the stable API for Jidoka durable storage.
 
-  SQL records, Jido checkpoints, object bytes, and virtual files keep separate
-  contracts. `Jidoka.Storage.Profile` selects their providers for the compiled
-  product target.
+  Storage implementation modules stay private to this boundary. Other Jidoka
+  boundaries use this module instead of a database, checkpoint, filesystem, or
+  object-store implementation.
   """
 
-  alias Jidoka.Storage.Profile
+  alias Jidoka.Storage.{Checkpoints, Credentials, Database, Filesystems, S3}
 
-  @spec profile() :: Profile.t()
-  def profile, do: Profile.current()
+  @storage Application.compile_env!(:jidoka, :storage)
+
+  @type health :: %{
+          enabled: boolean(),
+          bucket: String.t(),
+          encryption: :aes256 | :aws_kms | :none
+        }
+
+  @doc "Returns the storage target compiled into this artifact."
+  @spec target() :: :desktop | :server
+  def target, do: @storage.target
+
+  @doc "Checks object-storage availability without changing it."
+  @spec health() :: {:ok, health()} | {:error, term()}
+  def health, do: S3.health()
+
+  @doc false
+  @spec config_target() :: map()
+  def config_target, do: Database.config_target()
+
+  @doc false
+  @spec data_layer() :: module()
+  def data_layer, do: Database.data_layer()
+
+  @doc false
+  @spec repo() :: module()
+  def repo, do: Database.repo()
+
+  @doc false
+  @spec migration_path() :: String.t()
+  def migration_path, do: Database.migration_path()
+
+  @doc false
+  @spec snapshot_path() :: String.t()
+  def snapshot_path, do: Database.snapshot_path()
+
+  @doc false
+  @spec database_path() :: Path.t()
+  def database_path, do: Database.path()
+
+  @doc false
+  @spec checkpoint_adapter() :: {module(), keyword()}
+  def checkpoint_adapter, do: Checkpoints.adapter()
+
+  @doc false
+  @spec checkpoint_records() :: {:ok, [map()]} | {:error, term()}
+  def checkpoint_records, do: Checkpoints.records()
+
+  @doc false
+  @spec sync_object_credentials(keyword()) :: :ok | {:error, term()}
+  def sync_object_credentials(opts \\ []), do: Credentials.sync(opts)
+
+  @doc false
+  @spec ensure_object_storage(keyword()) :: :ok | {:error, term()}
+  def ensure_object_storage(opts \\ Application.get_env(:jidoka, S3, [])),
+    do: S3.ensure_ready(opts)
+
+  @doc false
+  @spec workspace_options() :: {:ok, keyword()} | {:error, term()}
+  def workspace_options, do: Filesystems.workspace_options()
 end

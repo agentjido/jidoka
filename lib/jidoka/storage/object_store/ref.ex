@@ -1,5 +1,5 @@
 defmodule Jidoka.Storage.ObjectStore.Ref do
-  @moduledoc "A stable reference to immutable bytes in the Jidoka object store."
+  @moduledoc false
 
   @enforce_keys [:key, :digest, :size]
   defstruct [:key, :digest, :size]

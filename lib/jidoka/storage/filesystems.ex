@@ -1,5 +1,5 @@
 defmodule Jidoka.Storage.Filesystems do
-  @moduledoc "Builds Jido VFS handles from named Jidoka storage configuration."
+  @moduledoc false
 
   @type name :: atom()
   @type adapter_options :: keyword() | {module(), atom(), [term()]}
@@ -37,14 +37,21 @@ defmodule Jidoka.Storage.Filesystems do
     end
   end
 
-  defp resolve_adapter_options(options) when is_list(options), do: {:ok, options}
+  defp resolve_adapter_options(options) when is_list(options) do
+    if Keyword.keyword?(options), do: {:ok, options}, else: {:error, :invalid_adapter_options}
+  end
 
   defp resolve_adapter_options({module, function, arguments})
        when is_atom(module) and is_atom(function) and is_list(arguments) do
-    case apply(module, function, arguments) do
-      {:ok, options} when is_list(options) -> {:ok, options}
-      {:error, _reason} = error -> error
-      other -> {:error, {:invalid_adapter_options, other}}
+    with {:module, _module} <- Code.ensure_loaded(module),
+         true <- function_exported?(module, function, length(arguments)) do
+      case apply(module, function, arguments) do
+        {:ok, options} when is_list(options) -> resolve_adapter_options(options)
+        {:error, _reason} = error -> error
+        other -> {:error, {:invalid_adapter_options, other}}
+      end
+    else
+      _invalid -> {:error, :invalid_adapter_options}
     end
   end
 

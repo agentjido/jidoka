@@ -217,7 +217,7 @@ defmodule Jidoka.ChatTest do
       {Jido,
        name: jido,
        namespace: "jidoka-chat-persistent-#{System.unique_integer([:positive])}",
-       persistence: Jidoka.Storage.Checkpoints.adapter(),
+       persistence: Jidoka.Storage.checkpoint_adapter(),
        agent_server: [persistence: :inherit, idle_policy: :hibernate]},
       id: jido
     )
@@ -232,7 +232,7 @@ defmodule Jidoka.ChatTest do
 
     assert :ok = Jido.AgentServer.await_ready(server)
     assert :ok = Jido.stop_agent_ref(jido, ref)
-    assert {:ok, [_checkpoint]} = Jidoka.Storage.Checkpoints.records()
+    assert {:ok, [_checkpoint]} = Jidoka.Storage.checkpoint_records()
 
     assert {:ok, room} =
              Chat.create_room(context.owner, ["agent-one"], %{id: room_id}, jido: jido)
@@ -240,7 +240,7 @@ defmodule Jidoka.ChatTest do
     assert room.id == room_id
     assert {:ok, room_server} = Jido.resolve_agent(jido, ref)
     assert :ok = Jido.AgentServer.await_ready(room_server)
-    assert {:ok, [_checkpoint]} = Jidoka.Storage.Checkpoints.records()
+    assert {:ok, [_checkpoint]} = Jidoka.Storage.checkpoint_records()
   end
 
   defp unique_id(prefix), do: "#{prefix}_#{Jido.generate_id()}"

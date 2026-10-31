@@ -1,7 +1,7 @@
 defmodule Jidoka.Storage.Credentials.Credential do
   @moduledoc false
 
-  use Jidoka.Storage.Database.Resource,
+  use Jidoka.Storage.Resource,
     domain: Jidoka.Storage.Credentials.Domain,
     extensions: [AshCloak]
 
@@ -31,14 +31,17 @@ defmodule Jidoka.Storage.Credentials.Credential do
   end
 
   actions do
-    defaults [:read, :destroy]
+    defaults [:read]
 
-    create :create do
+    create :put do
       accept [:name, :access_key_id, :secret_access_key, :session_token]
-    end
+      upsert? true
 
-    update :replace do
-      accept [:access_key_id, :secret_access_key, :session_token]
+      upsert_fields [
+        :encrypted_access_key_id,
+        :encrypted_secret_access_key,
+        :encrypted_session_token
+      ]
     end
   end
 
