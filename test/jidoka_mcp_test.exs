@@ -35,7 +35,7 @@ defmodule JidokaMCPTest do
 
     scope = %Scope{
       profile: Jidoka.Authentication.profile(),
-      user: %User{id: "member", account_slot: "member"}
+      user: %User{id: "member", node_owner: false}
     }
 
     assert {:error, %{code: "unauthorized"}} = JidokaMCP.list_tools(scope)

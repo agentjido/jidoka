@@ -7,50 +7,65 @@ defmodule Jidoka.Accounts.Store do
 
   @spec owner() :: {:ok, User.t() | nil} | {:error, :accounts_storage_error}
   def owner do
-    query =
-      User
-      |> Ash.Query.select([:id, :account_slot, :email, :name])
-      |> Ash.Query.limit(1)
-
-    case Ash.read(query, domain: Domain, authorize?: false) do
-      {:ok, []} -> {:ok, nil}
-      {:ok, [owner | _rest]} -> {:ok, owner}
+    User
+    |> Ash.Query.for_read(:owner)
+    |> Ash.read_one(domain: Domain, authorize?: false)
+    |> case do
+      {:ok, nil} -> {:ok, nil}
+      {:ok, %User{} = owner} -> {:ok, owner}
       {:error, _reason} -> {:error, @storage_error}
     end
-  rescue
-    _exception -> {:error, @storage_error}
   end
 
   @spec claim_local_owner(String.t(), String.t()) ::
-          {:ok, User.t()} | {:error, :accounts_storage_error | :owner_exists}
+          {:ok, User.t()} | {:error, :accounts_storage_error | :invalid_owner | :owner_exists}
   def claim_local_owner(name, email) when is_binary(name) and is_binary(email) do
     with {:ok, nil} <- owner() do
-      User
-      |> Ash.Changeset.for_create(:claim_local_owner, %{name: name, email: email})
-      |> Ash.create(domain: Domain, authorize?: false)
+      create_local_owner(name, email)
+    else
+      {:ok, %User{}} -> {:error, :owner_exists}
+      {:error, _reason} -> {:error, @storage_error}
+    end
+  end
+
+  @spec set_name(User.t(), String.t()) ::
+          {:ok, User.t()} | {:error, :accounts_storage_error | :invalid_name}
+  def set_name(%User{} = user, name) when is_binary(name) do
+    changeset = Ash.Changeset.for_update(user, :set_name, %{name: name})
+
+    if changeset.valid? do
+      changeset
+      |> Ash.update(domain: Domain, authorize?: false)
       |> case do
         {:ok, %User{} = user} -> {:ok, user}
         {:error, _reason} -> {:error, @storage_error}
       end
     else
-      {:ok, %User{}} -> {:error, :owner_exists}
-      {:error, _reason} -> {:error, @storage_error}
+      {:error, :invalid_name}
     end
-  rescue
-    _exception -> {:error, @storage_error}
   end
 
-  @spec set_name(User.t(), String.t()) ::
-          {:ok, User.t()} | {:error, :accounts_storage_error}
-  def set_name(%User{} = user, name) when is_binary(name) do
-    user
-    |> Ash.Changeset.for_update(:set_name, %{name: name})
-    |> Ash.update(domain: Domain, authorize?: false)
-    |> case do
-      {:ok, %User{} = user} -> {:ok, user}
+  defp create_local_owner(name, email) do
+    changeset =
+      Ash.Changeset.for_create(User, :claim_local_owner, %{name: name, email: email})
+
+    if changeset.valid? do
+      changeset
+      |> Ash.create(domain: Domain, authorize?: false)
+      |> case do
+        {:ok, %User{} = user} -> {:ok, user}
+        {:error, _reason} -> claim_conflict_or_storage_error()
+      end
+    else
+      {:error, :invalid_owner}
+    end
+  end
+
+  defp claim_conflict_or_storage_error do
+    case owner() do
+      {:ok, %User{}} -> {:error, :owner_exists}
+      {:ok, nil} -> {:error, @storage_error}
       {:error, _reason} -> {:error, @storage_error}
     end
-  rescue
-    _exception -> {:error, @storage_error}
   end
 end

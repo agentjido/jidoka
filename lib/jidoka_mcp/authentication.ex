@@ -8,6 +8,7 @@ defmodule JidokaMCP.Authentication do
   """
 
   alias AshAuthentication.{Jwt, TokenResource}
+  alias Jidoka.Accounts
   alias Jidoka.Accounts.{Scope, Token, User}
 
   @api "mcp"
@@ -21,7 +22,13 @@ defmodule JidokaMCP.Authentication do
 
   @doc "Issues a stored, revocable MCP bearer token for the owner user."
   @spec issue_token(User.t()) :: {:ok, String.t()} | {:error, auth_error()}
-  def issue_token(%User{account_slot: "owner"} = user) do
+  def issue_token(%User{} = user) do
+    if Accounts.owner?(user), do: issue_owner_token(user), else: {:error, :invalid_principal}
+  end
+
+  def issue_token(_user), do: {:error, :invalid_principal}
+
+  defp issue_owner_token(user) do
     case Jidoka.Onboarding.access(:mcp, user) do
       :allow ->
         claims = %{
@@ -40,8 +47,6 @@ defmodule JidokaMCP.Authentication do
         {:error, :setup_required}
     end
   end
-
-  def issue_token(_user), do: {:error, :invalid_principal}
 
   @doc "Authenticates one MCP bearer token and returns its Jidoka request scope."
   @spec authenticate(String.t()) ::
@@ -99,10 +104,11 @@ defmodule JidokaMCP.Authentication do
     end
   end
 
-  defp authorize(%User{account_slot: "owner"} = user),
-    do: {:ok, Scope.for_user(user)}
-
-  defp authorize(_user), do: {:error, :unauthorized_principal}
+  defp authorize(%User{} = user) do
+    if Accounts.owner?(user),
+      do: {:ok, Scope.for_user(user)},
+      else: {:error, :unauthorized_principal}
+  end
 
   defp profile, do: Jidoka.Authentication.profile() |> Atom.to_string()
 end

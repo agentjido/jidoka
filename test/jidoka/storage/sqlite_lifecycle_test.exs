@@ -7,18 +7,7 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
     alias JidokaTest.AgentFixture.Agent
     alias JidokaTest.SqliteLifecycleRepo, as: LifecycleRepo
 
-    @migration_versions [
-      20_261_006_001_904,
-      20_261_027_210_942,
-      20_261_027_215_223,
-      20_261_027_231_900,
-      20_261_029_193_546,
-      20_261_029_215_719,
-      20_261_029_223_039,
-      20_261_030_002_846,
-      20_261_030_143_250,
-      20_261_030_190_000
-    ]
+    @migration_versions [20_261_031_143_257]
 
     setup do
       root =
@@ -167,6 +156,63 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
                )
     end
 
+    test "initial schema permits normal users and only one node owner", context do
+      start_repo!(context.database)
+      unload_packaged_migration()
+
+      assert @migration_versions = migrate!()
+
+      query!(
+        """
+        INSERT INTO jidoka_users
+          (id, node_owner, email, name, hashed_password, inserted_at, updated_at)
+        VALUES
+          (?, 1, ?, 'Node Owner', 'hash', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+          (?, 0, ?, 'First Member', 'hash', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+          (?, 0, ?, 'Second Member', 'hash', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+        """,
+        [
+          "node-owner",
+          "node-owner@example.test",
+          "first-member",
+          "first-member@example.test",
+          "second-member",
+          "second-member@example.test"
+        ]
+      )
+
+      assert {:error, _reason} =
+               Ecto.Adapters.SQL.query(
+                 LifecycleRepo,
+                 """
+                 INSERT INTO jidoka_users
+                   (id, node_owner, email, name, hashed_password, inserted_at, updated_at)
+                 VALUES
+                   (?, 1, ?, 'Second Owner', 'hash', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+                 """,
+                 ["second-owner", "second-owner@example.test"]
+               )
+
+      assert [[1]] = query!("SELECT count(*) FROM jidoka_users WHERE node_owner = 1").rows
+      assert [[2]] = query!("SELECT count(*) FROM jidoka_users WHERE node_owner = 0").rows
+    end
+
+    test "initial schema rolls back cleanly", context do
+      start_repo!(context.database)
+      unload_packaged_migration()
+
+      assert @migration_versions = migrate!()
+      assert @migration_versions = rollback!()
+
+      assert %{rows: []} =
+               query!("""
+               SELECT name
+               FROM sqlite_master
+               WHERE type = 'table'
+                 AND (name LIKE 'jidoka_%' OR name LIKE 'jido_%')
+               """)
+    end
+
     defp start_repo!(database) do
       config = [
         database: database,
@@ -195,6 +241,19 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
         :up,
         all: true
       )
+    end
+
+    defp rollback! do
+      Ecto.Migrator.run(
+        LifecycleRepo,
+        Application.app_dir(:jidoka, "priv/repo/sqlite/migrations"),
+        :down,
+        all: true
+      )
+    end
+
+    defp query!(statement, params \\ []) do
+      Ecto.Adapters.SQL.query!(LifecycleRepo, statement, params)
     end
 
     defp put_checkpoint(key, value) do
@@ -234,10 +293,7 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
 
     defp unload_packaged_migration do
       [
-        Jidoka.Repo.Sqlite.Migrations.CreateJidokaAgentPersistence,
-        Jidoka.Repo.Sqlite.Migrations.CreateJidokaSessionsAndMessages,
-        Jidoka.Repo.Sqlite.Migrations.AddProviderCredentials,
-        Jidoka.Repo.Sqlite.Migrations.AddSingleUserAuthentication
+        Jidoka.Repo.Sqlite.Migrations.InitialSchema
       ]
       |> Enum.each(fn module ->
         :code.purge(module)

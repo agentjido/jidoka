@@ -1,0 +1,142 @@
+{
+  "attributes": [
+    {
+      "default": "nil",
+      "size": null,
+      "type": "bigint",
+      "source": "id",
+      "references": null,
+      "primary_key?": true,
+      "allow_nil?": false,
+      "generated?": true
+    },
+    {
+      "default": "nil",
+      "size": 255,
+      "type": [
+        "varchar",
+        255
+      ],
+      "source": "subject_type",
+      "references": null,
+      "primary_key?": false,
+      "allow_nil?": false,
+      "generated?": false
+    },
+    {
+      "default": "nil",
+      "size": 255,
+      "type": [
+        "varchar",
+        255
+      ],
+      "source": "subject_id",
+      "references": null,
+      "primary_key?": false,
+      "allow_nil?": false,
+      "generated?": false
+    },
+    {
+      "default": "nil",
+      "size": null,
+      "type": "integer",
+      "source": "subject_version",
+      "references": null,
+      "primary_key?": false,
+      "allow_nil?": false,
+      "generated?": false
+    },
+    {
+      "default": "nil",
+      "size": 255,
+      "type": [
+        "varchar",
+        255
+      ],
+      "source": "event_type",
+      "references": null,
+      "primary_key?": false,
+      "allow_nil?": false,
+      "generated?": false
+    },
+    {
+      "default": "1",
+      "size": null,
+      "type": "integer",
+      "source": "event_version",
+      "references": null,
+      "primary_key?": false,
+      "allow_nil?": false,
+      "generated?": false
+    },
+    {
+      "default": "nil",
+      "size": null,
+      "type": "map",
+      "source": "data",
+      "references": null,
+      "primary_key?": false,
+      "allow_nil?": false,
+      "generated?": false
+    },
+    {
+      "default": "%{}",
+      "size": null,
+      "type": "map",
+      "source": "metadata",
+      "references": null,
+      "primary_key?": false,
+      "allow_nil?": false,
+      "generated?": false
+    },
+    {
+      "default": "nil",
+      "size": null,
+      "type": "utc_datetime_usec",
+      "source": "inserted_at",
+      "references": null,
+      "primary_key?": false,
+      "allow_nil?": false,
+      "generated?": false
+    }
+  ],
+  "table": "jidoka_agent_events",
+  "hash": "658F1CCDC90E5E6FBCB6C2D79436DD6A296AD3C7AEBE0FD7DE26BF6829F86AEF",
+  "repo": "Elixir.Jidoka.Repo.Sqlite",
+  "strict?": false,
+  "identities": [
+    {
+      "name": "subject_version",
+      "keys": [
+        "subject_type",
+        "subject_id",
+        "subject_version"
+      ],
+      "base_filter": null,
+      "nils_distinct?": true,
+      "index_name": "jidoka_agent_events_subject_version_index"
+    }
+  ],
+  "custom_indexes": [
+    {
+      "message": null,
+      "name": "jidoka_agent_events_event_type_index",
+      "table": null,
+      "include": null,
+      "fields": [
+        "event_type"
+      ],
+      "where": null,
+      "unique": false,
+      "using": null
+    }
+  ],
+  "multitenancy": {
+    "global": null,
+    "attribute": null,
+    "strategy": null
+  },
+  "base_filter": null,
+  "custom_statements": [],
+  "has_create_action": true
+}

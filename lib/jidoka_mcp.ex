@@ -11,6 +11,7 @@ defmodule JidokaMCP do
   separate from the core Jidoka API.
   """
 
+  alias Jidoka.Accounts
   alias Jidoka.Accounts.{Scope, User}
   alias JidokaMCP.{Authentication, Catalog}
 
@@ -105,11 +106,15 @@ defmodule JidokaMCP do
 
   def call_tool(_scope, _name, _arguments), do: unauthorized()
 
-  defp authorize(%Scope{user: %User{account_slot: "owner"} = user}) do
-    case Jidoka.Onboarding.access(:mcp, user) do
-      :allow -> :ok
-      {:deny, :setup_required} -> setup_required()
-      {:deny, _reason} -> unauthorized()
+  defp authorize(%Scope{user: %User{} = user}) do
+    if Accounts.owner?(user) do
+      case Jidoka.Onboarding.access(:mcp, user) do
+        :allow -> :ok
+        {:deny, :setup_required} -> setup_required()
+        {:deny, _reason} -> unauthorized()
+      end
+    else
+      unauthorized()
     end
   end
 

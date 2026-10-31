@@ -1,0 +1,143 @@
+{
+  "attributes": [
+    {
+      "default": "nil",
+      "size": 255,
+      "type": [
+        "varchar",
+        255
+      ],
+      "source": "id",
+      "references": null,
+      "primary_key?": true,
+      "allow_nil?": false,
+      "generated?": false
+    },
+    {
+      "default": "nil",
+      "size": 255,
+      "type": [
+        "varchar",
+        255
+      ],
+      "source": "item_id",
+      "references": {
+        "name": "jidoka_ingress_lifecycle_entries_item_id_fkey",
+        "table": "jidoka_ingress_items",
+        "primary_key?": true,
+        "multitenancy": {
+          "global": null,
+          "attribute": null,
+          "strategy": null
+        },
+        "destination_attribute": "id",
+        "on_delete": "delete",
+        "on_update": null,
+        "deferrable": false,
+        "match_tenant?": false,
+        "destination_attribute_default": null,
+        "destination_attribute_generated": null
+      },
+      "primary_key?": false,
+      "allow_nil?": false,
+      "generated?": false
+    },
+    {
+      "default": "nil",
+      "size": 255,
+      "type": [
+        "varchar",
+        255
+      ],
+      "source": "transition",
+      "references": null,
+      "primary_key?": false,
+      "allow_nil?": false,
+      "generated?": false
+    },
+    {
+      "default": "nil",
+      "size": 255,
+      "type": [
+        "varchar",
+        255
+      ],
+      "source": "from_state",
+      "references": null,
+      "primary_key?": false,
+      "allow_nil?": true,
+      "generated?": false
+    },
+    {
+      "default": "nil",
+      "size": 255,
+      "type": [
+        "varchar",
+        255
+      ],
+      "source": "to_state",
+      "references": null,
+      "primary_key?": false,
+      "allow_nil?": false,
+      "generated?": false
+    },
+    {
+      "default": "nil",
+      "size": null,
+      "type": "text",
+      "source": "reason",
+      "references": null,
+      "primary_key?": false,
+      "allow_nil?": true,
+      "generated?": false
+    },
+    {
+      "default": "%{}",
+      "size": null,
+      "type": "map",
+      "source": "metadata",
+      "references": null,
+      "primary_key?": false,
+      "allow_nil?": false,
+      "generated?": false
+    },
+    {
+      "default": "nil",
+      "size": null,
+      "type": "utc_datetime_usec",
+      "source": "inserted_at",
+      "references": null,
+      "primary_key?": false,
+      "allow_nil?": false,
+      "generated?": false
+    }
+  ],
+  "table": "jidoka_ingress_lifecycle_entries",
+  "hash": "01BDCE0E9A7915D5B7DD1ADE74EFA8DC6217A36F13683DADBC2808B4D60790E8",
+  "repo": "Elixir.Jidoka.Repo.Sqlite",
+  "strict?": false,
+  "identities": [],
+  "custom_indexes": [
+    {
+      "message": null,
+      "name": "jidoka_ingress_lifecycle_item_history_index",
+      "table": null,
+      "include": null,
+      "fields": [
+        "item_id",
+        "inserted_at"
+      ],
+      "where": null,
+      "unique": false,
+      "using": null
+    }
+  ],
+  "multitenancy": {
+    "global": null,
+    "attribute": null,
+    "strategy": null
+  },
+  "base_filter": null,
+  "custom_statements": [],
+  "has_create_action": true
+}

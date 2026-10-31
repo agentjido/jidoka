@@ -13,9 +13,13 @@ defmodule Jidoka.Accounts.User do
     repo Jidoka.Repo.Postgres
 
     migration_types id: {:varchar, 36},
-                    account_slot: {:varchar, 32},
+                    node_owner: :boolean,
                     name: {:varchar, 200},
                     email: :citext
+
+    migration_defaults node_owner: "false"
+
+    identity_wheres_to_sql single_node_owner: "node_owner = TRUE"
   end
 
   sqlite do
@@ -23,9 +27,20 @@ defmodule Jidoka.Accounts.User do
     repo &Jidoka.Repo.Sqlite.ash_repo/2
 
     migration_types id: {:varchar, 36},
-                    account_slot: {:varchar, 32},
+                    node_owner: :boolean,
                     name: {:varchar, 200},
                     email: :citext
+
+    migration_defaults node_owner: "false"
+
+    skip_unique_indexes [:single_node_owner]
+
+    custom_indexes do
+      index [:node_owner],
+        name: "jidoka_users_single_node_owner_index",
+        unique: true,
+        where: "node_owner = 1"
+    end
   end
 
   authentication do
@@ -61,12 +76,20 @@ defmodule Jidoka.Accounts.User do
   actions do
     defaults [:read]
 
+    read :owner do
+      description "Get the user that owns this Jidoka node."
+      get? true
+      filter expr(node_owner == true)
+    end
+
     create :claim_local_owner do
       accept [:email, :name]
+      require_attributes [:name]
     end
 
     update :set_name do
       accept [:name]
+      require_attributes [:name]
     end
 
     read :get_by_subject do
@@ -85,11 +108,10 @@ defmodule Jidoka.Accounts.User do
       constraints max_length: 36
     end
 
-    attribute :account_slot, :string do
+    attribute :node_owner, :boolean do
       allow_nil? false
-      default "owner"
+      default false
       writable? false
-      constraints max_length: 32
     end
 
     attribute :email, :ci_string do
@@ -120,8 +142,13 @@ defmodule Jidoka.Accounts.User do
   end
 
   identities do
-    identity :single_account, [:account_slot]
+    identity :single_node_owner, [:node_owner], where: expr(node_owner == true)
     identity :unique_email, [:email]
+  end
+
+  changes do
+    change set_attribute(:node_owner, true),
+      where: action_is([:claim_local_owner, :create_account, :register_with_hosted_password])
   end
 
   policies do

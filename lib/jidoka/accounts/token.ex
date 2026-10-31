@@ -9,11 +9,13 @@ defmodule Jidoka.Accounts.Token do
   postgres do
     table "jidoka_auth_tokens"
     repo Jidoka.Repo.Postgres
+    migration_types jti: :varchar, purpose: :varchar
   end
 
   sqlite do
     table "jidoka_auth_tokens"
     repo &Jidoka.Repo.Sqlite.ash_repo/2
+    migration_types jti: :varchar, purpose: :varchar
   end
 
   policies do

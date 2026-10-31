@@ -60,6 +60,8 @@ defmodule Jidoka.Sessions.Session do
 
     migration_defaults title: ~s("New conversation"),
                        status: ~s("open"),
+                       agent_stream_version: "1",
+                       agent_definition_version: "1",
                        last_message_at_ms: "0",
                        inserted_at: "nil",
                        updated_at: "nil"

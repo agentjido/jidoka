@@ -15,11 +15,11 @@ defmodule Jidoka.AuthenticationTest do
     assert Jidoka.Authentication.auth_routes_prefix() == "/auth"
   end
 
-  test "the database permits only one user" do
+  test "authentication registration permits only one owner" do
     strategy = AshAuthentication.Info.strategy!(User, Jidoka.Authentication.strategy())
 
     assert {:ok, first} = register(strategy, "owner@example.test")
-    assert first.account_slot == "owner"
+    assert first.node_owner
     assert {:error, _error} = register(strategy, "other@example.test")
   end
 

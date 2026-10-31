@@ -7,9 +7,11 @@ names.
 ## Current first version
 
 Both profiles use an AshAuthentication password strategy and browser sessions.
-Registration writes a fixed `owner` account slot. A unique database index makes
-the application single-user even if two registration requests run at the same
-time.
+Registration marks the first principal as the `node_owner`. A partial unique
+database index prevents two node owners even if two registration requests run
+at the same time. Desktop uses the node owner as its only user. This is an
+application rule, not a database rule that prevents other users. Hosted can add
+other users later.
 
 The global `onboarding.completed` setting gates the product. Before setup completes, Jidoka
 allows only onboarding, registration, sign-in, sign-out, authentication

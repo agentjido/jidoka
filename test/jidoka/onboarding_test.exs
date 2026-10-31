@@ -64,7 +64,7 @@ defmodule Jidoka.OnboardingTest do
 
   describe "global access policy" do
     test "uses only completion, owner, user, and profile facts" do
-      owner = %User{account_slot: "owner"}
+      owner = %User{node_owner: true}
 
       assert {:deny, :setup_required} =
                Access.decide(:protected, false, false, nil, :desktop)

@@ -1,6 +1,7 @@
 defmodule Jidoka.Onboarding.Access do
   @moduledoc false
 
+  alias Jidoka.Accounts
   alias Jidoka.Accounts.User
 
   @type surface :: :mcp | :onboarding | :owner_mutation | :protected | :registration | :scan
@@ -51,20 +52,19 @@ defmodule Jidoka.Onboarding.Access do
       do: {:deny, :already_complete}
 
   def decide(:scan, false, _owner_registered?, _user, :desktop), do: :allow
-  def decide(:scan, false, _owner_registered?, %User{account_slot: "owner"}, :hosted), do: :allow
-  def decide(:scan, false, _owner_registered?, _user, :hosted), do: {:deny, :owner_required}
+
+  def decide(:scan, false, _owner_registered?, user, :hosted) do
+    if Accounts.owner?(user), do: :allow, else: {:deny, :owner_required}
+  end
 
   def decide(:owner_mutation, true, _owner_registered?, _user, profile)
       when profile in [:desktop, :hosted],
       do: {:deny, :already_complete}
 
-  def decide(:owner_mutation, false, _owner_registered?, %User{account_slot: "owner"}, profile)
-      when profile in [:desktop, :hosted],
-      do: :allow
-
-  def decide(:owner_mutation, false, _owner_registered?, _user, profile)
-      when profile in [:desktop, :hosted],
-      do: {:deny, :owner_required}
+  def decide(:owner_mutation, false, _owner_registered?, user, profile)
+      when profile in [:desktop, :hosted] do
+    if Accounts.owner?(user), do: :allow, else: {:deny, :owner_required}
+  end
 
   def decide(_surface, _completed?, _owner_registered?, _user, _profile),
     do: {:deny, :access_denied}

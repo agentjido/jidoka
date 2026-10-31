@@ -21,7 +21,7 @@ defmodule Jidoka.Release.Migrator do
     "SELECT provider, encrypted_api_key, inserted_at, updated_at FROM jidoka_provider_credentials WHERE 1 = 0",
     "SELECT name, encrypted_access_key_id, encrypted_secret_access_key, encrypted_session_token, inserted_at, updated_at FROM jidoka_storage_credentials WHERE 1 = 0",
     "SELECT id, scope_type, scope_id, key, value, schema_version, updated_by, inserted_at, updated_at FROM jidoka_settings WHERE 1 = 0",
-    "SELECT id, account_slot, email, name, hashed_password, inserted_at, updated_at FROM jidoka_users WHERE 1 = 0",
+    "SELECT id, node_owner, email, name, hashed_password, inserted_at, updated_at FROM jidoka_users WHERE 1 = 0",
     "SELECT key, value, write_token FROM jido_persistence_records WHERE 1 = 0"
   ]
   @legacy_agent_query "SELECT id, version FROM jidoka_agents WHERE 1 = 0"

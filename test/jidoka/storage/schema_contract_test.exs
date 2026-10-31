@@ -343,18 +343,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
     assert constraints["jidoka_agents_pending_disabled"] =~ "enabled"
 
     assert %{
-             rows: [
-               [202_610_041_806_08],
-               [202_610_272_109_22],
-               [202_610_272_152_06],
-               [202_610_272_318_10],
-               [202_610_291_936_03],
-               [202_610_292_156_57],
-               [202_610_292_230_45],
-               [202_610_300_029_03],
-               [202_610_301_433_06],
-               [202_610_301_900_01]
-             ]
+             rows: [[202_610_311_432_50]]
            } =
              Ecto.Adapters.SQL.query!(
                repo,
@@ -420,18 +409,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
     assert settings_sql =~ "jidoka_settings_schema_version_positive"
 
     assert %{
-             rows: [
-               [202_610_060_019_04],
-               [202_610_272_109_42],
-               [202_610_272_152_23],
-               [202_610_272_319_00],
-               [202_610_291_935_46],
-               [202_610_292_157_19],
-               [202_610_292_230_39],
-               [202_610_300_028_46],
-               [202_610_301_432_50],
-               [202_610_301_900_00]
-             ]
+             rows: [[202_610_311_432_57]]
            } =
              Ecto.Adapters.SQL.query!(
                repo,

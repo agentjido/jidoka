@@ -1,7 +1,7 @@
 defmodule Jidoka.Release.Schema do
   @moduledoc false
 
-  @desktop_migration 20_261_030_190_000
+  @desktop_migration 20_261_031_143_257
 
   @required_columns %{
     "jidoka_auth_tokens" => ~w(jti subject expires_at purpose extra_data created_at updated_at),
@@ -34,7 +34,7 @@ defmodule Jidoka.Release.Schema do
       ~w(id scope_type scope_id key value schema_version updated_by inserted_at updated_at),
     "jidoka_sessions" =>
       ~w(id agent_id agent_stream_version agent_definition_version title status metadata last_message_at_ms closed_at inserted_at updated_at),
-    "jidoka_users" => ~w(id account_slot email name hashed_password inserted_at updated_at)
+    "jidoka_users" => ~w(id node_owner email name hashed_password inserted_at updated_at)
   }
 
   @column_types %{
@@ -232,7 +232,7 @@ defmodule Jidoka.Release.Schema do
       },
       "jidoka_users" => %{
         "id" => ["varchar"],
-        "account_slot" => ["varchar"],
+        "node_owner" => ["integer"],
         "email" => ["citext"],
         "name" => ["varchar"],
         "hashed_password" => ["text"],
@@ -434,7 +434,7 @@ defmodule Jidoka.Release.Schema do
       },
       "jidoka_users" => %{
         "id" => ["character varying"],
-        "account_slot" => ["character varying"],
+        "node_owner" => ["boolean"],
         "email" => ["user-defined"],
         "name" => ["character varying"],
         "hashed_password" => ["text"],
@@ -497,7 +497,7 @@ defmodule Jidoka.Release.Schema do
       "last_message_at_ms" => ["0"]
     },
     "jidoka_users" => %{
-      "account_slot" => ["owner"]
+      "node_owner" => ["false", "0"]
     }
   }
 
@@ -641,9 +641,9 @@ defmodule Jidoka.Release.Schema do
       table: "jidoka_sessions",
       tokens: ["agent_id", "agent_definition_version"]
     },
-    "jidoka_users_single_account_index" => %{
+    "jidoka_users_single_node_owner_index" => %{
       table: "jidoka_users",
-      tokens: ["unique", "account_slot"]
+      tokens: ["unique", "node_owner", "where"]
     },
     "jidoka_users_unique_email_index" => %{
       table: "jidoka_users",

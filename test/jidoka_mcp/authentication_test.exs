@@ -53,7 +53,7 @@ defmodule JidokaMCP.AuthenticationTest do
     assert {:error, :invalid_token} = MCP.authenticate("")
     assert {:error, :invalid_token} = MCP.authenticate("not-a-token")
     assert {:error, :invalid_token} = MCP.revoke_token("not-a-token")
-    assert {:error, :invalid_principal} = MCP.issue_token(%User{account_slot: "member"})
+    assert {:error, :invalid_principal} = MCP.issue_token(%User{node_owner: false})
   end
 
   test "does not issue an MCP token before global setup is complete" do
