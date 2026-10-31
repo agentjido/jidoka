@@ -48,12 +48,11 @@ defmodule Jidoka.Settings.Setting do
   actions do
     defaults [:read, :destroy]
 
-    create :create do
+    create :put do
       accept [:scope_type, :scope_id, :key, :value, :schema_version, :updated_by]
-    end
-
-    update :replace do
-      accept [:value, :schema_version, :updated_by]
+      upsert? true
+      upsert_identity :unique_scope_key
+      upsert_fields [:value, :schema_version, :updated_by]
     end
   end
 

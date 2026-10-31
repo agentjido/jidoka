@@ -10,20 +10,12 @@ defmodule Jidoka.Settings.Store do
   @spec put(map()) :: :ok | {:error, :settings_storage_error}
   def put(attrs) when is_map(attrs) do
     Setting
-    |> Ash.Changeset.for_create(:create, attrs)
-    |> Ash.create(
-      domain: Domain,
-      authorize?: false,
-      upsert?: true,
-      upsert_identity: :unique_scope_key,
-      upsert_fields: [:value, :schema_version, :updated_by]
-    )
+    |> Ash.Changeset.for_create(:put, attrs)
+    |> Ash.create(domain: Domain, authorize?: false)
     |> case do
       {:ok, _setting} -> :ok
       {:error, _reason} -> {:error, @storage_error}
     end
-  rescue
-    _exception -> {:error, @storage_error}
   end
 
   @spec get(atom(), String.t(), String.t()) ::
@@ -37,8 +29,6 @@ defmodule Jidoka.Settings.Store do
       {:ok, setting} -> {:ok, setting}
       {:error, _reason} -> {:error, @storage_error}
     end
-  rescue
-    _exception -> {:error, @storage_error}
   end
 
   @spec list(atom(), String.t()) :: {:ok, [Setting.t()]} | {:error, :settings_storage_error}
@@ -51,18 +41,26 @@ defmodule Jidoka.Settings.Store do
       {:ok, settings} -> {:ok, settings}
       {:error, _reason} -> {:error, @storage_error}
     end
-  rescue
-    _exception -> {:error, @storage_error}
   end
 
-  @spec delete(Setting.t()) :: :ok | {:error, :settings_storage_error}
-  def delete(%Setting{} = setting) do
-    case Ash.destroy(setting, domain: Domain, authorize?: false) do
-      :ok -> :ok
-      {:ok, _setting} -> :ok
-      {:error, _reason} -> {:error, @storage_error}
+  @spec delete(atom(), String.t(), String.t()) :: :ok | {:error, :settings_storage_error}
+  def delete(scope_type, scope_id, key) do
+    Setting
+    |> Ash.Query.filter(scope_type == ^scope_type and scope_id == ^scope_id and key == ^key)
+    |> destroy_query()
+  end
+
+  @spec delete_all(atom(), String.t()) :: :ok | {:error, :settings_storage_error}
+  def delete_all(scope_type, scope_id) do
+    Setting
+    |> Ash.Query.filter(scope_type == ^scope_type and scope_id == ^scope_id)
+    |> destroy_query()
+  end
+
+  defp destroy_query(query) do
+    case Ash.bulk_destroy(query, :destroy, %{}, domain: Domain, authorize?: false) do
+      %Ash.BulkResult{status: :success} -> :ok
+      %Ash.BulkResult{} -> {:error, @storage_error}
     end
-  rescue
-    _exception -> {:error, @storage_error}
   end
 end

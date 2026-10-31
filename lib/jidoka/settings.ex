@@ -8,6 +8,9 @@ defmodule Jidoka.Settings do
   Keys are stored as canonical strings. Values are stored as JSON data inside
   a small envelope. Credentials, secrets, and discovered capability inventory
   do not belong in this store.
+
+  This module is a low-level persistence boundary. The module that owns a
+  setting must also own its key, value shape, default, and schema changes.
   """
 
   alias Jidoka.Settings.{Setting, Store}
@@ -22,6 +25,7 @@ defmodule Jidoka.Settings do
   @type error ::
           :invalid_key
           | :invalid_scope
+          | :invalid_options
           | :invalid_value
           | :invalid_schema_version
           | :invalid_updated_by
@@ -30,37 +34,66 @@ defmodule Jidoka.Settings do
 
   @doc "Stores one user setting for a stable user ID."
   @spec put_for_user(String.t(), String.t(), term(), keyword()) :: :ok | {:error, error()}
-  def put_for_user(user_id, key, value, opts \\ []) when is_binary(user_id) do
-    put(key, value, Keyword.put(opts, :scope, {:user, user_id}))
+  def put_for_user(user_id, key, value, opts \\ [])
+
+  def put_for_user(user_id, key, value, opts) when is_binary(user_id) do
+    with :ok <- validate_options(opts) do
+      put(key, value, Keyword.put(opts, :scope, {:user, user_id}))
+    end
   end
+
+  def put_for_user(_user_id, _key, _value, _opts), do: {:error, :invalid_scope}
 
   @doc "Returns one user setting for a stable user ID."
   @spec get_for_user(String.t(), String.t()) :: {:ok, term()} | {:error, error()}
   def get_for_user(user_id, key) when is_binary(user_id),
     do: get(key, scope: {:user, user_id})
 
+  def get_for_user(_user_id, _key), do: {:error, :invalid_scope}
+
   @doc "Resolves a user override before the system value."
   @spec resolve_for_user(String.t(), String.t(), keyword()) ::
           {:ok, term()} | {:error, error()}
-  def resolve_for_user(user_id, key, opts \\ []) when is_binary(user_id) do
-    resolve(key, Keyword.put(opts, :user_id, user_id))
+  def resolve_for_user(user_id, key, opts \\ [])
+
+  def resolve_for_user(user_id, key, opts) when is_binary(user_id) do
+    with :ok <- validate_options(opts) do
+      resolve(key, Keyword.put(opts, :user_id, user_id))
+    end
   end
+
+  def resolve_for_user(_user_id, _key, _opts), do: {:error, :invalid_scope}
 
   @doc "Lists user settings for a stable user ID."
   @spec list_for_user(String.t()) :: {:ok, map()} | {:error, error()}
   def list_for_user(user_id) when is_binary(user_id), do: list(scope: {:user, user_id})
+
+  def list_for_user(_user_id), do: {:error, :invalid_scope}
 
   @doc "Deletes one user setting for a stable user ID."
   @spec delete_for_user(String.t(), String.t()) :: :ok | {:error, error()}
   def delete_for_user(user_id, key) when is_binary(user_id),
     do: delete(key, scope: {:user, user_id})
 
+  def delete_for_user(_user_id, _key), do: {:error, :invalid_scope}
+
+  @doc "Deletes all settings for a stable user ID."
+  @spec delete_all_for_user(String.t()) :: :ok | {:error, error()}
+  def delete_all_for_user(user_id) when is_binary(user_id) do
+    with {:ok, :user, scope_id} <- normalize_scope({:user, user_id}) do
+      Store.delete_all(:user, scope_id)
+    end
+  end
+
+  def delete_all_for_user(_user_id), do: {:error, :invalid_scope}
+
   @doc "Stores one JSON-compatible value under a canonical string key."
   @spec put(String.t(), term(), keyword()) :: :ok | {:error, error()}
   def put(key, value, opts \\ [])
 
   def put(key, value, opts) when is_list(opts) do
-    with {:ok, key} <- normalize_key(key),
+    with :ok <- validate_options(opts),
+         {:ok, key} <- normalize_key(key),
          {:ok, scope_type, scope_id} <- normalize_scope(Keyword.get(opts, :scope, :system)),
          {:ok, value} <- normalize_value(value),
          {:ok, schema_version} <- normalize_schema_version(Keyword.get(opts, :schema_version, 1)),
@@ -76,47 +109,47 @@ defmodule Jidoka.Settings do
 
       Store.put(attrs)
     end
-  rescue
-    _exception -> {:error, @storage_error}
   end
 
-  def put(_key, _value, _opts), do: {:error, :invalid_value}
+  def put(_key, _value, _opts), do: {:error, :invalid_options}
 
   @doc "Returns one setting value from the requested scope."
   @spec get(String.t(), keyword()) :: {:ok, term()} | {:error, error()}
   def get(key, opts \\ [])
 
   def get(key, opts) when is_list(opts) do
-    with {:ok, key} <- normalize_key(key),
+    with :ok <- validate_options(opts),
+         {:ok, key} <- normalize_key(key),
          {:ok, scope_type, scope_id} <- normalize_scope(Keyword.get(opts, :scope, :system)),
          {:ok, setting} <- Store.get(scope_type, scope_id, key) do
       setting_value(setting)
     end
-  rescue
-    _exception -> {:error, @storage_error}
   end
 
-  def get(_key, _opts), do: {:error, :invalid_scope}
+  def get(_key, _opts), do: {:error, :invalid_options}
 
   @doc "Resolves a user override before the system value and optional default."
   @spec resolve(String.t(), keyword()) :: {:ok, term()} | {:error, error()}
   def resolve(key, opts \\ [])
 
   def resolve(key, opts) when is_list(opts) do
-    case Keyword.get(opts, :user_id) do
-      nil -> system_value_or_default(key, opts)
-      user_id -> user_value_or_system(key, user_id, opts)
+    with :ok <- validate_options(opts) do
+      case Keyword.get(opts, :user_id) do
+        nil -> system_value_or_default(key, opts)
+        user_id -> user_value_or_system(key, user_id, opts)
+      end
     end
   end
 
-  def resolve(_key, _opts), do: {:error, :invalid_scope}
+  def resolve(_key, _opts), do: {:error, :invalid_options}
 
   @doc "Lists one scope as a map of string keys to JSON-compatible values."
   @spec list(keyword()) :: {:ok, map()} | {:error, error()}
   def list(opts \\ [])
 
   def list(opts) when is_list(opts) do
-    with {:ok, scope_type, scope_id} <- normalize_scope(Keyword.get(opts, :scope, :system)),
+    with :ok <- validate_options(opts),
+         {:ok, scope_type, scope_id} <- normalize_scope(Keyword.get(opts, :scope, :system)),
          {:ok, settings} <- Store.list(scope_type, scope_id) do
       Enum.reduce_while(settings, {:ok, %{}}, fn setting, {:ok, values} ->
         case setting_value(setting) do
@@ -125,30 +158,23 @@ defmodule Jidoka.Settings do
         end
       end)
     end
-  rescue
-    _exception -> {:error, @storage_error}
   end
 
-  def list(_opts), do: {:error, :invalid_scope}
+  def list(_opts), do: {:error, :invalid_options}
 
   @doc "Deletes one setting. Deleting a missing setting succeeds."
   @spec delete(String.t(), keyword()) :: :ok | {:error, error()}
   def delete(key, opts \\ [])
 
   def delete(key, opts) when is_list(opts) do
-    with {:ok, key} <- normalize_key(key),
+    with :ok <- validate_options(opts),
+         {:ok, key} <- normalize_key(key),
          {:ok, scope_type, scope_id} <- normalize_scope(Keyword.get(opts, :scope, :system)) do
-      case Store.get(scope_type, scope_id, key) do
-        {:ok, setting} -> Store.delete(setting)
-        {:error, :setting_not_found} -> :ok
-        {:error, _reason} = error -> error
-      end
+      Store.delete(scope_type, scope_id, key)
     end
-  rescue
-    _exception -> {:error, @storage_error}
   end
 
-  def delete(_key, _opts), do: {:error, :invalid_scope}
+  def delete(_key, _opts), do: {:error, :invalid_options}
 
   defp user_value_or_system(key, user_id, opts) do
     case get(key, scope: {:user, user_id}) do
@@ -174,6 +200,10 @@ defmodule Jidoka.Settings do
 
   defp setting_value(%Setting{value: %{@value_key => value}}), do: {:ok, value}
   defp setting_value(_setting), do: {:error, @storage_error}
+
+  defp validate_options(opts) do
+    if Keyword.keyword?(opts), do: :ok, else: {:error, :invalid_options}
+  end
 
   defp normalize_key(key) when is_binary(key) do
     if byte_size(key) <= 255 and Regex.match?(@key_pattern, key),
