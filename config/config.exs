@@ -117,10 +117,6 @@ config :spark, :formatter,
     ]
   ]
 
-config :jidoka, :analytics,
-  consent: :denied,
-  reporter: Jidoka.Analytics.Reporters.Telemetry
-
 # Jido AI model roles use ReqLLM model identifiers. Jidoka loads encrypted
 # provider credentials at startup. Process environment variables take priority.
 config :jido_ai,

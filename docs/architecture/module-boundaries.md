@@ -23,7 +23,6 @@ Product contexts have these allowed dependencies:
 
 - `Accounts` -> `Authentication`, `Repo`, `Storage`
 - `Agents` -> `Capabilities`, `Jido`, `Repo`, `Runtime`, `Storage`
-- `Analytics` -> `Settings`
 - `Chat` -> `Agents`, `Jido`, `Repo`, `Sessions`, `Storage`
 - `Inference` -> `Repo`, `Settings`, `Storage`, `Vault`
 - `Ingress` -> `Agents`, `Repo`, `Storage`

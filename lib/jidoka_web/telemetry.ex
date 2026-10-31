@@ -75,12 +75,6 @@ defmodule JidokaWeb.Telemetry do
           "The time the connection spent waiting before being checked out for the query"
       ),
 
-      # Privacy-safe product analytics metrics
-      counter("jidoka.analytics.product_event.count",
-        tags: [:event_name, :schema_version]
-      ),
-      counter("jidoka.analytics.reporter.error.count", tags: [:event_name]),
-
       # VM Metrics
       summary("vm.memory.total", unit: {:byte, :kilobyte}),
       summary("vm.total_run_queue_lengths.total"),

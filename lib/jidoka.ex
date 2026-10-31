@@ -9,7 +9,6 @@ defmodule Jidoka do
       Agents,
       Agents.Agent,
       Agents.ScheduleCoordinator,
-      Analytics,
       Authentication,
       Capabilities,
       Capabilities.Catalog,

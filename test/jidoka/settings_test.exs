@@ -61,13 +61,13 @@ defmodule Jidoka.SettingsTest do
 
   test "lists and deletes one settings scope" do
     assert :ok = Settings.put("models.default", "openai:gpt-6-luna")
-    assert :ok = Settings.put("privacy.analytics.enabled", false)
+    assert :ok = Settings.put("appearance.compact", false)
     assert :ok = Settings.put("appearance.theme", "dark", scope: {:user, "user-1"})
 
     assert {:ok,
             %{
               "models.default" => "openai:gpt-6-luna",
-              "privacy.analytics.enabled" => false
+              "appearance.compact" => false
             }} = Settings.list()
 
     assert :ok = Settings.delete("models.default")
