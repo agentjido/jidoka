@@ -1,7 +1,7 @@
 defmodule Jidoka.Inference.Assessor do
   @moduledoc false
 
-  alias Jidoka.Inference.{Assessment, Catalog}
+  alias Jidoka.Inference.{Assessment, Catalog, Configuration}
 
   @local_providers [:ollama, :lmstudio, :vllm]
 
@@ -37,7 +37,7 @@ defmodule Jidoka.Inference.Assessor do
     model = if fast in eligible, do: fast, else: List.first(eligible)
 
     if model do
-      {provider, _model_id} = split_model(model)
+      {:ok, {provider, _model_id}} = LLMDB.parse(model)
 
       %{
         source: recommendation_source(provider, provider_sources),
@@ -54,7 +54,7 @@ defmodule Jidoka.Inference.Assessor do
   end
 
   defp model_summary(model, provider_sources) do
-    {provider, _model_id} = split_model(model)
+    {:ok, {provider, _model_id}} = LLMDB.parse(model)
 
     %{
       id: model,
@@ -80,14 +80,13 @@ defmodule Jidoka.Inference.Assessor do
     model = String.trim(model)
 
     if safe_local_model_id?(model) do
-      provider = Atom.to_string(provider)
+      reference =
+        case LLMDB.parse(model) do
+          {:ok, {^provider, _model_id} = reference} -> reference
+          _unqualified_or_different_provider -> {provider, model}
+        end
 
-      id =
-        if String.starts_with?(model, provider <> ":"),
-          do: model,
-          else: provider <> ":" <> model
-
-      [%{id: id, provider: provider, source: :local}]
+      [%{id: LLMDB.format(reference), provider: Atom.to_string(provider), source: :local}]
     else
       []
     end
@@ -97,18 +96,21 @@ defmodule Jidoka.Inference.Assessor do
 
   defp safe_local_model_id?(model) do
     byte_size(model) in 1..255 and String.valid?(model) and
-      Regex.match?(~r/\A[[:alnum:]][[:alnum:]._:\/+-]*\z/u, model)
+      Regex.match?(~r/\A[[:alnum:]][[:alnum:]._:@\/+-]*\z/u, model)
   end
 
   defp eligible?(model, scan, _provider_sources) do
-    case split_model(model) do
-      {provider, model_id} when provider in @local_providers ->
+    case LLMDB.parse(model) do
+      {:ok, {provider, model_id}} when provider in @local_providers ->
         Enum.any?(Map.get(scan, :local_llms, []), fn local ->
           local.id == provider and local.ready == true and model_id in local.models
         end)
 
-      {_provider, _model_id} ->
+      {:ok, {_provider, _model_id}} ->
         true
+
+      {:error, _reason} ->
+        false
     end
   end
 
@@ -174,8 +176,8 @@ defmodule Jidoka.Inference.Assessor do
 
   defp include_available_provider_sources(provider_sources, models) do
     Enum.reduce(models, provider_sources, fn model, sources ->
-      case split_model(model) do
-        {provider, _model_id} when provider not in @local_providers ->
+      case LLMDB.parse(model) do
+        {:ok, {provider, _model_id}} when provider not in @local_providers ->
           Map.put_new(sources, provider, :environment)
 
         _local_or_invalid ->
@@ -185,9 +187,7 @@ defmodule Jidoka.Inference.Assessor do
   end
 
   defp model_aliases(opts) do
-    Keyword.get_lazy(opts, :model_aliases, fn ->
-      Application.get_env(:jido_ai, :model_aliases, %{})
-    end)
+    Keyword.get_lazy(opts, :model_aliases, fn -> Configuration.models(opts) end)
   end
 
   defp fetch_alias(aliases, key) when is_map(aliases),
@@ -195,20 +195,6 @@ defmodule Jidoka.Inference.Assessor do
 
   defp fetch_alias(aliases, key) when is_list(aliases), do: Keyword.get(aliases, key)
   defp fetch_alias(_aliases, _key), do: nil
-
-  defp split_model(model) do
-    case String.split(model, ":", parts: 2) do
-      [provider, model_id] when provider != "" and model_id != "" ->
-        try do
-          {String.to_existing_atom(provider), model_id}
-        rescue
-          ArgumentError -> {:unknown, ""}
-        end
-
-      _other ->
-        {:unknown, ""}
-    end
-  end
 
   defp local_server_name(:ollama), do: "Ollama"
   defp local_server_name(:lmstudio), do: "LM Studio"

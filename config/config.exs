@@ -101,6 +101,14 @@ config :jidoka, Jidoka.Agents.ScheduleCoordinator,
 
 config :ash, default_string_length_count: :codepoints
 
+# Local execution providers can return model IDs that are not in the packaged
+# catalog. Register the providers so LLMDB remains the model reference parser.
+config :llm_db,
+  custom: %{
+    ollama: [name: "Ollama", base_url: "http://127.0.0.1:11434", models: %{}],
+    vllm: [name: "vLLM", base_url: "http://127.0.0.1:8000", models: %{}]
+  }
+
 config :spark, :formatter,
   remove_parens?: true,
   "Ash.Domain": [],
@@ -117,10 +125,10 @@ config :spark, :formatter,
     ]
   ]
 
-# Jido AI model roles use ReqLLM model identifiers. Jidoka loads encrypted
-# provider credentials at startup. Process environment variables take priority.
-config :jido_ai,
-  model_aliases: %{
+# Jidoka owns model aliases and inference execution. Durable Settings values
+# override these defaults. Process environment credentials take priority.
+config :jidoka, Jidoka.Inference,
+  aliases: %{
     fast: "anthropic:claude-haiku-4-5",
     capable: "openai:gpt-6.1-sol",
     thinking: "openai:gpt-6.1-sol",
@@ -129,6 +137,8 @@ config :jido_ai,
     image: "openai:gpt-image-1",
     embedding: "openai:text-embedding-3-small"
   }
+
+config :jido_ai, inference_client: Jidoka.Inference
 
 # Configure the endpoint
 config :jidoka, JidokaWeb.Endpoint,

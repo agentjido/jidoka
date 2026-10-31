@@ -19,20 +19,9 @@ defmodule Jidoka.Inference.Credentials.Store do
 
   @spec put(atom(), String.t()) :: {:ok, ProviderCredential.t()} | {:error, term()}
   def put(provider, api_key) do
-    case get(provider) do
-      {:ok, nil} ->
-        ProviderCredential
-        |> Ash.Changeset.for_create(:create, %{provider: provider, api_key: api_key})
-        |> Ash.create(domain: Domain, authorize?: false)
-
-      {:ok, credential} ->
-        credential
-        |> Ash.Changeset.for_update(:replace, %{api_key: api_key})
-        |> Ash.update(domain: Domain, authorize?: false)
-
-      {:error, reason} ->
-        {:error, reason}
-    end
+    ProviderCredential
+    |> Ash.Changeset.for_create(:put, %{provider: provider, api_key: api_key})
+    |> Ash.create(domain: Domain, authorize?: false)
   end
 
   @spec delete(atom()) :: :ok | {:error, term()}

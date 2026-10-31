@@ -3,24 +3,6 @@ defmodule Jidoka.Inference.Detector do
 
   @behaviour Jidoka.Inference.Scanner
 
-  @local_llms [
-    %{
-      id: :ollama,
-      name: "Ollama",
-      url: "http://127.0.0.1:11434/api/tags",
-      list: "models",
-      id_key: "name"
-    },
-    %{
-      id: :lmstudio,
-      name: "LM Studio",
-      url: "http://127.0.0.1:1234/v1/models",
-      list: "data",
-      id_key: "id"
-    },
-    %{id: :vllm, name: "vLLM", url: "http://127.0.0.1:8000/v1/models", list: "data", id_key: "id"}
-  ]
-
   @impl true
   def scan, do: scan([])
 
@@ -99,7 +81,7 @@ defmodule Jidoka.Inference.Detector do
   end
 
   defp detect_local_llms(opts) do
-    local_llms = Keyword.get(opts, :local_llms, @local_llms)
+    local_llms = Keyword.get_lazy(opts, :local_llms, &Jidoka.Inference.LocalServers.all/0)
     http_get = Keyword.get(opts, :http_get, &Req.get/2)
 
     statuses =

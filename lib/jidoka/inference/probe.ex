@@ -1,7 +1,7 @@
 defmodule Jidoka.Inference.Probe do
   @moduledoc false
 
-  alias Jidoka.Inference.{Catalog, Client}
+  alias Jidoka.Inference.{Catalog, Executor}
 
   @probe_timeout 10_000
   @type error :: :incompatible_model | :timeout | :rate_limited | :unavailable
@@ -38,7 +38,7 @@ defmodule Jidoka.Inference.Probe do
     _kind, _reason -> {:error, :unavailable}
   end
 
-  defp default_probe(model), do: Client.generate_text(model, "Reply with OK.", max_tokens: 2)
+  defp default_probe(model), do: Executor.generate_text(model, "Reply with OK.", max_tokens: 2)
 
   defp normalize_probe_result(:ok), do: :ok
   defp normalize_probe_result({:ok, _response}), do: :ok

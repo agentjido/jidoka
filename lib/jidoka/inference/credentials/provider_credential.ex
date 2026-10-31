@@ -29,12 +29,10 @@ defmodule Jidoka.Inference.Credentials.ProviderCredential do
   actions do
     defaults [:read, :destroy]
 
-    create :create do
+    create :put do
       accept [:provider, :api_key]
-    end
-
-    update :replace do
-      accept [:api_key]
+      upsert? true
+      upsert_fields [:encrypted_api_key]
     end
   end
 

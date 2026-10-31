@@ -16,7 +16,7 @@ defmodule Jidoka.Inference.Credentials do
   ]
 
   @type provider :: atom()
-  @type source :: :environment | :stored | :missing
+  @type source :: :environment | :stored | :missing | :unknown
 
   @spec providers() :: [map()]
   def providers do
@@ -50,11 +50,16 @@ defmodule Jidoka.Inference.Credentials do
 
   @spec statuses() :: [map()]
   def statuses do
-    stored = stored_providers()
+    case stored_providers() do
+      {:ok, stored} ->
+        Enum.map(providers(), &Map.put(&1, :source, source(&1, stored)))
 
-    Enum.map(providers(), fn provider ->
-      Map.put(provider, :source, source(provider, stored))
-    end)
+      {:error, _reason} ->
+        Enum.map(providers(), fn provider ->
+          source = if environment_key?(provider.id), do: :environment, else: :unknown
+          Map.put(provider, :source, source)
+        end)
+    end
   end
 
   @spec put(provider(), String.t()) :: :ok | {:error, term()}
@@ -125,8 +130,8 @@ defmodule Jidoka.Inference.Credentials do
 
   defp stored_providers do
     case Store.list() do
-      {:ok, credentials} -> MapSet.new(credentials, & &1.provider)
-      {:error, _reason} -> MapSet.new()
+      {:ok, credentials} -> {:ok, MapSet.new(credentials, & &1.provider)}
+      {:error, reason} -> {:error, reason}
     end
   end
 

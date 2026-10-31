@@ -10,14 +10,16 @@ defmodule Jidoka.Inference do
   are available for the required Jidoka chat contract.
   """
 
+  @behaviour Jido.AI.InferenceClient
+
   alias Jidoka.Inference.{
     Assessment,
     Assessor,
     Catalog,
-    Client,
     Configuration,
     Credentials,
     Discovery,
+    Executor,
     Probe,
     Selection
   }
@@ -53,8 +55,71 @@ defmodule Jidoka.Inference do
   defdelegate verify(model, opts \\ []), to: Probe
   defdelegate compatible?(model, opts \\ []), to: Probe
 
-  defdelegate generate_text(model, messages, opts \\ []), to: Client
-  defdelegate stream_text(model, messages, opts \\ []), to: Client
-  defdelegate generate_object(model, messages, schema, opts \\ []), to: Client
-  defdelegate embed(model, input, opts \\ []), to: Client
+  @impl Jido.AI.InferenceClient
+  defdelegate generate_text(model, messages, opts \\ []), to: Executor
+
+  @impl Jido.AI.InferenceClient
+  defdelegate stream_text(model, messages, opts \\ []), to: Executor
+
+  defdelegate stream_text(model, messages, opts, on_chunk), to: Executor
+
+  @impl Jido.AI.InferenceClient
+  defdelegate generate_object(model, messages, schema, opts \\ []), to: Executor
+
+  @impl Jido.AI.InferenceClient
+  defdelegate generate_image(model, prompt_or_messages, opts \\ []), to: Executor
+
+  @impl Jido.AI.InferenceClient
+  defdelegate stream_image(model, prompt_or_messages, opts \\ []), to: Executor
+
+  @impl Jido.AI.InferenceClient
+  defdelegate generate_video(model, content, opts \\ []), to: Executor
+
+  @impl Jido.AI.InferenceClient
+  defdelegate query_video(model, task_id, opts \\ []), to: Executor
+
+  @impl Jido.AI.InferenceClient
+  defdelegate wait_video(model, task_id, opts \\ []), to: Executor
+
+  @impl Jido.AI.InferenceClient
+  defdelegate retrieve_video_file(model, file_id, opts \\ []), to: Executor
+
+  @impl Jido.AI.InferenceClient
+  defdelegate upload_video_file(model, file_binary, opts \\ []), to: Executor
+
+  @impl Jido.AI.InferenceClient
+  defdelegate stream_object(model, messages, schema, opts \\ []), to: Executor
+
+  @impl Jido.AI.InferenceClient
+  defdelegate embed(model, input, opts \\ []), to: Executor
+
+  @impl Jido.AI.InferenceClient
+  defdelegate rerank(model, opts \\ []), to: Executor
+
+  @impl Jido.AI.InferenceClient
+  defdelegate compact_context(model, messages, opts \\ []), to: Executor
+
+  @impl Jido.AI.InferenceClient
+  defdelegate evaluate(model, state, questions, opts \\ []), to: Executor
+
+  @impl Jido.AI.InferenceClient
+  defdelegate evaluation_models(), to: Executor
+
+  @impl Jido.AI.InferenceClient
+  defdelegate ocr(model, document_binary, opts \\ []), to: Executor
+
+  @impl Jido.AI.InferenceClient
+  defdelegate ocr_file(model, path, opts \\ []), to: Executor
+
+  @impl Jido.AI.InferenceClient
+  defdelegate transcribe(model, audio, opts \\ []), to: Executor
+
+  @impl Jido.AI.InferenceClient
+  defdelegate transcribe_detailed(model, audio, opts \\ []), to: Executor
+
+  @impl Jido.AI.InferenceClient
+  defdelegate speak(model, text, opts \\ []), to: Executor
+
+  @impl Jido.AI.InferenceClient
+  defdelegate speak_detailed(model, text, opts \\ []), to: Executor
 end

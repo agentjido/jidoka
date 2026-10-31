@@ -56,7 +56,7 @@
   "jason": {:hex, :jason, "1.4.5", "2e3a008590b0b8d7388c20293e9dcc9cf3e5d642fd2a114e4cbbb52e595d940a", [:mix], [{:decimal, "~> 1.0 or ~> 2.0 or ~> 3.0", [hex: :decimal, repo: "hexpm", optional: true]}], "hexpm", "b0c823996102bcd0239b3c2444eb00409b72f6a140c1950bc8b457d836b30684"},
   "jido": {:git, "https://github.com/agentjido/jido.git", "21d0dd4c4da2f9c096fbd1cec9ad1d22dce95e61", [branch: "release/v3"]},
   "jido_action": {:git, "https://github.com/agentjido/jido_action.git", "177e7a4ce4342a9a6b7bc668f540dafbd7169d54", [branch: "release/v3"]},
-  "jido_ai": {:git, "https://github.com/agentjido/jido_ai.git", "0efc55d7f7da794d68fa59804136b14069226853", [branch: "release/v3"]},
+  "jido_ai": {:git, "https://github.com/agentjido/jido_ai.git", "2d3cac6700fcb850b632c2ce5f552ccfd0e5459e", [branch: "release/v3"]},
   "jido_connect": {:git, "https://github.com/agentjido/jido_connect.git", "212666295a782bb5b6fd7c819ff6cb3e4786615d", [branch: "release/3.0", sparse: "apps/jido_connect"]},
   "jido_harness": {:git, "https://github.com/agentjido/jido_harness.git", "f371a0ae0ea6f907b0304d77bb8f5c56c6e50f40", [branch: "main"]},
   "jido_shell": {:git, "https://github.com/agentjido/jido_shell.git", "e8696fba7bdf3d73888e5d1ac66c99db0be45e19", [ref: "e8696fba7bdf3d73888e5d1ac66c99db0be45e19"]},

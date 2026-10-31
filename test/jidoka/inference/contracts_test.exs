@@ -201,4 +201,21 @@ defmodule Jidoka.Inference.ContractsTest do
              provider_sources: %{}
            )
   end
+
+  test "keeps ReqLLM execution calls inside the inference transport" do
+    root = Path.expand("../../..", __DIR__)
+    allowed = Path.join(root, "lib/jidoka/inference/transport/req_llm.ex")
+
+    call_pattern =
+      ~r/ReqLLM\.(?:generate_text|stream_text|generate_object|generate_image|stream_image|generate_video|query_video|wait_video|retrieve_video_file|upload_video_file|stream_object|embed|rerank|compact_context|evaluate|evaluation_models|ocr|ocr_file|transcribe|transcribe_detailed|speak|speak_detailed)\s*\(/
+
+    violations =
+      root
+      |> Path.join("lib/**/*.ex")
+      |> Path.wildcard()
+      |> Enum.reject(&(&1 == allowed))
+      |> Enum.filter(&(File.read!(&1) =~ call_pattern))
+
+    assert violations == []
+  end
 end

@@ -122,7 +122,8 @@ defmodule JidokaWeb.SettingsLive do
     assign(socket, :providers, Inference.provider_statuses())
   end
 
-  defp configured_providers(providers), do: Enum.reject(providers, &(&1.source == :missing))
+  defp configured_providers(providers),
+    do: Enum.filter(providers, &(&1.source in [:environment, :stored]))
   defp available_providers(providers), do: Enum.filter(providers, &(&1.source == :missing))
 
   defp start_scan(socket) do
@@ -158,6 +159,11 @@ defmodule JidokaWeb.SettingsLive do
 
   defp local_model_summary(%{id: :lmstudio}),
     do: "Start the LM Studio local server to make models available."
+
+  defp local_model_summary(%{id: :vllm}),
+    do: "Start the vLLM local server to make models available."
+
+  defp local_model_summary(_model), do: "Start the local server to make models available."
 
   defp parse_provider(value) do
     case Enum.find(Inference.providers(), &(Atom.to_string(&1.id) == value)) do

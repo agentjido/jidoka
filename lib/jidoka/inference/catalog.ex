@@ -84,27 +84,16 @@ defmodule Jidoka.Inference.Catalog do
 
   defp valid_model_specs(models) do
     models
-    |> Enum.filter(&valid_model_spec?/1)
+    |> Enum.flat_map(&canonical_model_spec/1)
     |> Enum.uniq()
   end
 
-  defp valid_model_spec?(model) when is_binary(model) do
-    match?({_provider, model_id} when model_id != "", split_model(model))
-  end
-
-  defp valid_model_spec?(_model), do: false
-
-  defp split_model(model) do
-    case String.split(model, ":", parts: 2) do
-      [provider, model_id] when provider != "" and model_id != "" ->
-        try do
-          {String.to_existing_atom(provider), model_id}
-        rescue
-          ArgumentError -> {:unknown, ""}
-        end
-
-      _other ->
-        {:unknown, ""}
+  defp canonical_model_spec(model) when is_binary(model) do
+    case LLMDB.parse(model) do
+      {:ok, reference} -> [LLMDB.format(reference)]
+      {:error, _reason} -> []
     end
   end
+
+  defp canonical_model_spec(_model), do: []
 end

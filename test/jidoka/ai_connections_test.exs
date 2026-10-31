@@ -48,7 +48,7 @@ defmodule Jidoka.InferenceTest do
   end
 
   test "lists the supported local model servers" do
-    assert Enum.map(Inference.local_model_servers(), & &1.id) == [:ollama, :lmstudio]
+    assert Enum.map(Inference.local_model_servers(), & &1.id) == [:ollama, :lmstudio, :vllm]
   end
 
   test "reports a ready harness but does not accept it as a chat model" do
