@@ -1,7 +1,5 @@
-defmodule Jidoka.AuthenticationTest do
-  use Jidoka.StorageCase, async: false
-
-  alias Jidoka.Accounts.User
+defmodule Jidoka.AuthenticationProfileTest do
+  use ExUnit.Case, async: true
 
   test "the compiled profile has its own strategy and shared public routes" do
     profile = Jidoka.Authentication.profile()
@@ -15,12 +13,35 @@ defmodule Jidoka.AuthenticationTest do
     assert Jidoka.Authentication.auth_routes_prefix() == "/auth"
   end
 
+  test "the compiled profile exposes consistent capabilities" do
+    capabilities = %{
+      desktop: %{local_device_authentication?: true, password_registration?: false},
+      hosted: %{local_device_authentication?: false, password_registration?: true}
+    }
+
+    expected = Map.fetch!(capabilities, Jidoka.Authentication.profile())
+
+    assert Jidoka.Authentication.local_device_authentication?() ==
+             expected.local_device_authentication?
+
+    assert Jidoka.Authentication.password_registration?() == expected.password_registration?
+  end
+end
+
+defmodule Jidoka.AuthenticationRegistrationTest do
+  use Jidoka.StorageCase, async: false
+
+  alias Jidoka.Accounts.{Domain, User}
+
   test "authentication registration permits only one owner" do
     strategy = AshAuthentication.Info.strategy!(User, Jidoka.Authentication.strategy())
 
     assert {:ok, first} = register(strategy, "owner@example.test")
     assert first.node_owner
-    assert {:error, _error} = register(strategy, "other@example.test")
+    assert {:error, error} = register(strategy, "other@example.test")
+    assert is_exception(error)
+    assert {:ok, [stored]} = Ash.read(User, domain: Domain, authorize?: false)
+    assert stored.id == first.id
   end
 
   defp register(strategy, email) do

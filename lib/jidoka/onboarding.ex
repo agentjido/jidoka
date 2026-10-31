@@ -21,7 +21,6 @@ defmodule Jidoka.Onboarding do
 
   @completion_key "onboarding.completed"
   @verification_lock :connection_verification
-  @authentication_profile Application.compile_env!(:jidoka, :authentication).profile
 
   @type error ::
           :invalid_agent_name
@@ -414,7 +413,7 @@ defmodule Jidoka.Onboarding do
     end
   end
 
-  if @authentication_profile == :desktop do
+  if Jidoka.Authentication.local_device_authentication?() do
     defp selection_allowed(nil), do: :ok
   else
     defp selection_allowed(nil), do: {:error, :owner_required}

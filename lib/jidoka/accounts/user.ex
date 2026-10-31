@@ -1,8 +1,6 @@
 defmodule Jidoka.Accounts.User do
   @moduledoc false
 
-  @authentication_profile Application.compile_env!(:jidoka, :authentication).profile
-
   use Jidoka.Storage.Resource,
     domain: Jidoka.Accounts.Domain,
     extensions: [AshAuthentication],
@@ -55,7 +53,7 @@ defmodule Jidoka.Accounts.User do
     end
 
     strategies do
-      if @authentication_profile == :desktop do
+      if Jidoka.Authentication.local_device_authentication?() do
         password :desktop_password do
           identity_field :email
           hashed_password_field :hashed_password

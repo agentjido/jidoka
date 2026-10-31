@@ -22,6 +22,12 @@ build_target =
       raise "unsupported MIX_TARGET=#{inspect(target)}; expected desktop or server"
   end
 
+authentication_profile =
+  case build_target do
+    :desktop -> :desktop
+    :server -> :hosted
+  end
+
 storage =
   case build_target do
     :desktop ->
@@ -43,12 +49,6 @@ storage =
         snapshot_path: "priv/repo/postgres/resource_snapshots",
         release: :jidoka_server
       }
-  end
-
-authentication_profile =
-  case storage.target do
-    :desktop -> :desktop
-    :server -> :hosted
   end
 
 config :jidoka,

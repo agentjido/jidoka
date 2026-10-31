@@ -6,8 +6,6 @@ defmodule JidokaWeb.Plugs.RegistrationGate do
   import Phoenix.Controller, only: [put_flash: 3, redirect: 2]
   import Plug.Conn
 
-  @authentication_profile Application.compile_env!(:jidoka, :authentication).profile
-
   @impl Plug
   def init(opts), do: opts
 
@@ -16,7 +14,7 @@ defmodule JidokaWeb.Plugs.RegistrationGate do
     if registration_request?(conn), do: gate_registration(conn), else: conn
   end
 
-  if @authentication_profile == :desktop do
+  if Jidoka.Authentication.local_device_authentication?() do
     defp gate_registration(conn) do
       conn
       |> put_flash(:error, "Create the owner from local setup.")

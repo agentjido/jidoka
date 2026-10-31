@@ -71,7 +71,8 @@ defmodule Jidoka.Inference.Configuration do
               {:error, :invalid_model} -> []
             end
 
-          _other -> []
+          _other ->
+            []
         end)
         |> Map.new()
 

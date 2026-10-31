@@ -17,4 +17,6 @@ defmodule Jidoka.Authentication.TokenSigningSecret do
 
     {:ok, secret}
   end
+
+  def secret_for(_secret_name, _resource, _opts, _context), do: :error
 end

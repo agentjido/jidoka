@@ -5,8 +5,7 @@ defmodule JidokaWeb.Router do
   @auth_routes_prefix Jidoka.Authentication.auth_routes_prefix()
   @sign_in_path Jidoka.Authentication.sign_in_path()
   @sign_out_path Jidoka.Authentication.sign_out_path()
-  @authentication_profile Application.compile_env!(:jidoka, :authentication).profile
-  @register_route if(@authentication_profile == :hosted,
+  @register_route if(Jidoka.Authentication.password_registration?(),
                     do: Jidoka.Authentication.register_path()
                   )
 

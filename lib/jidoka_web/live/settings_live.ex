@@ -124,6 +124,7 @@ defmodule JidokaWeb.SettingsLive do
 
   defp configured_providers(providers),
     do: Enum.filter(providers, &(&1.source in [:environment, :stored]))
+
   defp available_providers(providers), do: Enum.filter(providers, &(&1.source == :missing))
 
   defp start_scan(socket) do
