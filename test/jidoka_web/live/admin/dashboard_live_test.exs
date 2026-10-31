@@ -30,8 +30,9 @@ defmodule JidokaWeb.Admin.DashboardLiveTest do
     assert has_element?(view, "nav a[href='#admin-overview'].selected", "Overview")
     assert has_element?(view, "nav a[href='#admin-agents']", "Agents")
     assert has_element?(view, "nav a[href='#admin-ingress']", "Ingress")
-    assert has_element?(view, "nav a[href='/dev/dashboard']", "Runtime")
-    assert has_element?(view, "nav a[href='/dev/mailbox']", "Email")
+    refute has_element?(view, "nav a[href='/dev/dashboard']")
+    refute has_element?(view, "nav a[href='/dev/mailbox']")
+    assert has_element?(view, "#admin-overview", "Owner only")
     refute render(view) =~ ~s(class="btn)
 
     view |> element("#admin-enable-#{agent_id}") |> render_click()
@@ -84,9 +85,14 @@ defmodule JidokaWeb.Admin.DashboardLiveTest do
   end
 
   @tag authenticated: false
-  test "is available before owner setup", %{conn: conn} do
-    {:ok, view, _html} = live(conn, ~p"/admin")
+  test "requires a completed owner session", %{conn: conn} do
+    {:ok, owner} = JidokaWeb.ConnCase.register_incomplete_user()
 
-    assert has_element?(view, "#admin-dashboard")
+    conn =
+      conn
+      |> init_test_session(%{})
+      |> AshAuthentication.Phoenix.Plug.store_in_session(owner)
+
+    assert {:error, {:redirect, %{to: "/"}}} = live(conn, ~p"/admin")
   end
 end

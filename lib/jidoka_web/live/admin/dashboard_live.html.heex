@@ -17,14 +17,6 @@
       <.icon name="hero-inbox-stack" class="size-4" />
       <span class="jidoka-nav-label">Ingress</span>
     </a>
-    <.link href={~p"/dev/dashboard"}>
-      <.icon name="hero-command-line" class="size-4" />
-      <span class="jidoka-nav-label">Runtime</span>
-    </.link>
-    <.link href={~p"/dev/mailbox"}>
-      <.icon name="hero-envelope" class="size-4" />
-      <span class="jidoka-nav-label">Email</span>
-    </.link>
     <.link navigate={~p"/agents"}>
       <.icon name="hero-arrow-left" class="size-4" />
       <span class="jidoka-nav-label">Application</span>
@@ -34,7 +26,7 @@
   <div id="admin-dashboard" class="jidoka-settings">
     <header class="jidoka-settings-header">
       <div>
-        <p class="jidoka-eyebrow">Development</p>
+        <p class="jidoka-eyebrow">Administration</p>
         <h1>Admin</h1>
         <p>System health and Agent lifecycle controls.</p>
       </div>
@@ -54,7 +46,7 @@
           <h2>Overview</h2>
           <p>Current state from storage and the Jido runtime.</p>
         </div>
-        <span class="jidoka-status info">Local only</span>
+        <span class="jidoka-status info">Owner only</span>
       </header>
 
       <div class="jidoka-settings-section-body">

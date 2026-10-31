@@ -8,7 +8,6 @@ defmodule JidokaWeb.Admin.DashboardLive do
     {:ok,
      socket
      |> assign(:page_title, "Admin")
-     |> assign(:current_scope, nil)
      |> assign(:selected_inbox_agent_id, nil)
      |> assign(:selected_inbox_item_id, nil)
      |> load_dashboard()}

@@ -80,6 +80,7 @@ defmodule JidokaWeb.Router do
       live "/actions/:action", ActionWorkbenchLive, :show
       live "/system", SystemWorkbenchLive, :index
       live "/settings", SettingsLive, :index
+      live "/admin", Admin.DashboardLive, :index
     end
   end
 
@@ -109,12 +110,6 @@ defmodule JidokaWeb.Router do
     # you can use Plug.BasicAuth to set up some basic authentication
     # as long as you are also using SSL (which you should anyway).
     import Phoenix.LiveDashboard.Router
-
-    scope "/admin", JidokaWeb.Admin do
-      pipe_through :browser
-
-      live "/", DashboardLive, :index
-    end
 
     scope "/dev" do
       pipe_through :browser
