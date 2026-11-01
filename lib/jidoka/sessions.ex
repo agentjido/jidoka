@@ -15,7 +15,9 @@ defmodule Jidoka.Sessions do
 
   @request_type "jido.ai.request"
   @allowed_create_keys [:metadata, :title]
+  @allowed_list_options [:limit, :offset]
   @allowed_send_options [:context, :input_visibility, :jido, :stream, :timeout]
+  @persistence_failed_event [:jidoka, :sessions, :persistence_failed]
 
   @type session_view :: map()
 
@@ -35,9 +37,17 @@ defmodule Jidoka.Sessions do
     end
   end
 
-  @doc "Lists one Agent's durable Sessions."
-  @spec list(String.t()) :: {:ok, [session_view()]} | {:error, term()}
-  def list(agent_id), do: Store.list(agent_id)
+  @doc "Lists one bounded page of an Agent's durable Sessions."
+  @spec list(String.t(), keyword()) :: {:ok, [session_view()]} | {:error, term()}
+  def list(agent_id, opts \\ []) do
+    with {:ok, opts} <- list_options(opts), do: Store.list(agent_id, opts)
+  end
+
+  @doc "Lists one bounded page of Session summaries without Messages."
+  @spec list_summaries(String.t(), keyword()) :: {:ok, [session_view()]} | {:error, term()}
+  def list_summaries(agent_id, opts \\ []) do
+    with {:ok, opts} <- list_options(opts), do: Store.list_summaries(agent_id, opts)
+  end
 
   @doc "Returns one durable Session and its ordered Messages."
   @spec get(String.t()) :: {:ok, session_view()} | {:error, term()}
@@ -89,8 +99,7 @@ defmodule Jidoka.Sessions do
            agent_client().call(session.agent_id, @request_type, request, call_opts),
          ^session_id <- field(response, :session_id),
          entries when is_list(entries) <- field(response, :session_entries),
-         {:ok, _session} <-
-           Store.append(session_id, entries, input_visibility: input_visibility) do
+         {:ok, _session} <- persist_response(session_id, response, entries, input_visibility) do
       {:ok, response}
     else
       "" -> {:error, :empty_session_message}
@@ -111,7 +120,7 @@ defmodule Jidoka.Sessions do
   defp create_attributes(attrs) when is_map(attrs) and not is_struct(attrs) do
     attrs = Map.new(attrs, fn {key, value} -> {normalize_create_key(key), value} end)
 
-    if Enum.all?(Map.keys(attrs), &(&1 in @allowed_create_keys)),
+    if Enum.all?(Map.keys(attrs), &(&1 in @allowed_create_keys)) and valid_create_values?(attrs),
       do: {:ok, attrs},
       else: {:error, :invalid_session}
   end
@@ -121,6 +130,64 @@ defmodule Jidoka.Sessions do
   defp normalize_create_key("metadata"), do: :metadata
   defp normalize_create_key("title"), do: :title
   defp normalize_create_key(key), do: key
+
+  defp valid_create_values?(attrs) do
+    valid_title?(Map.fetch(attrs, :title)) and valid_metadata?(Map.fetch(attrs, :metadata))
+  end
+
+  defp valid_title?(:error), do: true
+
+  defp valid_title?({:ok, title}) when is_binary(title),
+    do: String.valid?(title) and String.length(title) in 1..200
+
+  defp valid_title?({:ok, _title}), do: false
+
+  defp valid_metadata?(:error), do: true
+  defp valid_metadata?({:ok, metadata}), do: is_map(metadata) and not is_struct(metadata)
+
+  defp list_options(opts) when is_list(opts) do
+    if Keyword.keyword?(opts) and Keyword.keys(opts) -- @allowed_list_options == [],
+      do: {:ok, opts},
+      else: {:error, :invalid_session_options}
+  end
+
+  defp list_options(_opts), do: {:error, :invalid_session_options}
+
+  defp persist_response(session_id, response, entries, input_visibility) do
+    case Store.append(session_id, entries, input_visibility: input_visibility) do
+      {:ok, session} ->
+        {:ok, session}
+
+      {:error, reason} ->
+        metadata = persistence_failure_metadata(session_id, response, reason)
+        :telemetry.execute(@persistence_failed_event, %{count: 1}, metadata)
+        {:error, {:session_persistence_failed, metadata}}
+    end
+  end
+
+  defp persistence_failure_metadata(session_id, response, reason) do
+    %{
+      session_id: session_id,
+      request_id: safe_response_id(field(response, :request_id)),
+      run_id: safe_response_id(field(response, :run_id)),
+      reason: safe_persistence_reason(reason)
+    }
+  end
+
+  defp safe_response_id(value) when is_binary(value) and byte_size(value) <= 255, do: value
+  defp safe_response_id(_value), do: nil
+
+  defp safe_persistence_reason(reason)
+       when reason in [
+              :invalid_session_entries,
+              :session_closed,
+              :session_message_conflict,
+              :session_not_found,
+              :session_storage_error
+            ],
+       do: reason
+
+  defp safe_persistence_reason(_reason), do: :unknown
 
   defp caller_context(opts) do
     case Keyword.get(opts, :context, %{}) do

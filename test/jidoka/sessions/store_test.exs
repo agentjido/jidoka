@@ -1,7 +1,13 @@
 defmodule Jidoka.Sessions.StoreTest do
   use Jidoka.StorageCase, async: false
 
-  alias Jidoka.Sessions.{AgentBoundary, Store}
+  alias Jidoka.Sessions.{AgentBoundary, Message, Session, Store}
+
+  test "the Session persistence resources have no public Ash actions" do
+    for resource <- [Session, Message] do
+      assert Ash.Resource.Info.public_actions(resource) == []
+    end
+  end
 
   test "validates public store inputs and reports missing sessions" do
     assert {:error, :invalid_session} = Store.create(:invalid, %{})
@@ -68,6 +74,41 @@ defmodule Jidoka.Sessions.StoreTest do
 
     assert {:ok, sessions} = Store.list("agent-one")
     assert MapSet.new(sessions, & &1.id) == MapSet.new([first.id, second.id])
+  end
+
+  test "lists bounded Session summaries with one Session query" do
+    first = create_session!(%{agent_id: "agent-page"})
+    second = create_session!(%{agent_id: "agent-page"})
+    _other = create_session!(%{agent_id: "agent-other"})
+
+    handler_id = {__MODULE__, self(), make_ref()}
+
+    :ok =
+      :telemetry.attach(
+        handler_id,
+        repo_query_event(),
+        fn _event, _measurements, metadata, pid ->
+          if session_query?(metadata), do: send(pid, :session_summary_query)
+        end,
+        self()
+      )
+
+    on_exit(fn -> :telemetry.detach(handler_id) end)
+
+    assert {:ok, [summary]} = Store.list_summaries("agent-page", limit: 1)
+    refute Map.has_key?(summary, :messages)
+    assert_receive :session_summary_query
+    refute_receive :session_summary_query
+
+    assert {:ok, [next]} = Store.list_summaries("agent-page", limit: 1, offset: 1)
+    assert MapSet.new([summary.id, next.id]) == MapSet.new([first.id, second.id])
+
+    assert {:ok, [full]} = Store.list("agent-page", limit: 1)
+    assert Map.has_key?(full, :messages)
+
+    for opts <- [[limit: 0], [limit: 101], [offset: -1], [unknown: true], [:invalid]] do
+      assert {:error, :invalid_session_options} = Store.list_summaries("agent-page", opts)
+    end
   end
 
   test "uses create defaults and normalizes invalid persistence attributes" do
@@ -146,6 +187,24 @@ defmodule Jidoka.Sessions.StoreTest do
   end
 
   defp unique_id(prefix), do: "#{prefix}_#{System.unique_integer([:positive])}"
+
+  defp repo_query_event do
+    prefix =
+      Keyword.get_lazy(Repo.config(), :telemetry_prefix, fn ->
+        Repo
+        |> Module.split()
+        |> Enum.map(&String.to_atom(Macro.underscore(&1)))
+      end)
+
+    prefix ++ [:query]
+  end
+
+  defp session_query?(metadata) do
+    case Map.get(metadata, :query) do
+      query when is_binary(query) -> String.contains?(query, "jidoka_sessions")
+      _query -> false
+    end
+  end
 
   defp boundary(agent_id) do
     %AgentBoundary{agent_id: agent_id, stream_version: 1, definition_version: 1}

@@ -59,9 +59,15 @@ defmodule Jidoka.Sessions.Message do
   end
 
   actions do
-    defaults [:read]
+    read :read do
+      primary? true
+      public? false
+    end
 
     create :create do
+      primary? true
+      public? false
+
       accept [
         :id,
         :session_id,
