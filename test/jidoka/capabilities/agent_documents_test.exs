@@ -40,6 +40,24 @@ defmodule Jidoka.Capabilities.AgentDocumentsTest do
     assert AshData.count(Agent) == 1
   end
 
+  test "Agent builders return the same canonical display values" do
+    attrs = %{
+      id: "trimmed-agent",
+      name: "  Trimmed Agent  ",
+      description: "  A canonical description.  "
+    }
+
+    assert {:ok, capability_document} =
+             Capabilities.instantiate_agent("jidoka/agents/greeter", attrs)
+
+    assert {:ok, public_document} = Jidoka.instantiate_agent("jidoka/agents/greeter", attrs)
+
+    assert capability_document["name"] == "Trimmed Agent"
+    assert capability_document["description"] == "A canonical description."
+    assert public_document == capability_document
+    assert {:ok, ^public_document} = Jidoka.Agents.validate(public_document)
+  end
+
   test "one Agent Definition creates independent Agents" do
     assert {:ok, first} =
              Capabilities.instantiate_agent("jidoka/agents/greeter", %{id: "first-agent"})

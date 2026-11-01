@@ -29,6 +29,7 @@ defmodule Jidoka.Application do
       {DNSCluster, query: Application.get_env(:jidoka, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Jidoka.PubSub},
       {Task.Supervisor, name: Jidoka.RuntimeTaskSupervisor},
+      Jidoka.Capabilities.action_test_supervisor_child_spec(),
       Jidoka.Capabilities.Catalog,
       Jidoka.Jido,
       Jidoka.Onboarding.GuideSession,

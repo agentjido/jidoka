@@ -7,6 +7,8 @@ defmodule Jidoka.Capabilities.Actions.Increment do
     schema: Zoi.object(%{amount: Zoi.integer() |> Zoi.default(1)})
 
   @doc "Declares the Agent state fields this Action reads and writes."
+  def workbench_testable?, do: true
+
   def state_requirements do
     %{
       "reads" => %{"count" => ["integer"]},

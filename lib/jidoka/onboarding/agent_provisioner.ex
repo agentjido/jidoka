@@ -2,7 +2,6 @@ defmodule Jidoka.Onboarding.AgentProvisioner do
   @moduledoc false
 
   alias Jidoka.Agents
-  alias Jidoka.Capabilities
   alias Jidoka.Inference
 
   @agent_id "jido"
@@ -17,7 +16,7 @@ defmodule Jidoka.Onboarding.AgentProvisioner do
   defp do_provision(name) do
     with {:ok, model} <- Inference.configured_model(@model_role),
          {:ok, document} <-
-           Capabilities.instantiate_agent("jidoka/agents/react", %{
+           Agents.instantiate("jidoka/agents/react", %{
              id: @agent_id,
              name: name,
              model: model

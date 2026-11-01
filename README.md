@@ -233,12 +233,14 @@ dormant until the first call. Jido then restores its latest committed
 checkpoint.
 
 `Jidoka.Capabilities.Catalog` stores trusted Agent Definition, Action, Flow,
-Plugin, schema, and atom references. Catalog Agent Definitions are read-only.
-They do not create Agent records. `Jidoka.Capabilities.instantiate_agent/2`
-builds one independent Agent document from a selected definition. Each call
-copies the definition and requires a unique Agent ID. The new Agent has no
-durable ownership link to the Catalog entry. The onboarding workflow uses the
-ReAct Agent Definition to create `jido` as the first durable Agent.
+Plugin, schema, and atom references. The Catalog is immutable after startup.
+Packaged entries and compile-selected configuration entries are available
+again after a Catalog restart. Catalog Agent Definitions are read-only. They
+do not create Agent records. `Jidoka.instantiate_agent/2` builds and validates
+one independent Agent document from a selected definition. Each call copies
+the definition and requires a unique Agent ID. The new Agent has no durable
+ownership link to the Catalog entry. The onboarding workflow uses the ReAct
+Agent Definition to create `jido` as the first durable Agent.
 
 ## Storage targets
 

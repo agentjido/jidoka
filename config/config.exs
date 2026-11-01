@@ -103,6 +103,10 @@ config :jidoka, Jidoka.Agents.ScheduleCoordinator,
   lease_ms: 60_000,
   batch_size: 100
 
+config :jidoka, Jidoka.Capabilities.Actions,
+  test_timeout_ms: 5_000,
+  test_max_concurrency: 4
+
 config :ash, default_string_length_count: :codepoints
 
 # Local execution providers can return model IDs that are not in the packaged

@@ -8,6 +8,13 @@ config :ash, :disable_async?, true
 config :jidoka, Jidoka.Vault, key: :binary.copy(<<23>>, 32)
 config :bcrypt_elixir, log_rounds: 1
 
+config :jidoka, Jidoka.Capabilities.Catalog,
+  entries: %{
+    {"tests/actions/arm-schedule", 1} => {:action, JidokaTest.Actions.ArmSchedule},
+    {"tests/actions/versioned", 1} => {:action, JidokaTest.Actions.VersionedOne},
+    {"tests/actions/versioned", 2} => {:action, JidokaTest.Actions.VersionedTwo}
+  }
+
 # We don't run a server during test. If one is required,
 # you can enable the server option below.
 config :jidoka, JidokaWeb.Endpoint,

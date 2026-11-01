@@ -6,9 +6,7 @@ defmodule Jidoka.Agents.SchedulesTest do
   alias Jido.Signal
   alias Jidoka.Agents
   alias Jidoka.Agents.{ScheduleCoordinator, ScheduleDispatcher, Schedules}
-  alias Jidoka.Capabilities
   alias Jidoka.Runtime
-  alias JidokaTest.Actions.ArmSchedule
   alias JidokaTest.AgentDocuments
 
   @sql_placeholder (case Application.compile_env!(:jidoka, :storage).target do
@@ -20,11 +18,6 @@ defmodule Jidoka.Agents.SchedulesTest do
   setup :verify_on_exit!
 
   setup do
-    :ok =
-      Capabilities.register(%{
-        {"tests/actions/arm-schedule", 1} => {:action, ArmSchedule}
-      })
-
     :ok = Runtime.reconcile([])
 
     on_exit(fn ->

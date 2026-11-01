@@ -104,73 +104,62 @@ defmodule Jidoka.CapabilitiesTest do
            ]
   end
 
-  test "trusted entries can be added without changing an existing reference" do
-    library = start_supervised!({Jidoka.Capabilities.Catalog, name: nil})
-    entry = %{{"jidoka/keys/generated-tag", 1} => {:atom, :generated_tag}}
+  test "the Catalog is immutable after startup" do
+    refute function_exported?(Capabilities, :register, 2)
+    refute function_exported?(Capabilities, :revision, 1)
+    refute function_exported?(Jidoka.Capabilities.Catalog, :register, 2)
+    refute function_exported?(Jidoka.Capabilities.Catalog, :revision, 1)
 
-    assert Capabilities.revision(library) == 0
-    assert :ok = Capabilities.register(entry, library)
-    assert Capabilities.revision(library) == 1
-
-    assert {:ok, :generated_tag} =
-             Jido.Authoring.Registry.resolve(
-               Jidoka.Capabilities.Catalog.registry(library),
-               {"jidoka/keys/generated-tag", 1},
-               :atom
-             )
-
-    assert %{
-             "id" => "jidoka/keys/generated-tag",
-             "vsn" => 1,
-             "kind" => "atom"
-           } in Capabilities.references(library)
-
-    assert :ok = Capabilities.register(entry, library)
-    assert Capabilities.revision(library) == 1
-
-    assert {:error, {:capability_entry_conflict, {"jidoka/keys/generated-tag", 1}}} =
-             Capabilities.register(
-               %{{"jidoka/keys/generated-tag", 1} => {:atom, :different_generated_tag}},
-               library
+    assert {:ok, JidokaTest.Actions.VersionedTwo} =
+             Jidoka.Capabilities.Catalog.resolve(
+               "tests/actions/versioned",
+               2,
+               :action
              )
   end
 
-  test "dynamic entries must implement the contract for their kind" do
-    library = start_supervised!({Jidoka.Capabilities.Catalog, name: nil})
+  test "compile-selected entries remain decodable after a Catalog restart" do
+    document = JidokaTest.AgentDocuments.scheduler_counter("restart-catalog", "Restart")
+    entries = Jidoka.Capabilities.Catalog.default_entries()
 
-    assert {:error,
-            {:invalid_capability_target, {"actions/generated-invalid", 1},
-             %Jido.Action.Error.ConfigurationError{}}} =
-             Capabilities.register(
-               %{{"actions/generated-invalid", 1} => {:action, String}},
-               library
-             )
+    child =
+      Supervisor.child_spec(
+        {Jidoka.Capabilities.Catalog, name: nil, entries: entries},
+        id: {:capability_catalog, make_ref()}
+      )
 
-    assert {:error,
-            {:invalid_capability_target, {"schemas/generated-invalid", 1}, :expected_zoi_schema}} =
-             Capabilities.register(
-               %{{"schemas/generated-invalid", 1} => {:schema, %{}}},
-               library
-             )
+    catalog = start_supervised!(child)
+    assert {:ok, %Jido.Agent{}} = Capabilities.decode_agent(document["definition"], catalog)
 
-    assert {:error,
-            {:invalid_capability_target, {"generated/invalid-entry", 1},
-             :invalid_capability_entry}} =
-             Capabilities.register(%{{"generated/invalid-entry", 1} => :invalid}, library)
+    assert :ok = stop_supervised(child.id)
+    restarted_catalog = start_supervised!(child)
 
-    assert Capabilities.revision(library) == 0
-    assert Process.alive?(library)
+    assert {:ok, %Jido.Agent{}} =
+             Capabilities.decode_agent(document["definition"], restarted_catalog)
   end
 
-  test "the registry rejects invalid entry containers and target kinds" do
-    library = start_supervised!({Jidoka.Capabilities.Catalog, name: nil})
+  test "Catalog startup validates entry containers and target contracts" do
+    previous = Process.flag(:trap_exit, true)
+    on_exit(fn -> Process.flag(:trap_exit, previous) end)
 
     assert {:error, :invalid_capability_entries} =
-             Jidoka.Capabilities.Catalog.register([:invalid], library)
+             Jidoka.Capabilities.Catalog.start_link(name: nil, entries: [:invalid])
 
-    assert is_map(Jidoka.Capabilities.Catalog.default_entries())
+    assert {:error,
+            {:invalid_capability_target, {"actions/invalid-workbench", 1},
+             :invalid_action_state_requirements}} =
+             Jidoka.Capabilities.Catalog.start_link(
+               name: nil,
+               entries: %{
+                 {"actions/invalid-workbench", 1} =>
+                   {:action, JidokaTest.Actions.InvalidWorkbenchDeclaration}
+               }
+             )
 
     invalid_entries = [
+      %{{"actions/generated-invalid", 1} => {:action, String}},
+      %{{"schemas/generated-invalid", 1} => {:schema, %{}}},
+      %{{"generated/invalid-entry", 1} => :invalid},
       %{{"invalid/atom", 1} => {:atom, nil}},
       %{{"invalid/kind", 1} => {:unknown, :target}},
       %{{"invalid/agent", 1} => {:agent, JidokaTest.CapabilityWithoutDefinition}},
@@ -185,10 +174,8 @@ defmodule Jidoka.CapabilitiesTest do
 
     for entries <- invalid_entries do
       assert {:error, {:invalid_capability_target, _reference, _reason}} =
-               Jidoka.Capabilities.Catalog.register(entries, library)
+               Jidoka.Capabilities.Catalog.start_link(name: nil, entries: entries)
     end
-
-    assert Jidoka.Capabilities.revision(library) == 0
   end
 
   test "registry initialization fails when a module target is unavailable" do
@@ -210,6 +197,73 @@ defmodule Jidoka.CapabilitiesTest do
     end
   end
 
+  test "Action APIs keep exact versions and use the latest version for an ID" do
+    id = "tests/actions/versioned"
+
+    assert {:ok, JidokaTest.Actions.VersionedOne} = Capabilities.fetch({id, 1})
+
+    assert {:ok, JidokaTest.Actions.VersionedTwo} =
+             Capabilities.fetch(%{"id" => id, "vsn" => 2})
+
+    assert {:ok, JidokaTest.Actions.VersionedTwo} = Capabilities.fetch(id)
+    assert {:ok, %{"id" => ^id, "vsn" => 1}} = Capabilities.describe({id, 1})
+    assert {:ok, %{"id" => ^id, "vsn" => 2}} = Capabilities.describe(id)
+
+    assert {:error, {:unknown_action_input, :input, "delay_ms"}} =
+             Capabilities.normalize_input({id, 1}, %{"delay_ms" => 0, "value" => 7}, %{})
+
+    assert {:ok, %{delay_ms: 0, value: 7}} =
+             Capabilities.normalize_input(id, %{"value" => 7}, %{})
+
+    assert {:ok,
+            %{
+              action_id: ^id,
+              action_version: 1,
+              output: %{value: 7, version: 1}
+            }} = Capabilities.test_run({id, 1}, %{"value" => 7}, %{})
+
+    assert {:ok,
+            %{
+              action_id: ^id,
+              action_version: 2,
+              output: %{value: 7, version: 2}
+            }} = Capabilities.test_run(id, %{"value" => 7}, %{})
+  end
+
+  test "the workbench runner rejects undeclared and effectful Actions" do
+    browser_action = Jido.Browser.Actions.WebFetch.__jido_authoring__()
+
+    assert {:ok,
+            %{
+              "workbench_testable" => false,
+              "state_requirements" => %{
+                "reads" => %{},
+                "writes" => %{},
+                "write_refinements" => %{}
+              }
+            }} = Capabilities.describe(browser_action.id)
+
+    assert {:error, :action_not_workbench_testable} =
+             Capabilities.test_run(browser_action.id, %{}, %{})
+
+    assert {:error, {:action_test_effects_not_supported, 1}} =
+             Capabilities.test_run(
+               {"tests/actions/arm-schedule", 1},
+               %{"generation" => 1, "amount" => 2},
+               %{}
+             )
+  end
+
+  test "the workbench runner applies a bounded timeout" do
+    assert {:error, %Jido.Action.Error.TimeoutError{timeout: 1}} =
+             Capabilities.test_run(
+               "tests/actions/versioned",
+               %{"delay_ms" => 50, "value" => 7},
+               %{},
+               timeout: 1
+             )
+  end
+
   test "entries are JSON-safe Action descriptions" do
     entries = Capabilities.entries()
     greet = Enum.find(entries, &(&1["id"] == "actions/greet/v1"))
@@ -221,6 +275,7 @@ defmodule Jidoka.CapabilitiesTest do
              Greet.authoring_contract()
              |> Map.put("id", "actions/greet/v1")
              |> Map.put("state_requirements", requirements)
+             |> Map.put("workbench_testable", true)
 
     assert %{
              "id" => "actions/greet/v1",
@@ -234,7 +289,8 @@ defmodule Jidoka.CapabilitiesTest do
                "required" => ["message"]
              },
              "output_schema" => %{"type" => "object"},
-             "state_requirements" => ^requirements
+             "state_requirements" => ^requirements,
+             "workbench_testable" => true
            } = greet
 
     refute Enum.any?(entries, &Map.has_key?(&1, "state_schema"))
@@ -321,6 +377,7 @@ defmodule Jidoka.CapabilitiesTest do
     assert {:ok,
             %{
               action_id: "actions/add/v1",
+              action_version: 1,
               state_before: %{},
               state_after: %{},
               output: %{value: 7}
@@ -331,6 +388,7 @@ defmodule Jidoka.CapabilitiesTest do
     assert {:ok,
             %{
               action_id: "actions/increment/v1",
+              action_version: 1,
               state_before: %{"count" => 4},
               state_after: %{"count" => 7, "last_change" => 3}
             }} = Capabilities.test_run("actions/increment/v1", %{"amount" => 3}, %{"count" => 4})

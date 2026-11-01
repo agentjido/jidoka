@@ -29,6 +29,7 @@
             class={[
               "block rounded-lg px-3 py-2.5 transition hover:bg-base-200",
               @selected_action && @selected_action["id"] == action["id"] &&
+                @selected_action["vsn"] == action["vsn"] &&
                 "bg-base-200 ring-1 ring-base-300"
             ]}
           >

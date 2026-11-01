@@ -18,6 +18,12 @@ defmodule Jidoka.ApplicationTest do
     assert Enum.at(children, 1) == Jidoka.Vault
     assert Enum.at(children, 2) == Jidoka.Storage.repo()
 
+    assert {Task.Supervisor,
+            [
+              name: Jidoka.Capabilities.ActionTestSupervisor,
+              max_children: 4
+            ]} in children
+
     jido_index = Enum.find_index(children, &(&1 == Jidoka.Jido))
     guide_index = Enum.find_index(children, &(&1 == Jidoka.Onboarding.GuideSession))
 

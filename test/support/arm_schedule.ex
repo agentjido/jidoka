@@ -13,6 +13,8 @@ defmodule JidokaTest.Actions.ArmSchedule do
   alias Jido.Plugin.Scheduler
   alias Jido.Signal
 
+  def workbench_testable?, do: true
+
   def state_requirements do
     %{
       "reads" => %{},

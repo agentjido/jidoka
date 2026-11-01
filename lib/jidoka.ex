@@ -120,7 +120,7 @@ defmodule Jidoka do
 
   @doc "Builds one Agent document from a Catalog Agent Definition."
   @spec instantiate_agent(String.t(), map() | keyword()) :: {:ok, map()} | {:error, term()}
-  defdelegate instantiate_agent(definition_id, attrs), to: Jidoka.Capabilities
+  defdelegate instantiate_agent(definition_id, attrs), to: Jidoka.Agents, as: :instantiate
 
   @doc "Lists all capabilities known to the system."
   @spec capabilities() :: [map()]
@@ -131,8 +131,9 @@ defmodule Jidoka do
   defdelegate actions(), to: Jidoka.Capabilities, as: :entries
 
   @doc "Runs one Action against supplied in-memory state for workbench testing."
-  @spec test_action(String.t(), map(), map()) :: {:ok, map()} | {:error, term()}
-  defdelegate test_action(id, input, state), to: Jidoka.Capabilities, as: :test_run
+  @spec test_action(Jidoka.Capabilities.Actions.action_reference(), map(), map()) ::
+          {:ok, map()} | {:error, term()}
+  defdelegate test_action(reference, input, state), to: Jidoka.Capabilities, as: :test_run
 
   @doc "Returns read-only Agent pool, storage, and projection health."
   @spec system_health() :: map()

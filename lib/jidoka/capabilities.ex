@@ -11,9 +11,7 @@ defmodule Jidoka.Capabilities do
 
   alias Jidoka.Capabilities.{Actions, AgentDocuments, AgentToolSources, Catalog, Codec, Library}
 
-  defdelegate revision(server \\ Catalog), to: Catalog
   defdelegate references(server \\ Catalog), to: Catalog
-  defdelegate register(entries, server \\ Catalog), to: Catalog
 
   defdelegate library(server \\ Catalog), to: Library, as: :list
   defdelegate resolve(reference, server \\ Catalog), to: Library
@@ -32,11 +30,14 @@ defmodule Jidoka.Capabilities do
   defdelegate state_requirements(id), to: Actions
   defdelegate normalize_defaults(id, defaults), to: Actions
   defdelegate normalize_input(id, input, defaults), to: Actions
-  defdelegate test_run(id, input, state), to: Actions
+  defdelegate test_run(reference, input, state, opts \\ []), to: Actions
 
   defdelegate decode_agent(document, server \\ Catalog), to: Codec
   defdelegate encode_agent(definition, server \\ Catalog), to: Codec
   defdelegate operation(route), to: Codec
   defdelegate normalize_agent_input(definition, signal_type, input), to: Codec
   defdelegate json_schema(definition), to: Codec
+
+  @doc false
+  defdelegate action_test_supervisor_child_spec(), to: Actions, as: :test_supervisor_child_spec
 end

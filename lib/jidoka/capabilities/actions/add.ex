@@ -9,6 +9,8 @@ defmodule Jidoka.Capabilities.Actions.Add do
     output_schema: Zoi.object(%{value: Zoi.number()})
 
   @doc "Declares that this Action does not read or write Agent state."
+  def workbench_testable?, do: true
+
   def state_requirements do
     %{"reads" => %{}, "writes" => %{}, "write_refinements" => %{}}
   end

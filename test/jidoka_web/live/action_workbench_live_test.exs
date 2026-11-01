@@ -7,10 +7,13 @@ defmodule JidokaWeb.ActionWorkbenchLiveTest do
 
   test "shows Actions as a peer library with shareable routes", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/actions/greet")
+    browser_action = Jido.Browser.Actions.WebFetch.__jido_authoring__()
+    browser_slug = Base.url_encode64(browser_action.id, padding: false)
 
     assert has_element?(view, "#action-workbench")
     assert has_element?(view, "#action-library")
     assert has_element?(view, "#action-greet", "actions/greet/v1")
+    refute has_element?(view, "#action-#{browser_slug}")
     assert has_element?(view, "#action-contract")
     assert has_element?(view, "#action-input-message", "string")
     assert has_element?(view, "#action-state-reads", "greetings")
@@ -21,6 +24,26 @@ defmodule JidokaWeb.ActionWorkbenchLiveTest do
     view |> element("#action-increment") |> render_click()
     assert_patch(view, ~p"/actions/increment")
     assert has_element?(view, "#action-inspector", "actions/increment/v1")
+  end
+
+  test "selects and runs one exact Action version", %{conn: conn} do
+    id = "tests/actions/versioned"
+    slug = Base.url_encode64(id, padding: false) <> "-v2"
+    {:ok, view, _html} = live(conn, ~p"/actions/#{slug}")
+
+    assert has_element?(view, "#action-inspector", "versioned_two")
+    assert has_element?(view, "#action-input-delay_ms")
+
+    view
+    |> form("#action-runner-form",
+      runner: %{
+        input: Jason.encode!(%{"delay_ms" => 0, "value" => 7}),
+        state: Jason.encode!(%{})
+      }
+    )
+    |> render_submit()
+
+    assert has_element?(view, "#action-run-result")
   end
 
   test "shows Agents that use the selected Action", %{conn: conn} do
