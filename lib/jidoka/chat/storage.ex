@@ -205,7 +205,7 @@ defmodule Jidoka.Chat.Storage do
   defp update_room(room, attrs) do
     room
     |> Ash.Changeset.for_update(:update, attrs)
-    |> Ash.update(domain: @domain, authorize?: false)
+    |> Ash.update(domain: @domain, authorize?: false, atomic_upgrade?: false)
     |> case do
       {:ok, updated} -> {:ok, updated}
       {:error, _error} -> {:error, :chat_storage_error}

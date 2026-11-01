@@ -14,8 +14,10 @@ defmodule Jidoka.Chat do
   alias Jidoka.Chat.{AgentBinding, Storage, Store}
 
   @human_member "human"
+  @max_room_agents 49
   @storage_resource Jidoka.Chat.Domain
   @transaction_resources [Jidoka.Chat.Room, AgentBinding]
+  @session_transaction_resources [AgentBinding, Jidoka.Sessions.Session]
   @transaction_error_key {__MODULE__, :transaction_error}
   @allowed_create_keys [:id, :metadata, :title]
   @allowed_post_options [:jido, :mentions, :timeout]
@@ -60,7 +62,8 @@ defmodule Jidoka.Chat do
           :ok | {:error, term()}
   def append_messages(owner, room_id, messages) when is_list(messages) do
     with {:ok, owner_id} <- owner_id(owner),
-         {:ok, _room} <- owned_room(owner_id, room_id) do
+         {:ok, _room} <- owned_room(owner_id, room_id),
+         :ok <- room_messages(room_id, messages) do
       Enum.reduce_while(messages, :ok, fn message, :ok ->
         case Storage.append_message(@storage_resource, message) do
           {:ok, _message} -> {:cont, :ok}
@@ -137,40 +140,19 @@ defmodule Jidoka.Chat do
   end
 
   defp persist_room(room, agents, jido) do
-    Process.delete(@transaction_error_key)
+    requested_agent_ids = Enum.map(agents, & &1.id)
 
-    result =
-      Ash.transact(
-        @transaction_resources,
-        fn ->
-          with {:ok, room} <- Storage.put_room(@storage_resource, room),
-               {:ok, bindings} <- create_bindings(room.id, agents, jido),
-               members = [@human_member | Enum.map(bindings, &participant_ref!/1)],
-               {:ok, ^members} <- Storage.put_members(@storage_resource, room.id, members) do
-            {room, bindings, members}
-          else
-            {:error, reason} -> rollback_room(reason)
-          end
-        end,
-        timeout: 15_000
-      )
-
-    original_error = Process.delete(@transaction_error_key)
-
-    case result do
-      {:ok, result} -> {:ok, result}
-      {:error, _reason} when not is_nil(original_error) -> {:error, original_error}
-      {:error, _reason} -> {:error, :chat_storage_error}
-    end
-  rescue
-    _exception -> {:error, :chat_storage_error}
-  after
-    Process.delete(@transaction_error_key)
-  end
-
-  defp rollback_room(reason) do
-    Process.put(@transaction_error_key, reason)
-    Ash.DataLayer.rollback(@transaction_resources, reason)
+    transact(@transaction_resources, fn ->
+      with {:ok, room} <- Storage.put_room(@storage_resource, room),
+           :ok <- Store.validate_binding_set(room.id, requested_agent_ids),
+           {:ok, bindings} <- create_bindings(room.id, agents, jido),
+           members = [@human_member | Enum.map(bindings, &participant_ref!/1)],
+           {:ok, ^members} <- Storage.put_members(@storage_resource, room.id, members) do
+        {room, bindings, members}
+      else
+        {:error, reason} -> rollback(@transaction_resources, reason)
+      end
+    end)
   end
 
   defp ensure_room_started(room_id, members, jido) do
@@ -278,7 +260,18 @@ defmodule Jidoka.Chat do
     end
   end
 
-  defp ensure_session(room, %AgentBinding{session_id: session_id} = binding)
+  defp ensure_session(room, %AgentBinding{} = binding) do
+    transact(@session_transaction_resources, fn ->
+      with {:ok, binding} <- Store.get_binding_for_update(binding.id),
+           {:ok, binding} <- ensure_locked_session(room, binding) do
+        binding
+      else
+        {:error, reason} -> rollback(@session_transaction_resources, reason)
+      end
+    end)
+  end
+
+  defp ensure_locked_session(room, %AgentBinding{session_id: session_id} = binding)
        when is_binary(session_id) do
     case Jidoka.Sessions.get(session_id) do
       {:ok, %{status: :open}} -> {:ok, binding}
@@ -288,7 +281,7 @@ defmodule Jidoka.Chat do
     end
   end
 
-  defp ensure_session(room, %AgentBinding{} = binding), do: create_session(room, binding)
+  defp ensure_locked_session(room, %AgentBinding{} = binding), do: create_session(room, binding)
 
   defp create_session(room, binding) do
     with {:ok, session} <-
@@ -497,7 +490,7 @@ defmodule Jidoka.Chat do
 
   defp agent_ids(values) when is_list(values) and values != [] do
     if Enum.all?(values, &(is_binary(&1) and &1 != "")) and
-         length(values) == length(Enum.uniq(values)),
+         length(values) == length(Enum.uniq(values)) and length(values) <= @max_room_agents,
        do: {:ok, values},
        else: {:error, :invalid_room_agents}
   end
@@ -521,6 +514,12 @@ defmodule Jidoka.Chat do
 
   defp create_attributes(_attrs), do: {:error, :invalid_room}
 
+  defp room_messages(room_id, messages) do
+    if Enum.all?(messages, &match?(%Jido.Chat.Message{room_id: ^room_id}, &1)),
+      do: :ok,
+      else: {:error, :invalid_room_messages}
+  end
+
   defp options(opts, allowed) do
     if is_list(opts) and Keyword.keyword?(opts) and Keyword.keys(opts) -- allowed == [],
       do: :ok,
@@ -528,6 +527,27 @@ defmodule Jidoka.Chat do
   end
 
   defp runtime(opts), do: Keyword.get(opts, :jido, Jidoka.Chat.Runtime.jido())
+
+  defp transact(resources, operation) do
+    Process.delete(@transaction_error_key)
+    result = Ash.transact(resources, operation, timeout: 15_000)
+    original_error = Process.delete(@transaction_error_key)
+
+    case result do
+      {:ok, value} -> {:ok, value}
+      {:error, _reason} when not is_nil(original_error) -> {:error, original_error}
+      {:error, _reason} -> {:error, :chat_storage_error}
+    end
+  rescue
+    _exception -> {:error, :chat_storage_error}
+  after
+    Process.delete(@transaction_error_key)
+  end
+
+  defp rollback(resources, reason) do
+    Process.put(@transaction_error_key, reason)
+    Ash.DataLayer.rollback(resources, reason)
+  end
 
   defp agent_client do
     Application.get_env(:jidoka, :chat_agent_client, Jidoka.Agents)

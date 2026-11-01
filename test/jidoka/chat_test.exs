@@ -136,6 +136,75 @@ defmodule Jidoka.ChatTest do
              ])
   end
 
+  test "trusted history cannot write to another room", context do
+    checked_room = stored_room(context.owner, "Checked")
+    target_room = stored_room(Ecto.UUID.generate(), "Target")
+
+    checked_message = message("checked", checked_room.id, "Checked room")
+    target_message = message("target", target_room.id, "Target room")
+
+    assert {:error, :invalid_room_messages} =
+             Chat.append_messages(context.owner, checked_room.id, [
+               checked_message,
+               target_message
+             ])
+
+    assert {:ok, []} = Chat.Storage.list_messages(Chat.Domain, checked_room.id)
+    assert {:ok, []} = Chat.Storage.list_messages(Chat.Domain, target_room.id)
+  end
+
+  test "room creation keeps one exact binding set", context do
+    create_agent!("agent-a")
+    create_agent!("agent-b")
+    room_id = unique_id("room_exact-bindings")
+
+    assert {:ok, room} =
+             Chat.create_room(context.owner, ["agent-a"], %{id: room_id, title: "Exact"},
+               jido: context.jido
+             )
+
+    assert [%{agent_id: "agent-a"}] = room.agents
+
+    assert {:ok, repeated} =
+             Chat.create_room(context.owner, ["agent-a"], %{id: room_id, title: "Exact"},
+               jido: context.jido
+             )
+
+    assert [%{agent_id: "agent-a"}] = repeated.agents
+
+    assert {:error, :storage_conflict} =
+             Chat.create_room(context.owner, ["agent-b"], %{id: room_id, title: "Exact"},
+               jido: context.jido
+             )
+
+    assert {:ok, [%{agent_id: "agent-a"}]} = Chat.Store.list_bindings(room_id)
+
+    assert {:ok, ["human", %Jido.Agent.Ref{id: "agent-a"}]} =
+             Chat.Storage.get_members(Chat.Domain, room_id)
+  end
+
+  test "room creation enforces the runtime member limit before persistence", context do
+    agent_ids = Enum.map(1..50, &"member-limit-#{&1}")
+    Enum.each(agent_ids, &create_agent!/1)
+
+    accepted_id = unique_id("room_member-limit-accepted")
+
+    assert {:ok, room} =
+             Chat.create_room(context.owner, Enum.take(agent_ids, 49), %{id: accepted_id},
+               jido: context.jido
+             )
+
+    assert length(room.agents) == 49
+
+    rejected_id = unique_id("room_member-limit-rejected")
+
+    assert {:error, :invalid_room_agents} =
+             Chat.create_room(context.owner, agent_ids, %{id: rejected_id}, jido: context.jido)
+
+    assert {:ok, nil} = Chat.Storage.get_room(Chat.Domain, rejected_id)
+    assert {:ok, []} = Chat.Store.list_bindings(rejected_id)
+  end
+
   test "a direct room keeps shared history and one private Agent Session", context do
     create_agent!("agent-one")
 
@@ -175,6 +244,55 @@ defmodule Jidoka.ChatTest do
              "Reply: Hello",
              "No assistant"
            ]
+  end
+
+  test "concurrent first messages share one durable Agent Session", context do
+    create_agent!("agent-one")
+
+    assert {:ok, room} =
+             Chat.create_room(context.owner, ["agent-one"], %{title: "Concurrent"},
+               jido: context.jido
+             )
+
+    parent = self()
+
+    Mimic.expect(Chat.Store, :list_bindings, 2, fn room_id ->
+      result = Mimic.call_original(Chat.Store, :list_bindings, [room_id])
+      send(parent, {:chat_bindings_loaded, self()})
+
+      receive do
+        :continue_chat_post -> result
+      after
+        5_000 -> raise "timed out while synchronizing concurrent Chat posts"
+      end
+    end)
+
+    tasks =
+      Enum.map(["First", "Second"], fn input ->
+        Task.async(fn ->
+          Chat.post_message(context.owner, room.id, input, jido: context.jido)
+        end)
+      end)
+
+    callers =
+      Enum.map(1..2, fn _index ->
+        assert_receive {:chat_bindings_loaded, caller}, 5_000
+        caller
+      end)
+
+    Enum.each(callers, &send(&1, :continue_chat_post))
+
+    assert Enum.all?(Task.await_many(tasks, 10_000), &match?({:ok, %{replies: [_]}}, &1))
+
+    assert {:ok, [binding]} =
+             Mimic.call_original(Chat.Store, :list_bindings, [room.id])
+
+    session_id = binding.session_id
+    assert is_binary(session_id)
+
+    assert {:ok, [session]} = Jidoka.Sessions.list("agent-one")
+    assert session.id == session_id
+    assert Enum.map(session.messages, & &1.role) == [:user, :assistant, :user, :assistant]
   end
 
   test "a group room runs only mentioned Agents", context do
@@ -244,6 +362,28 @@ defmodule Jidoka.ChatTest do
   end
 
   defp unique_id(prefix), do: "#{prefix}_#{Jido.generate_id()}"
+
+  defp stored_room(owner, title) do
+    room = %{
+      id: unique_id("room"),
+      owner_user_id: owner,
+      title: title,
+      status: :open,
+      metadata: %{}
+    }
+
+    assert {:ok, ^room} = Chat.Storage.put_room(Chat.Domain, room)
+    room
+  end
+
+  defp message(id, room_id, text) do
+    Message.new(%{
+      id: "message_#{id}_#{Jido.generate_id()}",
+      room_id: room_id,
+      actor: Actor.new(%{id: "human", kind: :human}),
+      content: [Content.text(text)]
+    })
+  end
 
   defp create_agent!(id) do
     assert {:ok, document} =
