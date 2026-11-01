@@ -2,6 +2,11 @@ defmodule Jidoka.Agents.ScheduleDispatcher do
   @moduledoc """
   Connects `Jido.Plugin.Scheduler` to Jidoka durable schedule storage and direct
   Agent delivery.
+
+  Delivery is at least once. A lease retry uses the same logical occurrence ID,
+  so an Action that produces an external effect can use that ID as its
+  idempotency key. The schedule is acknowledged only after Agent delivery
+  succeeds.
   """
 
   @behaviour Jido.Plugin.Scheduler.DeliveryAdapter
@@ -46,8 +51,10 @@ defmodule Jidoka.Agents.ScheduleDispatcher do
         {:ok, :stale}
 
       {:error, reason} ->
-        _ = Schedules.release(lease)
-        {:error, reason}
+        case Schedules.fail(lease, reason, schedule_options(opts)) do
+          :ok -> {:error, reason}
+          {:error, retry_reason} -> {:error, {:schedule_retry_failed, reason, retry_reason}}
+        end
     end
   end
 

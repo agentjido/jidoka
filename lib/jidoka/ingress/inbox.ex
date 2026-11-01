@@ -17,11 +17,6 @@ defmodule Jidoka.Ingress.Inbox do
       check_constraint :status, "jidoka_ingress_inboxes_status",
         check: "status IN ('active', 'paused')"
     end
-
-    references do
-      # The checked-in migration owns the cross-boundary cascade rule.
-      reference :agent, ignore?: true
-    end
   end
 
   sqlite do
@@ -33,11 +28,6 @@ defmodule Jidoka.Ingress.Inbox do
                     current_item_id: {:varchar, 255}
 
     migration_defaults status: ~s("active"), inserted_at: "nil", updated_at: "nil"
-
-    references do
-      # The checked-in migration owns the cross-boundary cascade rule.
-      reference :agent, ignore?: true
-    end
   end
 
   actions do
@@ -81,14 +71,5 @@ defmodule Jidoka.Ingress.Inbox do
     attribute :last_delivered_at, :utc_datetime_usec, public?: true
     create_timestamp :inserted_at
     update_timestamp :updated_at
-  end
-
-  relationships do
-    belongs_to :agent, Jidoka.Agents.Agent do
-      source_attribute :agent_id
-      destination_attribute :id
-      define_attribute? false
-      allow_nil? false
-    end
   end
 end

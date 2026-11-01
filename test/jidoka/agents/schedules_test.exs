@@ -1,6 +1,8 @@
 defmodule Jidoka.Agents.SchedulesTest do
   use Jidoka.StorageCase, async: false
 
+  import Mimic
+
   alias Jido.Signal
   alias Jidoka.Agents
   alias Jidoka.Agents.{ScheduleCoordinator, ScheduleDispatcher, Schedules}
@@ -8,6 +10,14 @@ defmodule Jidoka.Agents.SchedulesTest do
   alias Jidoka.Runtime
   alias JidokaTest.Actions.ArmSchedule
   alias JidokaTest.AgentDocuments
+
+  @sql_placeholder (case Application.compile_env!(:jidoka, :storage).target do
+                      :server -> "$1"
+                      :desktop -> "?"
+                    end)
+
+  setup :set_mimic_global
+  setup :verify_on_exit!
 
   setup do
     :ok =
@@ -90,10 +100,16 @@ defmodule Jidoka.Agents.SchedulesTest do
     due_at = due_at(id, 3)
     assert {:ok, _agent} = Agents.hibernate(id)
 
-    name = String.to_atom("schedule_coordinator_#{System.unique_integer([:positive])}")
-    child = Supervisor.child_spec({ScheduleCoordinator, name: name, enabled: false}, id: name)
+    name = {:global, {:schedule_coordinator, make_ref()}}
+
+    child =
+      Supervisor.child_spec(
+        {ScheduleCoordinator, name: name, enabled: false},
+        id: {:schedule_coordinator, make_ref()}
+      )
+
     start_supervised!(child)
-    assert :ok = stop_supervised(name)
+    assert :ok = stop_supervised(child.id)
     start_supervised!(child)
 
     assert {:ok, %{delivered: 1}} = ScheduleCoordinator.run_once(name, now: due_at)
@@ -101,12 +117,12 @@ defmodule Jidoka.Agents.SchedulesTest do
   end
 
   test "coordinator becomes idle without schedules and can be woken" do
-    name = String.to_atom("schedule_coordinator_#{System.unique_integer([:positive])}")
+    name = {:global, {:schedule_coordinator, make_ref()}}
 
     child =
       Supervisor.child_spec(
         {ScheduleCoordinator, name: name, enabled: true, poll_interval: 60_000},
-        id: name
+        id: {:schedule_coordinator, make_ref()}
       )
 
     pid = start_supervised!(child)
@@ -139,7 +155,352 @@ defmodule Jidoka.Agents.SchedulesTest do
     assert is_reference(awake.timer_ref)
   end
 
-  test "lease expiry retries the same Jido occurrence ID" do
+  test "coordinator stays responsive while a supervised worker delivers" do
+    id = unique_id("responsive-coordinator")
+    document = AgentDocuments.scheduler_counter(id, "Responsive")
+    assert {:ok, _agent} = Agents.create_and_enable(document)
+    assert {:ok, _agent} = arm_schedule(id, 12, 2)
+    due_at = due_at(id, 12)
+    assert {:ok, _agent} = Agents.hibernate(id)
+
+    name = {:global, {:schedule_coordinator, make_ref()}}
+
+    start_supervised!(
+      Supervisor.child_spec(
+        {ScheduleCoordinator, name: name, enabled: false},
+        id: {:schedule_coordinator, make_ref()}
+      )
+    )
+
+    test_process = self()
+
+    caller =
+      Task.Supervisor.async_nolink(Jidoka.Agents.ScheduleTaskSupervisor, fn ->
+        ScheduleCoordinator.run_once(name,
+          now: due_at,
+          on_step: fn
+            :before_agent_materialize, ^id ->
+              send(test_process, {:schedule_worker_waiting, self()})
+
+              receive do
+                :continue_schedule_worker -> :ok
+              end
+
+            _step, _agent_id ->
+              :ok
+          end
+        )
+      end)
+
+    assert_receive {:schedule_worker_waiting, worker}
+
+    state = :sys.get_state(name)
+    assert map_size(state.in_flight) == 1
+    assert map_size(state.batches) == 1
+
+    send(worker, :continue_schedule_worker)
+    assert {:ok, %{delivered: 1, failed: 0}} = Task.await(caller, 5_000)
+  end
+
+  test "coordinator bounds all active work and keeps one pending wake" do
+    id = unique_id("bounded-coordinator")
+    assert {:ok, _agent} = Agents.create_and_enable(AgentDocuments.greeter(id, "Bounded"))
+
+    :ok = :sys.suspend(ScheduleCoordinator)
+    on_exit(fn -> :sys.resume(ScheduleCoordinator) end)
+
+    current_time = DateTime.utc_now() |> DateTime.truncate(:microsecond)
+
+    context = %{agent_id: id, scope: {Jidoka.Jido, id, nil}, turn_id: "bounded"}
+
+    for message <- ["first", "second"] do
+      signal = Signal.new!("agent.greet", %{"message" => message}, source: "/tests/bounded")
+      assert :ok = Schedules.schedule_once(context, 0, signal, now: current_time)
+    end
+
+    name = {:global, {:schedule_coordinator, make_ref()}}
+
+    start_supervised!(
+      Supervisor.child_spec(
+        {ScheduleCoordinator, name: name, enabled: false, poll_interval: 60_000, batch_size: 1},
+        id: {:schedule_coordinator, make_ref()}
+      )
+    )
+
+    :sys.replace_state(name, &%{&1 | enabled: true})
+
+    handler = {__MODULE__, self(), make_ref()}
+    test_process = self()
+
+    :ok =
+      :telemetry.attach(
+        handler,
+        [:jidoka, :agents, :schedule, :dispatch],
+        fn _event, _measurements, metadata, pid ->
+          send(pid, {:schedule_dispatch, handler, metadata.result})
+        end,
+        test_process
+      )
+
+    on_exit(fn -> :telemetry.detach(handler) end)
+
+    caller =
+      Task.Supervisor.async_nolink(Jidoka.Agents.ScheduleTaskSupervisor, fn ->
+        ScheduleCoordinator.run_once(name,
+          now: current_time,
+          on_step: fn
+            :before_agent_materialize, ^id ->
+              send(test_process, {:bounded_worker_waiting, self()})
+
+              receive do
+                :continue_bounded_worker -> :ok
+              end
+
+            _step, _agent_id ->
+              :ok
+          end
+        )
+      end)
+
+    assert_receive {:bounded_worker_waiting, worker}, 2_000
+    on_exit(fn -> send(worker, :continue_bounded_worker) end)
+    assert %{in_flight: in_flight, batches: batches} = :sys.get_state(name)
+    assert map_size(in_flight) == 1
+    assert map_size(batches) == 1
+
+    assert {:error, :schedule_poll_in_progress} =
+             ScheduleCoordinator.run_once(name, now: current_time)
+
+    assert :ok = ScheduleCoordinator.wake(name)
+    assert %{poll_pending: true} = :sys.get_state(name)
+    send(worker, :continue_bounded_worker)
+
+    assert {:ok, %{delivered: 1}} = Task.await(caller, 5_000)
+    assert_receive {:schedule_dispatch, ^handler, :delivered}, 5_000
+    assert_receive {:schedule_dispatch, ^handler, :delivered}, 5_000
+    assert %{in_flight: in_flight, batches: batches, poll_pending: false} = :sys.get_state(name)
+    assert in_flight == %{}
+    assert batches == %{}
+    assert {:ok, []} = Schedules.list(id)
+  end
+
+  test "coordinator rejects invalid request and startup options without a process crash" do
+    name = {:global, {:schedule_coordinator, make_ref()}}
+
+    pid =
+      start_supervised!(
+        Supervisor.child_spec(
+          {ScheduleCoordinator, name: name, enabled: false},
+          id: {:schedule_coordinator, make_ref()}
+        )
+      )
+
+    assert {:error, :invalid_schedule_poll_options} = ScheduleCoordinator.run_once(name, :invalid)
+
+    assert {:error, :invalid_schedule_poll_options} =
+             ScheduleCoordinator.run_once(name, now: :invalid)
+
+    assert {:error, :invalid_schedule_poll_options} =
+             ScheduleCoordinator.run_once(name, context: %URI{})
+
+    assert {:error, :invalid_schedule_poll_options} =
+             ScheduleCoordinator.run_once(name, unknown: true)
+
+    assert {:error, :invalid_schedule_poll_options} =
+             ScheduleCoordinator.run_once(name, timeout: :infinity)
+
+    assert Process.alive?(pid)
+
+    assert {:error, :invalid_schedule_coordinator_config} =
+             ScheduleCoordinator.start_link(name: nil, enabled: :invalid)
+
+    assert {:error, :invalid_schedule_coordinator_config} =
+             ScheduleCoordinator.start_link(name: nil, poll_interval: 0)
+
+    assert {:error, :invalid_schedule_coordinator_config} =
+             ScheduleCoordinator.start_link(name: nil, unknown: true)
+
+    assert Process.alive?(pid)
+  end
+
+  test "automatic poll retries after a schedule storage error" do
+    test_process = self()
+
+    expect(Schedules, :due, fn _current_time, _limit ->
+      send(test_process, {:automatic_due_storage_error, self()})
+      {:error, :schedule_storage_error}
+    end)
+
+    name = {:global, {:schedule_coordinator, make_ref()}}
+
+    pid =
+      start_supervised!(
+        Supervisor.child_spec(
+          {ScheduleCoordinator, name: name, enabled: true, poll_interval: 60_000},
+          id: {:schedule_coordinator, make_ref()}
+        )
+      )
+
+    assert_receive {:automatic_due_storage_error, ^pid}, 2_000
+
+    assert %{
+             poll_ref: poll_ref,
+             timer_ref: timer_ref,
+             in_flight: %{},
+             batches: %{}
+           } = :sys.get_state(name)
+
+    assert Process.alive?(pid)
+    assert is_reference(poll_ref)
+    assert is_reference(timer_ref)
+    assert is_integer(Process.read_timer(timer_ref))
+  end
+
+  test "coordinator retries a lease when its supervised worker exits" do
+    id = unique_id("exiting-schedule-worker")
+    document = AgentDocuments.scheduler_counter(id, "Exiting worker")
+    assert {:ok, _agent} = Agents.create_and_enable(document)
+    assert {:ok, _agent} = arm_schedule(id, 15, 2)
+    due_at = due_at(id, 15)
+    assert {:ok, _agent} = Agents.hibernate(id)
+
+    name = {:global, {:schedule_coordinator, make_ref()}}
+
+    start_supervised!(
+      Supervisor.child_spec(
+        {ScheduleCoordinator, name: name, enabled: false},
+        id: {:schedule_coordinator, make_ref()}
+      )
+    )
+
+    test_process = self()
+
+    caller =
+      Task.Supervisor.async_nolink(Jidoka.Agents.ScheduleTaskSupervisor, fn ->
+        ScheduleCoordinator.run_once(name,
+          now: due_at,
+          on_step: fn
+            :before_agent_materialize, ^id ->
+              send(test_process, {:schedule_worker_blocked, self()})
+
+              receive do
+                :continue_schedule_worker -> :ok
+              end
+
+            _step, _agent_id ->
+              :ok
+          end
+        )
+      end)
+
+    assert_receive {:schedule_worker_blocked, worker}
+    assert [%{pid: ^worker}] = name |> :sys.get_state() |> Map.fetch!(:in_flight) |> Map.values()
+
+    Process.exit(worker, :kill)
+
+    assert {:ok, %{failed: 1, delivered: 0}} = Task.await(caller, 5_000)
+    assert :sys.get_state(name).in_flight == %{}
+    assert {:ok, [retried]} = Schedules.list(id)
+    assert retried.attempt_count == 1
+    assert retried.last_failure_code == "schedule_worker_exit"
+    assert DateTime.compare(retried.next_occurrence_at, due_at) == :gt
+  end
+
+  test "failed work backs off, stops, and supports an explicit retry" do
+    id = unique_id("schedule-retry-policy")
+    assert {:ok, _agent} = Agents.create(AgentDocuments.greeter(id, "Retry policy"))
+
+    current_time = ~U[2026-10-31 12:00:00.000000Z]
+
+    context = %{
+      agent_id: id,
+      scope: {Jidoka.Jido, id, nil},
+      turn_id: "retry-turn"
+    }
+
+    signal = Signal.new!("agent.greet", %{"message" => "Retry"}, source: "/tests/retry")
+    assert :ok = Schedules.schedule_once(context, 0, signal, now: current_time)
+    assert {:ok, [due]} = Schedules.due(current_time, 1)
+
+    assert {:ok, first} = Schedules.lease(due.id, "first", now: current_time)
+
+    assert :ok =
+             Schedules.fail(first, :first_failure,
+               now: current_time,
+               retry_base_ms: 10,
+               retry_max_ms: 100,
+               max_attempts: 2
+             )
+
+    retry_at = DateTime.add(current_time, 10, :millisecond)
+    assert {:ok, []} = Schedules.due(current_time, 1)
+    assert {:ok, [retry]} = Schedules.due(retry_at, 1)
+    assert retry.attempt_count == 1
+    assert retry.delivery_status == :active
+    assert retry.last_failure_code == "first_failure"
+    assert retry.last_failed_at == current_time
+
+    assert {:ok, second} = Schedules.lease(retry.id, "second", now: retry_at)
+
+    assert :ok =
+             Schedules.fail(second, :second_failure,
+               now: retry_at,
+               retry_base_ms: 10,
+               retry_max_ms: 100,
+               max_attempts: 2
+             )
+
+    assert {:ok, [terminal]} = Schedules.list(id)
+    assert terminal.next_occurrence_at == nil
+    assert terminal.attempt_count == 2
+    assert terminal.delivery_status == :failed
+    assert terminal.last_failure_code == "second_failure"
+    assert terminal.last_failed_at == retry_at
+    assert {:ok, false} = Schedules.pollable?()
+    assert {:ok, true} = Schedules.any?()
+
+    manual_retry_at = DateTime.add(retry_at, 1, :second)
+    assert :ok = Schedules.retry_failed(terminal.id, now: manual_retry_at)
+    assert {:ok, [retried]} = Schedules.due(manual_retry_at, 1)
+    assert retried.attempt_count == 0
+    assert retried.delivery_status == :active
+    assert retried.last_failure_code == nil
+    assert retried.last_failed_at == nil
+  end
+
+  test "a worker failure retries the lease and does not crash the coordinator" do
+    id = unique_id("schedule-worker-failure")
+    assert {:ok, _agent} = Agents.create_and_enable(AgentDocuments.scheduler_counter(id, "Crash"))
+    assert {:ok, _agent} = arm_schedule(id, 13, 2)
+    due_at = due_at(id, 13)
+    assert {:ok, _agent} = Agents.hibernate(id)
+
+    name = {:global, {:schedule_coordinator, make_ref()}}
+
+    start_supervised!(
+      Supervisor.child_spec(
+        {ScheduleCoordinator, name: name, enabled: false},
+        id: {:schedule_coordinator, make_ref()}
+      )
+    )
+
+    assert {:ok, %{failed: 1, delivered: 0}} =
+             ScheduleCoordinator.run_once(name,
+               now: due_at,
+               on_step: fn
+                 :before_agent_materialize, ^id -> raise "injected worker failure"
+                 _step, _agent_id -> :ok
+               end
+             )
+
+    assert :sys.get_state(name).in_flight == %{}
+    assert {:ok, [retried]} = Schedules.list(id)
+    assert retried.attempt_count == 1
+    assert retried.last_failure_code == "runtime_unavailable"
+    assert DateTime.compare(retried.next_occurrence_at, due_at) == :gt
+  end
+
+  test "lease expiry preserves the idempotency key for at-least-once delivery" do
     id = unique_id("lease-retry")
 
     assert {:ok, _agent} =
@@ -168,6 +529,39 @@ defmodule Jidoka.Agents.SchedulesTest do
     assert second_occurrence_id == first_occurrence_id
   end
 
+  test "database lease state is either complete or clear" do
+    id = unique_id("lease-state-invariant")
+    current_time = DateTime.utc_now() |> DateTime.truncate(:microsecond)
+    context = %{agent_id: id, scope: {Jidoka.Jido, id, nil}, turn_id: "lease-state"}
+    signal = Signal.new!("agent.greet", %{"message" => "Lease"}, source: "/tests/lease")
+
+    assert :ok = Schedules.schedule_once(context, 60_000, signal, now: current_time)
+    assert {:ok, [schedule]} = Schedules.list(id)
+
+    for assignment <- [
+          "lease_id = 'lease', lease_owner = NULL, lease_expires_at = NULL",
+          "lease_id = NULL, lease_owner = 'owner', lease_expires_at = NULL",
+          "lease_id = NULL, lease_owner = NULL, lease_expires_at = CURRENT_TIMESTAMP",
+          "lease_id = 'lease', lease_owner = 'owner', lease_expires_at = NULL",
+          "lease_id = 'lease', lease_owner = NULL, lease_expires_at = CURRENT_TIMESTAMP",
+          "lease_id = NULL, lease_owner = 'owner', lease_expires_at = CURRENT_TIMESTAMP"
+        ] do
+      assert {:error, _reason} = update_lease_state(schedule.id, assignment)
+    end
+
+    assert {:ok, _result} =
+             update_lease_state(
+               schedule.id,
+               "lease_id = 'lease', lease_owner = 'owner', lease_expires_at = CURRENT_TIMESTAMP"
+             )
+
+    assert {:ok, _result} =
+             update_lease_state(
+               schedule.id,
+               "lease_id = NULL, lease_owner = NULL, lease_expires_at = NULL"
+             )
+  end
+
   test "a disabled Agent does not wake for due work" do
     id = unique_id("disabled-schedule")
     document = AgentDocuments.scheduler_counter(id, "Disabled")
@@ -182,6 +576,48 @@ defmodule Jidoka.Agents.SchedulesTest do
 
     assert {:error, :not_found} = Jidoka.Jido.resolve_agent(ref)
     assert {:ok, [_schedule]} = Schedules.due(due_at, 10)
+  end
+
+  test "a leased occurrence is released when the Agent becomes disabled" do
+    id = unique_id("disabled-after-lease")
+    document = AgentDocuments.scheduler_counter(id, "Disabled after lease")
+    assert {:ok, _agent} = Agents.create_and_enable(document)
+    assert {:ok, _agent} = arm_schedule(id, 16, 2)
+    due_at = due_at(id, 16)
+    assert {:ok, [schedule]} = Schedules.due(due_at, 1)
+    assert {:ok, lease} = Schedules.lease(schedule.id, "disable-after-lease", now: due_at)
+    assert {:ok, _agent} = Agents.disable(id)
+
+    assert {:ok, :disabled} = ScheduleDispatcher.dispatch(lease, now: due_at)
+    assert {:ok, [released]} = Schedules.due(due_at, 1)
+    assert released.lease_id == nil
+  end
+
+  test "schedule boundaries reject malformed requests" do
+    signal = Signal.new!("agent.greet", %{"message" => "invalid"}, source: "/tests")
+
+    assert {:error, :invalid_schedule_reconciliation} =
+             Schedules.reconcile(:invalid, %{}, %{})
+
+    assert {:error, :invalid_schedule_reconciliation} =
+             Schedules.reconcile("agent", %{}, %{})
+
+    assert {:error, :invalid_delayed_schedule} = Schedules.schedule_once(%{}, 0, signal)
+    assert {:error, :invalid_schedule_due_query} = Schedules.due(:invalid, 0)
+    assert {:error, :schedule_not_found} = Schedules.lease("missing", "owner")
+    assert {:error, :invalid_schedule_lease} = Schedules.lease(:invalid, "owner")
+    assert {:error, :stale_schedule_lease} = Schedules.validate_lease(%{id: "missing"})
+    assert {:error, :stale_schedule_lease} = Schedules.acknowledge(:invalid, "occurrence")
+    assert {:error, :stale_schedule_lease} = Schedules.release(:invalid)
+    assert {:error, :stale_schedule_lease} = Schedules.fail(:invalid, :failure)
+    assert {:error, :schedule_not_found} = Schedules.retry_failed("missing")
+    assert {:error, :schedule_not_found} = Schedules.retry_failed(:invalid)
+    assert {:error, :invalid_misfire_policy} = Schedules.apply_misfire("agent", :invalid)
+    assert {:error, :agent_not_found} = Schedules.list(:invalid)
+    assert {:error, :invalid_schedule_lease} = ScheduleDispatcher.dispatch(:invalid)
+
+    assert {:error, :invalid_schedule_occurrence} =
+             ScheduleDispatcher.occurrence_signal(%{})
   end
 
   test "a replacement generation fences an old leased occurrence" do
@@ -221,12 +657,14 @@ defmodule Jidoka.Agents.SchedulesTest do
     assert {:ok, _agent} = arm_schedule(id, 9, 1)
     first_due_at = due_at(id, 9)
     assert {:ok, disabled} = Agents.disable(id)
-    wait_until(first_due_at)
+    current_time = DateTime.add(first_due_at, 1, :millisecond)
 
     assert {:ok, _enabled} =
-             Agents.enable(id, expected_stream_version: disabled.stored.stream_version)
+             Agents.enable(id,
+               expected_stream_version: disabled.stored.stream_version,
+               now: current_time
+             )
 
-    current_time = DateTime.utc_now() |> DateTime.truncate(:microsecond)
     assert {:ok, []} = Schedules.due(current_time, 10)
     assert %{next_occurrence_at: next_at} = await_schedule(id, 9)
     assert DateTime.compare(next_at, first_due_at) == :gt
@@ -271,8 +709,8 @@ defmodule Jidoka.Agents.SchedulesTest do
       turn_id: "delayed-turn"
     }
 
+    assert :ok = ScheduleDispatcher.schedule(context, 0, signal)
     current_time = DateTime.utc_now() |> DateTime.truncate(:microsecond)
-    assert :ok = Schedules.schedule_once(context, 0, signal, now: current_time)
     assert :ok = Schedules.reconcile(id, context, %{}, now: current_time)
     assert {:ok, [%{kind: :once}]} = Schedules.list(id)
 
@@ -298,10 +736,35 @@ defmodule Jidoka.Agents.SchedulesTest do
   end
 
   defp arm_schedule(id, generation, amount) do
-    Agents.call(id, "scheduler.arm", %{
-      "generation" => generation,
-      "amount" => amount
-    })
+    handler = {__MODULE__, self(), make_ref()}
+    test_process = self()
+
+    :ok =
+      :telemetry.attach(
+        handler,
+        [:jidoka, :agents, :schedule, :changed],
+        fn _event, _measurements, metadata, pid ->
+          if metadata.agent_id == id and generation in metadata.generations do
+            send(pid, {:schedule_changed, handler, metadata})
+          end
+        end,
+        test_process
+      )
+
+    result =
+      Agents.call(id, "scheduler.arm", %{
+        "generation" => generation,
+        "amount" => amount
+      })
+
+    assert {:ok, _agent} = result
+
+    assert_receive {:schedule_changed, ^handler,
+                    %{operation: :reconcile, agent_id: ^id, generations: generations}}
+
+    assert generation in generations
+    :ok = :telemetry.detach(handler)
+    result
   end
 
   defp due_at(id, generation) do
@@ -311,24 +774,23 @@ defmodule Jidoka.Agents.SchedulesTest do
 
   defp await_schedule(id, generation, attempts \\ 100)
 
-  defp await_schedule(id, generation, attempts) when attempts > 0 do
+  defp await_schedule(id, generation, _attempts) do
     case Schedules.list(id) do
       {:ok, [%{generation: ^generation} = schedule]} ->
         schedule
 
-      _other ->
-        Process.sleep(10)
-        await_schedule(id, generation, attempts - 1)
+      other ->
+        flunk("schedule #{generation} for #{id} was not persisted: #{inspect(other)}")
     end
   end
 
-  defp await_schedule(id, generation, 0) do
-    flunk("schedule #{generation} for #{id} did not persist")
-  end
-
-  defp wait_until(time) do
-    remaining = DateTime.diff(time, DateTime.utc_now(), :millisecond)
-    if remaining >= 0, do: Process.sleep(remaining + 2)
+  defp update_lease_state(schedule_id, assignment) do
+    Ecto.Adapters.SQL.query(
+      Repo,
+      "UPDATE jidoka_agent_schedules SET #{assignment} WHERE id = #{@sql_placeholder}",
+      [schedule_id],
+      mode: :savepoint
+    )
   end
 
   defp unique_id(prefix), do: "#{prefix}-#{System.unique_integer([:positive])}"

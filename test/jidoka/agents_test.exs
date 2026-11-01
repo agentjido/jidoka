@@ -420,6 +420,8 @@ defmodule Jidoka.AgentsTest do
   end
 
   test "concurrent exact reset retries serialize before checkpoint preparation" do
+    task_supervisor = start_supervised!({Task.Supervisor, name: nil})
+
     id = "concurrent-reset-retry"
     {_pool, opts} = start_runtime("concurrent-reset-retry")
     original = AgentDocuments.counter(id, "Original")
@@ -443,7 +445,7 @@ defmodule Jidoka.AgentsTest do
     retry_opts = Keyword.merge(opts, expected_stream_version: 2, state_policy: :reset)
 
     first =
-      Task.async(fn ->
+      Task.Supervisor.async_nolink(task_supervisor, fn ->
         Agents.revise(
           id,
           revised,
@@ -465,7 +467,7 @@ defmodule Jidoka.AgentsTest do
     assert first.pid == first_pid
 
     second =
-      Task.async(fn ->
+      Task.Supervisor.async_nolink(task_supervisor, fn ->
         send(test_process, :second_retry_started)
 
         Agents.revise(
@@ -483,7 +485,8 @@ defmodule Jidoka.AgentsTest do
       end)
 
     assert_receive :second_retry_started, 5_000
-    refute_receive :second_retry_preparing, 100
+    assert Task.yield(second, 0) == nil
+    refute_received :second_retry_preparing
 
     send(first.pid, :continue_first_retry)
 
@@ -499,7 +502,7 @@ defmodule Jidoka.AgentsTest do
     assert {:error, {:agent_stream_version_conflict, ^id, 2, 3}} =
              Task.await(second, 30_000)
 
-    refute_receive :second_retry_preparing, 0
+    refute_received :second_retry_preparing
 
     assert Enum.map(AshData.events(), & &1.event_type) == [
              "agent.created",
@@ -652,6 +655,8 @@ defmodule Jidoka.AgentsTest do
   end
 
   test "opposite lifecycle commands serialize durable intent and Runtime" do
+    task_supervisor = start_supervised!({Task.Supervisor, name: nil})
+
     id = "serialized-lifecycle"
     {_pool, opts} = start_runtime("serialized-lifecycle")
     test_process = self()
@@ -663,7 +668,7 @@ defmodule Jidoka.AgentsTest do
              )
 
     enable =
-      Task.async(fn ->
+      Task.Supervisor.async_nolink(task_supervisor, fn ->
         Agents.enable(
           id,
           Keyword.put(opts, :on_step, fn
@@ -681,9 +686,15 @@ defmodule Jidoka.AgentsTest do
       end)
 
     assert_receive {:enable_waiting, enable_process}, 1_000
-    disable = Task.async(fn -> Agents.disable(id, opts) end)
-    disable_ref = disable.ref
-    refute_receive {^disable_ref, _result}, 50
+
+    disable =
+      Task.Supervisor.async_nolink(task_supervisor, fn ->
+        send(test_process, :disable_started)
+        Agents.disable(id, opts)
+      end)
+
+    assert_receive :disable_started
+    assert Task.yield(disable, 0) == nil
 
     send(enable_process, :continue_enable)
     assert {:ok, %{stored: %{enabled: true}}} = Task.await(enable, 5_000)
@@ -696,6 +707,8 @@ defmodule Jidoka.AgentsTest do
   end
 
   test "disable waits for call materialization and a stale call cannot restart the Agent" do
+    task_supervisor = start_supervised!({Task.Supervisor, name: nil})
+
     id = "serialized-call-disable"
     {_pool, opts} = start_runtime("serialized-call-disable")
     test_process = self()
@@ -704,7 +717,7 @@ defmodule Jidoka.AgentsTest do
              Agents.create_and_enable(AgentDocuments.counter(id, "Counter"), opts)
 
     call =
-      Task.async(fn ->
+      Task.Supervisor.async_nolink(task_supervisor, fn ->
         Agents.call(
           id,
           "counter.increment",
@@ -724,9 +737,15 @@ defmodule Jidoka.AgentsTest do
       end)
 
     assert_receive {:call_materializing, call_process}, 1_000
-    disable = Task.async(fn -> Agents.disable(id, opts) end)
-    disable_ref = disable.ref
-    refute_receive {^disable_ref, _result}, 50
+
+    disable =
+      Task.Supervisor.async_nolink(task_supervisor, fn ->
+        send(test_process, :call_disable_started)
+        Agents.disable(id, opts)
+      end)
+
+    assert_receive :call_disable_started
+    assert Task.yield(disable, 0) == nil
 
     send(call_process, :continue_call)
     _call_result = Task.await(call, 5_000)

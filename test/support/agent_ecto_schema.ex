@@ -70,7 +70,10 @@ defmodule JidokaTest.AgentEctoSchema do
         {"last_scheduled_at", "timestamp without time zone", nil, true, nil},
         {"last_delivered_at", "timestamp without time zone", nil, true, nil},
         {"inserted_at", "timestamp without time zone", nil, false, nil},
-        {"updated_at", "timestamp without time zone", nil, false, nil}
+        {"updated_at", "timestamp without time zone", nil, false, nil},
+        {"delivery_status", "character varying", 255, false, :active},
+        {"last_failure_code", "character varying", 255, true, nil},
+        {"last_failed_at", "timestamp without time zone", nil, true, nil}
       ],
       "jidoka_agents" => [
         {"id", "character varying", 255, false, nil},
@@ -199,6 +202,7 @@ defmodule JidokaTest.AgentEctoSchema do
         {"generation", "INTEGER", false, nil, false},
         {"signal", "TEXT", true, nil, false},
         {"misfire_policy", "VARCHAR", true, "'fire_once'", false},
+        {"delivery_status", "VARCHAR", true, "'active'", false},
         {"next_occurrence_at", "TEXT", false, nil, false},
         {"lease_id", "VARCHAR", false, nil, false},
         {"lease_owner", "VARCHAR", false, nil, false},
@@ -207,6 +211,8 @@ defmodule JidokaTest.AgentEctoSchema do
         {"last_occurrence_id", "VARCHAR", false, nil, false},
         {"last_scheduled_at", "TEXT", false, nil, false},
         {"last_delivered_at", "TEXT", false, nil, false},
+        {"last_failure_code", "VARCHAR", false, nil, false},
+        {"last_failed_at", "TEXT", false, nil, false},
         {"inserted_at", "TEXT", true, nil, false},
         {"updated_at", "TEXT", true, nil, false}
       ],

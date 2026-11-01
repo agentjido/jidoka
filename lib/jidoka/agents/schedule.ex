@@ -5,6 +5,7 @@ defmodule Jidoka.Agents.Schedule do
 
   @kinds [:cron, :once]
   @misfire_policies [:fire_once, :skip]
+  @delivery_statuses [:active, :failed]
 
   postgres do
     table "jidoka_agent_schedules"
@@ -17,12 +18,15 @@ defmodule Jidoka.Agents.Schedule do
                     timezone: {:varchar, 255},
                     generation: :integer,
                     misfire_policy: {:varchar, 255},
+                    delivery_status: {:varchar, 255},
                     lease_id: {:varchar, 255},
                     lease_owner: {:varchar, 255},
                     attempt_count: :integer,
-                    last_occurrence_id: {:varchar, 255}
+                    last_occurrence_id: {:varchar, 255},
+                    last_failure_code: {:varchar, 255}
 
     migration_defaults misfire_policy: ~s("fire_once"),
+                       delivery_status: ~s("active"),
                        attempt_count: "0",
                        inserted_at: "nil",
                        updated_at: "nil"
@@ -45,8 +49,20 @@ defmodule Jidoka.Agents.Schedule do
       check_constraint :misfire_policy, "jidoka_agent_schedules_misfire_policy",
         check: "misfire_policy IN ('fire_once', 'skip')"
 
+      check_constraint :delivery_status, "jidoka_agent_schedules_delivery_status",
+        check: "delivery_status IN ('active', 'failed')"
+
       check_constraint :attempt_count, "jidoka_agent_schedules_attempt_count_nonnegative",
         check: "attempt_count >= 0"
+
+      check_constraint :delivery_status, "jidoka_agent_schedules_failed_terminal",
+        check:
+          "delivery_status <> 'failed' OR (next_occurrence_at IS NULL AND last_failure_code IS NOT NULL AND last_failed_at IS NOT NULL)"
+
+      check_constraint [:lease_id, :lease_owner, :lease_expires_at],
+                       "jidoka_agent_schedules_lease_state",
+                       check:
+                         "(lease_id IS NULL AND lease_owner IS NULL AND lease_expires_at IS NULL) OR (lease_id IS NOT NULL AND lease_owner IS NOT NULL AND lease_expires_at IS NOT NULL)"
     end
 
     references do
@@ -66,12 +82,15 @@ defmodule Jidoka.Agents.Schedule do
                     timezone: {:varchar, 255},
                     generation: :integer,
                     misfire_policy: {:varchar, 255},
+                    delivery_status: {:varchar, 255},
                     lease_id: {:varchar, 255},
                     lease_owner: {:varchar, 255},
                     attempt_count: :integer,
-                    last_occurrence_id: {:varchar, 255}
+                    last_occurrence_id: {:varchar, 255},
+                    last_failure_code: {:varchar, 255}
 
     migration_defaults misfire_policy: ~s("fire_once"),
+                       delivery_status: ~s("active"),
                        attempt_count: "0",
                        inserted_at: "nil",
                        updated_at: "nil"
@@ -88,6 +107,42 @@ defmodule Jidoka.Agents.Schedule do
         where: "lease_id IS NOT NULL"
     end
 
+    custom_statements do
+      statement :lease_state_insert do
+        up """
+        CREATE TRIGGER jidoka_agent_schedules_lease_state_insert
+        BEFORE INSERT ON jidoka_agent_schedules
+        FOR EACH ROW
+        WHEN NOT (
+          (NEW.lease_id IS NULL AND NEW.lease_owner IS NULL AND NEW.lease_expires_at IS NULL) OR
+          (NEW.lease_id IS NOT NULL AND NEW.lease_owner IS NOT NULL AND NEW.lease_expires_at IS NOT NULL)
+        )
+        BEGIN
+          SELECT RAISE(ABORT, 'jidoka_agent_schedules_lease_state');
+        END;
+        """
+
+        down "DROP TRIGGER IF EXISTS jidoka_agent_schedules_lease_state_insert;"
+      end
+
+      statement :lease_state_update do
+        up """
+        CREATE TRIGGER jidoka_agent_schedules_lease_state_update
+        BEFORE UPDATE OF lease_id, lease_owner, lease_expires_at ON jidoka_agent_schedules
+        FOR EACH ROW
+        WHEN NOT (
+          (NEW.lease_id IS NULL AND NEW.lease_owner IS NULL AND NEW.lease_expires_at IS NULL) OR
+          (NEW.lease_id IS NOT NULL AND NEW.lease_owner IS NOT NULL AND NEW.lease_expires_at IS NOT NULL)
+        )
+        BEGIN
+          SELECT RAISE(ABORT, 'jidoka_agent_schedules_lease_state');
+        END;
+        """
+
+        down "DROP TRIGGER IF EXISTS jidoka_agent_schedules_lease_state_update;"
+      end
+    end
+
     references do
       # The Agent table is a rebuildable projection.
       reference :agent, ignore?: true
@@ -95,9 +150,15 @@ defmodule Jidoka.Agents.Schedule do
   end
 
   actions do
-    defaults [:read, :destroy]
+    read :read do
+      primary? true
+      public? false
+    end
 
     create :create do
+      primary? true
+      public? false
+
       accept [
         :id,
         :agent_id,
@@ -110,6 +171,7 @@ defmodule Jidoka.Agents.Schedule do
         :generation,
         :signal,
         :misfire_policy,
+        :delivery_status,
         :next_occurrence_at,
         :lease_id,
         :lease_owner,
@@ -117,11 +179,16 @@ defmodule Jidoka.Agents.Schedule do
         :attempt_count,
         :last_occurrence_id,
         :last_scheduled_at,
-        :last_delivered_at
+        :last_delivered_at,
+        :last_failure_code,
+        :last_failed_at
       ]
     end
 
     update :update do
+      primary? true
+      public? false
+
       accept [
         :kind,
         :job_data,
@@ -131,6 +198,7 @@ defmodule Jidoka.Agents.Schedule do
         :generation,
         :signal,
         :misfire_policy,
+        :delivery_status,
         :next_occurrence_at,
         :lease_id,
         :lease_owner,
@@ -138,8 +206,15 @@ defmodule Jidoka.Agents.Schedule do
         :attempt_count,
         :last_occurrence_id,
         :last_scheduled_at,
-        :last_delivered_at
+        :last_delivered_at,
+        :last_failure_code,
+        :last_failed_at
       ]
+    end
+
+    destroy :destroy do
+      primary? true
+      public? false
     end
   end
 
@@ -174,6 +249,13 @@ defmodule Jidoka.Agents.Schedule do
       constraints one_of: @misfire_policies
     end
 
+    attribute :delivery_status, :atom do
+      allow_nil? false
+      public? true
+      default :active
+      constraints one_of: @delivery_statuses
+    end
+
     attribute :next_occurrence_at, :utc_datetime_usec, public?: true
     attribute :lease_id, :string, public?: true
     attribute :lease_owner, :string, public?: true
@@ -189,6 +271,8 @@ defmodule Jidoka.Agents.Schedule do
     attribute :last_occurrence_id, :string, public?: true
     attribute :last_scheduled_at, :utc_datetime_usec, public?: true
     attribute :last_delivered_at, :utc_datetime_usec, public?: true
+    attribute :last_failure_code, :string, public?: true, constraints: [max_length: 255]
+    attribute :last_failed_at, :utc_datetime_usec, public?: true
     create_timestamp :inserted_at
     update_timestamp :updated_at
   end

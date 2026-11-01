@@ -71,9 +71,15 @@ defmodule Jidoka.Agents.Agent do
   end
 
   actions do
-    defaults [:read, :destroy]
+    read :read do
+      primary? true
+      public? false
+    end
 
     create :create do
+      primary? true
+      public? false
+
       accept [
         :id,
         :name,
@@ -89,6 +95,9 @@ defmodule Jidoka.Agents.Agent do
     end
 
     update :update do
+      primary? true
+      public? false
+
       accept [
         :name,
         :description,
@@ -100,6 +109,11 @@ defmodule Jidoka.Agents.Agent do
         :definition_version,
         :definition_status
       ]
+    end
+
+    destroy :destroy do
+      primary? true
+      public? false
     end
   end
 

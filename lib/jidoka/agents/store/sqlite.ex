@@ -11,11 +11,11 @@ defmodule Jidoka.Agents.Store.Sqlite do
   def read_lock_options, do: []
 
   @doc false
-  def transaction_contract?(agent, event, repo) do
-    AshSqlite.DataLayer.Info.repo(agent) == repo and
-      AshSqlite.DataLayer.Info.repo(event) == repo and
-      repo.write_transactions?() and
-      Ash.DataLayer.data_layer_can?(agent, :transact) and
-      Ash.DataLayer.data_layer_can?(event, :transact)
+  def transaction_contract?(resources, repo) when is_list(resources) do
+    repo.write_transactions?() and
+      Enum.all?(resources, fn resource ->
+        AshSqlite.DataLayer.Info.repo(resource) == repo and
+          Ash.DataLayer.data_layer_can?(resource, :transact)
+      end)
   end
 end

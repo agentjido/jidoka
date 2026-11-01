@@ -1,7 +1,7 @@
 defmodule Jidoka.Agents do
   use Boundary,
     deps: [Jidoka.{Capabilities, Jido, Repo, Runtime, Storage}],
-    exports: [Agent, ScheduleCoordinator]
+    exports: [ScheduleCoordinator]
 
   @moduledoc """
   Owns durable Agents and joins them to current Runtime observations.
@@ -12,7 +12,7 @@ defmodule Jidoka.Agents do
   """
 
   alias Jido.Signal
-  alias Jidoka.Agents.{DerivedAgent, Lowerer, Store, StoredAgent}
+  alias Jidoka.Agents.{DerivedAgent, Lowerer, Store, StoredAgent, View}
   alias Jidoka.Agents.{ScheduleDispatcher, Schedules}
   alias Jidoka.Capabilities
   alias Jidoka.Runtime
@@ -116,6 +116,9 @@ defmodule Jidoka.Agents do
     end
   end
 
+  def revise(id, attrs, _opts) when is_binary(id) and is_map(attrs),
+    do: invalid("Agent revision options must be a keyword list")
+
   def revise(_id, _attrs, _opts),
     do: invalid("Agent revision requires a string identity and map document")
 
@@ -152,6 +155,10 @@ defmodule Jidoka.Agents do
     end
   end
 
+  def restore(id, definition_version, _opts)
+      when is_binary(id) and is_integer(definition_version) and definition_version > 0,
+      do: invalid("Agent restore options must be a keyword list")
+
   def restore(_id, _definition_version, _opts),
     do: {:error, :invalid_agent_definition_version}
 
@@ -167,6 +174,10 @@ defmodule Jidoka.Agents do
       view(agent, opts)
     end
   end
+
+  def set_activation(id, activation, _opts)
+      when is_binary(id) and activation in [:eager, :lazy],
+      do: invalid("Agent activation options must be a keyword list")
 
   def set_activation(_id, _activation, _opts), do: {:error, :invalid_agent_activation}
 
@@ -196,7 +207,7 @@ defmodule Jidoka.Agents do
       with_runtime_reconciliation(opts, fn ->
         with {:ok, current} <- Store.get(id),
              {:ok, _agent} <- Store.enable(id, command_opts(opts)),
-             :ok <- apply_enable_misfire(current) do
+             :ok <- apply_enable_misfire(current, opts) do
           case reconcile_locked(opts) do
             :ok -> get(id, opts)
             {:error, reason} -> {:error, {:agent_enabled_but_not_materialized, id, reason}}
@@ -205,6 +216,9 @@ defmodule Jidoka.Agents do
       end)
     end
   end
+
+  def enable(id, _opts) when is_binary(id),
+    do: invalid("Agent enable options must be a keyword list")
 
   def enable(_id, _opts), do: {:error, :agent_not_found}
 
@@ -225,6 +239,9 @@ defmodule Jidoka.Agents do
     end
   end
 
+  def disable(id, _opts) when is_binary(id),
+    do: invalid("Agent disable options must be a keyword list")
+
   def disable(_id, _opts), do: {:error, :agent_not_found}
 
   @doc "Hibernates one enabled Agent without changing its stored intent."
@@ -234,6 +251,9 @@ defmodule Jidoka.Agents do
   def hibernate(id, opts) when is_binary(id) and is_list(opts) do
     lifecycle_command(id, opts, :hibernate)
   end
+
+  def hibernate(id, _opts) when is_binary(id),
+    do: invalid("Agent Runtime lifecycle options must be a keyword list")
 
   def hibernate(_id, _opts), do: {:error, :agent_not_found}
 
@@ -245,6 +265,9 @@ defmodule Jidoka.Agents do
     lifecycle_command(id, opts, :thaw)
   end
 
+  def thaw(id, _opts) when is_binary(id),
+    do: invalid("Agent Runtime lifecycle options must be a keyword list")
+
   def thaw(_id, _opts), do: {:error, :agent_not_found}
 
   @doc "Archives one disabled Agent and removes its active projection."
@@ -254,8 +277,7 @@ defmodule Jidoka.Agents do
   def archive(id, opts) when is_binary(id) and is_list(opts) do
     with :ok <- keyword_options(opts, "Agent archive options") do
       with_runtime_reconciliation(opts, fn ->
-        with :ok <- Store.archive(id, command_opts(opts)),
-             :ok <- destroy_agent_schedules(id) do
+        with :ok <- Store.archive(id, command_opts(opts)) do
           case reconcile_locked(opts) do
             :ok -> :ok
             {:error, reason} -> {:error, {:agent_archived_but_still_materialized, id, reason}}
@@ -265,15 +287,22 @@ defmodule Jidoka.Agents do
     end
   end
 
+  def archive(id, _opts) when is_binary(id),
+    do: invalid("Agent archive options must be a keyword list")
+
   def archive(_id, _opts), do: {:error, :agent_not_found}
 
   @doc "Reconciles the complete stored enabled set with Runtime."
   @spec reconcile(keyword()) :: :ok | {:error, term()}
-  def reconcile(opts \\ []) when is_list(opts) do
+  def reconcile(opts \\ [])
+
+  def reconcile(opts) when is_list(opts) do
     with :ok <- keyword_options(opts, "Agent reconciliation options") do
       with_runtime_reconciliation(opts, fn -> reconcile_locked(opts) end)
     end
   end
+
+  def reconcile(_opts), do: invalid("Agent reconciliation options must be a keyword list")
 
   defp reconcile_locked(opts) do
     with {:ok, agents} <- Store.enabled(),
@@ -297,7 +326,7 @@ defmodule Jidoka.Agents do
     with {:ok, snapshot} <- Store.audit_snapshot() do
       {:ok,
        %{
-         agents: Enum.map(snapshot.agents, &audit_agent/1),
+         agents: Enum.map(snapshot.agents, &View.audit_agent/1),
          events: snapshot.events,
          replayed: Enum.map(snapshot.replayed, &StoredAgent.canonical/1),
          schema: snapshot.schema
@@ -308,7 +337,8 @@ defmodule Jidoka.Agents do
   @doc "Lists stored Agents with fresh derivations and Runtime observations."
   @spec list(keyword()) :: {:ok, [agent_view()]} | {:error, term()}
   def list(opts \\ []) do
-    with {:ok, agents} <- Store.list(),
+    with :ok <- keyword_options(opts, "Agent list options"),
+         {:ok, agents} <- Store.list(),
          {:ok, views} <- traverse(agents, &view(&1, opts)),
          do: {:ok, views}
   end
@@ -318,7 +348,8 @@ defmodule Jidoka.Agents do
   def get(id, opts \\ [])
 
   def get(id, opts) when is_binary(id) do
-    with {:ok, agent} <- Store.get(id),
+    with :ok <- keyword_options(opts, "Agent get options"),
+         {:ok, agent} <- Store.get(id),
          do: view(agent, opts)
   end
 
@@ -340,6 +371,10 @@ defmodule Jidoka.Agents do
     end
   end
 
+  def call(id, signal_type, input, _opts)
+      when is_binary(id) and is_binary(signal_type) and is_map(input),
+      do: invalid("Agent call options must be a keyword list")
+
   def call(_id, _signal_type, _input, _opts),
     do: invalid("Agent call requires string identity, string signal type, and map input")
 
@@ -358,10 +393,13 @@ defmodule Jidoka.Agents do
     end
   end
 
+  def deliver(id, %Signal{}, _opts) when is_binary(id),
+    do: invalid("Agent delivery options must be a keyword list")
+
   def deliver(_id, _signal, _opts),
     do: invalid("Agent delivery requires a string identity and Signal")
 
-  @doc false
+  @doc "Returns durable Agent readiness for delivery and cross-context existence checks."
   @spec agent_status(String.t()) ::
           :ready | :disabled | :pending | :not_found | {:error, :agent_storage_error}
   def agent_status(id) when is_binary(id) do
@@ -376,22 +414,15 @@ defmodule Jidoka.Agents do
 
   def agent_status(_id), do: :not_found
 
-  defp destroy_agent_schedules(id) do
-    case Schedules.destroy(id) do
-      :ok -> :ok
-      {:error, reason} -> {:error, {:agent_archived_but_schedules_retained, id, reason}}
-    end
-  end
+  defp apply_enable_misfire(%StoredAgent{enabled: true}, _opts), do: :ok
 
-  defp apply_enable_misfire(%StoredAgent{enabled: true}), do: :ok
-
-  defp apply_enable_misfire(%StoredAgent{enabled: false, id: id}) do
+  defp apply_enable_misfire(%StoredAgent{enabled: false, id: id}, opts) do
     policy =
       :jidoka
       |> Application.get_env(Schedules, [])
       |> Keyword.get(:misfire_policy, :fire_once)
 
-    Schedules.apply_misfire(id, policy)
+    Schedules.apply_misfire(id, policy, Keyword.take(opts, [:now]))
   end
 
   defp lifecycle_command(id, opts, command) do
@@ -418,8 +449,8 @@ defmodule Jidoka.Agents do
       {:ok, %StoredAgent{definition_status: :reset_pending}} ->
         {:error, :agent_definition_pending}
 
-      {:ok, %StoredAgent{}} ->
-        {:error, :agent_not_found}
+      {:ok, %StoredAgent{enabled: false}} ->
+        {:error, :agent_disabled}
 
       {:error, _reason} = error ->
         error
@@ -690,75 +721,8 @@ defmodule Jidoka.Agents do
   end
 
   defp view(%StoredAgent{} = agent, opts) do
-    with {:ok, derived} <- Lowerer.lower(agent) do
-      observation = observe(derived, opts)
-      {:ok, join(agent, derived, observation)}
-    else
-      {:error, reason} -> {:error, {:invalid_agent_projection, agent.id, reason}}
-    end
+    View.new(agent, opts)
   end
-
-  defp observe(%DerivedAgent{} = derived, opts) do
-    with {:ok, runtime_input} <- DerivedAgent.runtime_input(derived) do
-      case Runtime.observe(runtime_input, runtime_opts(opts)) do
-        observation when is_map(observation) -> observation
-        {:error, reason} -> unavailable_observation(reason)
-      end
-    else
-      {:error, reason} -> unavailable_observation(reason)
-    end
-  end
-
-  defp audit_agent(%StoredAgent{} = agent) do
-    %{enabled: agent.enabled, canonical: StoredAgent.canonical(agent)}
-  end
-
-  defp join(%StoredAgent{} = stored, %DerivedAgent{} = derived, observation) do
-    runtime_error = joined_runtime_error(stored, observation)
-
-    %{
-      id: stored.id,
-      name: stored.name,
-      description: stored.description,
-      source: :data_defined,
-      status: agent_status(stored.enabled, observation, runtime_error),
-      stored: %{
-        document: derived.document,
-        stream_version: stored.stream_version,
-        definition_version: stored.definition_version,
-        definition_status: stored.definition_status,
-        enabled: stored.enabled,
-        activation: stored.activation
-      },
-      derived: %{
-        contract: derived.contract,
-        operations: DerivedAgent.operations(derived)
-      },
-      runtime: %{
-        lifecycle: observation.lifecycle,
-        materialized: observation.materialized,
-        running: observation.running,
-        state: observation.state,
-        error: public_error(runtime_error)
-      }
-    }
-  end
-
-  defp joined_runtime_error(%StoredAgent{enabled: false, id: id}, %{
-         materialized: true,
-         error: nil
-       }),
-       do: {:agent_disabled_member, id}
-
-  defp joined_runtime_error(_stored, observation), do: observation.error
-
-  defp agent_status(true, %{lifecycle: :hibernated}, _error), do: :hibernated
-  defp agent_status(_enabled, _observation, error) when not is_nil(error), do: :unavailable
-  defp agent_status(false, %{lifecycle: :absent}, nil), do: :saved
-  defp agent_status(true, %{lifecycle: :absent}, nil), do: :pending
-  defp agent_status(true, %{lifecycle: :dormant}, nil), do: :dormant
-  defp agent_status(true, %{lifecycle: :running}, nil), do: :running
-  defp agent_status(_enabled, _observation, nil), do: :unavailable
 
   defp lower_documents(documents) do
     traverse(documents, fn document ->
@@ -797,16 +761,6 @@ defmodule Jidoka.Agents do
          {:ok, candidate_input} <- DerivedAgent.runtime_input(candidate) do
       Runtime.prepare_definition(source_input, candidate_input, policy, runtime_opts(opts))
     end
-  end
-
-  defp unavailable_observation(reason) do
-    %{
-      lifecycle: :unavailable,
-      materialized: false,
-      running: false,
-      state: nil,
-      error: reason
-    }
   end
 
   defp runtime_opts(opts),
@@ -888,11 +842,4 @@ defmodule Jidoka.Agents do
        details: details
      )}
   end
-
-  defp public_error(nil), do: nil
-  defp public_error(reason), do: %{"code" => error_code(reason)}
-
-  defp error_code(reason) when is_atom(reason), do: Atom.to_string(reason)
-  defp error_code({code, _details}) when is_atom(code), do: Atom.to_string(code)
-  defp error_code(_reason), do: "unavailable"
 end

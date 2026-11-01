@@ -1,6 +1,6 @@
 defmodule Jidoka.Agents.Store do
   @moduledoc """
-  Closed persistence boundary for Agent definitions.
+  Closed persistence boundary for Agent definitions and atomic archive cleanup.
 
   Ash Resources, Ash errors, Repos, and adapter details must not leave this
   module or its backend modules.
@@ -8,15 +8,16 @@ defmodule Jidoka.Agents.Store do
 
   require Ash.Query
 
-  alias Jidoka.Agents.{Agent, AgentEvent, DerivedAgent, Domain, Replay}
+  alias Jidoka.Agents.{Agent, AgentEvent, DerivedAgent, Domain, Replay, Schedule}
   alias Jidoka.Agents.StoredAgent
+  alias Jidoka.Agents.Store.EventCodec
 
   @storage Application.compile_env!(:jidoka, :storage)
   @backend if(@storage.target == :server,
              do: Jidoka.Agents.Store.Postgres,
              else: Jidoka.Agents.Store.Sqlite
            )
-  @resources [AgentEvent, Agent]
+  @resources [AgentEvent, Agent, Schedule]
   @subject_type AgentEvent.subject_type()
   @created AgentEvent.created_type()
   @revised AgentEvent.revised_type()
@@ -42,8 +43,6 @@ defmodule Jidoka.Agents.Store do
     else
       {:error, :agent_not_found}
     end
-  rescue
-    _exception -> {:error, @storage_error}
   end
 
   def get(_id), do: {:error, :agent_not_found}
@@ -74,7 +73,7 @@ defmodule Jidoka.Agents.Store do
           {:error, :agent_not_found}
 
         {:ok, events} ->
-          definition_history_values(events)
+          EventCodec.definition_history(events)
 
         {:error, _error} ->
           {:error, @storage_error}
@@ -82,8 +81,6 @@ defmodule Jidoka.Agents.Store do
     else
       {:error, :agent_not_found}
     end
-  rescue
-    _exception -> {:error, @storage_error}
   end
 
   def definition_history(_id), do: {:error, :agent_not_found}
@@ -97,7 +94,7 @@ defmodule Jidoka.Agents.Store do
           {:error, :agent_not_found}
 
         {:ok, events} ->
-          {:ok, Enum.map(events, &public_event_value/1)}
+          {:ok, Enum.map(events, &EventCodec.public_value/1)}
 
         {:error, _error} ->
           {:error, @storage_error}
@@ -105,8 +102,6 @@ defmodule Jidoka.Agents.Store do
     else
       {:error, :agent_not_found}
     end
-  rescue
-    _exception -> {:error, @storage_error}
   end
 
   def event_history(_id), do: {:error, :agent_not_found}
@@ -120,10 +115,6 @@ defmodule Jidoka.Agents.Store do
     else
       {:error, :agent_not_found}
     end
-  rescue
-    _exception -> {:error, @storage_error}
-  catch
-    _kind, _reason -> {:error, @storage_error}
   end
 
   def with_definition_command(_id, _opts, _operation), do: {:error, @storage_error}
@@ -135,8 +126,6 @@ defmodule Jidoka.Agents.Store do
       {:ok, resources} -> {:ok, Enum.map(resources, &StoredAgent.from_record/1)}
       {:error, _error} -> {:error, @storage_error}
     end
-  rescue
-    _exception -> {:error, @storage_error}
   end
 
   @doc "Appends an Agent created event and creates its disabled projection."
@@ -345,7 +334,11 @@ defmodule Jidoka.Agents.Store do
       with :ok <- @backend.lock_writer([id]) do
         case read_for_update_optional(id) do
           {:ok, nil} ->
-            already_archived(id, opts)
+            with :ok <- already_archived(id, opts),
+                 :ok <- destroy_agent_schedules(id),
+                 :ok <- run_step(opts, :after_schedules) do
+              :ok
+            end
 
           {:ok, agent} ->
             with :ok <- expected_stream_version(agent, opts),
@@ -408,7 +401,7 @@ defmodule Jidoka.Agents.Store do
   @doc false
   @spec transaction_contract() :: :ok | {:error, :agent_storage_error}
   def transaction_contract do
-    if @backend.transaction_contract?(Agent, AgentEvent, @storage.repo),
+    if @backend.transaction_contract?([Agent, AgentEvent, Schedule], @storage.repo),
       do: :ok,
       else: {:error, @storage_error}
   end
@@ -424,7 +417,7 @@ defmodule Jidoka.Agents.Store do
            :ok <- matching_projection(agents, replayed) do
         %{
           agents: agents,
-          events: Enum.map(events, &event_value/1),
+          events: Enum.map(events, &EventCodec.audit_value/1),
           replayed: replayed,
           schema: %{
             agents: resource_attributes(Agent),
@@ -433,14 +426,12 @@ defmodule Jidoka.Agents.Store do
         }
       end
     end)
-  rescue
-    _exception -> {:error, @storage_error}
   end
 
   defp create_in_transaction(agent, opts) do
     attrs = agent_attributes(agent)
 
-    with {:ok, _event} <- create_event(created_event(agent)),
+    with {:ok, _event} <- create_event(EventCodec.created(agent)),
          :ok <- run_step(opts, :after_event),
          {:ok, stored} <- create_agent(attrs),
          :ok <- run_step(opts, :after_projection) do
@@ -517,7 +508,7 @@ defmodule Jidoka.Agents.Store do
              event_type: @revised,
              event_version: @event_version,
              data:
-               revised_event_data(
+               EventCodec.revision_data(
                  revised.document,
                  definition_version,
                  definition_status,
@@ -655,27 +646,35 @@ defmodule Jidoka.Agents.Store do
            }),
          :ok <- run_step(opts, :after_event),
          :ok <- Ash.destroy(agent, domain: Domain, authorize?: false),
-         :ok <- run_step(opts, :after_projection) do
+         :ok <- run_step(opts, :after_projection),
+         :ok <- destroy_agent_schedules(agent.id),
+         :ok <- run_step(opts, :after_schedules) do
       :ok
     end
   end
 
-  defp created_event(agent) do
-    %{
-      subject_type: @subject_type,
-      subject_id: agent.id,
-      subject_version: 1,
-      event_type: @created,
-      event_version: @event_version,
-      data: %{
-        "definition" => agent.document,
-        "definition_version" => 1,
-        "definition_status" => "ready",
-        "enabled" => false,
-        "activation" => Atom.to_string(agent.activation)
-      },
-      metadata: %{}
-    }
+  defp destroy_agent_schedules(agent_id) do
+    query =
+      Schedule
+      |> Ash.Query.filter(agent_id == ^agent_id)
+      |> Ash.Query.sort(:id)
+
+    case Ash.read(
+           query,
+           [domain: Domain, authorize?: false] ++ @backend.read_lock_options()
+         ) do
+      {:ok, schedules} ->
+        Enum.reduce_while(schedules, :ok, fn schedule, :ok ->
+          case Ash.destroy(schedule, domain: Domain, authorize?: false) do
+            :ok -> {:cont, :ok}
+            {:ok, _schedule} -> {:cont, :ok}
+            {:error, _error} -> {:halt, halt(@storage_error)}
+          end
+        end)
+
+      {:error, _error} ->
+        halt(@storage_error)
+    end
   end
 
   defp agent_attributes(agent) do
@@ -868,85 +867,6 @@ defmodule Jidoka.Agents.Store do
     end
   end
 
-  defp definition_history_values(events) do
-    events
-    |> Enum.reduce_while({:ok, [], 0, 0}, fn event, {:ok, values, last_definition, last_stream} ->
-      case definition_history_value(event, last_definition, last_stream) do
-        {:ok, value} ->
-          {:cont, {:ok, [value | values], value.definition_version, value.stream_version}}
-
-        {:error, reason} ->
-          {:halt, {:error, reason}}
-      end
-    end)
-    |> case do
-      {:ok, values, _definition_version, _stream_version} -> {:ok, Enum.reverse(values)}
-      {:error, _reason} = error -> error
-    end
-  end
-
-  defp definition_history_value(
-         %AgentEvent{
-           subject_version: 1,
-           event_type: @created,
-           data: %{"definition" => document, "definition_version" => 1},
-           inserted_at: created_at
-         },
-         0,
-         0
-       )
-       when is_map(document) do
-    {:ok,
-     %{
-       definition_version: 1,
-       stream_version: 1,
-       document: document,
-       created_at: created_at
-     }}
-  end
-
-  defp definition_history_value(
-         %AgentEvent{
-           subject_version: stream_version,
-           event_type: @revised,
-           data:
-             %{
-               "definition" => document,
-               "definition_version" => definition_version,
-               "state_policy" => state_policy
-             } = data,
-           inserted_at: created_at
-         },
-         last_definition,
-         last_stream
-       )
-       when is_map(document) and definition_version == last_definition + 1 and
-              stream_version > last_stream and state_policy in ["preserve", "reset"] do
-    value = %{
-      definition_version: definition_version,
-      stream_version: stream_version,
-      document: document,
-      created_at: created_at,
-      state_policy: String.to_existing_atom(state_policy)
-    }
-
-    case Map.get(data, "restored_from_definition_version") do
-      nil ->
-        {:ok, value}
-
-      restored_from
-      when is_integer(restored_from) and restored_from > 0 and
-             restored_from < definition_version ->
-        {:ok, Map.put(value, :restored_from_definition_version, restored_from)}
-
-      _invalid ->
-        {:error, :invalid_agent_definition_history}
-    end
-  end
-
-  defp definition_history_value(_event, _last_definition, _last_stream),
-    do: {:error, :invalid_agent_definition_history}
-
   defp read_audit_agents do
     case Agent |> Ash.Query.sort(:id) |> read_agents() do
       {:ok, agents} -> {:ok, agents}
@@ -973,31 +893,6 @@ defmodule Jidoka.Agents.Store do
     rebuilt = Enum.map(replayed, &StoredAgent.canonical/1)
 
     if live == rebuilt, do: :ok, else: halt(:agent_projection_mismatch)
-  end
-
-  defp event_value(event) do
-    Map.take(event, [
-      :id,
-      :subject_type,
-      :subject_id,
-      :subject_version,
-      :event_type,
-      :event_version,
-      :data,
-      :metadata,
-      :inserted_at
-    ])
-  end
-
-  defp public_event_value(event) do
-    %{
-      stream_version: event.subject_version,
-      event_type: event.event_type,
-      event_version: event.event_version,
-      data: event.data,
-      metadata: event.metadata,
-      occurred_at: event.inserted_at
-    }
   end
 
   defp resource_attributes(resource) do
@@ -1128,22 +1023,6 @@ defmodule Jidoka.Agents.Store do
 
   defp matching_restored_document(_event, _document),
     do: halt(:agent_definition_restore_conflict)
-
-  defp revised_event_data(document, definition_version, definition_status, state_policy, opts) do
-    %{
-      "definition" => document,
-      "definition_version" => definition_version,
-      "definition_status" => Atom.to_string(definition_status),
-      "state_policy" => Atom.to_string(state_policy)
-    }
-    |> maybe_put_event_value(
-      "restored_from_definition_version",
-      Keyword.get(opts, :restored_from_definition_version)
-    )
-  end
-
-  defp maybe_put_event_value(data, _key, nil), do: data
-  defp maybe_put_event_value(data, key, value), do: Map.put(data, key, value)
 
   defp stored_result({:ok, %Agent{} = resource}),
     do: {:ok, StoredAgent.from_record(resource)}

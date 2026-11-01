@@ -91,7 +91,11 @@ config :jidoka, Jidoka.Jido,
     ]
   ]
 
-config :jidoka, Jidoka.Agents.Schedules, misfire_policy: :fire_once
+config :jidoka, Jidoka.Agents.Schedules,
+  misfire_policy: :fire_once,
+  retry_base_ms: 1_000,
+  retry_max_ms: 60_000,
+  max_attempts: 5
 
 config :jidoka, Jidoka.Agents.ScheduleCoordinator,
   enabled: true,

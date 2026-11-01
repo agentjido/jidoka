@@ -342,8 +342,36 @@ defmodule Jidoka.Storage.SchemaContractTest do
     assert constraints["jidoka_agents_definition_status"] =~ "reset_pending"
     assert constraints["jidoka_agents_pending_disabled"] =~ "enabled"
 
+    assert %{rows: schedule_rows} =
+             Ecto.Adapters.SQL.query!(
+               repo,
+               """
+               SELECT conname, pg_get_constraintdef(oid)
+               FROM pg_constraint
+               WHERE conname LIKE 'jidoka_agent_schedules_%'
+                 AND contype = 'c'
+               ORDER BY conname
+               """,
+               []
+             )
+
+    schedule_constraints = Map.new(schedule_rows, fn [name, definition] -> {name, definition} end)
+
+    assert schedule_constraints["jidoka_agent_schedules_delivery_status"] =~
+             "delivery_status"
+
+    assert schedule_constraints["jidoka_agent_schedules_failed_terminal"] =~
+             "last_failure_code"
+
+    assert schedule_constraints["jidoka_agent_schedules_lease_state"] =~
+             "lease_expires_at IS NOT NULL"
+
     assert %{
-             rows: [[202_610_311_432_50]]
+             rows: [
+               [202_610_311_432_50],
+               [202_610_312_219_34],
+               [202_610_312_335_12]
+             ]
            } =
              Ecto.Adapters.SQL.query!(
                repo,
@@ -397,6 +425,38 @@ defmodule Jidoka.Storage.SchemaContractTest do
     assert sql =~ "jidoka_agents_pending_disabled"
     assert sql =~ "definition_status <> 'reset_pending' OR enabled = false"
 
+    assert %{rows: [[schedule_sql]]} =
+             Ecto.Adapters.SQL.query!(
+               repo,
+               "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'jidoka_agent_schedules'",
+               []
+             )
+
+    assert schedule_sql =~ "jidoka_agent_schedules_delivery_state"
+    assert schedule_sql =~ "delivery_status IN ('active', 'failed')"
+    assert schedule_sql =~ "last_failure_code IS NOT NULL"
+
+    assert %{rows: trigger_rows} =
+             Ecto.Adapters.SQL.query!(
+               repo,
+               """
+               SELECT name, sql
+               FROM sqlite_master
+               WHERE type = 'trigger'
+                 AND name LIKE 'jidoka_agent_schedules_lease_state_%'
+               ORDER BY name
+               """,
+               []
+             )
+
+    triggers = Map.new(trigger_rows, fn [name, definition] -> {name, definition} end)
+
+    assert triggers["jidoka_agent_schedules_lease_state_insert"] =~
+             "NEW.lease_owner IS NOT NULL"
+
+    assert triggers["jidoka_agent_schedules_lease_state_update"] =~
+             "NEW.lease_expires_at IS NOT NULL"
+
     assert %{rows: [[settings_sql]]} =
              Ecto.Adapters.SQL.query!(
                repo,
@@ -409,7 +469,11 @@ defmodule Jidoka.Storage.SchemaContractTest do
     assert settings_sql =~ "jidoka_settings_schema_version_positive"
 
     assert %{
-             rows: [[202_610_311_432_57]]
+             rows: [
+               [202_610_311_432_57],
+               [202_610_312_219_25],
+               [202_610_312_335_24]
+             ]
            } =
              Ecto.Adapters.SQL.query!(
                repo,
@@ -463,6 +527,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
   defp normalize_postgres_default("''::text"), do: :empty_string
   defp normalize_postgres_default("'lazy'::character varying"), do: :lazy
   defp normalize_postgres_default("'ready'::character varying"), do: :ready
+  defp normalize_postgres_default("'active'::character varying"), do: :active
   defp normalize_postgres_default("'open'::character varying"), do: :open
   defp normalize_postgres_default("'New conversation'::text"), do: :new_conversation
   defp normalize_postgres_default("(now() AT TIME ZONE 'utc'::text)"), do: :utc_now

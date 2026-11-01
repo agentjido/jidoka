@@ -14,6 +14,10 @@ defmodule Jidoka.Agents.BoundaryValidationTest do
     assert_validation_error(Agents.call(:not_an_id, "signal", %{}, []))
     assert_validation_error(Agents.call("agent", :not_a_signal, %{}, []))
     assert_validation_error(Agents.call("agent", "signal", :not_input, []))
+    assert_validation_error(Agents.call("agent", "signal", %{}, :not_options))
+    assert_validation_error(Agents.revise("agent", %{}, :not_options))
+    assert_validation_error(Agents.restore("agent", 1, :not_options))
+    assert_validation_error(Agents.set_activation("agent", :lazy, :not_options))
 
     assert {:error, :agent_not_found} = Agents.definition_history(:not_an_id)
     assert {:error, :agent_not_found} = Agents.event_history(:not_an_id)
@@ -25,6 +29,14 @@ defmodule Jidoka.Agents.BoundaryValidationTest do
     assert {:error, :invalid_agent_activation} = Agents.set_activation("agent", :invalid)
 
     assert_validation_error(Agents.reconcile([:not_a_keyword]))
+    assert_validation_error(Agents.reconcile(:not_options))
+    assert_validation_error(Agents.list(:not_options))
+    assert_validation_error(Agents.get("agent", :not_options))
+    assert_validation_error(Agents.enable("agent", :not_options))
+    assert_validation_error(Agents.disable("agent", :not_options))
+    assert_validation_error(Agents.hibernate("agent", :not_options))
+    assert_validation_error(Agents.thaw("agent", :not_options))
+    assert_validation_error(Agents.archive("agent", :not_options))
 
     assert {:error, :agent_not_found} = Agents.get(:not_an_id)
     assert {:error, :agent_not_found} = Agents.revise("missing", %{})
@@ -64,11 +76,14 @@ defmodule Jidoka.Agents.BoundaryValidationTest do
     assert {:error, :agent_not_found} =
              Store.with_definition_command("Not Valid", [], fn -> :ok end)
 
-    assert {:error, :agent_storage_error} =
-             Store.with_definition_command("valid", [], fn -> raise "contained" end)
+    assert_raise RuntimeError, "not contained", fn ->
+      Store.with_definition_command("valid", [], fn -> raise "not contained" end)
+    end
 
-    assert {:error, :agent_storage_error} =
-             Store.with_definition_command("valid", [], fn -> throw(:contained) end)
+    assert catch_throw(
+             Store.with_definition_command("valid", [], fn -> throw(:not_contained) end)
+           ) ==
+             :not_contained
 
     assert {:error, {:invalid_derived_agent, :expected_derived_agent}} = Store.create(%{})
     assert {:error, {:invalid_derived_agent, :expected_derived_agent}} = Store.revise(%{})

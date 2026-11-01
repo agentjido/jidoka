@@ -2,18 +2,22 @@ This is a web application written using the Phoenix web framework.
 
 ## Architecture
 
-- Actor is the Jidoka product term. Agent is the Jido runtime term. A stored
-  Actor definition becomes a `%Jido.Agent{}` value only at the Derived and
-  Runtime boundary.
+- Agent is the Jidoka product term and the Jido runtime term. A stored Agent
+  definition becomes a `%Jido.Agent{}` value only at the Derived and Runtime
+  boundary.
 - Keep the public `Jidoka` API transport-neutral. Add a port only for a real
   external boundary or when more than one implementation exists.
-- `Jidoka.Actors` owns Actor document validation, desired runtime intent,
-  persistence, replay, derivation, and the joined public Actor view.
-- `Jidoka.Actors.Store` is the only boundary to Actor Ash Resources. Do not let
-  Ash Resources or Ash errors leave this boundary.
+- `Jidoka.Agents` owns Agent document validation, desired runtime intent,
+  persistence, replay, derivation, durable schedules, and the joined public
+  Agent view.
+- `Jidoka.Agents.Store` is the Agent definition and event Ash boundary.
+  `Jidoka.Agents.Schedules` is the durable schedule Ash boundary. Store can
+  include Schedule only when one cross-resource transaction is required, such
+  as Agent archive. Do not let Ash Resources or Ash errors leave these
+  boundaries.
 - Keep Stored, Derived, and Runtime data separate. Stored data is durable
   authority. Derived data is rebuildable. Runtime data is a current Jido
-  observation and must not be stored in an Actor projection.
+  observation and must not be stored in an Agent projection.
 - `docs/solutions/` contains documented learnings, organized by category with
   searchable YAML fields such as `module`, `tags`, and `problem_type`. It is
   relevant when implementing, debugging, or making decisions in documented
@@ -22,7 +26,7 @@ This is a web application written using the Phoenix web framework.
   processes, and status concepts.
 - `Jidoka.Runtime` is the only application module that can control Jido Agent
   lifecycle, use `Jido.AgentServer`, or prepare Jido checkpoints. It accepts
-  only trusted `Jidoka.Actors.DerivedActor` values.
+  only trusted `Jidoka.Agents.DerivedAgent` values.
 - Jido is the required runtime engine for Jidoka. Do not hide it behind a
   speculative runtime port or add a second runtime abstraction.
 - Start exactly one application Jido instance, `Jidoka.Jido`. Its built-in
@@ -30,21 +34,21 @@ This is a web application written using the Phoenix web framework.
   identity.
 - Do not start a Controller, Bus, or AgentServer as a separate application
   child. Do not add another runtime structure around the Agent pool.
-- Use the compile-selected Ash store for Actor definitions and events. Server
+- Use the compile-selected Ash store for Agent definitions and events. Server
   uses PostgreSQL. Desktop uses SQLite. A running artifact cannot change its
   store.
 - Use `AshJido.Persistence.Adapter` against the same selected Repo for Jido
   checkpoint bytes. Do not add a second format for data that Jido owns.
 - The current schema is a clean break. Do not add aliases, old table support,
   rename migrations, or old Agent-table write fixtures.
-- Keep external Actor identities as strings. Never create an atom from external
+- Keep external Agent identities as strings. Never create an atom from external
   input.
-- Actor Actions are normal Jido Actions. They are application behavior behind
+- Agent Actions are normal Jido Actions. They are application behavior behind
   the public API, not ports or adapters by default.
 - Keep Phoenix, database, network, and provider translation at the application
   edge. Web controllers, LiveViews, jobs, and other entry points must not use
   Store, Ash, the Jido Agent pool, or AgentServer directly.
-- Tests must prove the public Jidoka API, both storage targets, the three Actor
+- Tests must prove the public Jidoka API, both storage targets, the three Agent
   views, and the process ownership, identity, readiness, and failure behavior
   of the Agent pool.
 - Follow `docs/architecture/module-boundaries.md` when you add a namespace,

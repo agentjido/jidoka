@@ -1,0 +1,4 @@
+interface:
+  display_name: "Phoenix + Ash Context Review"
+  short_description: "Review one Ash and Phoenix backend scope"
+  default_prompt: "Use $phoenix-ash-context-review to review the named Ash domain or Phoenix backend context and report API, data, OTP, and test findings."

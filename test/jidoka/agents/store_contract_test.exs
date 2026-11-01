@@ -1,8 +1,16 @@
 defmodule Jidoka.Agents.StoreContractTest do
   use Jidoka.StorageCase, async: false
 
-  alias Jidoka.Agents.{Agent, AgentEvent, DerivedAgent, Lowerer, Store, StoredAgent}
+  alias Jido.Signal
+  alias Jidoka.Agents.{Agent, AgentEvent, DerivedAgent, Lowerer, Schedule, Schedules, Store}
+  alias Jidoka.Agents.StoredAgent
   alias JidokaTest.{AgentDocuments, AshData}
+
+  test "the Agent persistence resources have no public Ash actions" do
+    for resource <- [Agent, AgentEvent, Schedule] do
+      assert Ash.Resource.Info.public_actions(resource) == []
+    end
+  end
 
   test "get and list return plain Agents in identity order" do
     insert_agent("bravo", true)
@@ -25,11 +33,16 @@ defmodule Jidoka.Agents.StoreContractTest do
     assert [] = Jidoka.Agents.Store.Sqlite.read_lock_options()
     assert [lock: "FOR UPDATE"] = Jidoka.Agents.Store.Postgres.read_lock_options()
 
-    assert Jidoka.Agents.Store.Sqlite.transaction_contract?(
-             Agent,
-             AgentEvent,
-             Jidoka.Storage.repo()
-           )
+    backend =
+      Map.fetch!(
+        %{
+          desktop: Jidoka.Agents.Store.Sqlite,
+          server: Jidoka.Agents.Store.Postgres
+        },
+        Jidoka.Storage.target()
+      )
+
+    assert backend.transaction_contract?([Agent, AgentEvent, Schedule], Jidoka.Storage.repo())
   end
 
   test "create rejects a raw Agent document before storage effects" do
@@ -198,19 +211,32 @@ defmodule Jidoka.Agents.StoreContractTest do
     assert {:ok, %StoredAgent{enabled: false, stream_version: 4, definition_version: 2}} =
              Store.disable(id)
 
+    signal = Signal.new!("agent.greet", %{"message" => "archive"}, source: "/tests/archive")
+
+    assert :ok =
+             Schedules.schedule_once(
+               %{agent_id: id, scope: {Jidoka.Jido, id, nil}, turn_id: "archive"},
+               60_000,
+               signal
+             )
+
+    assert {:ok, [_schedule]} = Schedules.list(id)
+
     assert {:error, :injected_failure} =
              Store.archive(id,
                on_step: fn
-                 :after_projection -> {:error, :injected_failure}
+                 :after_schedules -> {:error, :injected_failure}
                  _step -> :ok
                end
              )
 
     assert {:ok, %StoredAgent{stream_version: 4, definition_version: 2}} = Store.get(id)
     assert AshData.count(AgentEvent) == 4
+    assert {:ok, [_schedule]} = Schedules.list(id)
     assert :ok = Store.archive(id)
     assert {:error, :agent_not_found} = Store.get(id)
     assert AshData.count(AgentEvent) == 5
+    assert {:ok, []} = Schedules.list(id)
   end
 
   test "history returns plain definition values and restore is serialized with writers" do
@@ -345,13 +371,15 @@ defmodule Jidoka.Agents.StoreContractTest do
   end
 
   test "rebuild serializes with a writer and rolls back a failed replacement" do
+    task_supervisor = start_supervised!({Task.Supervisor, name: nil})
+
     assert {:ok, _agent} =
              Store.create(derived(AgentDocuments.greeter("serialize", "Serialize")))
 
     test_process = self()
 
     writer =
-      Task.async(fn ->
+      Task.Supervisor.async_nolink(task_supervisor, fn ->
         Store.enable("serialize",
           on_step: fn
             :after_event ->
@@ -372,13 +400,16 @@ defmodule Jidoka.Agents.StoreContractTest do
     assert_receive :writer_holds_lock, 5_000
 
     rebuild =
-      Task.async(fn ->
+      Task.Supervisor.async_nolink(task_supervisor, fn ->
+        send(test_process, :rebuild_started)
         result = Store.rebuild()
         send(test_process, {:rebuild_finished, result})
         result
       end)
 
-    refute_receive {:rebuild_finished, _result}, 50
+    assert_receive :rebuild_started
+    assert Task.yield(rebuild, 0) == nil
+    refute_received {:rebuild_finished, _result}
     send(writer.pid, :continue_writer)
 
     assert {:ok, %StoredAgent{enabled: true, stream_version: 2}} =
@@ -399,13 +430,15 @@ defmodule Jidoka.Agents.StoreContractTest do
   end
 
   test "audit reads the projection and events from one maintenance snapshot" do
+    task_supervisor = start_supervised!({Task.Supervisor, name: nil})
+
     assert {:ok, _agent} =
              Store.create(derived(AgentDocuments.greeter("audit-lock", "Audit lock")))
 
     test_process = self()
 
     writer =
-      Task.async(fn ->
+      Task.Supervisor.async_nolink(task_supervisor, fn ->
         Store.enable("audit-lock",
           on_step: fn
             :after_event ->
@@ -426,13 +459,16 @@ defmodule Jidoka.Agents.StoreContractTest do
     assert_receive :audit_writer_holds_lock, 5_000
 
     audit =
-      Task.async(fn ->
+      Task.Supervisor.async_nolink(task_supervisor, fn ->
+        send(test_process, :audit_started)
         result = Store.audit_snapshot()
         send(test_process, {:audit_finished, result})
         result
       end)
 
-    refute_receive {:audit_finished, _result}, 50
+    assert_receive :audit_started
+    assert Task.yield(audit, 0) == nil
+    refute_received {:audit_finished, _result}
     send(writer.pid, :continue_audit_writer)
 
     assert {:ok, %StoredAgent{enabled: true, stream_version: 2}} =
@@ -445,11 +481,14 @@ defmodule Jidoka.Agents.StoreContractTest do
   end
 
   test "definition commands contain callback failures and invalid arguments" do
-    assert {:error, :agent_storage_error} =
-             Store.with_definition_command("valid", [], fn -> raise "contained" end)
+    assert_raise RuntimeError, "not contained", fn ->
+      Store.with_definition_command("valid", [], fn -> raise "not contained" end)
+    end
 
-    assert {:error, :agent_storage_error} =
-             Store.with_definition_command("valid", [], fn -> throw(:contained) end)
+    assert catch_throw(
+             Store.with_definition_command("valid", [], fn -> throw(:not_contained) end)
+           ) ==
+             :not_contained
 
     assert {:error, :agent_not_found} =
              Store.with_definition_command("Invalid", [], fn -> :ok end)
@@ -563,7 +602,19 @@ defmodule Jidoka.Agents.StoreContractTest do
     id = "archived-retry"
     assert {:ok, _agent} = Store.create(derived(AgentDocuments.greeter(id, "Archived")))
     assert :ok = Store.archive(id)
+
+    signal = Signal.new!("agent.greet", %{"message" => "orphan"}, source: "/tests/archive")
+
+    assert :ok =
+             Schedules.schedule_once(
+               %{agent_id: id, scope: {Jidoka.Jido, id, nil}, turn_id: "orphan"},
+               60_000,
+               signal
+             )
+
+    assert {:ok, [_schedule]} = Schedules.list(id)
     assert :ok = Store.archive(id, expected_stream_version: 1)
+    assert {:ok, []} = Schedules.list(id)
 
     assert {:error, {:agent_stream_version_conflict, ^id, 2, 2}} =
              Store.archive(id, expected_stream_version: 2)

@@ -32,6 +32,7 @@ defmodule Jidoka.Application do
       Jidoka.Capabilities.Catalog,
       Jidoka.Jido,
       Jidoka.Onboarding.GuideSession,
+      {Task.Supervisor, name: Jidoka.Agents.ScheduleTaskSupervisor},
       Jidoka.Agents.ScheduleCoordinator,
       JidokaMCP.Supervisor,
       {Jidoka.Startup, startup_options()},

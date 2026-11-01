@@ -7,7 +7,6 @@ defmodule Jidoka do
       Accounts.Token,
       Accounts.User,
       Agents,
-      Agents.Agent,
       Agents.ScheduleCoordinator,
       Authentication,
       Capabilities,

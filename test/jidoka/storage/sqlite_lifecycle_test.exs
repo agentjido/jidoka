@@ -7,7 +7,7 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
     alias JidokaTest.AgentFixture.Agent
     alias JidokaTest.SqliteLifecycleRepo, as: LifecycleRepo
 
-    @migration_versions [20_261_031_143_257]
+    @migration_versions [20_261_031_143_257, 20_261_031_221_925, 20_261_031_233_524]
 
     setup do
       root =
@@ -202,7 +202,7 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
       unload_packaged_migration()
 
       assert @migration_versions = migrate!()
-      assert @migration_versions = rollback!()
+      assert Enum.reverse(@migration_versions) == rollback!()
 
       assert %{rows: []} =
                query!("""

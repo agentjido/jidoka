@@ -11,6 +11,7 @@ defmodule Jidoka.Agents.Schedules do
   alias Jido.Plugin.Scheduler, as: JidoScheduler
   alias Jido.Signal
   alias Jidoka.Agents.{Domain, Schedule, ScheduleCoordinator}
+  alias Jidoka.Agents.Schedules.RetryPolicy
 
   @storage Application.compile_env!(:jidoka, :storage)
   @read_lock if(@storage.target == :server, do: [lock: "FOR UPDATE"], else: [])
@@ -29,10 +30,12 @@ defmodule Jidoka.Agents.Schedules do
          {:ok, prepared} <- prepare_recurring(agent_id, context, desired, opts) do
       transact(fn -> reconcile_locked(agent_id, prepared) end)
       |> unit_result()
-      |> wake_coordinator()
+      |> wake_coordinator(%{
+        operation: :reconcile,
+        agent_id: agent_id,
+        generations: Enum.map(prepared, & &1.generation)
+      })
     end
-  rescue
-    _exception -> {:error, @storage_error}
   end
 
   def reconcile(_agent_id, _context, _desired, _opts),
@@ -45,34 +48,36 @@ defmodule Jidoka.Agents.Schedules do
 
   def schedule_once(context, delay_ms, %Signal{} = signal, opts)
       when is_map(context) and is_integer(delay_ms) and delay_ms >= 0 and is_list(opts) do
-    now = now(opts)
-    agent_id = Map.fetch!(context, :agent_id)
-    turn_id = Map.get(context, :turn_id)
-    job_id = {:once, turn_id, signal.id, delay_ms}
-    job_data = encode_term(job_id)
-    job_key = term_key(job_data)
+    with {:ok, agent_id} when is_binary(agent_id) <- Map.fetch(context, :agent_id),
+         {:ok, scope} <- Map.fetch(context, :scope) do
+      current_time = now(opts)
+      turn_id = Map.get(context, :turn_id)
+      job_id = {:once, turn_id, signal.id, delay_ms}
+      job_data = encode_term(job_id)
+      job_key = term_key(job_data)
 
-    attrs = %{
-      id: schedule_id(agent_id, job_key),
-      agent_id: agent_id,
-      kind: :once,
-      job_key: job_key,
-      job_data: job_data,
-      scope_data: encode_term(Map.fetch!(context, :scope)),
-      cron_expression: nil,
-      timezone: "Etc/UTC",
-      generation: nil,
-      signal: Signal.to_map(signal),
-      misfire_policy: misfire_policy(opts),
-      next_occurrence_at: DateTime.add(now, delay_ms, :millisecond),
-      attempt_count: 0
-    }
+      attrs = %{
+        id: schedule_id(agent_id, job_key),
+        agent_id: agent_id,
+        kind: :once,
+        job_key: job_key,
+        job_data: job_data,
+        scope_data: encode_term(scope),
+        cron_expression: nil,
+        timezone: "Etc/UTC",
+        generation: nil,
+        signal: Signal.to_map(signal),
+        misfire_policy: misfire_policy(opts),
+        next_occurrence_at: DateTime.add(current_time, delay_ms, :millisecond),
+        attempt_count: 0
+      }
 
-    transact(fn -> upsert_once(attrs) end)
-    |> unit_result()
-    |> wake_coordinator()
-  rescue
-    _exception -> {:error, @storage_error}
+      transact(fn -> upsert_once(attrs) end)
+      |> unit_result()
+      |> wake_coordinator(%{operation: :schedule_once, agent_id: agent_id})
+    else
+      _invalid -> {:error, :invalid_delayed_schedule}
+    end
   end
 
   def schedule_once(_context, _delay_ms, _signal, _opts),
@@ -86,7 +91,8 @@ defmodule Jidoka.Agents.Schedules do
     query =
       Schedule
       |> Ash.Query.filter(
-        not is_nil(next_occurrence_at) and next_occurrence_at <= ^current_time and
+        delivery_status == :active and not is_nil(next_occurrence_at) and
+          next_occurrence_at <= ^current_time and
           (is_nil(lease_id) or lease_expires_at <= ^current_time)
       )
       |> Ash.Query.sort(next_occurrence_at: :asc, agent_id: :asc, id: :asc)
@@ -96,8 +102,6 @@ defmodule Jidoka.Agents.Schedules do
       {:ok, schedules} -> decode_records(schedules)
       {:error, _error} -> {:error, @storage_error}
     end
-  rescue
-    _exception -> {:error, @storage_error}
   end
 
   def due(_current_time, _limit), do: {:error, :invalid_schedule_due_query}
@@ -113,8 +117,20 @@ defmodule Jidoka.Agents.Schedules do
       {:ok, [_schedule]} -> {:ok, true}
       {:error, _error} -> {:error, @storage_error}
     end
-  rescue
-    _exception -> {:error, @storage_error}
+  end
+
+  @doc "Returns true when at least one schedule can have a future occurrence."
+  @spec pollable?() :: {:ok, boolean()} | {:error, term()}
+  def pollable? do
+    Schedule
+    |> Ash.Query.filter(delivery_status == :active and not is_nil(next_occurrence_at))
+    |> Ash.Query.limit(1)
+    |> Ash.read(domain: Domain, authorize?: false)
+    |> case do
+      {:ok, []} -> {:ok, false}
+      {:ok, [_schedule]} -> {:ok, true}
+      {:error, _error} -> {:error, @storage_error}
+    end
   end
 
   @doc "Leases one due occurrence."
@@ -140,8 +156,6 @@ defmodule Jidoka.Agents.Schedules do
       end
     end)
     |> value_result()
-  rescue
-    _exception -> {:error, @storage_error}
   end
 
   def lease(_id, _owner, _opts), do: {:error, :invalid_schedule_lease}
@@ -160,8 +174,6 @@ defmodule Jidoka.Agents.Schedules do
       {:error, _error} ->
         {:error, @storage_error}
     end
-  rescue
-    _exception -> {:error, @storage_error}
   end
 
   def validate_lease(_lease), do: {:error, :stale_schedule_lease}
@@ -187,8 +199,6 @@ defmodule Jidoka.Agents.Schedules do
       end
     end)
     |> unit_result()
-  rescue
-    _exception -> {:error, @storage_error}
   end
 
   def acknowledge(_lease, _occurrence_id, _opts), do: {:error, :stale_schedule_lease}
@@ -218,11 +228,77 @@ defmodule Jidoka.Agents.Schedules do
       end
     end)
     |> unit_result()
-  rescue
-    _exception -> {:error, @storage_error}
   end
 
   def release(_lease), do: {:error, :stale_schedule_lease}
+
+  @doc "Releases failed work with bounded exponential retry delay."
+  @spec fail(map(), term(), keyword()) :: :ok | {:error, term()}
+  def fail(lease, reason, opts \\ [])
+
+  def fail(lease, reason, opts) when is_map(lease) and is_list(opts) do
+    current_time = now(opts)
+
+    with {:ok, retry} <- RetryPolicy.config(opts) do
+      transact(fn ->
+        case locked_schedule(lease.id, @read_lock) do
+          {:ok, schedule} when not is_nil(schedule) ->
+            fail_locked(schedule, lease, reason, current_time, retry)
+
+          {:ok, nil} ->
+            halt(:stale_schedule_lease)
+
+          {:error, _error} ->
+            halt(@storage_error)
+        end
+      end)
+      |> unit_result()
+    end
+  end
+
+  def fail(_lease, _reason, _opts), do: {:error, :stale_schedule_lease}
+
+  @doc "Makes one terminal failed schedule due again."
+  @spec retry_failed(String.t(), keyword()) :: :ok | {:error, term()}
+  def retry_failed(id, opts \\ [])
+
+  def retry_failed(id, opts) when is_binary(id) and is_list(opts) do
+    current_time = now(opts)
+
+    transact(fn ->
+      case locked_schedule(id, @read_lock) do
+        {:ok, %{delivery_status: :failed} = schedule} ->
+          schedule
+          |> update_schedule(%{
+            delivery_status: :active,
+            next_occurrence_at: current_time,
+            lease_id: nil,
+            lease_owner: nil,
+            lease_expires_at: nil,
+            attempt_count: 0,
+            last_failure_code: nil,
+            last_failed_at: nil
+          })
+          |> case do
+            {:ok, _schedule} -> :ok
+            {:error, reason} -> halt(reason)
+          end
+
+        {:ok, nil} ->
+          halt(:schedule_not_found)
+
+        {:ok, _schedule} ->
+          halt(:schedule_not_failed)
+
+        {:error, _error} ->
+          halt(@storage_error)
+      end
+    end)
+    |> unit_result()
+    |> wake_coordinator(%{operation: :retry_failed, schedule_id: id})
+  end
+
+  def retry_failed(_id, _opts), do: {:error, :schedule_not_found}
 
   @doc "Applies one Agent enable misfire policy."
   @spec apply_misfire(String.t(), :fire_once | :skip, keyword()) :: :ok | {:error, term()}
@@ -245,34 +321,9 @@ defmodule Jidoka.Agents.Schedules do
       end
     end)
     |> unit_result()
-  rescue
-    _exception -> {:error, @storage_error}
   end
 
   def apply_misfire(_agent_id, _policy, _opts), do: {:error, :invalid_misfire_policy}
-
-  @doc "Deletes every durable schedule for one Agent."
-  @spec destroy(String.t()) :: :ok | {:error, term()}
-  def destroy(agent_id) when is_binary(agent_id) do
-    transact(fn ->
-      with {:ok, schedules} <- locked_agent_schedules(agent_id) do
-        Enum.reduce_while(schedules, :ok, fn schedule, :ok ->
-          case Ash.destroy(schedule, domain: Domain, authorize?: false) do
-            :ok -> {:cont, :ok}
-            {:ok, _schedule} -> {:cont, :ok}
-            {:error, _error} -> {:halt, halt(@storage_error)}
-          end
-        end)
-      else
-        {:error, _error} -> halt(@storage_error)
-      end
-    end)
-    |> unit_result()
-  rescue
-    _exception -> {:error, @storage_error}
-  end
-
-  def destroy(_agent_id), do: {:error, :schedule_not_found}
 
   @doc "Lists one Agent's durable schedules."
   @spec list(String.t()) :: {:ok, [map()]} | {:error, term()}
@@ -286,47 +337,42 @@ defmodule Jidoka.Agents.Schedules do
       {:ok, schedules} -> decode_records(schedules)
       {:error, _error} -> {:error, @storage_error}
     end
-  rescue
-    _exception -> {:error, @storage_error}
   end
 
   def list(_agent_id), do: {:error, :agent_not_found}
 
   defp prepare_recurring(agent_id, context, desired, opts) do
-    current_time = now(opts)
-    scope_data = encode_term(Map.fetch!(context, :scope))
-    policy = misfire_policy(opts)
+    with {:ok, scope} <- Map.fetch(context, :scope) do
+      current_time = now(opts)
+      scope_data = encode_term(scope)
+      policy = misfire_policy(opts)
 
-    desired
-    |> Enum.reduce_while({:ok, []}, fn {job_id, spec}, {:ok, schedules} ->
-      job_data = encode_term(job_id)
-      job_key = term_key(job_data)
-      timezone = Map.fetch!(spec, :timezone)
+      schedules =
+        Enum.map(desired, fn {job_id, spec} ->
+          job_data = encode_term(job_id)
+          job_key = term_key(job_data)
 
-      attrs = %{
-        id: schedule_id(agent_id, job_key),
-        agent_id: agent_id,
-        kind: :cron,
-        job_key: job_key,
-        job_data: job_data,
-        scope_data: scope_data,
-        cron_expression: Map.fetch!(spec, :cron_expression),
-        timezone: timezone,
-        generation: Map.get(spec, :generation),
-        signal: Signal.to_map(Map.fetch!(spec, :message)),
-        misfire_policy: policy,
-        next_occurrence_at: next_occurrence(spec, current_time),
-        attempt_count: 0
-      }
+          %{
+            id: schedule_id(agent_id, job_key),
+            agent_id: agent_id,
+            kind: :cron,
+            job_key: job_key,
+            job_data: job_data,
+            scope_data: scope_data,
+            cron_expression: Map.fetch!(spec, :cron_expression),
+            timezone: Map.fetch!(spec, :timezone),
+            generation: Map.get(spec, :generation),
+            signal: Signal.to_map(Map.fetch!(spec, :message)),
+            misfire_policy: policy,
+            next_occurrence_at: next_occurrence(spec, current_time),
+            attempt_count: 0
+          }
+        end)
 
-      {:cont, {:ok, [attrs | schedules]}}
-    end)
-    |> case do
-      {:ok, schedules} -> {:ok, Enum.reverse(schedules)}
-      {:error, _reason} = error -> error
+      {:ok, schedules}
+    else
+      :error -> {:error, :invalid_schedule_reconciliation}
     end
-  rescue
-    _exception -> {:error, :invalid_schedule_reconciliation}
   end
 
   defp reconcile_locked(agent_id, prepared) do
@@ -379,7 +425,14 @@ defmodule Jidoka.Agents.Schedules do
       attrs =
         attrs
         |> Map.drop([:id, :agent_id, :job_key])
-        |> Map.merge(%{lease_id: nil, lease_owner: nil, lease_expires_at: nil})
+        |> Map.merge(%{
+          delivery_status: :active,
+          lease_id: nil,
+          lease_owner: nil,
+          lease_expires_at: nil,
+          last_failure_code: nil,
+          last_failed_at: nil
+        })
 
       update_schedule(schedule, attrs)
     end
@@ -465,6 +518,7 @@ defmodule Jidoka.Agents.Schedules do
 
           schedule
           |> update_schedule(%{
+            delivery_status: :active,
             next_occurrence_at: next,
             lease_id: nil,
             lease_owner: nil,
@@ -472,12 +526,47 @@ defmodule Jidoka.Agents.Schedules do
             attempt_count: 0,
             last_occurrence_id: occurrence_id,
             last_scheduled_at: schedule.next_occurrence_at,
-            last_delivered_at: current_time
+            last_delivered_at: current_time,
+            last_failure_code: nil,
+            last_failed_at: nil
           })
           |> case do
             {:ok, _schedule} -> :ok
             {:error, reason} -> halt(reason)
           end
+      end
+    else
+      halt(:stale_schedule_lease)
+    end
+  end
+
+  defp fail_locked(schedule, lease, reason, current_time, retry) do
+    if matching_lease?(schedule, lease) do
+      terminal? = schedule.attempt_count >= retry.max_attempts
+
+      next_occurrence_at =
+        if terminal?,
+          do: nil,
+          else:
+            DateTime.add(
+              current_time,
+              RetryPolicy.delay(schedule.attempt_count, retry),
+              :millisecond
+            )
+
+      schedule
+      |> update_schedule(%{
+        delivery_status: if(terminal?, do: :failed, else: :active),
+        next_occurrence_at: next_occurrence_at,
+        lease_id: nil,
+        lease_owner: nil,
+        lease_expires_at: nil,
+        last_failure_code: failure_code(reason),
+        last_failed_at: current_time
+      })
+      |> case do
+        {:ok, _schedule} -> :ok
+        {:error, reason} -> halt(reason)
       end
     else
       halt(:stale_schedule_lease)
@@ -585,6 +674,7 @@ defmodule Jidoka.Agents.Schedules do
          generation: schedule.generation,
          signal: signal,
          misfire_policy: schedule.misfire_policy,
+         delivery_status: schedule.delivery_status,
          next_occurrence_at: schedule.next_occurrence_at,
          lease_id: schedule.lease_id,
          lease_owner: schedule.lease_owner,
@@ -593,6 +683,8 @@ defmodule Jidoka.Agents.Schedules do
          last_occurrence_id: schedule.last_occurrence_id,
          last_scheduled_at: schedule.last_scheduled_at,
          last_delivered_at: schedule.last_delivered_at,
+         last_failure_code: schedule.last_failure_code,
+         last_failed_at: schedule.last_failed_at,
          inserted_at: schedule.inserted_at,
          updated_at: schedule.updated_at
        }}
@@ -638,6 +730,11 @@ defmodule Jidoka.Agents.Schedules do
   defp expired?(time, current_time), do: DateTime.compare(time, current_time) != :gt
   defp latest(left, right), do: if(DateTime.compare(left, right) == :gt, do: left, else: right)
 
+  defp failure_code(reason) when is_atom(reason), do: Atom.to_string(reason)
+  defp failure_code({reason, _details}) when is_atom(reason), do: Atom.to_string(reason)
+  defp failure_code(%_exception{}), do: "exception"
+  defp failure_code(_reason), do: "schedule_delivery_failed"
+
   defp now(opts \\ []) do
     opts
     |> Keyword.get(:now, DateTime.utc_now())
@@ -671,10 +768,16 @@ defmodule Jidoka.Agents.Schedules do
   defp value_result({:error, reason}), do: {:error, reason}
   defp value_result(_other), do: {:error, @storage_error}
 
-  defp wake_coordinator(:ok) do
+  defp wake_coordinator(:ok, metadata) do
+    :telemetry.execute(
+      [:jidoka, :agents, :schedule, :changed],
+      %{count: 1},
+      metadata
+    )
+
     ScheduleCoordinator.wake()
     :ok
   end
 
-  defp wake_coordinator({:error, _reason} = error), do: error
+  defp wake_coordinator({:error, _reason} = error, _metadata), do: error
 end

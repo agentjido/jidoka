@@ -31,11 +31,11 @@ defmodule Jidoka.Agents.Store.Postgres do
   def read_lock_options, do: [lock: "FOR UPDATE"]
 
   @doc false
-  def transaction_contract?(agent, event, repo) do
-    AshPostgres.DataLayer.Info.repo(agent, :mutate) == repo and
-      AshPostgres.DataLayer.Info.repo(event, :mutate) == repo and
-      Ash.DataLayer.data_layer_can?(agent, :transact) and
-      Ash.DataLayer.data_layer_can?(event, :transact)
+  def transaction_contract?(resources, repo) when is_list(resources) do
+    Enum.all?(resources, fn resource ->
+      AshPostgres.DataLayer.Info.repo(resource, :mutate) == repo and
+        Ash.DataLayer.data_layer_can?(resource, :transact)
+    end)
   end
 
   defp query!(statement, params),

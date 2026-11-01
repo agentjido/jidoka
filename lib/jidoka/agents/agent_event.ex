@@ -50,9 +50,15 @@ defmodule Jidoka.Agents.AgentEvent do
   end
 
   actions do
-    defaults [:read]
+    read :read do
+      primary? true
+      public? false
+    end
 
     create :create do
+      primary? true
+      public? false
+
       accept [
         :subject_type,
         :subject_id,

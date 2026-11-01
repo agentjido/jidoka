@@ -71,6 +71,19 @@ defmodule Jidoka.Agents.RuntimeBoundaryTest do
     assert delivered.data == %{message: "Hello"}
   end
 
+  test "call and deliver report the same disabled state" do
+    id = "disabled-delivery"
+    document = AgentDocuments.greeter(id, "Disabled delivery")
+    assert {:ok, _agent} = Agents.create(document, jido: ScriptedJido)
+
+    signal = Signal.new!("agent.greet", %{"message" => "Hello"}, source: "/tests")
+
+    assert {:error, :agent_disabled} =
+             Agents.call(id, "agent.greet", %{"message" => "Hello"}, jido: ScriptedJido)
+
+    assert {:error, :agent_disabled} = Agents.deliver(id, signal, jido: ScriptedJido)
+  end
+
   test "a direct Agent call receives its selected Jido AI Skills" do
     id = "scripted-skill"
 

@@ -50,7 +50,7 @@ reasons:
 
 - It is a public value type.
 - A framework requires the concrete resource module. Current examples are the
-  account resources, `Jidoka.Agents.Agent`, and `Jidoka.Sessions.Session`.
+  account resources and `Jidoka.Sessions.Session`.
 - It is an infrastructure contract, such as `Jidoka.Storage.Database.Resource`
   or one of the selected Repo modules.
 - It is an OTP child that `Jidoka.Application` must start.
@@ -71,6 +71,9 @@ path.
 - Agent archive does not call Ingress. The database foreign key deletes an
   Inbox when its Agent projection is removed. Projection rebuild updates rows
   in place, so it does not delete active Inboxes.
+- Agent archive deletes durable schedules in the same Ash transaction as the
+  archive event and projection. Schedules do not use a cascading foreign key
+  because the Agent table is a rebuildable projection.
 - Settings accepts a stable user ID. It does not accept an Accounts request
   scope.
 - Release audit uses the redacted `Jidoka.Agents.audit_snapshot/0` port.
