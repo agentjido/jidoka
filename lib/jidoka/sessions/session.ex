@@ -75,9 +75,15 @@ defmodule Jidoka.Sessions.Session do
   end
 
   actions do
-    defaults [:read]
+    read :read do
+      primary? true
+      public? false
+    end
 
     create :create do
+      primary? true
+      public? false
+
       accept [
         :id,
         :agent_id,
@@ -91,10 +97,12 @@ defmodule Jidoka.Sessions.Session do
     end
 
     update :record_activity do
+      public? false
       accept [:title, :last_message_at_ms]
     end
 
     update :close do
+      public? false
       accept []
       change set_attribute(:status, :closed)
       change set_attribute(:closed_at, &DateTime.utc_now/0)

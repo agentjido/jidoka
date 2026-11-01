@@ -199,9 +199,15 @@ defmodule Jidoka do
   @spec create_session(String.t(), map() | keyword()) :: {:ok, map()} | {:error, term()}
   defdelegate create_session(agent_id, attrs \\ %{}), to: Jidoka.Sessions, as: :create
 
-  @doc "Lists one Agent's durable AI Sessions."
-  @spec list_sessions(String.t()) :: {:ok, [map()]} | {:error, term()}
-  defdelegate list_sessions(agent_id), to: Jidoka.Sessions, as: :list
+  @doc "Lists one bounded page of an Agent's durable AI Sessions."
+  @spec list_sessions(String.t(), keyword()) :: {:ok, [map()]} | {:error, term()}
+  defdelegate list_sessions(agent_id, opts \\ []), to: Jidoka.Sessions, as: :list
+
+  @doc "Lists one bounded page of durable AI Session summaries without Messages."
+  @spec list_session_summaries(String.t(), keyword()) :: {:ok, [map()]} | {:error, term()}
+  defdelegate list_session_summaries(agent_id, opts \\ []),
+    to: Jidoka.Sessions,
+    as: :list_summaries
 
   @doc "Returns one durable AI Session and its ordered Messages."
   @spec get_session(String.t()) :: {:ok, map()} | {:error, term()}

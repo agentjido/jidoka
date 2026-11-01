@@ -14,6 +14,8 @@ defmodule Jidoka.Sessions.Store do
   @read_lock if(@storage.target == :server, do: [lock: "FOR UPDATE"], else: [])
   @storage_error :session_storage_error
   @transaction_error_key {__MODULE__, :transaction_error}
+  @default_list_limit 50
+  @maximum_list_limit 100
 
   @doc "Creates one durable Session."
   @spec create(AgentBoundary.t(), map()) :: {:ok, map()} | {:error, term()}
@@ -28,22 +30,39 @@ defmodule Jidoka.Sessions.Store do
 
   def create(_boundary, _attrs), do: {:error, :invalid_session}
 
-  @doc "Lists one Agent's Sessions in recent activity order."
-  @spec list(String.t()) :: {:ok, [map()]} | {:error, term()}
-  def list(agent_id) when is_binary(agent_id) do
-    Session
-    |> Ash.Query.filter(agent_id == ^agent_id)
-    |> Ash.Query.sort(updated_at: :desc, id: :asc)
-    |> Ash.read(domain: Domain, authorize?: false)
-    |> case do
-      {:ok, sessions} -> load_public_sessions(sessions)
-      {:error, _error} -> {:error, @storage_error}
+  @doc "Lists one bounded page of an Agent's Sessions in recent activity order."
+  @spec list(String.t(), keyword()) :: {:ok, [map()]} | {:error, term()}
+  def list(agent_id, opts \\ [])
+
+  def list(agent_id, opts) when is_binary(agent_id) and is_list(opts) do
+    with {:ok, pagination} <- pagination(opts),
+         {:ok, sessions} <- session_records(agent_id, pagination) do
+      load_public_sessions(sessions)
     end
   rescue
     _exception -> {:error, @storage_error}
   end
 
-  def list(_agent_id), do: {:error, :invalid_agent_id}
+  def list(agent_id, _opts) when not is_binary(agent_id), do: {:error, :invalid_agent_id}
+  def list(_agent_id, _opts), do: {:error, :invalid_session_options}
+
+  @doc "Lists one bounded page of Session summaries without Messages."
+  @spec list_summaries(String.t(), keyword()) :: {:ok, [map()]} | {:error, term()}
+  def list_summaries(agent_id, opts \\ [])
+
+  def list_summaries(agent_id, opts) when is_binary(agent_id) and is_list(opts) do
+    with {:ok, pagination} <- pagination(opts),
+         {:ok, sessions} <- session_records(agent_id, pagination) do
+      {:ok, Enum.map(sessions, &public_summary/1)}
+    end
+  rescue
+    _exception -> {:error, @storage_error}
+  end
+
+  def list_summaries(agent_id, _opts) when not is_binary(agent_id),
+    do: {:error, :invalid_agent_id}
+
+  def list_summaries(_agent_id, _opts), do: {:error, :invalid_session_options}
 
   @doc "Returns one Session and its ordered Messages."
   @spec get(String.t()) :: {:ok, map()} | {:error, term()}
@@ -109,6 +128,33 @@ defmodule Jidoka.Sessions.Store do
     |> Ash.create(domain: Domain, authorize?: false)
     |> case do
       {:ok, record} -> {:ok, record}
+      {:error, _error} -> {:error, @storage_error}
+    end
+  end
+
+  defp pagination(opts) do
+    if Keyword.keyword?(opts) and Keyword.keys(opts) -- [:limit, :offset] == [] do
+      limit = Keyword.get(opts, :limit, @default_list_limit)
+      offset = Keyword.get(opts, :offset, 0)
+
+      if is_integer(limit) and limit in 1..@maximum_list_limit and is_integer(offset) and
+           offset >= 0,
+         do: {:ok, %{limit: limit, offset: offset}},
+         else: {:error, :invalid_session_options}
+    else
+      {:error, :invalid_session_options}
+    end
+  end
+
+  defp session_records(agent_id, %{limit: limit, offset: offset}) do
+    Session
+    |> Ash.Query.filter(agent_id == ^agent_id)
+    |> Ash.Query.sort(updated_at: :desc, id: :asc)
+    |> Ash.Query.limit(limit)
+    |> Ash.Query.offset(offset)
+    |> Ash.read(domain: Domain, authorize?: false)
+    |> case do
+      {:ok, sessions} -> {:ok, sessions}
       {:error, _error} -> {:error, @storage_error}
     end
   end
@@ -287,6 +333,12 @@ defmodule Jidoka.Sessions.Store do
   end
 
   defp public_session(session, messages) do
+    session
+    |> public_summary()
+    |> Map.put(:messages, Enum.map(messages, &public_message/1))
+  end
+
+  defp public_summary(session) do
     %{
       id: session.id,
       agent_id: session.agent_id,
@@ -298,8 +350,7 @@ defmodule Jidoka.Sessions.Store do
       metadata: session.metadata,
       last_message_at_ms: session.last_message_at_ms,
       inserted_at: session.inserted_at,
-      updated_at: session.updated_at,
-      messages: Enum.map(messages, &public_message/1)
+      updated_at: session.updated_at
     }
   end
 

@@ -167,6 +167,61 @@ defmodule Jidoka.Sessions.ApiTest do
     assert {:error, :agent_unavailable} = Sessions.send_message(session.id, "message")
   end
 
+  test "reports a safe persistence failure after a successful Agent call" do
+    session = create_session!()
+
+    assert {:ok, _stored} =
+             Store.append(
+               session.id,
+               completed_entries("message-conflict", "request-stored", "run-stored", "Original")
+             )
+
+    entries =
+      completed_entries("message-conflict", "request-recovery", "run-recovery", "Changed")
+
+    Application.put_env(:jidoka, :sessions_agent_call, fn _, _, _, _ ->
+      {:ok,
+       %{
+         session_id: session.id,
+         session_entries: entries,
+         request_id: "request-recovery",
+         run_id: "run-recovery"
+       }}
+    end)
+
+    handler_id = {__MODULE__, self(), make_ref()}
+
+    :ok =
+      :telemetry.attach(
+        handler_id,
+        [:jidoka, :sessions, :persistence_failed],
+        fn event, measurements, metadata, pid ->
+          send(pid, {:persistence_failed, event, measurements, metadata})
+        end,
+        self()
+      )
+
+    on_exit(fn -> :telemetry.detach(handler_id) end)
+
+    recovery = %{
+      session_id: session.id,
+      request_id: "request-recovery",
+      run_id: "run-recovery",
+      reason: :session_message_conflict
+    }
+
+    assert {:error, {:session_persistence_failed, ^recovery}} =
+             Sessions.send_message(session.id, "Changed")
+
+    assert_receive {:persistence_failed, [:jidoka, :sessions, :persistence_failed], %{count: 1},
+                    ^recovery}
+
+    assert Map.keys(recovery) |> Enum.sort() == [:reason, :request_id, :run_id, :session_id]
+
+    assert {:ok, stored} = Store.get(session.id)
+    assert [%{id: "message-conflict", payload: %{"content" => "Original"}}] = stored.messages
+  end
+
   test "does not send to a closed session" do
     session = create_closed_session!()
 

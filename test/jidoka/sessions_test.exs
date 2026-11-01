@@ -56,6 +56,25 @@ defmodule Jidoka.SessionsTest do
     assert session.metadata == %{"source" => "test"}
     assert {:error, :invalid_session} = Jidoka.create_session(agent_id, unknown: true)
 
+    for attrs <- [
+          %{title: nil},
+          %{title: ""},
+          %{title: 123},
+          %{title: String.duplicate("a", 201)},
+          %{metadata: nil},
+          %{metadata: []},
+          %{metadata: self()}
+        ] do
+      assert {:error, :invalid_session} = Jidoka.create_session(agent_id, attrs)
+    end
+
+    assert {:ok, [summary]} = Jidoka.list_session_summaries(agent_id)
+    assert summary.id == session.id
+    refute Map.has_key?(summary, :messages)
+
+    assert {:error, :invalid_session_options} =
+             Jidoka.list_session_summaries(agent_id, limit: 0)
+
     non_ai_id = unique_id("session-non-ai")
 
     assert {:ok, _agent} =

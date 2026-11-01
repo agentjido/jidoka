@@ -279,10 +279,19 @@ defmodule JidokaWeb.AgentWorkbenchLive do
 
     if agent &&
          Enum.any?(sessions_for(agent, socket.assigns.sessions_by_agent), &(&1.id == session_id)) do
-      {:noreply,
-       socket
-       |> assign(:selected_session_id, session_id)
-       |> assign(:interaction_form, interaction_form())}
+      case Jidoka.get_session(session_id) do
+        {:ok, %{agent_id: agent_id} = session} when agent_id == agent.id ->
+          {:noreply,
+           socket
+           |> put_selected_session(agent.id, session)
+           |> assign(:interaction_form, interaction_form())}
+
+        {:error, reason} ->
+          {:noreply, put_flash(socket, :error, error_message(reason))}
+
+        _other ->
+          {:noreply, put_flash(socket, :error, "Select a valid session.")}
+      end
     else
       {:noreply, put_flash(socket, :error, "Select a valid session.")}
     end
@@ -302,7 +311,11 @@ defmodule JidokaWeb.AgentWorkbenchLive do
                socket
                |> update(
                  :sessions_by_agent,
-                 &Map.update(&1, agent.id, [session], fn sessions -> [session | sessions] end)
+                 fn sessions_by_agent ->
+                   Map.update(sessions_by_agent, agent.id, [session], fn sessions ->
+                     [session | Enum.map(sessions, &clear_session_messages/1)]
+                   end)
+                 end
                )
                |> assign(:selected_session_id, session.id)
                |> assign(:interaction_form, interaction_form())}
@@ -755,7 +768,7 @@ defmodule JidokaWeb.AgentWorkbenchLive do
 
   defp ensure_agent_session(socket, agent) do
     if ai_agent?(agent) do
-      case Jidoka.list_sessions(agent.id) do
+      case Jidoka.list_session_summaries(agent.id) do
         {:ok, []} ->
           case Jidoka.create_session(agent.id) do
             {:ok, session} -> put_agent_sessions(socket, agent.id, [session], session.id)
@@ -768,7 +781,7 @@ defmodule JidokaWeb.AgentWorkbenchLive do
               do: socket.assigns.selected_session_id,
               else: List.first(sessions).id
 
-          put_agent_sessions(socket, agent.id, sessions, selected_id)
+          put_agent_session_summaries(socket, agent.id, sessions, selected_id)
 
         {:error, reason} ->
           put_flash(socket, :error, error_message(reason))
@@ -791,9 +804,25 @@ defmodule JidokaWeb.AgentWorkbenchLive do
     do: socket.assigns.sessions_by_agent |> Map.get(agent_id, []) |> length()
 
   defp load_agent_sessions(socket, agent_id, selected_id) do
-    case Jidoka.list_sessions(agent_id) do
-      {:ok, sessions} -> put_agent_sessions(socket, agent_id, sessions, selected_id)
+    case Jidoka.list_session_summaries(agent_id) do
+      {:ok, sessions} -> put_agent_session_summaries(socket, agent_id, sessions, selected_id)
       {:error, reason} -> put_flash(socket, :error, error_message(reason))
+    end
+  end
+
+  defp put_agent_session_summaries(socket, agent_id, sessions, selected_id) do
+    case Jidoka.get_session(selected_id) do
+      {:ok, selected} ->
+        sessions =
+          Enum.map(sessions, fn
+            %{id: ^selected_id} -> selected
+            summary -> summary
+          end)
+
+        put_agent_sessions(socket, agent_id, sessions, selected_id)
+
+      {:error, reason} ->
+        put_flash(socket, :error, error_message(reason))
     end
   end
 
@@ -810,9 +839,26 @@ defmodule JidokaWeb.AgentWorkbenchLive do
       id: session.id,
       title: session.title,
       activity: activity(session),
-      messages: present_messages(session.messages)
+      messages: present_messages(Map.get(session, :messages, []))
     }
   end
+
+  defp put_selected_session(socket, agent_id, session) do
+    selected = present_session(session)
+
+    socket
+    |> update(:sessions_by_agent, fn sessions_by_agent ->
+      Map.update(sessions_by_agent, agent_id, [selected], fn sessions ->
+        Enum.map(sessions, fn
+          %{id: id} when id == selected.id -> selected
+          summary -> clear_session_messages(summary)
+        end)
+      end)
+    end)
+    |> assign(:selected_session_id, selected.id)
+  end
+
+  defp clear_session_messages(session), do: %{session | messages: []}
 
   defp activity(%{last_message_at_ms: 0}), do: "New"
   defp activity(_session), do: "Now"
