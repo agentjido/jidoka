@@ -308,6 +308,17 @@ defmodule JidokaWeb.OnboardingLive do
     {:noreply, refresh_chat(socket)}
   end
 
+  def handle_async(
+        :send_onboarding_message,
+        {:ok, {:error, {:agent_reply_failed, _agent_id, _reason}}},
+        socket
+      ) do
+    {:noreply,
+     socket
+     |> refresh_chat()
+     |> put_flash(:error, "Your message was saved, but the Agent could not answer.")}
+  end
+
   def handle_async(:send_onboarding_message, {:ok, {:error, _reason}}, socket) do
     {:noreply,
      socket

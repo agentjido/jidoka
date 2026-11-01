@@ -6,6 +6,8 @@ defmodule Jidoka.Chat.Store do
   alias Jidoka.Chat.AgentBinding
 
   @domain Jidoka.Chat.Domain
+  @storage Application.compile_env!(:jidoka, :storage)
+  @read_lock if(@storage.target == :server, do: [lock: "FOR UPDATE"], else: [])
 
   def create_binding(attrs) when is_map(attrs) do
     with {:ok, existing} <- binding(attrs[:room_id], attrs[:agent_id]) do
@@ -55,6 +57,46 @@ defmodule Jidoka.Chat.Store do
     |> Ash.read(domain: @domain, authorize?: false)
     |> case do
       {:ok, bindings} -> {:ok, bindings}
+      {:error, _error} -> {:error, :chat_storage_error}
+    end
+  rescue
+    _exception -> {:error, :chat_storage_error}
+  end
+
+  def validate_binding_set(room_id, requested_agent_ids)
+      when is_binary(room_id) and is_list(requested_agent_ids) do
+    AgentBinding
+    |> Ash.Query.filter(room_id == ^room_id)
+    |> Ash.Query.sort([:agent_id, :id])
+    |> Ash.read(domain: @domain, authorize?: false)
+    |> case do
+      {:ok, []} ->
+        :ok
+
+      {:ok, bindings} ->
+        active_agent_ids =
+          for %AgentBinding{agent_id: agent_id, status: :active} <- bindings, do: agent_id
+
+        if length(active_agent_ids) == length(bindings) and
+             Enum.sort(active_agent_ids) == Enum.sort(requested_agent_ids),
+           do: :ok,
+           else: {:error, :storage_conflict}
+
+      {:error, _error} ->
+        {:error, :chat_storage_error}
+    end
+  rescue
+    _exception -> {:error, :chat_storage_error}
+  end
+
+  def get_binding_for_update(id) when is_binary(id) do
+    case Ash.get(
+           AgentBinding,
+           id,
+           [domain: @domain, authorize?: false, not_found_error?: false] ++ @read_lock
+         ) do
+      {:ok, %AgentBinding{} = binding} -> {:ok, binding}
+      {:ok, nil} -> {:error, :binding_not_found}
       {:error, _error} -> {:error, :chat_storage_error}
     end
   rescue

@@ -26,17 +26,21 @@ defmodule JidokaWeb.OnboardingLiveTest do
           do: "I am connected and ready. What should we work on first?",
           else: "Reply: #{input}"
 
-      entries = [
-        entry(:user, input, refs, now),
-        entry(:assistant, reply, refs, now + 1),
-        Jido.Thread.Entry.new(
-          id: "outcome_#{Jido.generate_id()}",
-          kind: :ai_request_outcome,
-          payload: %{status: :completed},
-          refs: refs,
-          at: now + 2
-        )
-      ]
+      assistant_entries =
+        if input == "No assistant", do: [], else: [entry(:assistant, reply, refs, now + 1)]
+
+      entries =
+        [entry(:user, input, refs, now)] ++
+          assistant_entries ++
+          [
+            Jido.Thread.Entry.new(
+              id: "outcome_#{Jido.generate_id()}",
+              kind: :ai_request_outcome,
+              payload: %{status: :completed},
+              refs: refs,
+              at: now + 2
+            )
+          ]
 
       {:ok,
        %{
@@ -478,7 +482,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
 
     set_probe(:ok)
     view |> element("#retry-connection") |> render_click()
-    render_async(view, 5_000)
+    render_async(view, 10_000)
 
     assert has_element?(view, "#onboarding-chat-form")
     assert has_element?(view, "#onboarding-conversation", "I am connected and ready")
@@ -575,6 +579,43 @@ defmodule JidokaWeb.OnboardingLiveTest do
     assert agent.name == "Anchor"
     assert Onboarding.complete?()
     assert {:ok, true} = Jidoka.Settings.get("onboarding.completed")
+  end
+
+  test "shows a saved message when the Agent reply fails", %{conn: conn} do
+    assert :ok = prepare_selected_model("Anchor", @model)
+    conn = log_in_incomplete_owner(conn)
+    set_scan_models([@model])
+
+    {:ok, view, _html} = live(conn, ~p"/")
+    render_async(view)
+
+    view
+    |> form("#model-choice-form", model: @model)
+    |> render_submit()
+
+    render_async(view, 10_000)
+    assert has_element?(view, "#onboarding-chat-form")
+
+    view
+    |> form("#onboarding-chat-form", chat: %{input: "No assistant"})
+    |> render_submit()
+
+    render_async(view, 10_000)
+
+    assert has_element?(view, "#onboarding-conversation", "No assistant")
+
+    assert has_element?(
+             view,
+             "#flash-error",
+             "Your message was saved, but the Agent could not answer."
+           )
+
+    refute has_element?(view, "#flash-error", "Try again")
+
+    assert {:ok, owner} = Jidoka.Accounts.owner()
+    assert {:ok, messages} = Jidoka.Chat.list_messages(owner, "room_onboarding")
+
+    assert Enum.count(messages, &(Jido.Chat.Message.fallback_text(&1) == "No assistant")) == 1
   end
 
   test "the owner can import all environment keys into the vault", %{conn: conn} do

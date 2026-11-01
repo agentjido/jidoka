@@ -1,5 +1,6 @@
 Mimic.copy(ReqLLM)
 Mimic.copy(Jidoka.Agents.Schedules)
+Mimic.copy(Jidoka.Chat.Store)
 ExUnit.start()
 
 repo = Jidoka.Storage.repo()
