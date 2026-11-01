@@ -1,14 +1,18 @@
 defmodule Jidoka.Capabilities.Catalog do
-  @moduledoc "The add-only typed registry behind the capability library."
+  @moduledoc "The immutable typed registry behind the capability library."
 
   use GenServer
 
   alias Jido.Agent
   alias Jido.Authoring.Registry, as: AuthoringRegistry
+  alias Jidoka.Capabilities.Actions
   alias Jidoka.Capabilities.Actions.{Add, Greet, Increment, Multiply, ResetCounter}
   alias Jidoka.Capabilities.Agents.{Counter, Greeter, React}
   alias Jidoka.Capabilities.Profiles.WebBrowsing
   alias Jidoka.Capabilities.Skill
+
+  @configured_entries Application.compile_env(:jidoka, __MODULE__, [])
+                      |> Keyword.get(:entries, %{})
 
   @base_entries %{
     {"jidoka/agents/counter", 1} => {:agent, Counter},
@@ -46,9 +50,6 @@ defmodule Jidoka.Capabilities.Catalog do
   @spec registry(server()) :: AuthoringRegistry.t()
   def registry(server \\ __MODULE__), do: GenServer.call(server, :registry)
 
-  @spec revision(server()) :: non_neg_integer()
-  def revision(server \\ __MODULE__), do: GenServer.call(server, :revision)
-
   @spec references(server()) :: [map()]
   def references(server \\ __MODULE__), do: GenServer.call(server, :references)
 
@@ -82,33 +83,29 @@ defmodule Jidoka.Capabilities.Catalog do
     |> AuthoringRegistry.resolve({id, vsn}, kind)
   end
 
-  @spec register(entries(), server()) :: :ok | {:error, term()}
-  def register(entries, server \\ __MODULE__)
-
-  def register(entries, server) when is_map(entries) and not is_struct(entries),
-    do: GenServer.call(server, {:register, entries})
-
-  def register(_entries, _server), do: {:error, :invalid_capability_entries}
-
   @spec default_entries() :: entries()
   def default_entries do
-    @base_entries
-    |> Map.merge(browser_entries())
-    |> Map.merge(skill_entries())
-    |> Map.put({WebBrowsing.id(), WebBrowsing.vsn()}, {:profile, WebBrowsing})
+    entries =
+      @base_entries
+      |> Map.merge(browser_entries())
+      |> Map.merge(skill_entries())
+      |> Map.put({WebBrowsing.id(), WebBrowsing.vsn()}, {:profile, WebBrowsing})
+
+    merge_configured_entries(entries, @configured_entries)
   end
 
   @impl true
-  def init(entries) do
+  def init(entries) when is_map(entries) and not is_struct(entries) do
     case build_registry(entries) do
-      {:ok, registry} -> {:ok, %{entries: entries, registry: registry, revision: 0}}
+      {:ok, registry} -> {:ok, %{entries: entries, registry: registry}}
       {:error, reason} -> {:stop, reason}
     end
   end
 
+  def init(_entries), do: {:stop, :invalid_capability_entries}
+
   @impl true
   def handle_call(:registry, _from, state), do: {:reply, state.registry, state}
-  def handle_call(:revision, _from, state), do: {:reply, state.revision, state}
 
   def handle_call({:list, kind}, _from, state) do
     entries =
@@ -128,31 +125,6 @@ defmodule Jidoka.Capabilities.Catalog do
       |> Enum.sort_by(&{&1["id"], &1["vsn"], &1["kind"]})
 
     {:reply, references, state}
-  end
-
-  def handle_call({:register, additions}, _from, state) do
-    with :ok <- additive(state.entries, additions),
-         entries = Map.merge(state.entries, additions),
-         {:ok, registry} <- build_registry(entries) do
-      if entries == state.entries do
-        {:reply, :ok, state}
-      else
-        {:reply, :ok,
-         %{state | entries: entries, registry: registry, revision: state.revision + 1}}
-      end
-    else
-      {:error, reason} -> {:reply, {:error, reason}, state}
-    end
-  end
-
-  defp additive(current, additions) do
-    Enum.reduce_while(additions, :ok, fn {reference, entry}, :ok ->
-      case Map.fetch(current, reference) do
-        :error -> {:cont, :ok}
-        {:ok, ^entry} -> {:cont, :ok}
-        {:ok, _other} -> {:halt, {:error, {:capability_entry_conflict, reference}}}
-      end
-    end)
   end
 
   defp build_registry(entries) do
@@ -193,7 +165,8 @@ defmodule Jidoka.Capabilities.Catalog do
 
   defp validate_target(:action, target) do
     with :ok <- Jido.Instruction.validate(target),
-         :ok <- required_callbacks(target, [:authoring_contract, :schema]) do
+         :ok <- required_callbacks(target, [:authoring_contract, :schema]),
+         :ok <- Actions.validate_workbench_target(target) do
       :ok
     end
   end
@@ -285,5 +258,20 @@ defmodule Jidoka.Capabilities.Catalog do
       {:error, reason} ->
         raise "cannot load packaged Jido AI Skills: #{inspect(reason)}"
     end
+  end
+
+  defp merge_configured_entries(entries, configured)
+       when is_map(configured) and not is_struct(configured) do
+    Map.merge(entries, configured, fn reference, current, addition ->
+      if current == addition do
+        current
+      else
+        raise "configured capability conflicts with packaged reference #{inspect(reference)}"
+      end
+    end)
+  end
+
+  defp merge_configured_entries(_entries, configured) do
+    raise "configured capability entries must be a map, got: #{inspect(configured)}"
   end
 end

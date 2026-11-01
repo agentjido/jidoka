@@ -7,6 +7,8 @@ defmodule Jidoka.Capabilities.Actions.ResetCounter do
     schema: Zoi.object(%{})
 
   @doc "Declares the Agent state fields this Action reads and writes."
+  def workbench_testable?, do: true
+
   def state_requirements do
     %{
       "reads" => %{"count" => ["integer"]},

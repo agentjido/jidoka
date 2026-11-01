@@ -7,6 +7,8 @@ defmodule Jidoka.Capabilities.Actions.Greet do
     schema: Zoi.object(%{message: Zoi.string()})
 
   @doc "Declares the Agent state fields this Action reads and writes."
+  def workbench_testable?, do: true
+
   def state_requirements do
     %{
       "reads" => %{

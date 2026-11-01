@@ -1,7 +1,6 @@
 defmodule JidokaWeb.AgentWorkbenchLive do
   use JidokaWeb, :live_view
 
-  alias Jidoka.Capabilities
   import JidokaWeb.AgentWorkbenchLive.Components
 
   @panels ~w(stored derived runtime)
@@ -1328,7 +1327,7 @@ defmodule JidokaWeb.AgentWorkbenchLive do
 
   defp default_document_json do
     with {:ok, document} <-
-           Capabilities.instantiate_agent("jidoka/agents/greeter", %{
+           Jidoka.instantiate_agent("jidoka/agents/greeter", %{
              id: "new-agent",
              name: "New Agent",
              description: "A new data-defined Agent."
@@ -1420,6 +1419,9 @@ defmodule JidokaWeb.AgentWorkbenchLive do
   defp target_id(operation),
     do: operation["action_id"] || operation["target_id"] || "unbound"
 
+  defp target_version(operation),
+    do: operation["action_version"] || operation["target_version"] || 1
+
   defp target_name(operation, actions) do
     case action_for(operation, actions) do
       %{"name" => name} -> name
@@ -1428,7 +1430,10 @@ defmodule JidokaWeb.AgentWorkbenchLive do
   end
 
   defp action_for(operation, actions) do
-    Enum.find(actions, &(&1["id"] == target_id(operation)))
+    Enum.find(
+      actions,
+      &(&1["id"] == target_id(operation) and &1["vsn"] == target_version(operation))
+    )
   end
 
   defp changed_fields(left, right) do

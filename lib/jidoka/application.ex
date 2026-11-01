@@ -28,6 +28,7 @@ defmodule Jidoka.Application do
       {AshAuthentication.Supervisor, otp_app: :jidoka},
       {DNSCluster, query: Application.get_env(:jidoka, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Jidoka.PubSub},
+      Jidoka.Capabilities.action_test_supervisor_child_spec(),
       Jidoka.Capabilities.Catalog,
       Jidoka.Jido,
       {Task.Supervisor, name: Jidoka.RuntimeTaskSupervisor},

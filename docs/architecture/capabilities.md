@@ -10,7 +10,10 @@ atoms. Actions, Flows, Plugins, Skills, and profiles can be assigned to an
 Agent. Other kinds are available to authoring and runtime resolution.
 
 `Jidoka.Capabilities.Catalog` is the typed executable registry behind the
-library. It maps each ID and version to its trusted target. The public library
+library. It maps each ID and version to its trusted target. The Catalog is
+immutable after application startup. Packaged entries and compile-selected
+configuration entries form the complete registry. This rule makes every
+durable reference available again after a Catalog restart. The public library
 projection does not expose executable targets.
 
 ## Agent selection
@@ -24,7 +27,7 @@ Jidoka.instantiate_agent("jidoka/agents/react", %{
 })
 ```
 
-Strings select the latest registered version. A stored or external reference
+Strings select the latest configured version. A stored or external reference
 can select an exact version:
 
 ```elixir
@@ -44,6 +47,19 @@ The canonical Jido Agent definition stores the resolved Plugin and tool
 references. Its metadata stores the selected Skill references. It remains the
 durable runtime record. The Agent execution boundary reads this metadata and
 supplies the selected Skills through the trusted Jido AI tool-source context.
+`Jidoka.instantiate_agent/2` returns a document that passed the public Agent
+validation boundary.
+
+## Action workbench
+
+Action discovery keeps the exact Catalog version. An ID-only lookup selects
+the latest version. An exact ID and version lookup does not change versions.
+
+The workbench lists and runs only Actions that explicitly declare local test
+support and provide a complete state contract. Each test has a finite timeout
+and runs under a bounded Task Supervisor. The workbench rejects Actions that
+can return effects. Imported integration Actions are not testable unless they
+declare this contract.
 
 ## Web browsing
 

@@ -5,7 +5,7 @@ defmodule JidokaWeb.ActionWorkbenchLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    actions = Jidoka.actions()
+    actions = Enum.filter(Jidoka.actions(), & &1["workbench_testable"])
 
     socket =
       socket
@@ -46,7 +46,12 @@ defmodule JidokaWeb.ActionWorkbenchLive do
       when is_map(action) do
     with {:ok, input} <- decode_json_object(input_json, "Action input"),
          {:ok, state} <- decode_json_object(state_json, "State before"),
-         {:ok, result} <- Jidoka.test_action(action["id"], input, state) do
+         {:ok, result} <-
+           Jidoka.test_action(
+             %{"id" => action["id"], "vsn" => action["vsn"]},
+             input,
+             state
+           ) do
       {:noreply,
        socket
        |> assign(:runner_form, runner_form(input_json, state_json))
@@ -84,12 +89,12 @@ defmodule JidokaWeb.ActionWorkbenchLive do
   defp action_usage(action, agents) do
     agents
     |> Enum.filter(fn agent ->
-      Enum.any?(agent.derived.operations, &(&1["target_id"] == action["id"]))
+      Enum.any?(agent.derived.operations, &operation_uses_action?(&1, action))
     end)
     |> Enum.map(fn agent ->
       routes =
         agent.derived.operations
-        |> Enum.filter(&(&1["target_id"] == action["id"]))
+        |> Enum.filter(&operation_uses_action?(&1, action))
         |> Enum.map(& &1["signal_type"])
 
       %{id: agent.id, name: agent.name, status: agent.status, routes: routes}
@@ -163,23 +168,34 @@ defmodule JidokaWeb.ActionWorkbenchLive do
   defp schema_properties(_action), do: []
 
   defp requirements(action, kind) do
-    action["state_requirements"][kind]
+    action
+    |> Map.get("state_requirements", %{})
+    |> Map.get(kind, %{})
     |> Enum.sort_by(&elem(&1, 0))
   end
 
   defp refinements(action) do
-    action["state_requirements"]["write_refinements"]
+    action
+    |> Map.get("state_requirements", %{})
+    |> Map.get("write_refinements", %{})
     |> Enum.sort_by(&elem(&1, 0))
   end
 
-  defp action_slug(%{"id" => id}) do
-    case String.split(id, "/") do
-      ["actions", slug, _version] -> slug
-      _other -> Base.url_encode64(id, padding: false)
-    end
+  defp action_slug(%{"id" => id, "vsn" => vsn}) do
+    slug =
+      case String.split(id, "/") do
+        ["actions", slug, _version] -> slug
+        _other -> Base.url_encode64(id, padding: false)
+      end
+
+    if vsn == 1, do: slug, else: "#{slug}-v#{vsn}"
   end
 
   defp action_path(action), do: ~p"/actions/#{action_slug(action)}"
   defp action_dom_id(action), do: "action-#{action_slug(action)}"
   defp usage_dom_id(agent), do: "action-usage-#{agent.id}"
+
+  defp operation_uses_action?(operation, action) do
+    operation["target_id"] == action["id"] and operation["target_version"] == action["vsn"]
+  end
 end

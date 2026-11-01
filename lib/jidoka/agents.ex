@@ -65,6 +65,13 @@ defmodule Jidoka.Agents do
           required(:occurred_at) => DateTime.t()
         }
 
+  @doc "Builds and validates one canonical Agent document from a capability definition."
+  @spec instantiate(String.t(), map() | keyword()) :: {:ok, map()} | {:error, term()}
+  def instantiate(definition_id, attrs) do
+    with {:ok, document} <- Capabilities.instantiate_agent(definition_id, attrs),
+         do: validate(document)
+  end
+
   @doc "Creates one disabled Agent without changing Runtime."
   @spec create(map(), keyword()) :: {:ok, agent_view()} | {:error, term()}
   def create(attrs, opts \\ [])

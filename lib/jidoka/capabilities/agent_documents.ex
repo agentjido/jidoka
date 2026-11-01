@@ -85,24 +85,14 @@ defmodule Jidoka.Capabilities.AgentDocuments do
   defp agent_attributes(attrs) when is_map(attrs) and not is_struct(attrs) do
     attrs = Map.new(attrs, fn {key, value} -> {normalize_key(key), value} end)
 
-    cond do
-      not Enum.all?(Map.keys(attrs), &(&1 in @allowed_agent_keys)) ->
-        {:error, :invalid_agent}
-
-      not valid_agent_id?(Map.get(attrs, :id)) ->
-        {:error, :invalid_agent}
-
-      not optional_string?(Map.get(attrs, :name), 200) ->
-        {:error, :invalid_agent}
-
-      not optional_string?(Map.get(attrs, :description), 500) ->
-        {:error, :invalid_agent}
-
-      not is_list(Map.get(attrs, :capabilities, [])) ->
-        {:error, :invalid_agent}
-
-      true ->
-        {:ok, attrs}
+    with true <- Enum.all?(Map.keys(attrs), &(&1 in @allowed_agent_keys)),
+         true <- valid_agent_id?(Map.get(attrs, :id)),
+         true <- is_list(Map.get(attrs, :capabilities, [])),
+         {:ok, name} <- optional_string(Map.get(attrs, :name), 200),
+         {:ok, description} <- optional_string(Map.get(attrs, :description), 500) do
+      {:ok, attrs |> Map.put(:name, name) |> Map.put(:description, description)}
+    else
+      _other -> {:error, :invalid_agent}
     end
   end
 
@@ -134,10 +124,14 @@ defmodule Jidoka.Capabilities.AgentDocuments do
 
   defp valid_agent_id?(_id), do: false
 
-  defp optional_string?(nil, _max_length), do: true
+  defp optional_string(nil, _max_length), do: {:ok, nil}
 
-  defp optional_string?(value, max_length),
-    do: is_binary(value) and byte_size(value) <= max_length
+  defp optional_string(value, max_length) when is_binary(value) do
+    value = String.trim(value)
+    if byte_size(value) <= max_length, do: {:ok, value}, else: {:error, :invalid_agent}
+  end
+
+  defp optional_string(_value, _max_length), do: {:error, :invalid_agent}
 
   defp json_safe(value) do
     with {:ok, json} <- Jason.encode(value), do: Jason.decode(json)
