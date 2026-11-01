@@ -52,6 +52,7 @@ defmodule Jidoka.ChatTest do
 
   alias Jido.Chat.{Actor, Content, Message}
   alias Jidoka.Chat
+  alias Jidoka.Runtime
 
   setup do
     previous_session_client = Application.get_env(:jidoka, :sessions_agent_client)
@@ -208,6 +209,46 @@ defmodule Jidoka.ChatTest do
            ]
   end
 
+  test "a room partition survives durable reconciliation with the same ID", context do
+    id = unique_id("room_shared")
+    jido = Module.concat(__MODULE__, "Partition#{System.unique_integer([:positive])}")
+
+    start_supervised!(
+      {Jido,
+       name: jido,
+       namespace: "jidoka-chat-partition-#{System.unique_integer([:positive])}",
+       persistence: Jidoka.Storage.checkpoint_adapter(),
+       agent_server: [persistence: :inherit, idle_policy: :hibernate]},
+      id: jido
+    )
+
+    create_agent!(id)
+
+    assert {:ok, %{status: :dormant}} = Jidoka.enable_agent(id, jido: jido)
+    assert {:ok, _agent} = Jidoka.thaw_agent(id, jido: jido)
+    assert [{^id, durable_pid}] = Jido.list_agents(jido)
+
+    assert {:ok, room} =
+             Chat.create_room(context.owner, [id], %{id: id, title: "Partitioned"}, jido: jido)
+
+    assert [{^id, ^durable_pid}] = Jido.list_agents(jido)
+    assert [{^id, room_pid}] = Jido.list_agents(jido, partition: "chat")
+    assert is_pid(room_pid)
+    refute room_pid == durable_pid
+
+    assert %{"agents" => 1, "running_agents" => 1} =
+             Runtime.status(jido: jido)
+
+    assert :ok = Jidoka.Agents.reconcile(jido: jido)
+    assert [{^id, ^durable_pid}] = Jido.list_agents(jido)
+    assert {:ok, ^room_pid} = Jido.resolve_agent(jido, chat_ref!(jido, id))
+
+    assert {:ok, %{message: message, replies: [_reply]}} =
+             Chat.post_message(context.owner, room.id, "Still running", jido: jido)
+
+    assert Message.fallback_text(message) == "Still running"
+  end
+
   test "a local room ignores a stale Jido checkpoint", context do
     create_agent!("agent-one")
     room_id = unique_id("room_stale-checkpoint")
@@ -238,12 +279,18 @@ defmodule Jidoka.ChatTest do
              Chat.create_room(context.owner, ["agent-one"], %{id: room_id}, jido: jido)
 
     assert room.id == room_id
-    assert {:ok, room_server} = Jido.resolve_agent(jido, ref)
+    assert {:error, :not_found} = Jido.resolve_agent(jido, ref)
+    assert {:ok, room_server} = Jido.resolve_agent(jido, chat_ref!(jido, room_id))
     assert :ok = Jido.AgentServer.await_ready(room_server)
     assert {:ok, [_checkpoint]} = Jidoka.Storage.checkpoint_records()
   end
 
   defp unique_id(prefix), do: "#{prefix}_#{Jido.generate_id()}"
+
+  defp chat_ref!(jido, room_id) do
+    {:ok, ref} = Jido.agent_ref(jido, room_id, partition: "chat")
+    ref
+  end
 
   defp create_agent!(id) do
     assert {:ok, document} =

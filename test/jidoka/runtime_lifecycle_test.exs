@@ -22,7 +22,7 @@ defmodule Jidoka.RuntimeLifecycleTest do
     assert {:ok, %{status: :dormant, stored: %{stream_version: 2}}} =
              Agents.create_and_enable(document)
 
-    assert {:ok, %Jido.Agent{state: %{data: %{"count" => 6}}}} =
+    assert {:ok, %{"count" => 6}} =
              Agents.call(id, "counter.increment", %{})
 
     assert {:ok, %{status: :hibernated, stored: %{stream_version: 2}}} =
@@ -38,7 +38,7 @@ defmodule Jidoka.RuntimeLifecycleTest do
 
     assert {:ok, _agent} = Agents.create_and_enable(document)
 
-    assert {:ok, %Jido.Agent{state: %{data: %{"count" => 6}}}} =
+    assert {:ok, %{"count" => 6}} =
              Agents.call(id, "counter.increment", %{})
 
     assert {:ok, %{status: :saved, stored: %{enabled: false}}} = Agents.disable(id)
@@ -46,7 +46,7 @@ defmodule Jidoka.RuntimeLifecycleTest do
 
     assert {:ok, %{status: :hibernated, stored: %{enabled: true}}} = Agents.enable(id)
 
-    assert {:ok, %Jido.Agent{state: %{data: %{"count" => 8}}}} =
+    assert {:ok, %{"count" => 8}} =
              Agents.call(id, "counter.increment", %{})
   end
 

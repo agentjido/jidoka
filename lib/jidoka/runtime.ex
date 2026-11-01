@@ -7,14 +7,19 @@ defmodule Jidoka.Runtime do
   Owns Jidoka Agent pool lifecycle, calls, and live inspection.
 
   The selected `Jido` instance supplies one DynamicSupervisor and one unique
-  Registry. This module is a stateless product boundary over that pool. It
-  accepts only Runtime-owned Agent inputs and does not read Agent persistence.
+  Registry. This module is a stateless product boundary over that pool. The
+  durable API accepts only Runtime-owned Agent inputs. The internal Chat API
+  owns transient room processes in a separate partition. This module does not
+  read Agent persistence bytes.
   """
 
   alias Jido.{Agent, Persistence, Signal}
   alias Jidoka.Runtime.AgentInput
 
+  @chat_partition "chat"
   @default_timeout 60_000
+
+  @type call_result :: map()
 
   @type observation :: %{
           required(:lifecycle) => :absent | :dormant | :hibernated | :running | :unavailable,
@@ -44,7 +49,8 @@ defmodule Jidoka.Runtime do
   end
 
   @doc "Starts or restores one enabled Agent, then calls it through its stable Agent Ref."
-  @spec call(AgentInput.t(), Signal.t(), keyword()) :: term()
+  @spec call(AgentInput.t(), Signal.t(), keyword()) ::
+          {:ok, call_result()} | {:error, term()}
   def call(agent, signal, opts) do
     with :ok <- AgentInput.validate(agent),
          :ok <- enabled_for_call(agent),
@@ -56,7 +62,8 @@ defmodule Jidoka.Runtime do
   end
 
   @doc "Calls one enabled Agent only if its exact definition is already live."
-  @spec dispatch(AgentInput.t(), Signal.t(), keyword()) :: term()
+  @spec dispatch(AgentInput.t(), Signal.t(), keyword()) ::
+          {:ok, call_result()} | {:error, term()}
   def dispatch(agent, signal, opts) do
     with :ok <- AgentInput.validate(agent),
          :ok <- enabled_for_call(agent),
@@ -124,8 +131,7 @@ defmodule Jidoka.Runtime do
   @spec status(keyword()) :: map() | {:error, term()}
   def status(opts) do
     with {:ok, config} <- config(opts),
-         agents when is_list(agents) <-
-           runtime_value(config, fn _timeout -> config.jido.list_agents() end) do
+         {:ok, agents} <- live_agents(config) do
       %{
         "status" => "ready",
         "ready" => true,
@@ -135,6 +141,45 @@ defmodule Jidoka.Runtime do
       }
     end
   end
+
+  @doc false
+  @spec ensure_chat_room(String.t(), module(), keyword()) :: :ok | {:error, term()}
+  def ensure_chat_room(room_id, room_module, opts)
+      when is_binary(room_id) and room_id != "" and is_atom(room_module) do
+    with {:ok, config} <- config(opts),
+         {:ok, ref} <- chat_room_ref(room_id, config),
+         do: ensure_chat_room_running(ref, room_module, config)
+  end
+
+  def ensure_chat_room(_room_id, _room_module, _opts),
+    do: unavailable(:invalid_chat_room)
+
+  @doc false
+  @spec call_chat_room(String.t(), Signal.t(), keyword()) ::
+          {:ok, Agent.t(), [term()]} | {:error, term()}
+  def call_chat_room(room_id, signal, opts)
+      when is_binary(room_id) and room_id != "" do
+    with :ok <- trusted_signal(signal),
+         {:ok, config} <- config(opts),
+         {:ok, ref} <- chat_room_ref(room_id, config),
+         :ok <- require_chat_room_running(ref, config) do
+      config
+      |> runtime_result(
+        fn timeout ->
+          jido_operation(config, :call, [
+            ref,
+            signal,
+            Keyword.put(config.call_opts, :timeout, bounded_timeout(timeout))
+          ])
+        end,
+        {:indeterminate, :call_timeout}
+      )
+      |> normalize_chat_call()
+    end
+  end
+
+  def call_chat_room(_room_id, _signal, _opts),
+    do: unavailable(:invalid_chat_room_call)
 
   defp validate_agent_set(agents) when is_list(agents) do
     with :ok <- validate_all_agents(agents),
@@ -277,12 +322,18 @@ defmodule Jidoka.Runtime do
   defp observe_valid(%AgentInput{enabled: false} = agent, config) do
     with {:ok, ref} <- agent_ref(agent.id, config) do
       case resolve(ref, config) do
-        {:ok, _pid} -> observe_running(agent, ref, config)
-        {:error, :not_found} -> observation(:absent, false, false, nil, nil)
-        {:error, reason} -> observation(:unavailable, false, false, nil, reason)
+        {:ok, _pid} ->
+          observe_running(agent, ref, config)
+
+        {:error, :not_found} ->
+          observation(:absent, false, false, nil, nil)
+
+        {:error, reason} ->
+          observation(:unavailable, false, false, nil, runtime_unavailable(reason))
       end
     else
-      {:error, reason} -> observation(:unavailable, false, false, nil, reason)
+      {:error, reason} ->
+        observation(:unavailable, false, false, nil, runtime_unavailable(reason))
     end
   end
 
@@ -304,7 +355,9 @@ defmodule Jidoka.Runtime do
   end
 
   defp observe_running(agent, ref, config) do
-    case runtime_result(config, fn timeout -> config.jido.agent(ref, bounded_timeout(timeout)) end) do
+    case runtime_result(config, fn timeout ->
+           jido_operation(config, :agent, [ref, bounded_timeout(timeout)])
+         end) do
       %Agent{} = live ->
         case matching_definition(live, agent) do
           :ok ->
@@ -327,7 +380,7 @@ defmodule Jidoka.Runtime do
         end
 
       {:error, reason} ->
-        observation(:unavailable, true, false, nil, reason)
+        observation(:unavailable, true, false, nil, runtime_unavailable(reason))
 
       _other ->
         observation(:unavailable, true, false, nil, runtime_unavailable(:invalid_live_agent))
@@ -398,16 +451,58 @@ defmodule Jidoka.Runtime do
            runtime_result(
              config,
              fn _timeout ->
-               config.jido.start_agent_ref(ref, source,
-                 persistence: :inherit,
-                 persistence_mode: mode
-               )
+               jido_operation(config, :start_agent_ref, [
+                 ref,
+                 source,
+                 [persistence: :inherit, persistence_mode: mode]
+               ])
              end,
              {:indeterminate, :start_timeout}
            ),
          {:ok, server} <- normalize_start(result),
          :ok <- await_server_ready(server, config),
          do: exact_live_definition(agent, ref, config)
+  end
+
+  defp ensure_chat_room_running(ref, room_module, config) do
+    case resolve(ref, config) do
+      {:ok, _pid} ->
+        :ok
+
+      {:error, :recovering} ->
+        await_ready(ref, config)
+
+      {:error, :not_found} ->
+        start_chat_room(ref, room_module, config)
+
+      {:error, reason} ->
+        unavailable(reason)
+    end
+  end
+
+  defp start_chat_room(ref, room_module, config) do
+    with result <-
+           runtime_result(
+             config,
+             fn _timeout ->
+               jido_operation(config, :start_agent_ref, [
+                 ref,
+                 room_module,
+                 [persistence: false, idle_policy: :stop]
+               ])
+             end,
+             {:indeterminate, :start_timeout}
+           ),
+         {:ok, server} <- normalize_start(result),
+         do: await_server_ready(server, config)
+  end
+
+  defp require_chat_room_running(ref, config) do
+    case resolve(ref, config) do
+      {:ok, _pid} -> :ok
+      {:error, :recovering} -> await_ready(ref, config)
+      {:error, reason} -> unavailable(reason)
+    end
   end
 
   defp normalize_agent_source({:ok, %Agent{} = agent}), do: {:ok, agent}
@@ -420,13 +515,14 @@ defmodule Jidoka.Runtime do
   defp normalize_start(other), do: unavailable({:invalid_start_result, other})
 
   defp await_server_ready(server, config) do
-    runtime_result(
-      config,
+    config
+    |> runtime_result(
       fn timeout ->
         Jido.AgentServer.await_ready(server, bounded_timeout(timeout))
       end,
       {:indeterminate, :start_timeout}
     )
+    |> normalize_runtime_result()
   end
 
   defp await_ready(ref, config) do
@@ -457,7 +553,10 @@ defmodule Jidoka.Runtime do
         config
         |> runtime_result(
           fn timeout ->
-            config.jido.hibernate_ref(ref, timeout: bounded_timeout(timeout))
+            jido_operation(config, :hibernate_ref, [
+              ref,
+              [timeout: bounded_timeout(timeout)]
+            ])
           end,
           {:indeterminate, :hibernate_timeout}
         )
@@ -474,24 +573,55 @@ defmodule Jidoka.Runtime do
   defp normalize_hibernate({:error, reason}), do: unavailable(reason)
   defp normalize_hibernate(other), do: unavailable({:invalid_hibernate_result, other})
 
-  defp normalize_call({:ok, %Agent{} = agent, directives}) do
+  defp normalize_call({:ok, %Agent{} = agent, directives}) when is_list(directives) do
     case Enum.find(directives, &match?(%Jido.Agent.Directive.Reply{}, &1)) do
-      %Jido.Agent.Directive.Reply{signal: %{data: data}} -> {:ok, data}
-      nil -> {:ok, agent}
+      %Jido.Agent.Directive.Reply{signal: %{data: data}}
+      when is_map(data) and not is_struct(data) ->
+        {:ok, data}
+
+      %Jido.Agent.Directive.Reply{} ->
+        unavailable(:invalid_call_reply)
+
+      nil ->
+        call_state(agent)
     end
   end
 
-  defp normalize_call(result), do: result
+  defp normalize_call({:error, _reason} = error), do: normalize_runtime_result(error)
+  defp normalize_call(_result), do: unavailable(:invalid_call_result)
+
+  defp call_state(%Agent{state: %{data: data}})
+       when is_map(data) and not is_struct(data),
+       do: {:ok, data}
+
+  defp call_state(_agent), do: unavailable(:invalid_call_state)
+
+  defp normalize_chat_call({:ok, %Agent{} = agent, directives}) when is_list(directives),
+    do: {:ok, agent, directives}
+
+  defp normalize_chat_call({:error, _reason} = error), do: normalize_runtime_result(error)
+  defp normalize_chat_call(_result), do: unavailable(:invalid_chat_call_result)
+
+  defp normalize_runtime_result(:ok), do: :ok
+
+  defp normalize_runtime_result({:error, {:indeterminate, _operation}} = error),
+    do: error
+
+  defp normalize_runtime_result({:error, {:runtime_unavailable, _reason}} = error),
+    do: error
+
+  defp normalize_runtime_result({:error, reason}), do: unavailable(reason)
+  defp normalize_runtime_result(_result), do: unavailable(:invalid_runtime_result)
 
   defp dispatch_call(ref, signal, config) do
     config
     |> runtime_result(
       fn timeout ->
-        config.jido.call(
+        jido_operation(config, :call, [
           ref,
           signal,
           Keyword.put(config.call_opts, :timeout, bounded_timeout(timeout))
-        )
+        ])
       end,
       {:indeterminate, :call_timeout}
     )
@@ -525,10 +655,10 @@ defmodule Jidoka.Runtime do
 
       {:ok, _pid} ->
         case runtime_result(config, fn timeout ->
-               config.jido.agent(ref, bounded_timeout(timeout))
+               jido_operation(config, :agent, [ref, bounded_timeout(timeout)])
              end) do
           %Agent{} = live -> matching_definition(live, agent)
-          {:error, reason} -> {:error, reason}
+          {:error, reason} -> unavailable(reason)
           other -> unavailable({:invalid_live_agent, other})
         end
     end
@@ -631,7 +761,7 @@ defmodule Jidoka.Runtime do
   end
 
   defp live_agents(config) do
-    case runtime_value(config, fn _timeout -> config.jido.list_agents() end) do
+    case runtime_value(config, fn _timeout -> jido_operation(config, :list_agents, []) end) do
       agents when is_list(agents) -> {:ok, agents}
       {:error, reason} -> unavailable(reason)
       other -> unavailable({:invalid_agent_list, other})
@@ -639,14 +769,29 @@ defmodule Jidoka.Runtime do
   end
 
   defp agent_ref(id, config) do
-    case config.jido.agent_ref(id) do
+    case jido_operation(config, :agent_ref, [id]) do
+      {:ok, ref} -> {:ok, ref}
+      {:error, reason} -> unavailable(reason)
+    end
+  end
+
+  defp chat_room_ref(id, config) do
+    case jido_operation(config, :agent_ref, [id, [partition: @chat_partition]]) do
       {:ok, ref} -> {:ok, ref}
       {:error, reason} -> unavailable(reason)
     end
   end
 
   defp resolve(ref, config) do
-    runtime_value(config, fn _timeout -> config.jido.resolve_agent(ref) end)
+    runtime_value(config, fn _timeout -> jido_operation(config, :resolve_agent, [ref]) end)
+  end
+
+  defp jido_operation(%{jido: jido}, operation, args) do
+    if function_exported?(jido, operation, length(args)) do
+      apply(jido, operation, args)
+    else
+      apply(Jido, operation, [jido | args])
+    end
   end
 
   defp enabled_for_call(%AgentInput{enabled: true}), do: :ok
@@ -695,7 +840,7 @@ defmodule Jidoka.Runtime do
       end
     end
   rescue
-    exception -> unavailable(exception)
+    _exception -> unavailable(:runtime_exception)
   catch
     :exit, reason -> unavailable(reason)
     kind, reason -> unavailable({kind, reason})
@@ -704,7 +849,7 @@ defmodule Jidoka.Runtime do
   defp invoke_runtime(operation, timeout, timeout_reason) do
     operation.(timeout)
   rescue
-    exception -> unavailable(exception)
+    _exception -> unavailable(:runtime_exception)
   catch
     :exit, reason -> runtime_exit(reason, timeout_reason)
     kind, reason -> unavailable({kind, reason})
@@ -749,6 +894,27 @@ defmodule Jidoka.Runtime do
   end
 
   defp unavailable(reason), do: {:error, runtime_unavailable(reason)}
-  defp runtime_unavailable({:runtime_unavailable, _reason} = reason), do: reason
-  defp runtime_unavailable(reason), do: {:runtime_unavailable, reason}
+
+  defp runtime_unavailable({:runtime_unavailable, reason}),
+    do: {:runtime_unavailable, public_runtime_reason(reason)}
+
+  defp runtime_unavailable(reason),
+    do: {:runtime_unavailable, public_runtime_reason(reason)}
+
+  defp public_runtime_reason(value)
+       when is_atom(value) or is_binary(value) or is_number(value) or is_boolean(value) or
+              is_nil(value),
+       do: value
+
+  defp public_runtime_reason(value) when is_tuple(value) do
+    value
+    |> Tuple.to_list()
+    |> Enum.map(&public_runtime_reason/1)
+    |> List.to_tuple()
+  end
+
+  defp public_runtime_reason(value) when is_list(value),
+    do: Enum.map(value, &public_runtime_reason/1)
+
+  defp public_runtime_reason(_value), do: :runtime_failure
 end

@@ -142,13 +142,14 @@ defmodule Jidoka do
   @spec status(keyword()) :: map() | {:error, term()}
   defdelegate status(opts \\ []), to: Jidoka.Runtime
 
-  @doc "Sends one Signal to an enabled Agent in the Agent pool."
+  @doc "Sends one Signal and returns Reply data or committed Agent state as a map."
   @spec call(String.t(), String.t(), map(), keyword()) ::
-          term() | {:error, term()}
+          {:ok, Jidoka.Agents.call_result()} | {:error, term()}
   defdelegate call(identity, signal_type, input, opts \\ []), to: Jidoka.Agents
 
-  @doc "Sends one complete Signal envelope to an enabled Agent."
-  @spec deliver(String.t(), Jido.Signal.t(), keyword()) :: term() | {:error, term()}
+  @doc "Sends one complete Signal and returns Reply data or committed Agent state as a map."
+  @spec deliver(String.t(), Jido.Signal.t(), keyword()) ::
+          {:ok, Jidoka.Agents.call_result()} | {:error, term()}
   defdelegate deliver(identity, signal, opts \\ []), to: Jidoka.Agents
 
   @doc "Stores one complete Signal in an Agent Inbox."

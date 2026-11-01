@@ -9,8 +9,15 @@ defmodule JidokaTest.ScriptedJido do
       else: nil
   end
 
-  def agent_ref(id),
-    do: result(:agent_ref, [id], Ref.new(namespace: "jidoka/test/scripted", id: id))
+  def agent_ref(id), do: agent_ref(id, [])
+
+  def agent_ref(id, opts) do
+    result(
+      :agent_ref,
+      [id, opts],
+      Ref.new(namespace: "jidoka/test/scripted", partition: opts[:partition], id: id)
+    )
+  end
 
   def resolve_agent(ref), do: result(:resolve, [ref], {:error, :not_found})
   def agent(ref, timeout), do: result(:agent, [ref, timeout], {:error, :not_found})

@@ -112,6 +112,13 @@ stored intent. `thaw_agent/2` starts a hibernated Agent and waits for readiness.
 A call also thaws a hibernated Agent. Hibernation does not add an Agent event or
 change an Agent version. Normal eager or lazy activation applies during
 reconciliation. Disable is separate. It removes the Agent from the live pool.
+
+`Jidoka.call/4` and `Jidoka.deliver/3` have one transport-neutral success
+contract: `{:ok, map}`. The map is Reply Signal data when the Agent emits a
+`Jido.Agent.Directive.Reply`. Otherwise, it is the committed Agent data state.
+These functions do not return the internal `Jido.Agent` struct. Clients that
+used that struct must read the returned state map instead.
+
 The durable Agent ID is also the ID in its stable `Jido.Agent.Ref`.
 Hibernate and Thaw can replace the local process but cannot replace this ID.
 Jido Scheduler owns schedule definitions, cron rules, generations, and
@@ -189,6 +196,11 @@ projection. Jido owns the Agent pool, unique process registration, and committed
 runtime checkpoints. Jidoka does not read or write checkpoint bytes. Runtime
 Signals, Hibernate, Thaw, and checkpoints do not enter the Agent event stream.
 Calls do not change the stored initial state.
+
+Chat rooms use the same Jido instance in the dedicated `"chat"` partition.
+They are transient and do not use durable Agent checkpoints. Durable Agent
+reconciliation uses only the default partition, so it cannot stop or count a
+Chat room. A room ID can equal a durable Agent ID without an identity conflict.
 
 ### Version names
 

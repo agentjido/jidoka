@@ -18,6 +18,7 @@ defmodule Jidoka.Agents do
   alias Jidoka.Runtime
 
   @type agent_status :: :saved | :pending | :dormant | :hibernated | :running | :unavailable
+  @type call_result :: map()
   @type stored_view :: %{
           required(:document) => map(),
           required(:stream_version) => pos_integer(),
@@ -355,8 +356,9 @@ defmodule Jidoka.Agents do
 
   def get(_id, _opts), do: {:error, :agent_not_found}
 
-  @doc "Resolves one route, normalizes its input, and sends a trusted Signal to Runtime."
-  @spec call(String.t(), String.t(), map(), keyword()) :: term() | {:error, term()}
+  @doc "Sends one trusted Signal and returns its Reply data or committed Agent state."
+  @spec call(String.t(), String.t(), map(), keyword()) ::
+          {:ok, call_result()} | {:error, term()}
   def call(id, signal_type, input, opts \\ [])
 
   def call(id, signal_type, input, opts)
@@ -378,8 +380,9 @@ defmodule Jidoka.Agents do
   def call(_id, _signal_type, _input, _opts),
     do: invalid("Agent call requires string identity, string signal type, and map input")
 
-  @doc "Sends one complete Signal envelope to an enabled Agent."
-  @spec deliver(String.t(), Signal.t(), keyword()) :: term() | {:error, term()}
+  @doc "Sends one complete Signal and returns its Reply data or committed Agent state."
+  @spec deliver(String.t(), Signal.t(), keyword()) ::
+          {:ok, call_result()} | {:error, term()}
   def deliver(id, signal, opts \\ [])
 
   def deliver(id, %Signal{} = signal, opts) when is_binary(id) and is_list(opts) do

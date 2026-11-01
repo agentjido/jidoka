@@ -77,13 +77,13 @@ defmodule Jidoka.RuntimeTest do
     assert :ok = Runtime.reconcile([counter])
     assert %{lifecycle: :dormant} = Runtime.observe(counter, [])
 
-    assert {:ok, %Jido.Agent{state: %{data: %{"count" => 6}}}} =
+    assert {:ok, %{"count" => 6}} =
              Runtime.call(counter, counter_signal(), [])
 
     assert :ok = Runtime.hibernate(counter, [])
     assert %{lifecycle: :hibernated, running: false} = Runtime.observe(counter, [])
 
-    assert {:ok, %Jido.Agent{state: %{data: %{"count" => 8}}}} =
+    assert {:ok, %{"count" => 8}} =
              Runtime.call(counter, counter_signal(), [])
   end
 
@@ -126,7 +126,7 @@ defmodule Jidoka.RuntimeTest do
     source = agent("counter", kind: :counter, activation: :lazy)
     preserved = agent("counter", kind: :counter, activation: :lazy, description: "Preserved")
 
-    assert {:ok, %Jido.Agent{state: %{data: %{"count" => 2}}}} =
+    assert {:ok, %{"count" => 2}} =
              Runtime.call(source, counter_signal(), [])
 
     assert :ok = Runtime.hibernate(source, [])

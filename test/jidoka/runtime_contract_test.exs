@@ -56,7 +56,11 @@ defmodule Jidoka.RuntimeContractTest do
 
     ScriptedJido.put(%{agent: {:error, :offline}})
 
-    assert %{lifecycle: :unavailable, running: false, error: :offline} =
+    assert %{
+             lifecycle: :unavailable,
+             running: false,
+             error: {:runtime_unavailable, :offline}
+           } =
              Runtime.observe(enabled, jido: ScriptedJido)
 
     ScriptedJido.put(%{agent: :invalid})
@@ -69,7 +73,7 @@ defmodule Jidoka.RuntimeContractTest do
     assert %{lifecycle: :unavailable, error: {:runtime_unavailable, :registry_failed}} =
              Runtime.observe(enabled, jido: ScriptedJido)
 
-    assert %{lifecycle: :unavailable, error: :registry_failed} =
+    assert %{lifecycle: :unavailable, error: {:runtime_unavailable, :registry_failed}} =
              Runtime.observe(disabled, jido: ScriptedJido)
 
     ScriptedJido.put(%{agent_ref: {:error, :bad_ref}})
@@ -85,7 +89,9 @@ defmodule Jidoka.RuntimeContractTest do
     ScriptedJido.put(%{resolve: {:ok, self()}, agent: live})
 
     ScriptedJido.put(%{call: {:ok, live, []}})
-    assert {:ok, ^live} = Runtime.dispatch(agent, signal, jido: ScriptedJido)
+
+    assert {:ok, %{"greetings" => 0}} =
+             Runtime.dispatch(agent, signal, jido: ScriptedJido)
 
     reply_signal = Signal.new!("agent.reply", %{"answer" => 42}, source: "/test")
     reply = %Jido.Agent.Directive.Reply{signal: reply_signal}
@@ -94,7 +100,11 @@ defmodule Jidoka.RuntimeContractTest do
     assert {:ok, %{"answer" => 42}} = Runtime.dispatch(agent, signal, jido: ScriptedJido)
 
     ScriptedJido.put(%{call: {:error, :call_failed}})
-    assert {:error, :call_failed} = Runtime.dispatch(agent, signal, jido: ScriptedJido)
+
+    assert_runtime_error(
+      Runtime.dispatch(agent, signal, jido: ScriptedJido),
+      :call_failed
+    )
 
     assert_runtime_error(Runtime.call(agent, :invalid, jido: ScriptedJido), :invalid_signal)
 
@@ -222,7 +232,11 @@ defmodule Jidoka.RuntimeContractTest do
     assert_runtime_error(Runtime.hibernate(agent, jido: ScriptedJido), :registry_failed)
 
     ScriptedJido.put(%{resolve: {:ok, self()}, agent: {:error, :agent_failed}})
-    assert {:error, :agent_failed} = Runtime.dispatch(agent, signal, jido: ScriptedJido)
+
+    assert_runtime_error(
+      Runtime.dispatch(agent, signal, jido: ScriptedJido),
+      :agent_failed
+    )
 
     ScriptedJido.put(%{agent: :invalid})
 

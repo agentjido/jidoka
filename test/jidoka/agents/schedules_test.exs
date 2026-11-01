@@ -40,7 +40,7 @@ defmodule Jidoka.Agents.SchedulesTest do
 
     assert {:ok, _agent} = Agents.create_and_enable(document)
 
-    assert {:ok, %Jido.Agent{state: %{data: %{"count" => 6}}}} =
+    assert {:ok, %{"count" => 6}} =
              Agents.call(id, "counter.increment", %{})
 
     assert {:ok, _agent} = arm_schedule(id, 1, 3)

@@ -1341,26 +1341,12 @@ defmodule JidokaWeb.AgentWorkbenchLive do
 
   defp encode_json(value), do: Jason.encode!(value, pretty: true)
 
-  defp result_text(%Jido.Agent{state: %{session: session}} = agent) when not is_nil(session) do
-    with {:ok, session} <- Jido.Session.decode(session),
-         {:ok, messages} <- Jido.AI.Thread.Projection.messages(session),
-         message when not is_nil(message) <-
-           Enum.find(Enum.reverse(messages), &(message_role(&1) in [:assistant, "assistant"])),
-         content when is_binary(content) <- message_text(message) do
-      content
-    else
-      _other -> fenced_code(inspect(agent.state, pretty: true, limit: 40), "elixir")
-    end
-  end
-
-  defp result_text(%Jido.Agent{state: %{data: state}}) when is_map(state) do
-    state["last_response"] || state["answer"] ||
-      fenced_code(inspect(state, pretty: true, limit: 40), "elixir")
-  end
-
   defp result_text(response) when is_binary(response), do: response
 
   defp result_text(%{output: output}) when is_binary(output), do: output
+
+  defp result_text(%{"last_response" => response}) when is_binary(response), do: response
+  defp result_text(%{"answer" => answer}) when is_binary(answer), do: answer
 
   defp result_text(response) when is_map(response) do
     case Jason.encode(response, pretty: true) do
@@ -1371,28 +1357,6 @@ defmodule JidokaWeb.AgentWorkbenchLive do
 
   defp result_text(response),
     do: fenced_code(inspect(response, pretty: true, limit: 40), "elixir")
-
-  defp message_role(message), do: Map.get(message, :role, Map.get(message, "role"))
-
-  defp message_text(message) do
-    message
-    |> Map.get(:content, Map.get(message, "content"))
-    |> content_text()
-  end
-
-  defp content_text(content) when is_binary(content), do: content
-
-  defp content_text(content) when is_list(content) do
-    content
-    |> Enum.map(fn
-      %{text: text} when is_binary(text) -> text
-      %{"text" => text} when is_binary(text) -> text
-      _part -> ""
-    end)
-    |> Enum.join()
-  end
-
-  defp content_text(_content), do: nil
 
   defp fenced_code(code, language), do: "````#{language}\n#{code}\n````"
 

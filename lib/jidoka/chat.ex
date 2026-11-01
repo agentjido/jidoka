@@ -1,6 +1,6 @@
 defmodule Jidoka.Chat do
   use Boundary,
-    deps: [Jidoka.{Agents, Jido, Repo, Sessions, Storage}]
+    deps: [Jidoka.{Agents, Jido, Repo, Runtime, Sessions, Storage}]
 
   @moduledoc """
   Owns Jidoka rooms while delegating room behavior and message values to Jido Chat.
@@ -12,6 +12,7 @@ defmodule Jidoka.Chat do
   alias Jido.Chat.Actor
   alias Jido.Chat.Runtime.Signal.Room.{Join, Message, Post}
   alias Jidoka.Chat.{AgentBinding, Storage, Store}
+  alias Jidoka.Runtime
 
   @human_member "human"
   @storage_resource Jidoka.Chat.Domain
@@ -33,7 +34,7 @@ defmodule Jidoka.Chat do
          jido = runtime(opts),
          room = room_value(owner_id, attrs),
          {:ok, {room, bindings, members}} <- persist_room(room, agents, jido),
-         {:ok, _server} <- ensure_room_started(room.id, members, jido) do
+         :ok <- ensure_room_started(room.id, members, jido) do
       {:ok, room_view(room, bindings)}
     end
   end
@@ -83,7 +84,7 @@ defmodule Jidoka.Chat do
          post = origin_post(post, Actor.new(%{id: owner_id, kind: :human})),
          {:ok, mentions} <- mention_refs(bindings, Keyword.get(opts, :mentions, [])),
          members = [@human_member | Enum.map(bindings, &participant_ref!/1)],
-         {:ok, _server} <- ensure_room_started(room.id, members, runtime(opts)),
+         :ok <- ensure_room_started(room.id, members, runtime(opts)),
          {:ok, message} <- post_to_room(room.id, @human_member, post, mentions, runtime(opts)),
          {:ok, replies} <- run_agents(room, bindings, message, mentions, opts) do
       {:ok, %{message: message, replies: replies}}
@@ -101,7 +102,7 @@ defmodule Jidoka.Chat do
          {:ok, bindings} <- Store.list_bindings(room.id),
          %AgentBinding{} = binding <- Enum.find(bindings, &(&1.agent_id == agent_id)),
          members = [@human_member | Enum.map(bindings, &participant_ref!/1)],
-         {:ok, _server} <- ensure_room_started(room.id, members, runtime(opts)) do
+         :ok <- ensure_room_started(room.id, members, runtime(opts)) do
       run_agent(room, binding, prompt, nil, opts)
     else
       false -> {:error, :invalid_chat_options}
@@ -174,37 +175,18 @@ defmodule Jidoka.Chat do
   end
 
   defp ensure_room_started(room_id, members, jido) do
-    with {:ok, ref} <- Jido.agent_ref(jido, room_id),
-         {:ok, server} <- resolve_or_start_room(jido, ref),
-         :ok <- Jido.AgentServer.await_ready(server),
-         :ok <- join_members(jido, ref, members) do
-      {:ok, server}
-    end
-  catch
-    :exit, _reason -> {:error, :chat_runtime_unavailable}
+    with :ok <- Runtime.ensure_chat_room(room_id, Jidoka.Chat.LocalRoom, jido: jido),
+         do: join_members(jido, room_id, members)
   end
 
-  defp resolve_or_start_room(jido, ref) do
-    case Jido.resolve_agent(jido, ref) do
-      {:ok, server} ->
-        {:ok, server}
-
-      {:error, :not_found} ->
-        Jido.start_agent_ref(jido, ref, Jidoka.Chat.LocalRoom,
-          persistence: false,
-          idle_policy: :stop
-        )
-
-      {:error, _reason} = error ->
-        error
-    end
-  end
-
-  defp join_members(jido, room_ref, members) do
+  defp join_members(jido, room_id, members) do
     Enum.reduce_while(members, :ok, fn member, :ok ->
       signal = Join.new!(%{"member" => member})
 
-      case Jido.call(jido, room_ref, signal, context: %{actor: @human_member}) do
+      case Runtime.call_chat_room(room_id, signal,
+             jido: jido,
+             context: %{actor: @human_member}
+           ) do
         {:ok, _agent, _directives} -> {:cont, :ok}
         {:error, reason} -> {:halt, {:error, reason}}
         other -> {:halt, {:error, {:invalid_room_join, other}}}
@@ -213,14 +195,13 @@ defmodule Jidoka.Chat do
   end
 
   defp post_to_room(room_id, actor, post, mentions, jido) do
-    with {:ok, room_ref} <- Jido.agent_ref(jido, room_id),
-         signal <-
+    with signal <-
            Post.new!(
              %{"post" => Jido.Chat.Post.to_map(post), "mentions" => mentions},
              id: Jido.Signal.ID.generate!()
            ),
          {:ok, agent, _directives} <-
-           Jido.call(jido, room_ref, signal, context: %{actor: actor}),
+           Runtime.call_chat_room(room_id, signal, jido: jido, context: %{actor: actor}),
          %Jido.Signal{} = fact <- Enum.find(agent.state.room.messages, &(&1.id == signal.id)),
          {:ok, data} <- Message.validate_data(fact.data),
          message = Jido.Chat.Message.from_map(data["message"]),

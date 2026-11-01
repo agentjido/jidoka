@@ -31,7 +31,7 @@ defmodule Jidoka.Agents.RuntimeBoundaryTest do
 
     ScriptedJido.put(%{call: {:ok, live, []}})
 
-    assert {:ok, %Jido.Agent{id: ^id}} =
+    assert {:ok, %{"greetings" => 0}} =
              Agents.call(id, "agent.greet", %{"message" => "Hello"}, jido: ScriptedJido)
   end
 
@@ -60,7 +60,7 @@ defmodule Jidoka.Agents.RuntimeBoundaryTest do
       end
     })
 
-    assert {:ok, %Jido.Agent{id: ^id}} =
+    assert {:ok, %{"greetings" => 0}} =
              Agents.deliver(id, signal, jido: ScriptedJido)
 
     assert_receive {:delivered, delivered}
@@ -99,15 +99,17 @@ defmodule Jidoka.Agents.RuntimeBoundaryTest do
     assert {:ok, _agent} = Agents.create_and_enable(document, jido: ScriptedJido)
 
     parent = self()
+    reply_signal = Signal.new!("jido.ai.response", %{"output" => "ok"}, source: "/test")
+    reply = %Jido.Agent.Directive.Reply{signal: reply_signal}
 
     ScriptedJido.put(%{
       call: fn _ref, _signal, opts ->
         send(parent, {:call_context, opts[:context]})
-        {:ok, live, []}
+        {:ok, live, [reply]}
       end
     })
 
-    assert {:ok, %Jido.Agent{id: ^id}} =
+    assert {:ok, %{"output" => "ok"}} =
              Agents.call(
                id,
                "jido.ai.request",
@@ -202,7 +204,7 @@ defmodule Jidoka.Agents.RuntimeBoundaryTest do
 
     ScriptedJido.put(%{agent: {:error, :offline}})
     assert {:ok, unavailable} = Agents.get(id, jido: ScriptedJido)
-    assert unavailable.runtime.error == %{"code" => "offline"}
+    assert unavailable.runtime.error == %{"code" => "runtime_unavailable"}
   end
 
   defp configure_live(id, live) do

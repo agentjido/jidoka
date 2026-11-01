@@ -19,6 +19,13 @@ defmodule Jidoka.ApplicationTest do
     assert Enum.at(children, 2) == Jidoka.Storage.repo()
 
     jido_index = Enum.find_index(children, &(&1 == Jidoka.Jido))
+
+    runtime_tasks_index =
+      Enum.find_index(
+        children,
+        &match?({Task.Supervisor, [name: Jidoka.RuntimeTaskSupervisor]}, &1)
+      )
+
     guide_index = Enum.find_index(children, &(&1 == Jidoka.Onboarding.GuideSession))
 
     schedule_tasks_index =
@@ -28,7 +35,8 @@ defmodule Jidoka.ApplicationTest do
       )
 
     coordinator_index = Enum.find_index(children, &(&1 == Jidoka.Agents.ScheduleCoordinator))
-    assert guide_index == jido_index + 1
+    assert runtime_tasks_index == jido_index + 1
+    assert guide_index == runtime_tasks_index + 1
     assert schedule_tasks_index == guide_index + 1
     assert coordinator_index == schedule_tasks_index + 1
     assert coordinator_index < startup_index

@@ -216,7 +216,7 @@ defmodule Jidoka.AgentsTest do
 
     assert {:ok, %{stored: %{stream_version: 2}}} = Agents.create_and_enable(original, opts)
 
-    assert {:ok, %Jido.Agent{state: %{data: %{"count" => 6}}}} =
+    assert {:ok, %{"count" => 6}} =
              Agents.call(id, "counter.increment", %{}, opts)
 
     assert {:ok, %{stored: %{stream_version: 3}}} = Agents.disable(id, opts)
@@ -282,7 +282,7 @@ defmodule Jidoka.AgentsTest do
 
     assert {:ok, %{stored: %{stream_version: 6}}} = Agents.enable(id, opts)
 
-    assert {:ok, %Jido.Agent{state: %{data: %{"count" => 22}}}} =
+    assert {:ok, %{"count" => 22}} =
              Agents.call(id, "counter.increment", %{}, opts)
 
     assert {:ok, ref} = Jidoka.Jido.agent_ref(id)
@@ -298,7 +298,7 @@ defmodule Jidoka.AgentsTest do
 
     assert {:ok, _agent} = Agents.create_and_enable(original, opts)
 
-    assert {:ok, %Jido.Agent{state: %{data: %{"count" => 6}}}} =
+    assert {:ok, %{"count" => 6}} =
              Agents.call(id, "counter.increment", %{}, opts)
 
     assert {:ok, %{stored: %{stream_version: 3}}} = Agents.disable(id, opts)
@@ -353,7 +353,7 @@ defmodule Jidoka.AgentsTest do
 
     assert {:ok, %{stored: %{stream_version: 7}}} = Agents.enable(id, opts)
 
-    assert {:ok, %Jido.Agent{state: %{data: %{"count" => 6}}}} =
+    assert {:ok, %{"count" => 6}} =
              Agents.call(id, "counter.increment", %{}, opts)
   end
 
@@ -380,12 +380,12 @@ defmodule Jidoka.AgentsTest do
 
     assert {:ok, _agent} = Agents.create_and_enable(original, opts)
 
-    assert {:ok, %Jido.Agent{}} =
+    assert {:ok, %{"count" => 6}} =
              Agents.call(id, "counter.increment", %{}, opts)
 
     assert {:ok, %{stored: %{stream_version: 3}}} = Agents.disable(id, opts)
 
-    assert {:error, {:runtime_unavailable, %Jido.Agent.Error{}}} =
+    assert {:error, {:runtime_unavailable, :runtime_failure}} =
              Agents.revise(
                id,
                candidate,
@@ -551,7 +551,7 @@ defmodule Jidoka.AgentsTest do
 
     assert {:ok, %{status: :dormant}} = Agents.create_and_enable(document, opts)
 
-    assert {:ok, %Jido.Agent{state: %{data: %{"count" => 6}}}} =
+    assert {:ok, %{"count" => 6}} =
              Agents.call(id, "counter.increment", %{}, opts)
 
     assert {:ok,
@@ -568,7 +568,7 @@ defmodule Jidoka.AgentsTest do
             }} =
              Agents.enable(id, opts)
 
-    assert {:ok, %Jido.Agent{state: %{data: %{"count" => 8}}}} =
+    assert {:ok, %{"count" => 8}} =
              Agents.call(id, "counter.increment", %{}, opts)
 
     assert Enum.map(AshData.events(), & &1.event_type) == [
@@ -845,7 +845,7 @@ defmodule Jidoka.AgentsTest do
 
     {_pool, opts} = start_runtime("pending-call")
 
-    assert {:ok, %Jido.Agent{state: %{data: %{"greetings" => 1}}}} =
+    assert {:ok, %{"greetings" => 1}} =
              Agents.call(id, "agent.greet", %{"message" => "Hello"}, opts)
 
     assert %{"agents" => 1} = Runtime.status(opts)
@@ -875,7 +875,7 @@ defmodule Jidoka.AgentsTest do
 
     assert {:ok, %{status: :dormant}} = Agents.create_and_enable(document, opts)
 
-    assert {:ok, %Jido.Agent{state: %{data: %{"count" => 6}}}} =
+    assert {:ok, %{"count" => 6}} =
              Agents.call("counter", "counter.increment", %{}, opts)
 
     assert {:ok, %{runtime: %{state: %{"count" => 6}}}} = Agents.get("counter", opts)
@@ -886,7 +886,7 @@ defmodule Jidoka.AgentsTest do
     assert :ok = Agents.reconcile(opts)
     assert {:ok, %{status: :hibernated}} = Agents.get("counter", opts)
 
-    assert {:ok, %Jido.Agent{state: %{data: %{"count" => 8}}}} =
+    assert {:ok, %{"count" => 8}} =
              Agents.call("counter", "counter.increment", %{}, opts)
 
     assert {:ok, %{runtime: %{state: %{"count" => 8}}}} = Agents.get("counter", opts)

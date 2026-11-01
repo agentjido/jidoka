@@ -277,7 +277,7 @@ defmodule JidokaWeb.AgentWorkbenchLiveTest do
     assert {:ok, _agent} =
              Jidoka.create_and_enable_agent(AgentDocuments.greeter(id, "Lifecycle Agent"))
 
-    assert {:ok, %Jido.Agent{}} =
+    assert {:ok, %{"greetings" => 1}} =
              Jidoka.call(id, "agent.greet", %{"message" => "Start the Agent"})
 
     assert {:ok, before_events} = Jidoka.agent_event_history(id)
