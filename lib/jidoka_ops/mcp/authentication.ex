@@ -1,4 +1,4 @@
-defmodule JidokaMCP.Authentication do
+defmodule JidokaOps.MCP.Authentication do
   @moduledoc """
   Issues and verifies bearer tokens for the user-scoped MCP boundary.
 

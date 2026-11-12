@@ -282,6 +282,13 @@ migrations before application startup. The Desktop Repo uses one connection.
 See [the storage operations guide](docs/operations/storage.md) for fresh setup,
 reset, backup, restore, schema check, and audit steps.
 
+## Machine operation catalog
+
+`JidokaOps` owns the curated operation catalog for Jido Actions and MCP tools.
+Registration does not expose an operation. Each operation names its allowed
+principal kinds and surfaces. See the
+[JidokaOps architecture guide](docs/architecture/jidoka-ops.md).
+
 ## Jido AI compatibility
 
 The durable Jido contract also supports a neutral definition produced by

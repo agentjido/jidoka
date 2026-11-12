@@ -1,4 +1,4 @@
-defmodule JidokaMCP.Plug.BearerAuth do
+defmodule JidokaOps.MCP.Plug.BearerAuth do
   @moduledoc "Authenticates the bearer token for the MCP HTTP endpoint."
 
   @behaviour Plug
@@ -14,11 +14,11 @@ defmodule JidokaMCP.Plug.BearerAuth do
   @impl Plug
   def call(conn, _opts) do
     with {:ok, token} <- bearer_token(conn),
-         {:ok, %Scope{} = scope} <- JidokaMCP.authenticate(token) do
+         {:ok, %Scope{} = scope} <- JidokaOps.MCP.authenticate(token) do
       auth_info = %Arbor.MCP.Server.AuthInfo{
         subject: scope.user.id,
-        scopes: [JidokaMCP.token_scope()],
-        claims: %{"scope" => JidokaMCP.token_scope(), "sub" => scope.user.id}
+        scopes: [JidokaOps.MCP.token_scope()],
+        claims: %{"scope" => JidokaOps.MCP.token_scope(), "sub" => scope.user.id}
       }
 
       conn

@@ -1,4 +1,4 @@
-defmodule JidokaMCP.Catalog do
+defmodule JidokaOps.MCP.ConnectCatalog do
   @moduledoc false
 
   alias Jido.Connect.Catalog, as: ConnectCatalog

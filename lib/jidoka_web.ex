@@ -1,6 +1,6 @@
 defmodule JidokaWeb do
   use Boundary,
-    deps: [Jidoka, JidokaMCP],
+    deps: [Jidoka, JidokaOps],
     exports: [Endpoint]
 
   @moduledoc """

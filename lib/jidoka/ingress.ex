@@ -55,6 +55,14 @@ defmodule Jidoka.Ingress do
 
   def list(_agent_id, _opts), do: {:error, :inbox_not_found}
 
+  @doc "Claims the next available item for one Agent Inbox."
+  @spec claim(String.t()) :: {:ok, map() | :busy | :empty} | {:error, term()}
+  def claim(agent_id) when is_binary(agent_id) do
+    with :ok <- agent_exists(agent_id), do: Store.claim_next(agent_id)
+  end
+
+  def claim(_agent_id), do: {:error, :inbox_not_found}
+
   @doc "Returns one Inbox item with its complete Signal envelope."
   @spec get_item(String.t()) :: {:ok, map()} | {:error, term()}
   defdelegate get_item(item_id), to: Store

@@ -1,4 +1,4 @@
-defmodule JidokaMCP.Handler do
+defmodule JidokaOps.MCP.Handler do
   @moduledoc false
 
   use Arbor.MCP.Server.Handler
@@ -18,7 +18,7 @@ defmodule JidokaMCP.Handler do
   @impl Arbor.MCP.Server.Handler
   def handle_list_tools(_cursor, state) do
     with_scope(state, fn scope ->
-      case JidokaMCP.list_tools(scope) do
+      case JidokaOps.MCP.list_tools(scope) do
         {:ok, tools} -> {:ok, tools, nil, state}
         {:error, error} -> {:error, error.message, state}
       end
@@ -28,7 +28,7 @@ defmodule JidokaMCP.Handler do
   @impl Arbor.MCP.Server.Handler
   def handle_call_tool(name, arguments, state) do
     with_scope(state, fn scope ->
-      JidokaMCP.call_tool(scope, name, arguments)
+      JidokaOps.MCP.call_tool(scope, name, arguments)
       |> reply(state)
     end)
   end

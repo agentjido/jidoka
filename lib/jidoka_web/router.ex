@@ -33,7 +33,7 @@ defmodule JidokaWeb.Router do
   end
 
   pipeline :mcp_api do
-    plug JidokaMCP.Plug.BearerAuth
+    plug JidokaOps.MCP.Plug.BearerAuth
   end
 
   scope "/", JidokaWeb do
@@ -93,9 +93,9 @@ defmodule JidokaWeb.Router do
     pipe_through [:api, :mcp_api]
 
     forward "/mcp", Arbor.MCP.HttpPlug,
-      runtime: JidokaMCP.Runtime,
-      handler_opts: {JidokaMCP.Handler, :request_options, []},
-      principal_id: {JidokaMCP.Handler, :principal_id, []},
+      runtime: JidokaOps.MCP.Runtime,
+      handler_opts: {JidokaOps.MCP.Handler, :request_options, []},
+      principal_id: {JidokaOps.MCP.Handler, :principal_id, []},
       protocol_mode: :prefer_modern,
       server_info: %{name: "jidoka", version: "0.1.0"},
       allowed_hosts: :any

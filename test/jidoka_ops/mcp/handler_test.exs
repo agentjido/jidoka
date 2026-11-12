@@ -1,9 +1,9 @@
-defmodule JidokaMCP.HandlerTest do
+defmodule JidokaOps.MCP.HandlerTest do
   use JidokaWeb.ConnCase, async: false
 
   alias Jidoka.Accounts.{Scope, User}
-  alias JidokaMCP, as: MCP
-  alias JidokaMCP.Handler, as: MCPHandler
+  alias JidokaOps.MCP
+  alias JidokaOps.MCP.Handler, as: MCPHandler
   alias Arbor.MCP.Server.{Context, RequestContext}
 
   @moduletag authenticated: false

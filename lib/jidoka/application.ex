@@ -1,7 +1,7 @@
 defmodule Jidoka.Application do
   use Boundary,
     top_level?: true,
-    deps: [Jidoka, JidokaMCP, JidokaWeb]
+    deps: [Jidoka, JidokaOps, JidokaWeb]
 
   # See https://elixir.hexdocs.pm/Application.html
   # for more information on OTP Applications
@@ -35,7 +35,7 @@ defmodule Jidoka.Application do
       Jidoka.Onboarding.GuideSession,
       {Task.Supervisor, name: Jidoka.Agents.ScheduleTaskSupervisor},
       Jidoka.Agents.ScheduleCoordinator,
-      JidokaMCP.Supervisor,
+      JidokaOps.MCP.Supervisor,
       {Jidoka.Startup, startup_options()},
       JidokaWeb.Endpoint
     ]

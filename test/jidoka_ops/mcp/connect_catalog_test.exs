@@ -1,7 +1,7 @@
-defmodule JidokaMCP.CatalogTest do
+defmodule JidokaOps.MCP.ConnectCatalogTest do
   use ExUnit.Case, async: true
 
-  alias JidokaMCP.Catalog
+  alias JidokaOps.MCP.ConnectCatalog, as: Catalog
 
   test "lists paged Jido Connect catalog summaries" do
     assert {:ok, %{"items" => [item], "limit" => 1, "offset" => 0, "total" => total}} =

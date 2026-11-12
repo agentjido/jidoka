@@ -13,7 +13,7 @@ defmodule Jidoka.ApplicationTest do
     refute Enum.any?(children, &match?({Task, _operation}, &1))
 
     assert Jidoka.Storage.repo() in children
-    assert JidokaMCP.Supervisor in children
+    assert JidokaOps.MCP.Supervisor in children
     assert Jidoka.Agents.ScheduleCoordinator in children
     assert Enum.at(children, 1) == Jidoka.Vault
     assert Enum.at(children, 2) == Jidoka.Storage.repo()
@@ -48,8 +48,8 @@ defmodule Jidoka.ApplicationTest do
     assert coordinator_index < startup_index
 
     assert {Startup, _startup_options} = Enum.at(children, startup_index)
-    assert is_pid(Process.whereis(JidokaMCP.Supervisor))
-    assert is_pid(Process.whereis(JidokaMCP.Runtime))
+    assert is_pid(Process.whereis(JidokaOps.MCP.Supervisor))
+    assert is_pid(Process.whereis(JidokaOps.MCP.Runtime))
   end
 
   test "forwards runtime configuration changes to the endpoint" do

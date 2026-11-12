@@ -1,8 +1,8 @@
-defmodule JidokaMCP.AuthenticationTest do
+defmodule JidokaOps.MCP.AuthenticationTest do
   use Jidoka.StorageCase, async: false
 
   alias Jidoka.Accounts.{Scope, User}
-  alias JidokaMCP, as: MCP
+  alias JidokaOps.MCP
 
   test "issues and authenticates a stored MCP token for the owner" do
     user = register_user()

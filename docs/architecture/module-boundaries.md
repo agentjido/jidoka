@@ -39,9 +39,15 @@ Workflow boundaries can compose public context APIs:
 - `Jidoka.Application` is a top-level composition boundary. It can start only
   exported OTP children and framework surfaces.
 
-`Jidoka`, `JidokaWeb`, and `JidokaMCP` are product surfaces. They can use public
-context roots and explicit public value types. `JidokaWeb` can use the exported
-MCP bearer-auth Plug because Phoenix requires that concrete module.
+`Jidoka`, `JidokaOps`, and `JidokaWeb` are product surfaces. They can use public
+context roots and explicit public value types. `JidokaOps` owns the curated
+machine-operation catalog and its MCP and Jido Action adapters. `JidokaWeb` can
+use the exported MCP bearer-auth Plug because Phoenix requires that concrete
+module.
+
+`JidokaOps` depends on `Jidoka`. `Jidoka` must not depend on `JidokaOps`.
+Connect an operation to the core capability library only through a later
+provider contract that keeps this dependency direction.
 
 ## Export rules
 
@@ -88,7 +94,7 @@ path.
 4. If a framework needs a concrete module, add a short comment at that export
    or at the call site.
 5. Add the new root and required public values to the `Jidoka` surface exports
-   only when Web, MCP, or another top-level surface needs them.
+   only when Web, JidokaOps, or another top-level surface needs them.
 6. Run `mix format`, `mix compile --force --warnings-as-errors`, and
    `mix precommit`.
 

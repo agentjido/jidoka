@@ -1,4 +1,4 @@
-defmodule JidokaMCP.Supervisor do
+defmodule JidokaOps.MCP.Supervisor do
   @moduledoc false
 
   use Supervisor
@@ -12,8 +12,8 @@ defmodule JidokaMCP.Supervisor do
   def init(_opts) do
     children = [
       {Arbor.MCP.Server.Runtime,
-       name: JidokaMCP.Runtime,
-       handler: JidokaMCP.Handler,
+       name: JidokaOps.MCP.Runtime,
+       handler: JidokaOps.MCP.Handler,
        handler_args: [],
        transport: :mounted_http,
        protocol_mode: :prefer_modern,

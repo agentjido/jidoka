@@ -130,6 +130,22 @@ makes the item available again.
 An Inbox Item that cannot be delivered after its attempt limit, or that has a
 permanent input error. A user can retry or discard it.
 
+## Machine Operations
+
+### Jidoka Operation
+
+A versioned operation that Jidoka can make available to an Agent or a machine
+client. The operation names its allowed principal kinds and surfaces. Its
+handler calls the public Jidoka context that owns the business rule.
+
+Registration does not expose an operation.
+
+### Operation Surface
+
+One adapter through which a Jidoka Operation is available. Current surfaces
+are `jido_action` and `mcp`. An operation must list each allowed surface. No
+surface is implied by registration.
+
 ## Agent Schedule
 
 ### Schedule
