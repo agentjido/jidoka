@@ -14,7 +14,11 @@ defmodule Jidoka.ApplicationTest do
 
     assert Jidoka.Storage.repo() in children
     assert JidokaOps.MCP.Supervisor in children
-    assert Jidoka.Agents.ScheduleCoordinator in children
+
+    assert {Jidoka.Agents.ScheduleCoordinator, schedule_options} =
+             Enum.find(children, &match?({Jidoka.Agents.ScheduleCoordinator, _opts}, &1))
+
+    assert is_function(schedule_options[:start_run], 2)
     assert Jidoka.Ingress.DeliveryCoordinator in children
     assert Jidoka.Sessions.RecoveryCoordinator in children
     assert Jidoka.Chat.RecoveryCoordinator in children
@@ -44,7 +48,8 @@ defmodule Jidoka.ApplicationTest do
         &match?({Task.Supervisor, [name: Jidoka.Agents.ScheduleTaskSupervisor]}, &1)
       )
 
-    coordinator_index = Enum.find_index(children, &(&1 == Jidoka.Agents.ScheduleCoordinator))
+    coordinator_index =
+      Enum.find_index(children, &match?({Jidoka.Agents.ScheduleCoordinator, _opts}, &1))
 
     ingress_tasks_index =
       Enum.find_index(

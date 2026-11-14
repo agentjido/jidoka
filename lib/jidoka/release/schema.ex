@@ -893,7 +893,7 @@ defmodule Jidoka.Release.Schema do
     },
     "jidoka_background_runs_workflow_kind" => %{
       table: "jidoka_background_runs",
-      tokens: ["workflow_kind", "agent_readiness", "agent_approval"]
+      tokens: ["workflow_kind", "agent_readiness", "agent_approval", "timer_delivery"]
     },
     "jidoka_run_approvals_state" => %{
       table: "jidoka_run_approvals",

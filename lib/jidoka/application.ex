@@ -34,7 +34,7 @@ defmodule Jidoka.Application do
       {Task.Supervisor, name: Jidoka.RuntimeTaskSupervisor},
       Jidoka.Onboarding.GuideSession,
       {Task.Supervisor, name: Jidoka.Agents.ScheduleTaskSupervisor},
-      Jidoka.Agents.ScheduleCoordinator,
+      {Jidoka.Agents.ScheduleCoordinator, start_run: &Jidoka.Runs.start_timer_delivery/2},
       {Task.Supervisor, name: Jidoka.Ingress.DeliveryTaskSupervisor},
       Jidoka.Ingress.DeliveryCoordinator,
       {Task.Supervisor, name: Jidoka.Sessions.RecoveryTaskSupervisor},

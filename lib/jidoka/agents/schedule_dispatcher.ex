@@ -1,12 +1,11 @@
 defmodule Jidoka.Agents.ScheduleDispatcher do
   @moduledoc """
-  Connects `Jido.Plugin.Timer` to Jidoka durable schedule storage and direct
-  Agent delivery.
+  Connects `Jido.Plugin.Timer` to Jidoka durable schedule storage and product
+  runs.
 
   Delivery is at least once. A lease retry uses the same logical occurrence ID,
-  so an Action that produces an external effect can use that ID as its
-  idempotency key. The schedule is acknowledged only after Agent delivery
-  succeeds.
+  so a repeated callback returns the same product run. The schedule is
+  acknowledged only after that run completes.
   """
 
   @behaviour Jido.Plugin.Timer.DeliveryAdapter
@@ -36,8 +35,10 @@ defmodule Jidoka.Agents.ScheduleDispatcher do
     with :ok <- Schedules.validate_lease(lease),
          :ok <- enabled(lease.agent_id),
          {:ok, signal, occurrence_id} <- occurrence_signal(lease),
-         result <- Agents.deliver(lease.agent_id, signal, delivery_options(opts)),
-         :ok <- delivered(result) do
+         {:ok, start_run} <- start_run(opts),
+         delivery = delivery(lease, signal, occurrence_id),
+         result <- start_run.(delivery, run_options(opts)),
+         :ok <- completed(result) do
       case Schedules.acknowledge(lease, occurrence_id, schedule_options(opts)) do
         :ok -> {:ok, :delivered}
         {:error, :stale_schedule_lease} -> {:ok, :stale}
@@ -112,8 +113,31 @@ defmodule Jidoka.Agents.ScheduleDispatcher do
     end
   end
 
-  defp delivered({:error, reason}), do: {:error, reason}
-  defp delivered(_result), do: :ok
+  defp start_run(opts) do
+    case Keyword.get(opts, :start_run) do
+      callback when is_function(callback, 2) -> {:ok, callback}
+      _other -> {:error, :timer_delivery_run_callback_required}
+    end
+  end
+
+  defp delivery(lease, signal, occurrence_id) do
+    %{
+      agent_id: lease.agent_id,
+      delivery_key: occurrence_id,
+      kind: lease.kind,
+      schedule_id: lease.id,
+      scheduled_at: lease.next_occurrence_at,
+      signal: signal
+    }
+  end
+
+  defp completed({:ok, %{state: :completed}}), do: :ok
+
+  defp completed({:ok, %{id: run_id, state: state}}),
+    do: {:error, {:timer_delivery_run_not_completed, run_id, state}}
+
+  defp completed({:error, reason}), do: {:error, reason}
+  defp completed(other), do: {:error, {:invalid_timer_delivery_run_result, other}}
 
   defp internal_occurrence_id(lease) do
     bytes =
@@ -126,8 +150,33 @@ defmodule Jidoka.Agents.ScheduleDispatcher do
     "jidoka_occ_" <> Base.url_encode64(:crypto.hash(:sha256, bytes), padding: false)
   end
 
-  defp delivery_options(opts),
-    do: Keyword.take(opts, [:jido, :timeout, :on_step, :context])
+  defp run_options(opts) do
+    []
+    |> put_option(:jido, opts)
+    |> put_operation_timeout(opts)
+    |> put_run_time(opts)
+  end
+
+  defp put_operation_timeout(target, opts) do
+    case Keyword.fetch(opts, :timeout) do
+      {:ok, timeout} -> Keyword.put(target, :operation_timeout, timeout)
+      :error -> target
+    end
+  end
+
+  defp put_run_time(target, opts) do
+    case Keyword.fetch(opts, :now) do
+      {:ok, %DateTime{} = now} -> Keyword.put(target, :now, DateTime.to_unix(now, :millisecond))
+      :error -> target
+    end
+  end
+
+  defp put_option(target, key, source) do
+    case Keyword.fetch(source, key) do
+      {:ok, value} -> Keyword.put(target, key, value)
+      :error -> target
+    end
+  end
 
   defp schedule_options(opts), do: Keyword.take(opts, [:now])
 end

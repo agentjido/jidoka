@@ -433,7 +433,8 @@ defmodule Jidoka.Storage.SchemaContractTest do
                [202_611_141_942_27],
                [202_611_141_945_29],
                [202_611_142_028_11],
-               [202_611_142_042_54]
+               [202_611_142_042_54],
+               [202_611_142_059_25]
              ]
            } =
              Ecto.Adapters.SQL.query!(
@@ -514,6 +515,16 @@ defmodule Jidoka.Storage.SchemaContractTest do
     assert schedule_sql =~ "delivery_status IN ('active', 'failed')"
     assert schedule_sql =~ "last_failure_code IS NOT NULL"
 
+    assert %{rows: [[background_run_sql]]} =
+             Ecto.Adapters.SQL.query!(
+               repo,
+               "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'jidoka_background_runs'",
+               []
+             )
+
+    assert background_run_sql =~ "jidoka_background_runs_workflow_kind"
+    assert background_run_sql =~ "timer_delivery"
+
     assert %{rows: trigger_rows} =
              Ecto.Adapters.SQL.query!(
                repo,
@@ -557,7 +568,8 @@ defmodule Jidoka.Storage.SchemaContractTest do
                [202_611_141_942_17],
                [202_611_141_945_18],
                [202_611_142_028_01],
-               [202_611_142_042_44]
+               [202_611_142_042_44],
+               [202_611_142_059_21]
              ]
            } =
              Ecto.Adapters.SQL.query!(

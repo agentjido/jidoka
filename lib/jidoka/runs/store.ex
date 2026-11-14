@@ -249,7 +249,7 @@ defmodule Jidoka.Runs.Store do
   def incomplete(_limit), do: {:error, :invalid_background_run_query}
 
   defp validate(agent_id, workflow_kind, input, idempotency_key)
-       when workflow_kind in [:agent_readiness, :agent_approval] do
+       when workflow_kind in [:agent_readiness, :agent_approval, :timer_delivery] do
     with :ok <- validate_common(agent_id, input, idempotency_key),
          do: validate_workflow_input(workflow_kind, input)
   end
@@ -287,6 +287,34 @@ defmodule Jidoka.Runs.Store do
        do: :ok,
        else: {:error, :invalid_background_run_approval}
   end
+
+  defp validate_workflow_input(:timer_delivery, input) do
+    expected_keys = ~w(delivery_key schedule_id scheduled_at signal timer_kind)
+
+    valid? =
+      Enum.sort(Map.keys(input)) == expected_keys and
+        valid_timer_identity?(input["delivery_key"]) and
+        valid_timer_identity?(input["schedule_id"]) and
+        input["timer_kind"] in ["cron", "once"] and
+        valid_scheduled_at?(input["scheduled_at"]) and
+        valid_timer_signal?(input["signal"])
+
+    if valid?, do: :ok, else: {:error, :invalid_timer_delivery}
+  end
+
+  defp valid_timer_identity?(value),
+    do: is_binary(value) and byte_size(value) in 1..249
+
+  defp valid_scheduled_at?(value) when is_binary(value) do
+    match?({:ok, %DateTime{}, 0}, DateTime.from_iso8601(value))
+  end
+
+  defp valid_scheduled_at?(_value), do: false
+
+  defp valid_timer_signal?(value) when is_map(value) and not is_struct(value),
+    do: match?({:ok, %Jido.Signal{}}, Jido.Signal.Codec.from_map(value))
+
+  defp valid_timer_signal?(_value), do: false
 
   defp canonical_map(value) do
     with {:ok, json} <- Jason.encode(value),

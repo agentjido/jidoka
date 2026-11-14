@@ -13,7 +13,15 @@ defmodule Jidoka.Runs do
   alias Jido.Durable
   alias Jido.Durable.Status
   alias Jidoka.Agents
-  alias Jidoka.Runs.{AgentApprovalFlow, AgentReadinessFlow, Approval, Run, Store}
+
+  alias Jidoka.Runs.{
+    AgentApprovalFlow,
+    AgentReadinessFlow,
+    Approval,
+    Run,
+    Store,
+    TimerDeliveryFlow
+  }
 
   @default_jido Jidoka.Jido
   @terminal_states [:completed, :failed, :uncertain]
@@ -50,6 +58,41 @@ defmodule Jidoka.Runs do
 
   def start(_agent_id, _workflow_kind, _input, _idempotency_key, _opts),
     do: {:error, :invalid_background_run}
+
+  @doc "Starts or returns the durable product run for one Timer delivery."
+  @spec start_timer_delivery(map(), keyword()) :: {:ok, Run.t()} | {:error, term()}
+  def start_timer_delivery(delivery, opts \\ [])
+
+  def start_timer_delivery(
+        %{
+          agent_id: agent_id,
+          delivery_key: delivery_key,
+          kind: kind,
+          schedule_id: schedule_id,
+          scheduled_at: %DateTime{} = scheduled_at,
+          signal: %Jido.Signal{} = signal
+        },
+        opts
+      )
+      when is_binary(agent_id) and is_binary(delivery_key) and kind in [:cron, :once] and
+             is_binary(schedule_id) and is_list(opts) do
+    input = %{
+      "delivery_key" => delivery_key,
+      "schedule_id" => schedule_id,
+      "scheduled_at" => DateTime.to_iso8601(scheduled_at),
+      "signal" => signal |> Jido.Signal.Codec.to_map() |> Map.put("id", delivery_key),
+      "timer_kind" => Atom.to_string(kind)
+    }
+
+    start(agent_id, :timer_delivery, input, timer_idempotency_key(delivery_key), opts)
+  end
+
+  def start_timer_delivery(_delivery, _opts), do: {:error, :invalid_timer_delivery}
+
+  @doc "Returns the product idempotency key for one Timer delivery key."
+  @spec timer_idempotency_key(String.t()) :: String.t()
+  def timer_idempotency_key(delivery_key) when is_binary(delivery_key),
+    do: "timer:" <> delivery_key
 
   @doc "Returns one run and reconciles its current Jido execution state."
   @spec get(String.t(), keyword()) :: {:ok, Run.t()} | {:error, term()}
@@ -230,8 +273,19 @@ defmodule Jidoka.Runs do
     )
   end
 
+  defp request_signal(:timer_delivery, %Run{} = run) do
+    Jido.Signal.new(
+      "jidoka.runs.timer_delivery.requested",
+      %{agent_id: run.agent_id, delivery: run.input},
+      id: run.jido_run_id,
+      source: "/jidoka/timer",
+      subject: run.agent_id
+    )
+  end
+
   defp flow(:agent_readiness), do: AgentReadinessFlow
   defp flow(:agent_approval), do: AgentApprovalFlow
+  defp flow(:timer_delivery), do: TimerDeliveryFlow
 
   defp ensure_product_state(%Run{workflow_kind: :agent_approval} = run) do
     with {:ok, _approval} <- Store.put_approval_request(run), do: {:ok, run}
@@ -303,9 +357,15 @@ defmodule Jidoka.Runs do
 
   defp start_options(run, opts) do
     [id: run.jido_run_id]
+    |> put_timer_context(run, opts)
     |> put_option(:operation_timeout, opts)
     |> put_option(:now, opts)
   end
+
+  defp put_timer_context(options, %Run{workflow_kind: :timer_delivery}, opts),
+    do: Keyword.put(options, :context, %{jido: jido(opts)})
+
+  defp put_timer_context(options, %Run{}, _opts), do: options
 
   defp resume_options(opts) do
     []

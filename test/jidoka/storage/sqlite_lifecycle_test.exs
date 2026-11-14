@@ -17,7 +17,8 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
       20_261_114_194_217,
       20_261_114_194_518,
       20_261_114_202_801,
-      20_261_114_204_244
+      20_261_114_204_244,
+      20_261_114_205_921
     ]
 
     setup do
@@ -208,6 +209,53 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
       assert [[2]] = query!("SELECT count(*) FROM jidoka_users WHERE node_owner = 0").rows
     end
 
+    test "Timer run migration preserves saved approval rows", context do
+      start_repo!(context.database)
+      unload_packaged_migration()
+
+      prior_versions = Enum.drop(@migration_versions, -1)
+      assert migrate_to!(List.last(prior_versions)) == prior_versions
+
+      run_id = "11111111-1111-4111-8111-111111111111"
+
+      query!(
+        """
+        INSERT INTO jidoka_background_runs
+          (id, agent_id, idempotency_key, workflow_kind, input, state, jido_run_id,
+           inserted_at, updated_at)
+        VALUES
+          (?, 'approval-agent', 'approval-key', 'agent_approval', '{}', 'waiting', ?,
+           CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+        """,
+        [run_id, run_id]
+      )
+
+      query!(
+        """
+        INSERT INTO jidoka_run_approvals
+          (run_id, prompt, details, state, inserted_at, updated_at)
+        VALUES
+          (?, 'Keep this decision', '{}', 'pending', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+        """,
+        [run_id]
+      )
+
+      latest_version = List.last(@migration_versions)
+      assert [^latest_version] = migrate!()
+      assert [["Keep this decision"]] = query!("SELECT prompt FROM jidoka_run_approvals").rows
+
+      assert [["agent_approval"]] =
+               query!("SELECT workflow_kind FROM jidoka_background_runs").rows
+
+      assert [[background_run_sql]] =
+               query!(
+                 "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'jidoka_background_runs'"
+               ).rows
+
+      assert background_run_sql =~ "timer_delivery"
+      assert query!("PRAGMA foreign_key_check").rows == []
+    end
+
     test "initial schema rolls back cleanly", context do
       start_repo!(context.database)
       unload_packaged_migration()
@@ -251,6 +299,15 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
         Application.app_dir(:jidoka, "priv/repo/sqlite/migrations"),
         :up,
         all: true
+      )
+    end
+
+    defp migrate_to!(version) do
+      Ecto.Migrator.run(
+        LifecycleRepo,
+        Application.app_dir(:jidoka, "priv/repo/sqlite/migrations"),
+        :up,
+        to: version
       )
     end
 

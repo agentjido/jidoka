@@ -19,9 +19,9 @@ defmodule Jidoka.Agents.ScheduleCoordinator do
   @default_batch_size 100
   @default_dispatch_timeout 60_000
   @batch_completion_margin 5_000
-  @startup_options [:name, :enabled, :poll_interval, :lease_ms, :batch_size, :owner]
+  @startup_options [:name, :enabled, :poll_interval, :lease_ms, :batch_size, :owner, :start_run]
   @config_options [:enabled, :poll_interval, :lease_ms, :batch_size, :owner]
-  @poll_options [:now, :jido, :timeout, :on_step, :context]
+  @poll_options [:now, :jido, :timeout]
   @task_supervisor Jidoka.Agents.ScheduleTaskSupervisor
   @invalid_config :invalid_schedule_coordinator_config
   @invalid_poll_options :invalid_schedule_poll_options
@@ -30,7 +30,8 @@ defmodule Jidoka.Agents.ScheduleCoordinator do
   Starts the durable schedule coordinator.
 
   Allowed options are `:name`, `:enabled`, `:poll_interval`, `:lease_ms`,
-  `:batch_size`, and `:owner`. Unknown options return
+  `:batch_size`, `:owner`, and the required two-argument `:start_run`
+  callback. Unknown options return
   `{:error, :invalid_schedule_coordinator_config}`.
   """
   @spec start_link(keyword()) :: GenServer.on_start()
@@ -54,7 +55,7 @@ defmodule Jidoka.Agents.ScheduleCoordinator do
   @doc """
   Runs one bounded durable schedule poll.
 
-  Allowed options are `:now`, `:jido`, `:timeout`, `:on_step`, and `:context`.
+  Allowed options are `:now`, `:jido`, and `:timeout`.
   `:timeout` is the positive dispatch timeout for each concurrent worker. The
   caller waits for that timeout plus a small coordinator completion margin.
   """
@@ -195,7 +196,8 @@ defmodule Jidoka.Agents.ScheduleCoordinator do
       {:ok, lease} ->
         dispatch_opts =
           opts
-          |> Keyword.take([:jido, :timeout, :on_step, :context])
+          |> Keyword.take([:jido, :timeout])
+          |> Keyword.put(:start_run, state.start_run)
           |> Keyword.put(:now, current_time)
 
         task =
@@ -317,6 +319,7 @@ defmodule Jidoka.Agents.ScheduleCoordinator do
         batch_size:
           Keyword.get(opts, :batch_size, Keyword.get(config, :batch_size, @default_batch_size)),
         owner: Keyword.get(opts, :owner, owner()),
+        start_run: Keyword.get(opts, :start_run),
         poll_ref: nil,
         timer_ref: nil,
         poll_pending: false,
@@ -333,15 +336,14 @@ defmodule Jidoka.Agents.ScheduleCoordinator do
   defp valid_state?(state) do
     is_boolean(state.enabled) and positive_integer?(state.poll_interval) and
       positive_integer?(state.lease_ms) and positive_integer?(state.batch_size) and
-      is_binary(state.owner) and state.owner != ""
+      is_binary(state.owner) and state.owner != "" and is_function(state.start_run, 2)
   end
 
   defp validate_poll_options(opts) when is_list(opts) do
     valid? =
       valid_options?(opts, @poll_options) and valid_now?(Keyword.get(opts, :now)) and
         valid_timeout?(Keyword.get(opts, :timeout)) and
-        valid_callback?(Keyword.get(opts, :on_step)) and
-        valid_context?(Keyword.get(opts, :context)) and valid_jido?(Keyword.get(opts, :jido))
+        valid_jido?(Keyword.get(opts, :jido))
 
     if valid?, do: :ok, else: {:error, @invalid_poll_options}
   end
@@ -354,12 +356,6 @@ defmodule Jidoka.Agents.ScheduleCoordinator do
 
   defp valid_timeout?(nil), do: true
   defp valid_timeout?(value), do: positive_integer?(value)
-
-  defp valid_callback?(nil), do: true
-  defp valid_callback?(value), do: is_function(value, 2)
-
-  defp valid_context?(nil), do: true
-  defp valid_context?(value), do: is_map(value) and not is_struct(value)
 
   defp valid_jido?(nil), do: true
   defp valid_jido?(value), do: is_atom(value)

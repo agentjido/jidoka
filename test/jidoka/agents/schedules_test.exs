@@ -6,6 +6,7 @@ defmodule Jidoka.Agents.SchedulesTest do
   alias Jido.Signal
   alias Jidoka.Agents
   alias Jidoka.Agents.{ScheduleCoordinator, ScheduleDispatcher, Schedules}
+  alias Jidoka.Runs
   alias Jidoka.Runtime
   alias JidokaTest.AgentDocuments
 
@@ -38,6 +39,14 @@ defmodule Jidoka.Agents.SchedulesTest do
 
     assert {:ok, _agent} = arm_schedule(id, 1, 3)
     due_at = due_at(id, 1)
+    scheduled = await_schedule(id, 1)
+    assert {:ok, _signal, delivery_key} = ScheduleDispatcher.occurrence_signal(scheduled)
+
+    assert scheduled.delivery_status == :active
+
+    assert {:error, :background_run_not_found} =
+             Runs.find(id, Runs.timer_idempotency_key(delivery_key))
+
     assert {:ok, stable_ref} = Jido.agent_address(Jidoka.Jido, id)
     assert {:ok, %{status: :hibernated}} = Agents.hibernate(id)
     assert {:error, :not_found} = Jido.resolve_agent(Jidoka.Jido, stable_ref)
@@ -49,6 +58,12 @@ defmodule Jidoka.Agents.SchedulesTest do
     assert {:ok, _pid} = Jido.resolve_agent(Jidoka.Jido, stable_ref)
 
     assert {:ok, %{runtime: %{state: %{"count" => 9}}}} = Agents.get(id)
+
+    assert {:ok, %{state: :completed, workflow_kind: :timer_delivery} = run} =
+             Runs.find(id, Runs.timer_idempotency_key(delivery_key))
+
+    assert run.outcome["delivery_key"] == delivery_key
+    assert run.outcome["timer_kind"] == "cron"
   end
 
   test "a running Agent receives a scheduled Signal without process replacement" do
@@ -97,7 +112,7 @@ defmodule Jidoka.Agents.SchedulesTest do
 
     child =
       Supervisor.child_spec(
-        {ScheduleCoordinator, name: name, enabled: false},
+        {ScheduleCoordinator, coordinator_options(name: name, enabled: false)},
         id: {:schedule_coordinator, make_ref()}
       )
 
@@ -114,7 +129,8 @@ defmodule Jidoka.Agents.SchedulesTest do
 
     child =
       Supervisor.child_spec(
-        {ScheduleCoordinator, name: name, enabled: true, poll_interval: 60_000},
+        {ScheduleCoordinator,
+         coordinator_options(name: name, enabled: true, poll_interval: 60_000)},
         id: {:schedule_coordinator, make_ref()}
       )
 
@@ -157,32 +173,27 @@ defmodule Jidoka.Agents.SchedulesTest do
     assert {:ok, _agent} = Agents.hibernate(id)
 
     name = {:global, {:schedule_coordinator, make_ref()}}
+    test_process = self()
+
+    start_run = fn delivery, opts ->
+      send(test_process, {:schedule_worker_waiting, self()})
+
+      receive do
+        :continue_schedule_worker -> Runs.start_timer_delivery(delivery, opts)
+      end
+    end
 
     start_supervised!(
       Supervisor.child_spec(
-        {ScheduleCoordinator, name: name, enabled: false},
+        {ScheduleCoordinator,
+         coordinator_options(name: name, enabled: false, start_run: start_run)},
         id: {:schedule_coordinator, make_ref()}
       )
     )
 
-    test_process = self()
-
     caller =
       Task.Supervisor.async_nolink(Jidoka.Agents.ScheduleTaskSupervisor, fn ->
-        ScheduleCoordinator.run_once(name,
-          now: due_at,
-          on_step: fn
-            :before_agent_materialize, ^id ->
-              send(test_process, {:schedule_worker_waiting, self()})
-
-              receive do
-                :continue_schedule_worker -> :ok
-              end
-
-            _step, _agent_id ->
-              :ok
-          end
-        )
+        ScheduleCoordinator.run_once(name, now: due_at)
       end)
 
     assert_receive {:schedule_worker_waiting, worker}
@@ -212,10 +223,37 @@ defmodule Jidoka.Agents.SchedulesTest do
     end
 
     name = {:global, {:schedule_coordinator, make_ref()}}
+    test_process = self()
+    gate = start_supervised!({Agent, fn -> :block end}, id: make_ref())
+
+    start_run = fn delivery, opts ->
+      block? =
+        Agent.get_and_update(gate, fn
+          :block -> {true, :pass}
+          :pass -> {false, :pass}
+        end)
+
+      if block? do
+        send(test_process, {:bounded_worker_waiting, self()})
+
+        receive do
+          :continue_bounded_worker -> :ok
+        end
+      end
+
+      Runs.start_timer_delivery(delivery, opts)
+    end
 
     start_supervised!(
       Supervisor.child_spec(
-        {ScheduleCoordinator, name: name, enabled: false, poll_interval: 60_000, batch_size: 1},
+        {ScheduleCoordinator,
+         coordinator_options(
+           name: name,
+           enabled: false,
+           poll_interval: 60_000,
+           batch_size: 1,
+           start_run: start_run
+         )},
         id: {:schedule_coordinator, make_ref()}
       )
     )
@@ -223,7 +261,6 @@ defmodule Jidoka.Agents.SchedulesTest do
     :sys.replace_state(name, &%{&1 | enabled: true})
 
     handler = {__MODULE__, self(), make_ref()}
-    test_process = self()
 
     :ok =
       :telemetry.attach(
@@ -239,20 +276,7 @@ defmodule Jidoka.Agents.SchedulesTest do
 
     caller =
       Task.Supervisor.async_nolink(Jidoka.Agents.ScheduleTaskSupervisor, fn ->
-        ScheduleCoordinator.run_once(name,
-          now: current_time,
-          on_step: fn
-            :before_agent_materialize, ^id ->
-              send(test_process, {:bounded_worker_waiting, self()})
-
-              receive do
-                :continue_bounded_worker -> :ok
-              end
-
-            _step, _agent_id ->
-              :ok
-          end
-        )
+        ScheduleCoordinator.run_once(name, now: current_time)
       end)
 
     assert_receive {:bounded_worker_waiting, worker}, 2_000
@@ -283,7 +307,7 @@ defmodule Jidoka.Agents.SchedulesTest do
     pid =
       start_supervised!(
         Supervisor.child_spec(
-          {ScheduleCoordinator, name: name, enabled: false},
+          {ScheduleCoordinator, coordinator_options(name: name, enabled: false)},
           id: {:schedule_coordinator, make_ref()}
         )
       )
@@ -303,6 +327,9 @@ defmodule Jidoka.Agents.SchedulesTest do
              ScheduleCoordinator.run_once(name, timeout: :infinity)
 
     assert Process.alive?(pid)
+
+    assert {:error, :invalid_schedule_coordinator_config} =
+             ScheduleCoordinator.start_link(name: nil, enabled: false)
 
     assert {:error, :invalid_schedule_coordinator_config} =
              ScheduleCoordinator.start_link(name: nil, enabled: :invalid)
@@ -329,7 +356,8 @@ defmodule Jidoka.Agents.SchedulesTest do
     pid =
       start_supervised!(
         Supervisor.child_spec(
-          {ScheduleCoordinator, name: name, enabled: true, poll_interval: 60_000},
+          {ScheduleCoordinator,
+           coordinator_options(name: name, enabled: true, poll_interval: 60_000)},
           id: {:schedule_coordinator, make_ref()}
         )
       )
@@ -358,32 +386,27 @@ defmodule Jidoka.Agents.SchedulesTest do
     assert {:ok, _agent} = Agents.hibernate(id)
 
     name = {:global, {:schedule_coordinator, make_ref()}}
+    test_process = self()
+
+    start_run = fn delivery, opts ->
+      send(test_process, {:schedule_worker_blocked, self()})
+
+      receive do
+        :continue_schedule_worker -> Runs.start_timer_delivery(delivery, opts)
+      end
+    end
 
     start_supervised!(
       Supervisor.child_spec(
-        {ScheduleCoordinator, name: name, enabled: false},
+        {ScheduleCoordinator,
+         coordinator_options(name: name, enabled: false, start_run: start_run)},
         id: {:schedule_coordinator, make_ref()}
       )
     )
 
-    test_process = self()
-
     caller =
       Task.Supervisor.async_nolink(Jidoka.Agents.ScheduleTaskSupervisor, fn ->
-        ScheduleCoordinator.run_once(name,
-          now: due_at,
-          on_step: fn
-            :before_agent_materialize, ^id ->
-              send(test_process, {:schedule_worker_blocked, self()})
-
-              receive do
-                :continue_schedule_worker -> :ok
-              end
-
-            _step, _agent_id ->
-              :ok
-          end
-        )
+        ScheduleCoordinator.run_once(name, now: due_at)
       end)
 
     assert_receive {:schedule_worker_blocked, worker}
@@ -470,21 +493,18 @@ defmodule Jidoka.Agents.SchedulesTest do
 
     name = {:global, {:schedule_coordinator, make_ref()}}
 
+    start_run = fn _delivery, _opts -> {:error, :runtime_unavailable} end
+
     start_supervised!(
       Supervisor.child_spec(
-        {ScheduleCoordinator, name: name, enabled: false},
+        {ScheduleCoordinator,
+         coordinator_options(name: name, enabled: false, start_run: start_run)},
         id: {:schedule_coordinator, make_ref()}
       )
     )
 
     assert {:ok, %{failed: 1, delivered: 0}} =
-             ScheduleCoordinator.run_once(name,
-               now: due_at,
-               on_step: fn
-                 :before_agent_materialize, ^id -> raise "injected worker failure"
-                 _step, _agent_id -> :ok
-               end
-             )
+             ScheduleCoordinator.run_once(name, now: due_at)
 
     assert :sys.get_state(name).in_flight == %{}
     assert {:ok, [retried]} = Schedules.list(id)
@@ -493,7 +513,7 @@ defmodule Jidoka.Agents.SchedulesTest do
     assert DateTime.compare(retried.next_occurrence_at, due_at) == :gt
   end
 
-  test "lease expiry preserves the idempotency key for at-least-once delivery" do
+  test "callback retry after Jido restart returns one completed Timer run" do
     id = unique_id("lease-retry")
 
     assert {:ok, _agent} =
@@ -506,8 +526,26 @@ defmodule Jidoka.Agents.SchedulesTest do
     assert {:ok, first} =
              Schedules.lease(schedule.id, "first", now: current_time, lease_ms: 1_000)
 
-    assert {:ok, _first_signal, first_occurrence_id} =
+    assert {:ok, first_signal, first_occurrence_id} =
              ScheduleDispatcher.occurrence_signal(first)
+
+    delivery = timer_delivery(first, first_signal, first_occurrence_id)
+
+    assert {:ok, %{id: run_id, state: :completed}} =
+             Runs.start_timer_delivery(delivery,
+               now: DateTime.to_unix(current_time, :millisecond)
+             )
+
+    assert {:ok, %{runtime: %{state: %{"count" => 2}}}} = Agents.get(id)
+
+    on_exit(fn ->
+      unless Process.whereis(Jidoka.Jido) do
+        _ = Supervisor.restart_child(Jidoka.Supervisor, Jidoka.Jido)
+      end
+    end)
+
+    assert :ok = Supervisor.terminate_child(Jidoka.Supervisor, Jidoka.Jido)
+    assert {:ok, _pid} = Supervisor.restart_child(Jidoka.Supervisor, Jidoka.Jido)
 
     retry_time = DateTime.add(current_time, 2, :second)
 
@@ -520,6 +558,18 @@ defmodule Jidoka.Agents.SchedulesTest do
              ScheduleDispatcher.occurrence_signal(second)
 
     assert second_occurrence_id == first_occurrence_id
+
+    assert {:ok, :delivered} =
+             ScheduleDispatcher.dispatch(second,
+               now: retry_time,
+               start_run: &Runs.start_timer_delivery/2
+             )
+
+    assert {:ok, %{id: ^run_id, state: :completed}} =
+             Runs.find(id, Runs.timer_idempotency_key(first_occurrence_id))
+
+    assert {:ok, _agent} = Agents.thaw(id)
+    assert {:ok, %{runtime: %{state: %{"count" => 2}}}} = Agents.get(id)
   end
 
   test "database lease state is either complete or clear" do
@@ -663,7 +713,7 @@ defmodule Jidoka.Agents.SchedulesTest do
     assert DateTime.compare(next_at, first_due_at) == :gt
   end
 
-  test "definition reset reconciles Scheduler state" do
+  test "definition reset reconciles Timer state" do
     id = unique_id("definition-reset")
 
     assert {:ok, _agent} =
@@ -705,13 +755,19 @@ defmodule Jidoka.Agents.SchedulesTest do
     assert :ok = ScheduleDispatcher.schedule(context, 0, signal)
     current_time = DateTime.utc_now() |> DateTime.truncate(:microsecond)
     assert :ok = Schedules.reconcile(id, context, %{}, now: current_time)
-    assert {:ok, [%{kind: :once}]} = Schedules.list(id)
+    assert {:ok, [%{kind: :once} = once]} = Schedules.list(id)
+    assert {:ok, _signal, delivery_key} = ScheduleDispatcher.occurrence_signal(once)
 
     assert {:ok, %{delivered: 1}} =
              ScheduleCoordinator.run_once(ScheduleCoordinator, now: current_time)
 
     assert {:ok, []} = Schedules.list(id)
     assert {:ok, %{runtime: %{state: %{"count" => 2}}}} = Agents.get(id)
+
+    assert {:ok, %{state: :completed, workflow_kind: :timer_delivery} = run} =
+             Runs.find(id, Runs.timer_idempotency_key(delivery_key))
+
+    assert run.outcome["timer_kind"] == "once"
   end
 
   test "archive removes all schedules for the Agent" do
@@ -758,6 +814,21 @@ defmodule Jidoka.Agents.SchedulesTest do
     assert generation in generations
     :ok = :telemetry.detach(handler)
     result
+  end
+
+  defp coordinator_options(opts) do
+    Keyword.put_new(opts, :start_run, &Runs.start_timer_delivery/2)
+  end
+
+  defp timer_delivery(lease, signal, delivery_key) do
+    %{
+      agent_id: lease.agent_id,
+      delivery_key: delivery_key,
+      kind: lease.kind,
+      schedule_id: lease.id,
+      scheduled_at: lease.next_occurrence_at,
+      signal: signal
+    }
   end
 
   defp due_at(id, generation) do

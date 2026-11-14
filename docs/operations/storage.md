@@ -152,7 +152,9 @@ The data has three authorities:
 - Inbox data stores complete Signal envelopes, per-Agent consumption leases,
   hashed ingress credentials, and append-only item lifecycle entries.
 - Schedule data stores delayed and recurring occurrence times, generations,
-  delivery leases, and acknowledgement results for one Agent.
+  delivery leases, and acknowledgement results for one Agent. Each accepted
+  occurrence also has one `timer_delivery` Background Run, keyed by the Timer
+  delivery identity.
 
 ## Agent Operation boundary
 
@@ -173,16 +175,29 @@ PID or a `Jido.AgentServer.Pending` value.
 
 ## Agent Schedule boundary
 
-One schedule row belongs to one stable Agent ID. Jido Scheduler owns cron
-rules, generations, and occurrence IDs. Jidoka stores the next UTC occurrence,
-leases due work, and delivers the Signal through `Jidoka.Agents.deliver/3`.
-Successful delivery advances a recurring schedule or removes a delayed
-schedule. Failed delivery releases the lease without advancing the occurrence.
-An expired lease retries the same occurrence.
+One schedule row belongs to one stable Agent ID. Jido Timer owns cron
+definitions, generations, and occurrence IDs. Jidoka stores the next UTC
+occurrence and leases due work. The Timer delivery adapter starts a durable
+Background Run. That run delivers the Signal through the public Agent API.
+The Timer delivery key is also the product run idempotency key. A callback
+retry returns the same completed run instead of delivering the Agent Signal a
+second time.
+
+A completed run advances a recurring schedule or removes a delayed schedule.
+A failed or incomplete run releases the lease without advancing the
+occurrence. An expired lease retries the same occurrence. The saved
+`Jido.Plugin.Timer.status/2` value describes only the stored Timer definition.
+An `:active` definition does not prove that an external delivery succeeded.
+
+Cron definitions and one-shot delays use the external delivery adapter. The
+adapter rejects fixed-delay interval definitions because external interval
+delivery does not yet have a stateful delivery contract. This is a clean
+runtime behavior change. Existing schedule rows keep their current schema and
+are delivered through Background Runs after this version starts.
 
 Hibernate and Thaw do not change schedule rows. A disabled or reset-pending
 Agent does not wake. Enable applies the configured `:fire_once` or `:skip`
-misfire policy. Definition reset reconciles recurring Scheduler state. Archive
+misfire policy. Definition reset reconciles recurring Timer state. Archive
 deletes all schedule rows for the Agent.
 
 ## Agent Inbox boundary

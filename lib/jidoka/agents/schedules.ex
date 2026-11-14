@@ -3,7 +3,7 @@ defmodule Jidoka.Agents.Schedules do
   Closed Ash storage boundary for durable Agent schedules.
 
   One row owns one Agent-local Timer job. A due occurrence stays in the
-  row until a successful direct delivery is acknowledged.
+  row until its idempotent product run completes and is acknowledged.
   """
 
   require Ash.Query
