@@ -127,6 +127,14 @@ defmodule Jidoka do
   @spec instantiate_agent(String.t(), map() | keyword()) :: {:ok, map()} | {:error, term()}
   defdelegate instantiate_agent(definition_id, attrs), to: Jidoka.Agents, as: :instantiate
 
+  @doc "Returns trusted choices for the basic bot builder."
+  @spec bot_builder_options() :: map()
+  defdelegate bot_builder_options(), to: Jidoka.Agents
+
+  @doc "Validates and saves one catalog-backed bot."
+  @spec create_bot(map()) :: {:ok, Jidoka.Agents.agent_view()} | {:error, map()}
+  defdelegate create_bot(params), to: Jidoka.Agents
+
   @doc "Lists all capabilities known to the system."
   @spec capabilities() :: [map()]
   defdelegate capabilities(), to: Jidoka.Capabilities, as: :library

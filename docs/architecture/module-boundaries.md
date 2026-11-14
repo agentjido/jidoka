@@ -79,6 +79,9 @@ path.
 - `Jidoka.Agents.Operation` is the public durable operation value. `Agents`
   stores it before submission. `Runtime` contains all `Jido.AgentServer`
   handles and returns only process-neutral status and result maps.
+- `Jidoka.Agents.BotBuilder` validates exact Catalog selections and uses the
+  public `Agents` commands. Phoenix calls it only through the public `Jidoka`
+  API. It does not call Store or Runtime.
 - `Jidoka.Ingress.DeliveryCoordinator` owns automatic Inbox polling and
   supervised delivery tasks. Delivery calls only the public `Agents` operation
   API. The Inbox Store continues to own claims and settlement.

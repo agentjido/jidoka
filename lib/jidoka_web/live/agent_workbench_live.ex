@@ -70,10 +70,15 @@ defmodule JidokaWeb.AgentWorkbenchLive do
 
   @impl true
   def mount(_params, _session, socket) do
+    bot_options = Jidoka.bot_builder_options()
+
     socket =
       socket
       |> assign(:page_title, "Agents")
       |> assign(:actions, Jidoka.actions())
+      |> assign(:bot_options, bot_options)
+      |> assign(:bot_form, bot_form(default_bot_values(bot_options)))
+      |> assign(:bot_errors, %{})
       |> assign(:document_form, document_form())
       |> assign(:operation_form, operation_form(nil, nil))
       |> assign(:revision_form, revision_form(nil))
@@ -132,6 +137,26 @@ defmodule JidokaWeb.AgentWorkbenchLive do
          socket
          |> assign(:document_form, document_form(json))
          |> put_flash(:error, error_message(reason))}
+    end
+  end
+
+  def handle_event("create-bot", %{"bot" => params}, socket) do
+    case Jidoka.create_bot(params) do
+      {:ok, agent} ->
+        bot_created(socket, agent)
+
+      {:error, %{code: :bot_enabled_not_materialized, agent_id: id, fields: fields}} ->
+        bot_partially_created(socket, id, params, fields)
+
+      {:error, %{fields: fields}} ->
+        {:noreply,
+         socket
+         |> assign(:bot_form, bot_form(params))
+         |> assign(:bot_errors, fields)
+         |> put_flash(:error, "Correct the marked bot fields.")}
+
+      {:error, _reason} ->
+        {:noreply, put_flash(socket, :error, "The bot could not be saved.")}
     end
   end
 
@@ -565,6 +590,33 @@ defmodule JidokaWeb.AgentWorkbenchLive do
       |> assign(:document_form, document_form())
       |> load_agents()
       |> push_patch(to: agent_path(agent.id, "stored"))
+
+    {:noreply, socket}
+  end
+
+  defp bot_created(socket, agent) do
+    state = if agent.stored.enabled, do: "enabled", else: "disabled"
+
+    socket =
+      socket
+      |> put_flash(:info, "#{agent.name} was saved with #{state} intent.")
+      |> assign(:bot_form, bot_form(default_bot_values(socket.assigns.bot_options)))
+      |> assign(:bot_errors, %{})
+      |> load_agents()
+      |> push_patch(to: agent_path(agent.id, "stored"))
+
+    {:noreply, socket}
+  end
+
+  defp bot_partially_created(socket, id, params, fields) do
+    socket =
+      socket
+      |> assign(:bot_form, bot_form(params))
+      |> assign(:bot_errors, fields)
+      |> load_agents()
+      |> select_agent(id, "stored")
+      |> put_flash(:error, "The bot was saved, but Runtime is not ready.")
+      |> push_patch(to: agent_path(id, "stored"))
 
     {:noreply, socket}
   end
@@ -1364,6 +1416,35 @@ defmodule JidokaWeb.AgentWorkbenchLive do
   defp document_form(json \\ nil) do
     to_form(%{"json" => json || default_document_json()}, as: :document)
   end
+
+  defp bot_form(values), do: to_form(values, as: :bot)
+
+  defp default_bot_values(options) do
+    definition = List.first(options["definitions"] || [])
+
+    %{
+      "id" => "new-bot",
+      "name" => "New Bot",
+      "description" => "A catalog-backed AI bot.",
+      "prompt" => "Answer briefly and clearly.",
+      "model" => "openai:gpt-6.1-sol",
+      "definition_id" => if(definition, do: definition["selection_key"], else: ""),
+      "capabilities" => [],
+      "desired_state" => "disabled",
+      "activation" => "lazy"
+    }
+  end
+
+  defp bot_definition_options(options),
+    do: Enum.map(options["definitions"], &{&1["label"], &1["selection_key"]})
+
+  defp bot_capability_options(options) do
+    Enum.map(options["capabilities"], fn capability ->
+      {"#{capability["label"]} · #{capability["kind"]}", capability["selection_key"]}
+    end)
+  end
+
+  defp bot_error(errors, field), do: errors |> Map.get(field, []) |> List.first()
 
   defp default_document_json do
     with {:ok, document} <-

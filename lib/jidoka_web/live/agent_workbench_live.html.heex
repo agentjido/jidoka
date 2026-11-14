@@ -288,33 +288,196 @@
           customers={workspace_customers()}
         />
 
-        <section :if={is_nil(@selected_agent)} id="agent-builder" class="space-y-5 p-5">
-          <header class="border-b border-base-300 pb-4">
-            <p class="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
-              New Agent
+        <section :if={is_nil(@selected_agent)} id="agent-builder" class={["space-y-5 p-5"]}>
+          <header class={["border-b border-base-300 pb-4"]}>
+            <p class={["text-xs font-semibold uppercase tracking-[0.16em] text-primary"]}>
+              Bot Builder
             </p>
-            <h2 class="mt-1 text-xl font-semibold">Add a stored Agent definition</h2>
-            <p class="mt-1 text-sm text-base-content/60">
-              Jidoka validates the document and its Action IDs before it saves and enables the Agent.
+            <h2 class={["mt-1 text-xl font-semibold"]}>Create a catalog-backed bot</h2>
+            <p class={["mt-1 text-sm text-base-content/60"]}>
+              Select trusted capabilities. Jidoka validates the bot before it saves any Agent data.
             </p>
           </header>
 
-          <.form for={@document_form} id="agent-document-form" phx-submit="create-agent">
-            <.input
-              field={@document_form[:json]}
-              type="textarea"
-              label="Portable Agent document"
-              rows="28"
-              spellcheck="false"
-              class="textarea textarea-bordered min-h-[34rem] w-full font-mono text-xs"
-              error_class="textarea textarea-error w-full"
-            />
-            <div class="mt-3 flex justify-end">
-              <button id="create-agent" type="submit" class="btn btn-primary btn-sm gap-2">
-                <.icon name="hero-code-bracket" class="size-4" /> Validate, create, and enable
+          <.form for={@bot_form} id="bot-builder-form" phx-submit="create-bot">
+            <p
+              :if={message = bot_error(@bot_errors, "base")}
+              id="bot-base-error"
+              class={[
+                "mb-3 rounded-lg border border-error/30 bg-error/10 px-3 py-2 text-sm text-error"
+              ]}
+            >
+              {message}
+            </p>
+
+            <div class={["grid gap-4 lg:grid-cols-2"]}>
+              <div>
+                <.input field={@bot_form[:id]} type="text" label="Bot ID" autocomplete="off" />
+                <p
+                  :if={message = bot_error(@bot_errors, "id")}
+                  id="bot-id-error"
+                  class={["text-xs text-error"]}
+                >
+                  {message}
+                </p>
+              </div>
+              <div>
+                <.input field={@bot_form[:name]} type="text" label="Name" autocomplete="off" />
+                <p
+                  :if={message = bot_error(@bot_errors, "name")}
+                  id="bot-name-error"
+                  class={["text-xs text-error"]}
+                >
+                  {message}
+                </p>
+              </div>
+              <div class="lg:col-span-2">
+                <.input
+                  field={@bot_form[:description]}
+                  type="textarea"
+                  label="Description"
+                  rows="2"
+                />
+                <p
+                  :if={message = bot_error(@bot_errors, "description")}
+                  id="bot-description-error"
+                  class={["text-xs text-error"]}
+                >
+                  {message}
+                </p>
+              </div>
+              <div>
+                <.input
+                  field={@bot_form[:definition_id]}
+                  type="select"
+                  label="Bot definition"
+                  options={bot_definition_options(@bot_options)}
+                />
+                <p
+                  :if={message = bot_error(@bot_errors, "definition_id")}
+                  id="bot-definition-id-error"
+                  class={["text-xs text-error"]}
+                >
+                  {message}
+                </p>
+              </div>
+              <div>
+                <.input
+                  field={@bot_form[:model]}
+                  type="text"
+                  label="Model"
+                  placeholder="provider:model"
+                  autocomplete="off"
+                />
+                <p
+                  :if={message = bot_error(@bot_errors, "model")}
+                  id="bot-model-error"
+                  class={["text-xs text-error"]}
+                >
+                  {message}
+                </p>
+              </div>
+              <div class="lg:col-span-2">
+                <.input field={@bot_form[:prompt]} type="textarea" label="System prompt" rows="5" />
+                <p
+                  :if={message = bot_error(@bot_errors, "prompt")}
+                  id="bot-prompt-error"
+                  class={["text-xs text-error"]}
+                >
+                  {message}
+                </p>
+              </div>
+              <div class="lg:col-span-2">
+                <.input
+                  field={@bot_form[:capabilities]}
+                  type="select"
+                  label="Capabilities"
+                  options={bot_capability_options(@bot_options)}
+                  multiple
+                  size="8"
+                />
+                <p class={["mt-1 text-xs text-base-content/55"]}>
+                  Use Command or Control to select more than one capability.
+                </p>
+                <p
+                  :if={message = bot_error(@bot_errors, "capabilities")}
+                  id="bot-capabilities-error"
+                  class={["text-xs text-error"]}
+                >
+                  {message}
+                </p>
+              </div>
+              <div>
+                <.input
+                  field={@bot_form[:desired_state]}
+                  type="select"
+                  label="Desired state"
+                  options={[{"Disabled", "disabled"}, {"Enabled", "enabled"}]}
+                />
+                <p
+                  :if={message = bot_error(@bot_errors, "desired_state")}
+                  id="bot-desired-state-error"
+                  class={["text-xs text-error"]}
+                >
+                  {message}
+                </p>
+              </div>
+              <div>
+                <.input
+                  field={@bot_form[:activation]}
+                  type="select"
+                  label="Activation"
+                  options={[{"Lazy", "lazy"}, {"Eager", "eager"}]}
+                />
+                <p
+                  :if={message = bot_error(@bot_errors, "activation")}
+                  id="bot-activation-error"
+                  class={["text-xs text-error"]}
+                >
+                  {message}
+                </p>
+              </div>
+            </div>
+
+            <div class={["mt-5 flex justify-end"]}>
+              <button id="create-bot" type="submit" class={["btn btn-primary btn-sm gap-2"]}>
+                <.icon name="hero-sparkles" class="size-4" /> Save bot
               </button>
             </div>
           </.form>
+
+          <details
+            id="advanced-agent-document"
+            class={["rounded-lg border border-base-300 bg-base-100 p-4"]}
+          >
+            <summary class={["cursor-pointer text-sm font-semibold"]}>
+              Advanced Agent document
+            </summary>
+            <p class={["mt-2 text-xs text-base-content/55"]}>
+              Use this form only when you already have a complete portable Agent document.
+            </p>
+            <.form
+              for={@document_form}
+              id="agent-document-form"
+              phx-submit="create-agent"
+              class={["mt-4"]}
+            >
+              <.input
+                field={@document_form[:json]}
+                type="textarea"
+                label="Portable Agent document"
+                rows="20"
+                spellcheck="false"
+                class={["textarea textarea-bordered min-h-[24rem] w-full font-mono text-xs"]}
+                error_class="textarea textarea-error w-full"
+              />
+              <div class={["mt-3 flex justify-end"]}>
+                <button id="create-agent" type="submit" class={["btn btn-ghost btn-sm gap-2"]}>
+                  <.icon name="hero-code-bracket" class="size-4" /> Validate, create, and enable
+                </button>
+              </div>
+            </.form>
+          </details>
         </section>
         <button
           :if={@selected_agent}
@@ -412,6 +575,12 @@
                       <div>
                         <dt class="text-xs text-base-content/55">Definition</dt>
                         <dd class="font-semibold">{@selected_agent.stored.definition_status}</dd>
+                      </div>
+                      <div>
+                        <dt class="text-xs text-base-content/55">Provisioning</dt>
+                        <dd id="agent-provisioning-status" class={["font-semibold capitalize"]}>
+                          {@selected_agent.stored.provisioning_status}
+                        </dd>
                       </div>
                     </dl>
                   </div>

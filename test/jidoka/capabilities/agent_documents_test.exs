@@ -108,6 +108,20 @@ defmodule Jidoka.Capabilities.AgentDocumentsTest do
     assert canonical == document
   end
 
+  test "the ReAct Agent accepts a validated prompt" do
+    assert {:ok, document} =
+             Capabilities.instantiate_agent("jidoka/agents/react", %{
+               id: "prompted-agent",
+               prompt: "Use only verified evidence."
+             })
+
+    config =
+      get_in(document, ["definition", "definition", "plugins", Access.at(0), "data", "config"])
+
+    assert config["instructions"] == "Use only verified evidence."
+    assert {:ok, ^document} = Jidoka.Agents.validate(document)
+  end
+
   test "a Skill adds instructions without granting browser capabilities" do
     assert {:ok, document} =
              Capabilities.instantiate_agent("jidoka/agents/react", %{

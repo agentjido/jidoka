@@ -49,7 +49,7 @@ defmodule Jidoka.Capabilities.Manifest do
     with {:ok, ^reference} <- Jido.Catalog.validate_reference(reference),
          true <- Keyword.keyword?(opts) and Keyword.keys(opts) -- [:requirements, :tags] == [],
          {:ok, details} <- details(kind, target, id),
-         {:ok, tags} <- tags(Keyword.get(opts, :tags, [Atom.to_string(kind)])),
+         {:ok, tags} <- tags(Keyword.get(opts, :tags, default_tags(kind, target))),
          {:ok, requirements} <-
            requirements(Keyword.get(opts, :requirements, default_requirements(kind, target))),
          {:ok, input_schema} <- json_schema(details.input_schema),
@@ -219,6 +219,27 @@ defmodule Jidoka.Capabilities.Manifest do
     do: [{:path, Path.join([Skill.root(), name, "SKILL.md"])}]
 
   defp default_requirements(_kind, _target), do: []
+
+  defp default_tags(:agent, target) do
+    tags = ["agent"]
+
+    if ai_agent_definition?(target),
+      do: tags ++ ["ai"],
+      else: tags
+  end
+
+  defp default_tags(kind, _target), do: [Atom.to_string(kind)]
+
+  defp ai_agent_definition?(target) do
+    with true <- is_atom(target) and function_exported?(target, :definition, 0),
+         %Agent{plugins: plugins} <- target.definition() do
+      Enum.any?(plugins, &(&1.provider == Jido.AI.Agent.Plugin))
+    else
+      _other -> false
+    end
+  rescue
+    _error -> false
+  end
 
   defp requirements(values) when is_list(values) do
     cond do

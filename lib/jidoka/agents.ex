@@ -67,6 +67,14 @@ defmodule Jidoka.Agents do
           required(:occurred_at) => DateTime.t()
         }
 
+  @doc "Returns current trusted choices for the basic bot builder."
+  @spec bot_builder_options() :: map()
+  defdelegate bot_builder_options(), to: Jidoka.Agents.BotBuilder, as: :options
+
+  @doc "Validates and saves one catalog-backed bot."
+  @spec create_bot(map()) :: {:ok, agent_view()} | {:error, map()}
+  defdelegate create_bot(params), to: Jidoka.Agents.BotBuilder, as: :create
+
   @doc "Builds and validates one canonical Agent document from a capability definition."
   @spec instantiate(String.t(), map() | keyword()) :: {:ok, map()} | {:error, term()}
   def instantiate(definition_id, attrs) do

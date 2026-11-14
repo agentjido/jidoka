@@ -33,8 +33,68 @@ defmodule JidokaWeb.AgentWorkbenchLiveTest do
 
     view |> element("#new-agent-control") |> render_click()
     assert_patch(view, ~p"/agents/new")
+    assert has_element?(view, "#bot-builder-form[phx-submit='create-bot']")
+    assert has_element?(view, "#bot_definition_id option[value='jidoka/agents/react#1']")
+    assert has_element?(view, "#bot_capabilities[multiple]")
+    assert has_element?(view, "#create-bot", "Save bot")
     assert has_element?(view, "#agent-document-form[phx-submit='create-agent']")
     assert has_element?(view, "#create-agent", "Validate, create, and enable")
+  end
+
+  test "creates a catalog-backed bot and shows durable intent", %{conn: conn} do
+    id = "live-bot-#{System.unique_integer([:positive])}"
+    {:ok, view, _html} = live(conn, ~p"/agents/new")
+
+    view
+    |> form("#bot-builder-form",
+      bot: %{
+        id: id,
+        name: "Live Bot",
+        description: "Created by the builder.",
+        prompt: "Answer with verified facts.",
+        model: "openai:gpt-6.1-sol",
+        definition_id: "jidoka/agents/react#1",
+        capabilities: ["actions/greet/v1#1"],
+        desired_state: "disabled",
+        activation: "lazy"
+      }
+    )
+    |> render_submit()
+
+    assert_patch(view, ~p"/agents/#{id}")
+    assert has_element?(view, "#agent-#{id}", "Live Bot")
+    assert has_element?(view, "#agent-enabled-intent", "Disabled")
+    assert has_element?(view, "#agent-activation-intent", "lazy")
+    assert has_element?(view, "#agent-provisioning-status", "ready")
+  end
+
+  test "shows field-safe bot validation errors", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/agents/new")
+
+    render_submit(view, "create-bot", %{
+      "bot" => %{
+        id: "Not valid",
+        name: "",
+        description: "",
+        prompt: "",
+        model: "invalid",
+        definition_id: "missing/agent",
+        capabilities: ["missing/capability"],
+        desired_state: "unknown",
+        activation: "unknown"
+      }
+    })
+
+    assert has_element?(view, "#bot-id-error", "lowercase")
+    assert has_element?(view, "#bot-name-error", "1 to 200")
+    assert has_element?(view, "#bot-prompt-error", "1 to 8000")
+    assert has_element?(view, "#bot-model-error", "provider:model")
+    assert has_element?(view, "#bot-definition-id-error", "available bot definition")
+    assert has_element?(view, "#bot-capabilities-error", "available Catalog capabilities")
+    assert has_element?(view, "#bot-desired-state-error", "enabled or disabled")
+    assert has_element?(view, "#bot-activation-error", "lazy or eager")
+    assert has_element?(view, "#bot-builder-form label[for='bot_id']")
+    assert has_element?(view, "#bot-builder-form button[type='submit']")
   end
 
   test "opens the lead Agent from the Agent index", %{conn: conn} do

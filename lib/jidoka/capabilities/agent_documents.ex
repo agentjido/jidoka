@@ -4,7 +4,7 @@ defmodule Jidoka.Capabilities.AgentDocuments do
   alias Jido.Agent
   alias Jidoka.Capabilities.{AgentSelection, Catalog, Codec}
 
-  @allowed_agent_keys [:capabilities, :description, :id, :model, :name, :version]
+  @allowed_agent_keys [:capabilities, :description, :id, :model, :name, :prompt, :version]
 
   @doc "Lists Agent Definitions that can create durable Agents."
   @spec list(Catalog.server()) :: [map()]
@@ -34,6 +34,7 @@ defmodule Jidoka.Capabilities.AgentDocuments do
            AgentSelection.apply(target.definition(), Map.get(attrs, :capabilities, []), server),
          {:ok, definition_document} <- Codec.encode_agent(definition, server),
          {:ok, definition_document} <- put_model(definition_document, Map.get(attrs, :model)),
+         {:ok, definition_document} <- put_prompt(definition_document, Map.get(attrs, :prompt)),
          {:ok, definition} <- Codec.decode_agent(definition_document, server),
          {:ok, agent} <- Agent.instantiate(definition, id: Map.get(attrs, :id)),
          {:ok, initial_state} <- json_safe(agent.state) do
@@ -89,8 +90,13 @@ defmodule Jidoka.Capabilities.AgentDocuments do
          true <- valid_agent_id?(Map.get(attrs, :id)),
          true <- is_list(Map.get(attrs, :capabilities, [])),
          {:ok, name} <- optional_string(Map.get(attrs, :name), 200),
-         {:ok, description} <- optional_string(Map.get(attrs, :description), 500) do
-      {:ok, attrs |> Map.put(:name, name) |> Map.put(:description, description)}
+         {:ok, description} <- optional_string(Map.get(attrs, :description), 500),
+         {:ok, prompt} <- optional_string(Map.get(attrs, :prompt), 8_000) do
+      {:ok,
+       attrs
+       |> Map.put(:name, name)
+       |> Map.put(:description, description)
+       |> Map.put(:prompt, prompt)}
     else
       _other -> {:error, :invalid_agent}
     end
@@ -111,11 +117,28 @@ defmodule Jidoka.Capabilities.AgentDocuments do
 
   defp put_model(_document, _model), do: {:error, :invalid_agent}
 
+  defp put_prompt(document, nil), do: {:ok, document}
+
+  defp put_prompt(document, prompt) when is_binary(prompt) and prompt != "" do
+    path = ["definition", "plugins", Access.at(0), "data", "config"]
+
+    case get_in(document, path) do
+      config when is_map(config) ->
+        {:ok, put_in(document, path, Map.put(config, "instructions", prompt))}
+
+      _value ->
+        {:error, :agent_capability_has_no_prompt}
+    end
+  end
+
+  defp put_prompt(_document, _prompt), do: {:error, :invalid_agent}
+
   defp normalize_key("capabilities"), do: :capabilities
   defp normalize_key("description"), do: :description
   defp normalize_key("id"), do: :id
   defp normalize_key("model"), do: :model
   defp normalize_key("name"), do: :name
+  defp normalize_key("prompt"), do: :prompt
   defp normalize_key("version"), do: :version
   defp normalize_key(key), do: key
 

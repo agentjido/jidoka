@@ -19,6 +19,13 @@ label, schemas, current dependency readiness, and safe unavailable reasons.
 The manifest describes trusted code. It does not authorize an Agent to use the
 capability.
 
+### Bot Builder
+
+A transport-neutral command that validates operator fields and exact Catalog
+selections, creates a normal Agent document, and saves the Agent with explicit
+activation and desired availability. The builder does not create a second Bot
+entity.
+
 ### Agent
 
 One durable and independent use of an Agent Definition. It has one permanent
