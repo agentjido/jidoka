@@ -44,6 +44,8 @@ defmodule Jidoka.PersistenceTest do
 
     signal = Jido.Signal.new!("counter.increment", %{"amount" => 2}, source: "/test")
 
+    assert :ok = Runtime.provision(agent, [])
+
     assert {:ok, %{"count" => 2}} =
              Runtime.call(agent, signal, [])
 

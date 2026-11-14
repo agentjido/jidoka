@@ -64,7 +64,7 @@ defmodule Jidoka.ApplicationTest do
     assert agent_server[:idle_policy] == :hibernate
 
     assert agent_server[:plugin_runtime_options] == [
-             {Jido.Plugin.Scheduler, [delivery_adapter: Jidoka.Agents.ScheduleDispatcher]}
+             {Jido.Plugin.Timer, [delivery_adapter: Jidoka.Agents.ScheduleDispatcher]}
            ]
   end
 

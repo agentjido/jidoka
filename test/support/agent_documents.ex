@@ -3,7 +3,7 @@ defmodule JidokaTest.AgentDocuments do
 
   alias Jidoka.Capabilities.Agents.{Counter, Greeter}
   alias Jido.Agent
-  alias Jido.Plugin.Scheduler
+  alias Jido.Plugin.Timer
   alias JidokaTest.Actions.ArmSchedule
 
   def greeter(id, display_name, initial_state \\ %{}) do
@@ -43,12 +43,12 @@ defmodule JidokaTest.AgentDocuments do
       )
 
     base = Counter.definition()
-    {:ok, plugin_data} = Scheduler.lower(%{}, %{})
+    {:ok, plugin_data} = Timer.lower(%{}, %{})
 
     contribution = %{
-      id: Scheduler.id(),
-      provider: Scheduler,
-      vsn: Scheduler.vsn(),
+      id: Timer.id(),
+      provider: Timer,
+      vsn: Timer.vsn(),
       data: plugin_data
     }
 

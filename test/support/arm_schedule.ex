@@ -10,7 +10,7 @@ defmodule JidokaTest.Actions.ArmSchedule do
         amount: Zoi.integer()
       })
 
-  alias Jido.Plugin.Scheduler
+  alias Jido.Plugin.Timer
   alias Jido.Signal
 
   def workbench_testable?, do: true
@@ -29,7 +29,7 @@ defmodule JidokaTest.Actions.ArmSchedule do
       Signal.new!("counter.increment", %{"amount" => amount}, source: "/tests/scheduler")
 
     directive =
-      Scheduler.cron("tick", "* * * * * * *", signal,
+      Timer.cron("tick", "* * * * * * *", signal,
         timezone: "Etc/UTC",
         generation: generation
       )

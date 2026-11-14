@@ -133,7 +133,7 @@ defmodule Jidoka.Agents.RuntimeBoundaryTest do
     configure_live(id, live)
 
     assert {:ok, _agent} = Agents.create_and_enable(document, jido: ScriptedJido)
-    assert {:ok, %{status: :running}} = Agents.hibernate(id, jido: ScriptedJido)
+    assert {:ok, %{status: :hibernated}} = Agents.hibernate(id, jido: ScriptedJido)
     assert {:ok, %{status: :running}} = Agents.thaw(id, jido: ScriptedJido)
 
     ScriptedJido.put(%{
@@ -222,7 +222,10 @@ defmodule Jidoka.Agents.RuntimeBoundaryTest do
   end
 
   defp configure_live(id, live) do
+    {:ok, ref} = ScriptedJido.agent_address(id)
+
     ScriptedJido.put(%{
+      durable: %{ref => {live, 0, 0, nil}},
       resolve: {:ok, self()},
       agent: live,
       list_agents: [{id, self()}],

@@ -57,6 +57,7 @@ defmodule Jidoka.CheckpointRebuildTest do
 
   test "the offline check rejects an active Agent", %{entry: entry, definition: definition} do
     {:ok, input} = AgentInput.new(entry.agent.id, definition, true, :eager)
+    assert :ok = Runtime.provision(input, [])
     assert :ok = Runtime.reconcile([input])
     assert_raise MatchError, fn -> JidokaCheckpointRebuild.assert_offline!() end
   end
@@ -67,6 +68,7 @@ defmodule Jidoka.CheckpointRebuildTest do
   } do
     {:ok, input} = AgentInput.new(entry.agent.id, definition, true, :lazy)
     signal = Signal.new!("counter.increment", %{"amount" => 2}, source: "/test")
+    assert :ok = Runtime.provision(input, [])
     assert {:ok, %{"count" => 2}} = Runtime.call(input, signal, [])
     assert :ok = Runtime.hibernate(input, [])
 

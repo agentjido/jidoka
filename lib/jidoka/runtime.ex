@@ -13,7 +13,8 @@ defmodule Jidoka.Runtime do
   read Agent persistence bytes.
   """
 
-  alias Jido.{Agent, Persistence, Signal}
+  alias Jido.AgentServer.Status
+  alias Jido.{Agent, Signal}
   alias Jidoka.Runtime.AgentInput
 
   @chat_partition "chat"
@@ -116,7 +117,7 @@ defmodule Jidoka.Runtime do
          {:ok, config} <- config(opts),
          {:ok, ref} <- agent_ref(agent.id, config),
          :ok <- live_definition_if_present(agent, ref, config),
-         do: hibernate_ref(ref, config)
+         do: deactivate_ref(ref, config)
   end
 
   @doc "Starts or restores one enabled Agent."
@@ -143,9 +144,8 @@ defmodule Jidoka.Runtime do
          :ok <- definition_policy(policy),
          {:ok, config} <- config(opts),
          {:ok, ref} <- agent_ref(candidate.id, config),
-         :ok <- require_inactive(ref, config),
          :ok <- run_step(config, :before_definition_prepare, candidate.id),
-         :ok <- prepare_checkpoint(source, candidate, policy, config),
+         :ok <- replace_definition(source, candidate, policy, ref, config),
          do: run_step(config, :after_definition_prepare, candidate.id)
   end
 
@@ -290,7 +290,7 @@ defmodule Jidoka.Runtime do
     Enum.reduce_while(agents, :ok, fn agent, :ok ->
       result =
         with {:ok, ref} <- agent_ref(agent.id, config),
-             do: exact_stored_or_live_definition(agent, ref, config)
+             do: require_durable_agent(agent, ref, config)
 
       case result do
         :ok -> {:cont, :ok}
@@ -309,7 +309,7 @@ defmodule Jidoka.Runtime do
         result =
           with :ok <- run_step(config, :before_agent_stop, id),
                {:ok, ref} <- agent_ref(id, config),
-               :ok <- hibernate_ref(ref, config),
+               :ok <- deactivate_ref(ref, config),
                do: run_step(config, :after_agent_stop, id)
 
         case result do
@@ -329,7 +329,7 @@ defmodule Jidoka.Runtime do
         result =
           with :ok <- run_step(config, :before_agent_start, agent.id),
                {:ok, ref} <- agent_ref(agent.id, config),
-               :ok <- ensure_running(agent, ref, config),
+               :ok <- activate_existing(agent, ref, config),
                do: run_step(config, :after_agent_start, agent.id)
 
         case result do
@@ -341,12 +341,15 @@ defmodule Jidoka.Runtime do
 
   defp observe_valid(%AgentInput{enabled: false} = agent, config) do
     with {:ok, ref} <- agent_ref(agent.id, config) do
-      case resolve(ref, config) do
-        {:ok, _pid} ->
+      case agent_status(ref, config) do
+        %Status{residency: :active, ready?: true} ->
           observe_running(agent, ref, config)
 
-        {:error, :not_found} ->
+        %Status{residency: :passivated} ->
           observation(:absent, false, false, nil, nil)
+
+        %Status{} ->
+          observation(:unavailable, true, false, nil, runtime_unavailable(:agent_not_ready))
 
         {:error, reason} ->
           observation(:unavailable, false, false, nil, runtime_unavailable(reason))
@@ -359,12 +362,15 @@ defmodule Jidoka.Runtime do
 
   defp observe_valid(%AgentInput{} = agent, config) do
     with {:ok, ref} <- agent_ref(agent.id, config) do
-      case resolve(ref, config) do
-        {:ok, _pid} ->
+      case agent_status(ref, config) do
+        %Status{residency: :active, ready?: true} ->
           observe_running(agent, ref, config)
 
-        {:error, :not_found} ->
-          observe_inactive(agent, config)
+        %Status{residency: :passivated} ->
+          observation(:hibernated, true, false, nil, nil)
+
+        %Status{} ->
+          observation(:unavailable, true, false, nil, runtime_unavailable(:agent_not_ready))
 
         {:error, reason} ->
           observation(:unavailable, false, false, nil, runtime_unavailable(reason))
@@ -407,52 +413,17 @@ defmodule Jidoka.Runtime do
     end
   end
 
-  defp observe_inactive(agent, config) do
-    case checkpoint(agent, config) do
-      {:ok, saved, _revision} ->
-        case matching_definition(saved, agent) do
-          :ok -> observation(:hibernated, true, false, nil, nil)
-          {:error, reason} -> observation(:unavailable, true, false, nil, reason)
-        end
-
-      {:error, :not_found} ->
-        observation(:dormant, true, false, nil, nil)
-
-      {:error, :persistence_not_configured} ->
-        observation(:dormant, true, false, nil, nil)
-
-      {:error, reason} ->
-        observation(:unavailable, false, false, nil, runtime_unavailable(reason))
-    end
-  end
-
   defp ensure_running(agent, ref, config) do
-    case resolve(ref, config) do
-      {:ok, _pid} ->
+    case agent_status(ref, config) do
+      %Status{residency: :active, ready?: true, work_state: work_state}
+      when work_state != :faulted ->
         exact_live_definition(agent, ref, config)
 
-      {:error, :recovering} ->
-        with :ok <- await_ready(ref, config), do: exact_live_definition(agent, ref, config)
+      %Status{work_state: :faulted} ->
+        reconcile_faulted(agent, ref, config)
 
-      {:error, :not_found} ->
-        start_inactive(agent, ref, config)
-
-      {:error, reason} ->
-        unavailable(reason)
-    end
-  end
-
-  defp start_inactive(agent, ref, config) do
-    case checkpoint(agent, config) do
-      {:ok, saved, _revision} ->
-        with :ok <- matching_definition(saved, agent),
-             do: start_agent(agent, ref, :restore, config)
-
-      {:error, :not_found} ->
-        start_agent(agent, ref, :create, config)
-
-      {:error, :persistence_not_configured} ->
-        start_agent(agent, ref, :create, config)
+      %Status{} ->
+        activate_existing(agent, ref, config)
 
       {:error, reason} ->
         unavailable(reason)
@@ -460,9 +431,9 @@ defmodule Jidoka.Runtime do
   end
 
   defp create_or_confirm_agent(agent, ref, source, config) do
-    case durable_agent(ref, config) do
-      {:ok, %Agent{} = saved, _persistence_revision, _agent_revision, _turn} ->
-        matching_definition(saved, agent)
+    case agent_status(ref, config) do
+      %Status{} ->
+        confirm_durable_agent(agent, ref, config)
 
       {:error, :not_found} ->
         create_durable_agent(agent, ref, source, config)
@@ -492,53 +463,82 @@ defmodule Jidoka.Runtime do
   end
 
   defp confirm_durable_agent(agent, ref, config) do
-    case durable_agent(ref, config) do
-      {:ok, %Agent{} = saved, _persistence_revision, _agent_revision, _turn} ->
-        matching_definition(saved, agent)
+    case agent_status(ref, config) do
+      %Status{residency: :passivated} ->
+        with :ok <- activate_existing(agent, ref, config),
+             do: deactivate_ref(ref, config)
+
+      %Status{residency: :active, ready?: true} ->
+        exact_live_definition(agent, ref, config)
+
+      %Status{} ->
+        unavailable(:agent_not_ready)
+
+      {:error, reason} ->
+        unavailable(reason)
+    end
+  end
+
+  defp require_durable_agent(agent, ref, config) do
+    case agent_status(ref, config) do
+      %Status{lifecycle: :alive, residency: :active, ready?: true} ->
+        exact_live_definition(agent, ref, config)
+
+      %Status{lifecycle: :alive, residency: :passivated} ->
+        :ok
+
+      %Status{lifecycle: :alive} ->
+        unavailable(:agent_not_ready)
 
       {:error, reason} ->
         unavailable(reason)
 
       other ->
-        unavailable({:invalid_durable_agent, other})
+        unavailable({:invalid_agent_status, other})
     end
   end
 
-  defp durable_agent(ref, %{jido: jido}) do
-    if function_exported?(jido, :durable_agent, 1) do
-      jido.durable_agent(ref)
-    else
-      Persistence.load_agent_address(jido, ref, instance: jido)
-    end
-  end
-
-  defp start_agent(agent, ref, mode, config) do
-    source =
-      case mode do
-        :restore -> agent.jido_definition
-        :create -> Agent.instantiate(agent.jido_definition, id: agent.id)
-      end
-
-    with {:ok, source} <- normalize_agent_source(source),
-         result <-
+  defp activate_existing(agent, ref, config) do
+    with result <-
            runtime_result(
              config,
-             fn _timeout ->
-               jido_operation(config, :start_agent, [
-                 source,
-                 [
-                   id: ref.id,
-                   partition: ref.partition,
-                   persistence: :inherit,
-                   persistence_mode: mode
-                 ]
-               ])
-             end,
-             {:indeterminate, :start_timeout}
+             fn _timeout -> jido_operation(config, :activate_agent, [ref, []]) end,
+             {:indeterminate, :activation_timeout}
            ),
-         {:ok, server} <- normalize_start(result),
-         :ok <- await_server_ready(server, config),
+         {:ok, _server} <- normalize_start(result),
          do: exact_live_definition(agent, ref, config)
+  end
+
+  defp reconcile_faulted(agent, ref, config) do
+    with result <-
+           runtime_result(
+             config,
+             fn _timeout -> jido_operation(config, :reconcile_agent, [ref, []]) end,
+             {:indeterminate, :reconcile_timeout}
+           ),
+         {:ok, _server} <- normalize_start(result),
+         do: exact_live_definition(agent, ref, config)
+  end
+
+  defp replace_definition(source, candidate, policy, ref, config) do
+    result =
+      runtime_result(
+        config,
+        fn _timeout ->
+          jido_operation(config, :replace_agent, [
+            ref,
+            candidate.jido_definition,
+            [expected: source.jido_definition, state_policy: policy]
+          ])
+        end,
+        {:indeterminate, :definition_replace_timeout}
+      )
+
+    case result do
+      {:ok, ^ref} -> :ok
+      {:error, reason} -> unavailable(reason)
+      other -> unavailable({:invalid_definition_replace_result, other})
+    end
   end
 
   defp ensure_chat_room_running(ref, room_module, config) do
@@ -617,37 +617,61 @@ defmodule Jidoka.Runtime do
     end
   end
 
-  defp hibernate_ref(ref, config) do
-    case resolve(ref, config) do
-      {:error, :not_found} ->
+  defp deactivate_ref(ref, config) do
+    case agent_status(ref, config) do
+      %Status{residency: :passivated} ->
         :ok
+
+      %Status{} ->
+        with :ok <-
+               config
+               |> runtime_result(
+                 fn _timeout ->
+                   jido_operation(config, :stop_agent, [
+                     ref.id,
+                     [partition: ref.partition]
+                   ])
+                 end,
+                 {:indeterminate, :deactivation_timeout}
+               )
+               |> normalize_deactivate(),
+             do: await_passivated(ref, config)
 
       {:error, reason} ->
         unavailable(reason)
-
-      {:ok, _pid} ->
-        config
-        |> runtime_result(
-          fn timeout ->
-            jido_operation(config, :hibernate_agent, [
-              ref,
-              [timeout: bounded_timeout(timeout)]
-            ])
-          end,
-          {:indeterminate, :hibernate_timeout}
-        )
-        |> normalize_hibernate()
     end
   end
 
-  defp normalize_hibernate(:ok), do: :ok
+  defp normalize_deactivate(:ok), do: :ok
 
-  defp normalize_hibernate({:error, %{reason: reason, resumable?: false}}),
-    do: unavailable({:indeterminate, reason})
+  defp normalize_deactivate({:error, {:indeterminate, _operation}} = error),
+    do: error
 
-  defp normalize_hibernate({:error, %{reason: reason}}), do: unavailable(reason)
-  defp normalize_hibernate({:error, reason}), do: unavailable(reason)
-  defp normalize_hibernate(other), do: unavailable({:invalid_hibernate_result, other})
+  defp normalize_deactivate({:error, reason}), do: unavailable(reason)
+  defp normalize_deactivate(other), do: unavailable({:invalid_deactivation_result, other})
+
+  defp await_passivated(ref, config) do
+    case agent_status(ref, config) do
+      %Status{residency: :passivated} ->
+        :ok
+
+      %Status{} ->
+        retry_passivation(ref, config)
+
+      {:error, reason} when reason in [:recovering, :passivating] ->
+        retry_passivation(ref, config)
+
+      {:error, reason} ->
+        unavailable(reason)
+    end
+  end
+
+  defp retry_passivation(ref, config) do
+    with {:ok, remaining} <- remaining_timeout(config) do
+      Process.sleep(min(remaining, 5))
+      await_passivated(ref, config)
+    end
+  end
 
   defp normalize_call(
          {:ok, %Jido.AgentServer.TurnResult{status: :committed, reply: %Signal{data: data}}}
@@ -730,23 +754,6 @@ defmodule Jidoka.Runtime do
     end
   end
 
-  defp exact_stored_or_live_definition(agent, ref, config) do
-    case resolve(ref, config) do
-      {:ok, _pid} ->
-        exact_live_definition(agent, ref, config)
-
-      {:error, :not_found} ->
-        case checkpoint(agent, config) do
-          {:ok, saved, _revision} -> matching_definition(saved, agent)
-          {:error, reason} when reason in [:not_found, :persistence_not_configured] -> :ok
-          {:error, reason} -> unavailable(reason)
-        end
-
-      {:error, reason} ->
-        unavailable(reason)
-    end
-  end
-
   defp exact_live_definition(agent, ref, config) do
     case resolve(ref, config) do
       {:error, :not_found} ->
@@ -790,78 +797,6 @@ defmodule Jidoka.Runtime do
     end
   end
 
-  defp prepare_checkpoint(source, candidate, policy, config) do
-    case checkpoint(source, config) do
-      {:error, reason} when reason in [:not_found, :persistence_not_configured] ->
-        :ok
-
-      {:error, reason} ->
-        unavailable(reason)
-
-      {:ok, saved, revision} ->
-        case matching_definition(saved, candidate) do
-          :ok when policy == :preserve ->
-            :ok
-
-          :ok ->
-            with {:ok, replacement} <- replacement_agent(saved, candidate, :reset) do
-              if saved.state == replacement.state,
-                do: :ok,
-                else: save_replacement(replacement, revision, config)
-            end
-
-          {:error, _candidate_mismatch} ->
-            with :ok <- matching_definition(saved, source),
-                 {:ok, replacement} <- replacement_agent(saved, candidate, policy),
-                 do: save_replacement(replacement, revision, config)
-        end
-    end
-  end
-
-  defp save_replacement(replacement, revision, config) do
-    runtime_result(
-      config,
-      fn _timeout ->
-        Persistence.save_agent(config.jido, replacement,
-          revision: revision + 1,
-          expected_revision: revision,
-          reason: :definition_update
-        )
-      end,
-      {:indeterminate, :checkpoint_save_timeout}
-    )
-  end
-
-  defp replacement_agent(saved, candidate, :preserve) do
-    candidate.jido_definition
-    |> Agent.instantiate(id: candidate.id, state: saved.state)
-    |> normalize_agent_source()
-  end
-
-  defp replacement_agent(_saved, candidate, :reset) do
-    candidate.jido_definition
-    |> Agent.instantiate(id: candidate.id)
-    |> normalize_agent_source()
-  end
-
-  defp checkpoint(agent, config) do
-    runtime_result(config, fn _timeout ->
-      Persistence.load_agent_with_revision(
-        config.jido,
-        agent.jido_definition.module,
-        agent.id
-      )
-    end)
-  end
-
-  defp require_inactive(ref, config) do
-    case resolve(ref, config) do
-      {:error, :not_found} -> :ok
-      {:ok, _pid} -> {:error, :agent_must_be_inactive}
-      {:error, reason} -> unavailable(reason)
-    end
-  end
-
   defp live_agents(config) do
     case runtime_value(config, fn _timeout -> jido_operation(config, :list_agents, []) end) do
       agents when is_list(agents) -> {:ok, agents}
@@ -888,6 +823,12 @@ defmodule Jidoka.Runtime do
     runtime_value(config, fn _timeout -> jido_operation(config, :resolve_agent, [ref]) end)
   end
 
+  defp agent_status(ref, config) do
+    runtime_value(config, fn timeout ->
+      jido_operation(config, :status, [ref, bounded_timeout(timeout)])
+    end)
+  end
+
   defp jido_operation(%{jido: jido}, :snapshot, [address, timeout]) do
     if function_exported?(jido, :snapshot, 2) do
       jido.snapshot(address, timeout)
@@ -909,49 +850,11 @@ defmodule Jidoka.Runtime do
     end
   end
 
-  defp jido_operation(%{jido: jido} = config, :hibernate_agent, [address, opts]) do
-    if function_exported?(jido, :hibernate_agent, 2) do
-      jido.hibernate_agent(address, opts)
-    else
-      with {:ok, pid} <- Jido.resolve_agent(jido, address),
-           {:ok, _status} <-
-             Jido.AgentServer.quiesce(pid, active: :finish, timeout: opts[:timeout]),
-           :ok <- verify_durable_snapshot(pid, address, config),
-           {:ok, timeout} <- remaining_timeout(config),
-           {:ok, _snapshot} <- Jido.AgentServer.stop(pid, :shutdown, bounded_timeout(timeout)) do
-        :ok
-      end
-    end
-  end
-
   defp jido_operation(%{jido: jido}, operation, args) do
     if function_exported?(jido, operation, length(args)) do
       apply(jido, operation, args)
     else
       apply(Jido, operation, [jido | args])
-    end
-  end
-
-  defp verify_durable_snapshot(pid, address, config) do
-    with {:ok, timeout} <- remaining_timeout(config),
-         %Jido.AgentServer.Snapshot{
-           agent: agent,
-           durability: :durable,
-           persistence_revision: revision
-         } <-
-           Jido.AgentServer.snapshot(pid, bounded_timeout(timeout)),
-         {:ok, saved, ^revision} <-
-           Persistence.load_agent_with_revision(
-             config.jido,
-             agent.module,
-             address.id,
-             partition: address.partition
-           ),
-         true <- saved === agent do
-      :ok
-    else
-      {:error, _reason} = error -> error
-      _other -> {:error, :checkpoint_snapshot_mismatch}
     end
   end
 

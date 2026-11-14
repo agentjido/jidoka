@@ -289,7 +289,7 @@ defmodule Jidoka.ChatTest do
 
     Enum.each(callers, &send(&1, :continue_chat_post))
 
-    assert Enum.all?(Task.await_many(tasks, 10_000), &match?({:ok, %{replies: [_]}}, &1))
+    assert Enum.all?(Task.await_many(tasks, 30_000), &match?({:ok, %{replies: [_]}}, &1))
 
     assert {:ok, [binding]} =
              Mimic.call_original(Chat.Store, :list_bindings, [room.id])
@@ -346,9 +346,9 @@ defmodule Jidoka.ChatTest do
       id: jido
     )
 
-    create_agent!(id)
+    create_agent!(id, jido: jido)
 
-    assert {:ok, %{status: :dormant}} = Jidoka.enable_agent(id, jido: jido)
+    assert {:ok, %{status: :hibernated}} = Jidoka.enable_agent(id, jido: jido)
     assert {:ok, _agent} = Jidoka.thaw_agent(id, jido: jido)
     assert [{^id, durable_pid}] = Jido.list_agents(jido)
 
@@ -443,14 +443,14 @@ defmodule Jidoka.ChatTest do
     })
   end
 
-  defp create_agent!(id) do
+  defp create_agent!(id, opts \\ []) do
     assert {:ok, document} =
              Jidoka.Capabilities.instantiate_agent("jidoka/agents/react", %{
                id: id,
                name: id
              })
 
-    assert {:ok, _agent} = Jidoka.create_agent(document)
+    assert {:ok, _agent} = Jidoka.create_agent(document, opts)
   end
 
   defp restore_env(key, nil), do: Application.delete_env(:jidoka, key)

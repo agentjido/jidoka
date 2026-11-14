@@ -1,6 +1,6 @@
 defmodule Jidoka.Agents.ScheduleDispatcher do
   @moduledoc """
-  Connects `Jido.Plugin.Scheduler` to Jidoka durable schedule storage and direct
+  Connects `Jido.Plugin.Timer` to Jidoka durable schedule storage and direct
   Agent delivery.
 
   Delivery is at least once. A lease retry uses the same logical occurrence ID,
@@ -9,10 +9,10 @@ defmodule Jidoka.Agents.ScheduleDispatcher do
   succeeds.
   """
 
-  @behaviour Jido.Plugin.Scheduler.DeliveryAdapter
+  @behaviour Jido.Plugin.Timer.DeliveryAdapter
 
   alias Jido.Agent
-  alias Jido.Plugin.Scheduler, as: JidoScheduler
+  alias Jido.Plugin.Timer, as: JidoTimer
   alias Jido.Signal
   alias Jidoka.Agents
   alias Jidoka.Agents.{DerivedAgent, Schedules}
@@ -64,14 +64,14 @@ defmodule Jidoka.Agents.ScheduleDispatcher do
   @spec occurrence_signal(map()) :: {:ok, Signal.t(), String.t()} | {:error, term()}
   def occurrence_signal(%{kind: :cron} = lease) do
     with {:ok, signal} <-
-           JidoScheduler.occurrence_signal(
+           JidoTimer.occurrence_signal(
              lease.signal,
              lease.scope,
              lease.job_id,
              lease.generation,
              lease.next_occurrence_at
            ),
-         {:ok, occurrence} <- JidoScheduler.Occurrence.from_signal(signal) do
+         {:ok, occurrence} <- Jido.Plugin.Timer.Occurrence.from_signal(signal) do
       {:ok, signal, occurrence.id}
     end
   end

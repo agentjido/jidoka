@@ -654,7 +654,9 @@ defmodule Jidoka.AgentsTest do
     {_pool, opts} = start_runtime("archive-retry")
     document = AgentDocuments.greeter(id, "Archive retry")
 
-    assert :ok = Runtime.reconcile([enabled_agent(document, :eager)], opts)
+    live_agent = enabled_agent(document, :eager)
+    assert :ok = Runtime.provision(live_agent, opts)
+    assert :ok = Runtime.reconcile([live_agent], opts)
     assert {:ok, %{status: :unavailable}} = Agents.create(document, opts)
 
     failed_opts =
@@ -848,7 +850,9 @@ defmodule Jidoka.AgentsTest do
     {_pool, opts} = start_runtime("disabled-member")
     document = AgentDocuments.greeter("alice", "Alice")
 
-    assert :ok = Runtime.reconcile([enabled_agent(document, :eager)], opts)
+    live_agent = enabled_agent(document, :eager)
+    assert :ok = Runtime.provision(live_agent, opts)
+    assert :ok = Runtime.reconcile([live_agent], opts)
 
     assert {:ok,
             %{
@@ -871,7 +875,9 @@ defmodule Jidoka.AgentsTest do
       |> Map.put("description", "Stale")
       |> put_in(["definition", "definition", "description"], "Stale")
 
-    assert :ok = Runtime.reconcile([enabled_agent(stale, :eager)], opts)
+    stale_agent = enabled_agent(stale, :eager)
+    assert :ok = Runtime.provision(stale_agent, opts)
+    assert :ok = Runtime.reconcile([stale_agent], opts)
 
     assert {:error,
             {:agent_provisioning_pending,

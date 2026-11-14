@@ -82,8 +82,22 @@ defmodule Jidoka.Chat do
          :ok <- options(opts, @allowed_post_options),
          {:ok, room} <- owned_room(owner_id, room_id),
          :ok <- open_room(room),
-         {:ok, bindings} <- Store.list_bindings(room.id),
-         {:ok, post} <- post(post),
+         {:ok, bindings} <- Store.list_bindings(room.id) do
+      serialize_room_post(owner_id, room, bindings, post, opts)
+    end
+  end
+
+  defp serialize_room_post(owner_id, room, bindings, value, opts) do
+    case :global.trans({{__MODULE__, :post_message, room.id}, self()}, fn ->
+           post_selected_message(owner_id, room, bindings, value, opts)
+         end) do
+      :aborted -> {:error, :chat_storage_busy}
+      result -> result
+    end
+  end
+
+  defp post_selected_message(owner_id, room, bindings, value, opts) do
+    with {:ok, post} <- post(value),
          post = origin_post(post, Actor.new(%{id: owner_id, kind: :human})),
          {:ok, mentions} <- mention_refs(bindings, Keyword.get(opts, :mentions, [])),
          members = [@human_member | Enum.map(bindings, &participant_ref!/1)],
@@ -245,13 +259,15 @@ defmodule Jidoka.Chat do
   end
 
   defp ensure_session(room, %AgentBinding{} = binding) do
-    transact(@session_transaction_resources, fn ->
-      with {:ok, binding} <- Store.get_binding_for_update(binding.id),
-           {:ok, binding} <- ensure_locked_session(room, binding) do
-        binding
-      else
-        {:error, reason} -> rollback(@session_transaction_resources, reason)
-      end
+    :global.trans({{__MODULE__, :binding_session, binding.id}, self()}, fn ->
+      transact(@session_transaction_resources, fn ->
+        with {:ok, binding} <- Store.get_binding_for_update(binding.id),
+             {:ok, binding} <- ensure_locked_session(room, binding) do
+          binding
+        else
+          {:error, reason} -> rollback(@session_transaction_resources, reason)
+        end
+      end)
     end)
   end
 

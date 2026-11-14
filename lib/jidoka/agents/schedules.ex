@@ -2,13 +2,13 @@ defmodule Jidoka.Agents.Schedules do
   @moduledoc """
   Closed Ash storage boundary for durable Agent schedules.
 
-  One row owns one Agent-local Scheduler job. A due occurrence stays in the
+  One row owns one Agent-local Timer job. A due occurrence stays in the
   row until a successful direct delivery is acknowledged.
   """
 
   require Ash.Query
 
-  alias Jido.Plugin.Scheduler, as: JidoScheduler
+  alias Jido.Plugin.Timer, as: JidoTimer
   alias Jido.Signal
   alias Jidoka.Agents.{Domain, Schedule, ScheduleCoordinator}
   alias Jidoka.Agents.Schedules.RetryPolicy
@@ -20,7 +20,7 @@ defmodule Jidoka.Agents.Schedules do
   @storage_error :schedule_storage_error
   @default_lease_ms 60_000
 
-  @doc "Reconciles all recurring Scheduler jobs for one Agent."
+  @doc "Reconciles all recurring Timer jobs for one Agent."
   @spec reconcile(String.t(), map(), map(), keyword()) :: :ok | {:error, term()}
   def reconcile(agent_id, context, desired, opts \\ [])
 
@@ -41,7 +41,7 @@ defmodule Jidoka.Agents.Schedules do
   def reconcile(_agent_id, _context, _desired, _opts),
     do: {:error, :invalid_schedule_reconciliation}
 
-  @doc "Persists one delayed Scheduler Signal."
+  @doc "Persists one delayed Timer Signal."
   @spec schedule_once(map(), non_neg_integer(), Signal.t(), keyword()) ::
           :ok | {:error, term()}
   def schedule_once(context, delay_ms, signal, opts \\ [])
@@ -608,7 +608,7 @@ defmodule Jidoka.Agents.Schedules do
   end
 
   defp next_occurrence(%{cron_expression: expression, timezone: timezone}, after_time) do
-    case JidoScheduler.next_occurrence(expression, timezone, after_time) do
+    case JidoTimer.next_occurrence(expression, timezone, after_time) do
       {:ok, next} -> DateTime.truncate(next, :microsecond)
       {:error, _reason} -> nil
     end
@@ -782,9 +782,9 @@ defmodule Jidoka.Agents.Schedules do
   defp wake_coordinator({:error, _reason} = error, _metadata), do: error
 
   defp validate_cron_state(desired) do
-    {:scheduler, schema} = JidoScheduler.state_spec([])
+    {:timer, schema} = JidoTimer.state_spec([])
 
-    case Jido.Joi.validate(schema, %{cron: desired}) do
+    case Jido.Joi.validate(schema, %{cron: desired, every: %{}}) do
       :ok -> :ok
       {:error, errors} -> {:error, {:invalid_schedule_state, errors}}
     end

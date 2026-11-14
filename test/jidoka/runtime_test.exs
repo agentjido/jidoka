@@ -51,6 +51,7 @@ defmodule Jidoka.RuntimeTest do
 
   test "the pool has one unique registration for each live Agent ID" do
     alice = agent("alice", activation: :eager)
+    provision!(alice)
 
     assert :ok = Runtime.reconcile([alice])
     assert :ok = Runtime.reconcile([alice])
@@ -67,16 +68,18 @@ defmodule Jidoka.RuntimeTest do
            } = Runtime.status([])
   end
 
-  test "eager Agents start and lazy Agents stay dormant" do
+  test "eager Agents start and lazy Agents stay passivated" do
     eager = agent("eager", activation: :eager)
     lazy = agent("lazy", activation: :lazy)
+    provision!(eager)
+    provision!(lazy)
 
     assert :ok = Runtime.reconcile([eager, lazy])
 
     assert %{lifecycle: :running, running: true, state: %{"greetings" => 0}} =
              Runtime.observe(eager, [])
 
-    assert %{lifecycle: :dormant, running: false, state: nil, error: nil} =
+    assert %{lifecycle: :hibernated, running: false, state: nil, error: nil} =
              Runtime.observe(lazy, [])
 
     assert Enum.map(Jido.list_agents(Jidoka.Jido), &elem(&1, 0)) == ["eager"]
@@ -90,8 +93,9 @@ defmodule Jidoka.RuntimeTest do
         initial_state: %{"count" => 4}
       )
 
+    provision!(counter)
     assert :ok = Runtime.reconcile([counter])
-    assert %{lifecycle: :dormant} = Runtime.observe(counter, [])
+    assert %{lifecycle: :hibernated} = Runtime.observe(counter, [])
 
     assert {:ok, %{"count" => 6}} =
              Runtime.call(counter, counter_signal(), [])
@@ -105,6 +109,7 @@ defmodule Jidoka.RuntimeTest do
 
   test "dispatch does not restart an Agent that is not live" do
     counter = agent("dispatch-only", kind: :counter, activation: :lazy)
+    provision!(counter)
 
     assert :ok = Runtime.reconcile([counter])
 
@@ -116,6 +121,7 @@ defmodule Jidoka.RuntimeTest do
 
   test "reconciliation persists and stops live Agents that are no longer enabled" do
     counter = agent("counter", kind: :counter, activation: :eager)
+    provision!(counter)
 
     assert :ok = Runtime.reconcile([counter])
     assert [{"counter", _pid}] = Jido.list_agents(Jidoka.Jido)
@@ -129,6 +135,8 @@ defmodule Jidoka.RuntimeTest do
     stale = agent("zulu", activation: :eager, description: "Stale")
     current = agent("zulu", activation: :eager)
     missing = agent("alpha", activation: :eager)
+    provision!(stale)
+    provision!(missing)
 
     assert :ok = Runtime.reconcile([stale])
 
@@ -141,6 +149,7 @@ defmodule Jidoka.RuntimeTest do
   test "definition preparation preserves or resets an inactive checkpoint" do
     source = agent("counter", kind: :counter, activation: :lazy)
     preserved = agent("counter", kind: :counter, activation: :lazy, description: "Preserved")
+    provision!(source)
 
     assert {:ok, %{"count" => 2}} =
              Runtime.call(source, counter_signal(), [])
@@ -239,6 +248,8 @@ defmodule Jidoka.RuntimeTest do
     {:ok, runtime_input} = DerivedAgent.runtime_input(derived)
     runtime_input
   end
+
+  defp provision!(agent), do: assert(:ok = Runtime.provision(agent, []))
 
   defp counter_signal do
     Signal.new!("counter.increment", %{"amount" => 2}, source: "/test")

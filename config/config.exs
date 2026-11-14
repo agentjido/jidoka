@@ -80,14 +80,14 @@ config :jidoka, Jidoka.Storage.S3, enabled: false
 
 config :jidoka, storage.repo, priv: Path.dirname(storage.migration_path)
 
-# Hibernate idle Agents after durable Scheduler state is saved.
+# Hibernate idle Agents after durable Timer state is saved.
 config :jidoka, Jidoka.Jido,
   agent_server: [
     persistence: :inherit,
     idle_timeout: 60_000,
     idle_policy: :hibernate,
     plugin_runtime_options: [
-      {Jido.Plugin.Scheduler, [delivery_adapter: Jidoka.Agents.ScheduleDispatcher]}
+      {Jido.Plugin.Timer, [delivery_adapter: Jidoka.Agents.ScheduleDispatcher]}
     ]
   ]
 

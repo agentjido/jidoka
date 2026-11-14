@@ -155,19 +155,18 @@ defmodule Jidoka.RuntimeContractTest do
   test "hibernate and thaw normalize lifecycle results" do
     agent = agent("lifecycle")
     live = live_agent(agent)
+    assert :ok = Runtime.provision(agent, jido: ScriptedJido)
     ScriptedJido.put(%{resolve: {:ok, self()}, agent: live, hibernate: :ok})
 
     assert :ok = Runtime.thaw(agent, jido: ScriptedJido)
     assert :ok = Runtime.hibernate(agent, jido: ScriptedJido)
 
-    ScriptedJido.put(%{hibernate: {:error, %{reason: :disk, resumable?: false}}})
+    ScriptedJido.put(%{
+      resolve: {:ok, self()},
+      agent: live,
+      hibernate: {:error, :offline}
+    })
 
-    assert_runtime_error(
-      Runtime.hibernate(agent, jido: ScriptedJido),
-      {:indeterminate, :disk}
-    )
-
-    ScriptedJido.put(%{hibernate: {:error, %{reason: :offline}}})
     assert_runtime_error(Runtime.hibernate(agent, jido: ScriptedJido), :offline)
 
     ScriptedJido.put(%{hibernate: {:error, :closed}})
@@ -177,7 +176,7 @@ defmodule Jidoka.RuntimeContractTest do
 
     assert_runtime_error(
       Runtime.hibernate(agent, jido: ScriptedJido),
-      {:invalid_hibernate_result, :invalid}
+      {:invalid_deactivation_result, :invalid}
     )
 
     disabled = agent("disabled-lifecycle", enabled: false)
@@ -193,9 +192,13 @@ defmodule Jidoka.RuntimeContractTest do
       {:invalid_agent_list, :invalid}
     )
 
+    unexpected = agent("unexpected")
+    assert :ok = Runtime.provision(unexpected, jido: ScriptedJido)
+
     ScriptedJido.put(%{
       list_agents: [{"unexpected", self()}],
       resolve: {:ok, self()},
+      agent: live_agent(unexpected),
       hibernate: :ok
     })
 
@@ -218,6 +221,12 @@ defmodule Jidoka.RuntimeContractTest do
           {fn _, _ -> raise "contained" end, :runtime_step_exception},
           {fn _, _ -> throw(:contained) end, :runtime_step_failure}
         ] do
+      ScriptedJido.put(%{
+        list_agents: [{"unexpected", self()}],
+        resolve: {:ok, self()},
+        agent: live_agent(unexpected)
+      })
+
       assert {:error, {:runtime_unavailable, reason}} =
                Runtime.reconcile([], jido: ScriptedJido, on_step: callback)
 
@@ -237,16 +246,20 @@ defmodule Jidoka.RuntimeContractTest do
 
     ScriptedJido.put(%{resolve: {:ok, self()}})
 
-    assert {:error, :agent_must_be_inactive} =
-             Runtime.prepare_definition(source, source, :preserve, jido: ScriptedJido)
+    assert_runtime_error(
+      Runtime.prepare_definition(source, source, :preserve, jido: ScriptedJido),
+      :agent_running
+    )
   end
 
-  test "observes absent and dormant Agents without starting them" do
-    enabled = agent("dormant")
+  test "observes passivated and absent durable Agents without starting them" do
+    enabled = agent("passivated")
     disabled = agent("absent", enabled: false)
     ScriptedJido.put(%{resolve: {:error, :not_found}})
+    assert :ok = Runtime.provision(enabled, jido: ScriptedJido)
+    assert :ok = Runtime.provision(disabled, jido: ScriptedJido)
 
-    assert %{lifecycle: :dormant, materialized: true, running: false, error: nil} =
+    assert %{lifecycle: :hibernated, materialized: true, running: false, error: nil} =
              Runtime.observe(enabled, jido: ScriptedJido)
 
     assert %{lifecycle: :absent, materialized: false, running: false, error: nil} =
@@ -284,26 +297,26 @@ defmodule Jidoka.RuntimeContractTest do
     )
 
     ScriptedJido.put(%{resolve: {:error, :not_found}})
-    assert :ok = Runtime.hibernate(agent, jido: ScriptedJido)
+    assert_runtime_error(Runtime.hibernate(agent, jido: ScriptedJido), :not_found)
   end
 
   test "materialization and reconciliation stop at deterministic boundary failures" do
     eager = agent("eager", activation: :eager)
+    assert :ok = Runtime.provision(eager, jido: ScriptedJido)
 
-    ScriptedJido.put(%{resolve: {:error, :offline}})
+    ScriptedJido.put(%{status: {:error, :offline}})
     assert_runtime_error(Runtime.materialize(eager, jido: ScriptedJido), :offline)
     assert_runtime_error(Runtime.thaw(eager, jido: ScriptedJido), :offline)
 
     ScriptedJido.put(%{
-      resolve: fn _ref -> ScriptedJido.next(:resolve_sequence, {:error, :offline}) end,
-      resolve_sequence: [{:error, :not_found}, {:error, :offline}],
+      status: {:error, :offline},
       list_agents: []
     })
 
     assert_runtime_error(Runtime.reconcile([eager], jido: ScriptedJido), :offline)
 
     ScriptedJido.put(%{
-      resolve_sequence: [{:error, :not_found}],
+      status: fn ref, _timeout -> Jido.AgentServer.Status.passivated(ref, 0, 0, nil) end,
       list_agents: {:error, :registry_failed}
     })
 
@@ -326,40 +339,43 @@ defmodule Jidoka.RuntimeContractTest do
     end
   end
 
-  test "inactive starts normalize persistence and start contract failures" do
+  test "native activation and definition replacement contain contract failures" do
     agent = agent("start-failures")
-    ScriptedJido.put(%{resolve: {:error, :not_found}, start_agent: {:error, :start_failed}})
+    ScriptedJido.put(%{resolve: {:error, :not_found}})
+    assert :ok = Runtime.provision(agent, jido: ScriptedJido)
+    ScriptedJido.put(%{activate_agent: {:error, :start_failed}})
 
     assert_runtime_error(Runtime.materialize(agent, jido: ScriptedJido), :start_failed)
 
-    ScriptedJido.put(%{start_agent: :invalid})
+    ScriptedJido.put(%{activate_agent: :invalid})
 
     assert_runtime_error(
       Runtime.materialize(agent, jido: ScriptedJido),
       {:invalid_start_result, :invalid}
     )
 
-    ScriptedJido.put(%{persistence: :invalid})
-
-    assert %{lifecycle: :unavailable, error: {:runtime_unavailable, _reason}} =
-             Runtime.observe(agent, jido: ScriptedJido)
-
-    assert_runtime_error(
-      Runtime.materialize(agent, jido: ScriptedJido),
-      {:invalid_persistence_adapter, :invalid}
-    )
+    ScriptedJido.put(%{replace_agent: {:error, :definition_conflict}})
 
     assert_runtime_error(
       Runtime.prepare_definition(agent, agent, :preserve, jido: ScriptedJido),
-      {:invalid_persistence_adapter, :invalid}
+      :definition_conflict
     )
 
-    ScriptedJido.put(%{resolve: {:error, :offline}, persistence: nil})
+    ScriptedJido.put(%{replace_agent: :invalid})
 
     assert_runtime_error(
       Runtime.prepare_definition(agent, agent, :preserve, jido: ScriptedJido),
-      :offline
+      {:invalid_definition_replace_result, :invalid}
     )
+  end
+
+  test "runtime source does not read or prepare Jido checkpoints" do
+    source = File.read!(Path.expand("../../lib/jidoka/runtime.ex", __DIR__))
+
+    refute source =~ "Jido.Persistence"
+    refute source =~ "prepare_checkpoint"
+    refute source =~ "save_agent_address"
+    refute source =~ "load_agent_address"
   end
 
   defp agent(id, opts \\ []) do

@@ -145,7 +145,8 @@ defmodule Jidoka.AIPersistenceCompatibilityTest do
 
     assert reason in [
              {:runtime_unavailable, :quiesce_timeout},
-             {:indeterminate, :hibernate_timeout}
+             {:indeterminate, :hibernate_timeout},
+             {:indeterminate, :deactivation_timeout}
            ]
 
     assert waiting(server).id == wait.id

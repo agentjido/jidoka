@@ -61,8 +61,7 @@ defmodule Jidoka.MixProject do
   defp deps do
     [
       # Jido packages
-      {:jido,
-       github: "agentjido/jido", ref: "047bf746330a2fbe7c3b25c045552e0303c97eaf", override: true},
+      {:jido, path: "../jido_core/jido", override: true},
       {:jido_vfs,
        github: "agentjido/jido_vfs",
        ref: "eba18f591b66a88efab4aacfd7cd50ab2475efee",
