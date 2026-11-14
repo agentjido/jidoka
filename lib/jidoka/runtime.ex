@@ -13,8 +13,9 @@ defmodule Jidoka.Runtime do
   read Agent persistence bytes.
   """
 
-  alias Jido.AgentServer.Status
+  alias Jido.AgentServer.{Pending, Status, TurnResult}
   alias Jido.{Agent, Signal}
+  alias Jido.Signal.Codec, as: SignalCodec
   alias Jidoka.Runtime.AgentInput
 
   @chat_partition "chat"
@@ -147,6 +148,107 @@ defmodule Jidoka.Runtime do
          :ok <- run_step(config, :before_definition_prepare, candidate.id),
          :ok <- replace_definition(source, candidate, policy, ref, config),
          do: run_step(config, :after_definition_prepare, candidate.id)
+  end
+
+  @doc "Returns process-neutral Jido status for one stored Agent."
+  @spec operation_status(AgentInput.t(), keyword()) :: {:ok, map()} | {:error, term()}
+  def operation_status(agent, opts) do
+    with :ok <- AgentInput.validate(agent),
+         {:ok, config} <- config(opts),
+         {:ok, ref} <- agent_ref(agent.id, config) do
+      case agent_status(ref, config) do
+        %Status{} = status -> {:ok, public_status(status)}
+        {:error, reason} -> unavailable(reason)
+        other -> unavailable({:invalid_agent_status, other})
+      end
+    end
+  end
+
+  @doc "Submits one retained durable operation and returns only its turn ID."
+  @spec submit_operation(AgentInput.t(), Signal.t(), String.t(), keyword()) ::
+          {:ok, String.t()} | {:error, term()}
+  def submit_operation(agent, signal, turn_id, opts) do
+    with :ok <- AgentInput.validate(agent),
+         :ok <- enabled_for_call(agent),
+         :ok <- trusted_signal(signal),
+         :ok <- valid_turn_id(turn_id),
+         {:ok, config} <- config(opts),
+         {:ok, ref} <- agent_ref(agent.id, config),
+         :ok <- ensure_running(agent, ref, config) do
+      runtime_result(config, fn _timeout ->
+        submit_opts =
+          config.call_opts
+          |> Keyword.put(:result_handoff, true)
+          |> Keyword.put(:turn_id, turn_id)
+
+        case jido_operation(config, :submit, [ref, signal, submit_opts]) do
+          %Pending{turn_id: ^turn_id} = pending ->
+            with :ok <- Jido.AgentServer.abandon(pending), do: {:ok, turn_id}
+
+          %Pending{} ->
+            unavailable(:invalid_submitted_turn)
+
+          {:error, reason} ->
+            unavailable(reason)
+
+          other ->
+            unavailable({:invalid_submit_result, other})
+        end
+      end)
+    end
+  end
+
+  @doc "Returns one exact retained durable result without activating its Agent."
+  @spec operation_result(AgentInput.t(), String.t(), keyword()) ::
+          {:ok, map()} | {:error, term()}
+  def operation_result(agent, turn_id, opts) do
+    with :ok <- AgentInput.validate(agent),
+         :ok <- valid_turn_id(turn_id),
+         {:ok, config} <- config(opts),
+         {:ok, ref} <- agent_ref(agent.id, config) do
+      case runtime_result(config, fn _timeout ->
+             jido_operation(config, :turn_result, [ref, turn_id])
+           end) do
+        {:ok, %TurnResult{turn_id: ^turn_id} = result} -> {:ok, public_turn_result(result)}
+        {:ok, %TurnResult{}} -> unavailable(:invalid_turn_result)
+        {:error, :not_found} -> {:error, :not_found}
+        {:error, {:runtime_unavailable, _reason}} = error -> error
+        {:error, reason} -> unavailable(reason)
+        other -> unavailable({:invalid_turn_result, other})
+      end
+    end
+  end
+
+  @doc "Cancels one exact submitted operation."
+  @spec cancel_operation(AgentInput.t(), String.t(), keyword()) :: :ok | {:error, term()}
+  def cancel_operation(agent, turn_id, opts) do
+    with :ok <- AgentInput.validate(agent),
+         :ok <- valid_turn_id(turn_id),
+         {:ok, config} <- config(opts),
+         {:ok, ref} <- agent_ref(agent.id, config),
+         :ok <- ensure_running(agent, ref, config) do
+      config
+      |> runtime_result(fn timeout ->
+        jido_operation(config, :cancel_turn, [ref, turn_id, bounded_timeout(timeout)])
+      end)
+      |> normalize_runtime_result()
+    end
+  end
+
+  @doc "Acknowledges one exact retained durable result."
+  @spec acknowledge_operation_result(AgentInput.t(), String.t(), keyword()) ::
+          :ok | {:error, term()}
+  def acknowledge_operation_result(agent, turn_id, opts) do
+    with :ok <- AgentInput.validate(agent),
+         :ok <- valid_turn_id(turn_id),
+         {:ok, config} <- config(opts),
+         {:ok, ref} <- agent_ref(agent.id, config) do
+      config
+      |> runtime_result(fn _timeout ->
+        jido_operation(config, :acknowledge_turn_result, [ref, turn_id])
+      end)
+      |> normalize_runtime_result()
+    end
   end
 
   @doc "Returns the JSON-safe status of the Jidoka Agent pool."
@@ -864,6 +966,9 @@ defmodule Jidoka.Runtime do
   defp enabled_for_lifecycle(%AgentInput{enabled: true}), do: :ok
   defp enabled_for_lifecycle(%AgentInput{}), do: {:error, :agent_must_be_enabled}
 
+  defp valid_turn_id(turn_id) when is_binary(turn_id) and byte_size(turn_id) > 0, do: :ok
+  defp valid_turn_id(_turn_id), do: unavailable(:invalid_turn_id)
+
   defp trusted_signal(%Signal{}), do: :ok
   defp trusted_signal(_signal), do: unavailable(:invalid_signal)
 
@@ -956,6 +1061,42 @@ defmodule Jidoka.Runtime do
       error: error
     }
   end
+
+  defp public_status(%Status{} = status) do
+    %{
+      "lifecycle" => Atom.to_string(status.lifecycle),
+      "work_state" => Atom.to_string(status.work_state),
+      "residency" => Atom.to_string(status.residency),
+      "ready" => status.ready?,
+      "durability" => Atom.to_string(status.durability),
+      "agent_revision" => status.agent_revision,
+      "persistence_revision" => status.persistence_revision,
+      "admission" => Atom.to_string(status.admission),
+      "queue_depth" => status.queue_depth,
+      "active_turn_id" => status.active_turn_id,
+      "effects" => Atom.to_string(status.effects)
+    }
+  end
+
+  defp public_turn_result(%TurnResult{} = result) do
+    %{
+      "turn_id" => result.turn_id,
+      "status" => Atom.to_string(result.status),
+      "durability" => Atom.to_string(result.durability),
+      "agent_revision" => result.agent_revision,
+      "persistence_revision" => result.persistence_revision,
+      "completed_at_ms" => result.completed_at,
+      "reply" => public_reply(result.reply),
+      "error" => public_result_error(result.error),
+      "effects" => Atom.to_string(result.effects)
+    }
+  end
+
+  defp public_reply(%Signal{} = signal), do: SignalCodec.to_map(signal)
+  defp public_reply(nil), do: nil
+
+  defp public_result_error(nil), do: nil
+  defp public_result_error(error), do: SignalCodec.boundary_value(error)
 
   defp unavailable(reason), do: {:error, runtime_unavailable(reason)}
 

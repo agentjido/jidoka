@@ -8,6 +8,8 @@ defmodule Jidoka.Release.Schema do
     "jido_persistence_records" => ~w(key value write_token),
     "jidoka_agent_events" =>
       ~w(id subject_type subject_id subject_version event_type event_version data metadata inserted_at),
+    "jidoka_agent_operations" =>
+      ~w(id agent_id idempotency_key signal state result_status result completed_at_ms acknowledged_at inserted_at updated_at),
     "jidoka_agent_provisioning" =>
       ~w(agent_id definition_fingerprint status inserted_at updated_at),
     "jidoka_agents" =>
@@ -64,6 +66,19 @@ defmodule Jidoka.Release.Schema do
         "data" => ["text"],
         "metadata" => ["text"],
         "inserted_at" => ["text"]
+      },
+      "jidoka_agent_operations" => %{
+        "id" => ["varchar"],
+        "agent_id" => ["varchar"],
+        "idempotency_key" => ["varchar"],
+        "signal" => ["text"],
+        "state" => ["varchar"],
+        "result_status" => ["varchar"],
+        "result" => ["text"],
+        "completed_at_ms" => ["integer"],
+        "acknowledged_at" => ["text"],
+        "inserted_at" => ["text"],
+        "updated_at" => ["text"]
       },
       "jidoka_agent_provisioning" => %{
         "agent_id" => ["varchar"],
@@ -274,6 +289,19 @@ defmodule Jidoka.Release.Schema do
         "metadata" => ["jsonb"],
         "inserted_at" => ["timestamp without time zone"]
       },
+      "jidoka_agent_operations" => %{
+        "id" => ["character varying"],
+        "agent_id" => ["character varying"],
+        "idempotency_key" => ["character varying"],
+        "signal" => ["jsonb"],
+        "state" => ["character varying"],
+        "result_status" => ["character varying"],
+        "result" => ["jsonb"],
+        "completed_at_ms" => ["bigint"],
+        "acknowledged_at" => ["timestamp without time zone"],
+        "inserted_at" => ["timestamp without time zone"],
+        "updated_at" => ["timestamp without time zone"]
+      },
       "jidoka_agent_provisioning" => %{
         "agent_id" => ["character varying"],
         "definition_fingerprint" => ["character varying"],
@@ -465,6 +493,9 @@ defmodule Jidoka.Release.Schema do
       "event_version" => ["1"],
       "metadata" => ["{}"]
     },
+    "jidoka_agent_operations" => %{
+      "state" => ["pending"]
+    },
     "jidoka_agent_provisioning" => %{
       "status" => ["pending"]
     },
@@ -521,6 +552,10 @@ defmodule Jidoka.Release.Schema do
   }
 
   @nullable_columns MapSet.new([
+                      {"jidoka_agent_operations", "result_status"},
+                      {"jidoka_agent_operations", "result"},
+                      {"jidoka_agent_operations", "completed_at_ms"},
+                      {"jidoka_agent_operations", "acknowledged_at"},
                       {"jidoka_agent_schedules", "cron_expression"},
                       {"jidoka_agent_schedules", "generation"},
                       {"jidoka_agent_schedules", "next_occurrence_at"},
@@ -554,6 +589,7 @@ defmodule Jidoka.Release.Schema do
     "jidoka_auth_tokens" => ["jti"],
     "jido_persistence_records" => ["key"],
     "jidoka_agent_events" => ["id"],
+    "jidoka_agent_operations" => ["id"],
     "jidoka_agent_provisioning" => ["agent_id"],
     "jidoka_agents" => ["id"],
     "jidoka_agent_schedules" => ["id"],
@@ -573,6 +609,14 @@ defmodule Jidoka.Release.Schema do
   }
 
   @required_indexes %{
+    "jidoka_agent_operations_agent_idempotency_index" => %{
+      table: "jidoka_agent_operations",
+      tokens: ["unique", "agent_id", "idempotency_key"]
+    },
+    "jidoka_agent_operations_agent_state_index" => %{
+      table: "jidoka_agent_operations",
+      tokens: ["agent_id", "state"]
+    },
     "jidoka_agent_schedules_agent_job_index" => %{
       table: "jidoka_agent_schedules",
       tokens: ["unique", "agent_id", "job_key"]
@@ -672,6 +716,14 @@ defmodule Jidoka.Release.Schema do
   }
 
   @required_constraints %{
+    "jidoka_agent_operations_result_status" => %{
+      table: "jidoka_agent_operations",
+      tokens: ["result_status", "committed", "failed", "cancelled", "timed_out"]
+    },
+    "jidoka_agent_operations_state" => %{
+      table: "jidoka_agent_operations",
+      tokens: ["state", "pending", "submitted", "terminal", "acknowledged"]
+    },
     "jidoka_agent_provisioning_status" => %{
       table: "jidoka_agent_provisioning",
       tokens: ["status", "pending", "ready"]

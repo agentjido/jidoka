@@ -1,7 +1,7 @@
 defmodule Jidoka.Agents do
   use Boundary,
     deps: [Jidoka.{Capabilities, Jido, Repo, Runtime, Storage}],
-    exports: [ScheduleCoordinator]
+    exports: [Operation, ScheduleCoordinator]
 
   @moduledoc """
   Owns durable Agents and joins them to current Runtime observations.
@@ -12,7 +12,8 @@ defmodule Jidoka.Agents do
   """
 
   alias Jido.Signal
-  alias Jidoka.Agents.{DerivedAgent, Lowerer, Store, StoredAgent, View}
+  alias Jido.Signal.Codec, as: SignalCodec
+  alias Jidoka.Agents.{DerivedAgent, Lowerer, Operation, Store, StoredAgent, View}
   alias Jidoka.Agents.{ScheduleDispatcher, Schedules}
   alias Jidoka.Capabilities
   alias Jidoka.Runtime
@@ -412,6 +413,110 @@ defmodule Jidoka.Agents do
   def deliver(_id, _signal, _opts),
     do: invalid("Agent delivery requires a string identity and Signal")
 
+  @doc "Returns process-neutral Jido status for one durable Agent."
+  @spec runtime_status(String.t(), keyword()) :: {:ok, map()} | {:error, term()}
+  def runtime_status(id, opts \\ [])
+
+  def runtime_status(id, opts) when is_binary(id) and is_list(opts) do
+    with :ok <- keyword_options(opts, "Agent Runtime status options") do
+      with_runtime_reconciliation(opts, fn ->
+        with {:ok, runtime_input} <- operation_runtime_input(id),
+             do: Runtime.operation_status(runtime_input, runtime_opts(opts))
+      end)
+    end
+  end
+
+  def runtime_status(id, _opts) when is_binary(id),
+    do: invalid("Agent Runtime status options must be a keyword list")
+
+  def runtime_status(_id, _opts), do: {:error, :agent_not_found}
+
+  @doc "Stores and submits one idempotent asynchronous Agent operation."
+  @spec submit_operation(String.t(), Signal.t(), String.t(), keyword()) ::
+          {:ok, Operation.t()} | {:error, term()}
+  def submit_operation(id, signal, idempotency_key, opts \\ [])
+
+  def submit_operation(id, %Signal{} = signal, idempotency_key, opts)
+      when is_binary(id) and is_binary(idempotency_key) and is_list(opts) do
+    with :ok <- keyword_options(opts, "Agent operation submission options") do
+      with_runtime_reconciliation(opts, fn ->
+        with {:ok, {runtime_input, signal, definition}} <- prepare_delivery(id, signal, opts),
+             {:ok, opts} <- put_capability_context(opts, definition),
+             {:ok, stored_signal} <- portable_signal(signal) do
+          Store.with_operation_command(id, idempotency_key, fn ->
+            with {:ok, operation} <-
+                   Store.put_operation(id, idempotency_key, stored_signal),
+                 do: continue_operation_submission(operation, runtime_input, signal, opts)
+          end)
+        end
+      end)
+    end
+  end
+
+  def submit_operation(id, %Signal{}, _idempotency_key, _opts) when is_binary(id),
+    do: invalid("Agent operation submission requires a string idempotency key and options")
+
+  def submit_operation(_id, _signal, _idempotency_key, _opts),
+    do: invalid("Agent operation submission requires an Agent identity and Signal")
+
+  @doc "Returns and reconciles one durable Agent operation."
+  @spec get_operation(String.t(), keyword()) :: {:ok, Operation.t()} | {:error, term()}
+  def get_operation(operation_id, opts \\ [])
+
+  def get_operation(operation_id, opts) when is_binary(operation_id) and is_list(opts) do
+    with :ok <- keyword_options(opts, "Agent operation read options") do
+      Store.with_operation_command(operation_id, fn ->
+        with {:ok, operation} <- Store.get_operation(operation_id),
+             do: reconcile_operation_result(operation, opts)
+      end)
+    end
+  end
+
+  def get_operation(operation_id, _opts) when is_binary(operation_id),
+    do: invalid("Agent operation read options must be a keyword list")
+
+  def get_operation(_operation_id, _opts), do: {:error, :agent_operation_not_found}
+
+  @doc "Cancels one submitted Agent operation and reconciles its terminal result."
+  @spec cancel_operation(String.t(), keyword()) :: {:ok, Operation.t()} | {:error, term()}
+  def cancel_operation(operation_id, opts \\ [])
+
+  def cancel_operation(operation_id, opts) when is_binary(operation_id) and is_list(opts) do
+    with :ok <- keyword_options(opts, "Agent operation cancellation options") do
+      Store.with_operation_command(operation_id, fn ->
+        with {:ok, operation} <- Store.get_operation(operation_id),
+             do: cancel_stored_operation(operation, opts)
+      end)
+    end
+  end
+
+  def cancel_operation(operation_id, _opts) when is_binary(operation_id),
+    do: invalid("Agent operation cancellation options must be a keyword list")
+
+  def cancel_operation(_operation_id, _opts), do: {:error, :agent_operation_not_found}
+
+  @doc "Acknowledges one terminal Agent operation and clears its retained Jido result."
+  @spec acknowledge_operation(String.t(), keyword()) ::
+          {:ok, Operation.t()} | {:error, term()}
+  def acknowledge_operation(operation_id, opts \\ [])
+
+  def acknowledge_operation(operation_id, opts)
+      when is_binary(operation_id) and is_list(opts) do
+    with :ok <- keyword_options(opts, "Agent operation acknowledgement options") do
+      Store.with_operation_command(operation_id, fn ->
+        with {:ok, operation} <- Store.get_operation(operation_id),
+             {:ok, operation} <- reconcile_operation_result(operation, opts),
+             do: acknowledge_stored_operation(operation, opts)
+      end)
+    end
+  end
+
+  def acknowledge_operation(operation_id, _opts) when is_binary(operation_id),
+    do: invalid("Agent operation acknowledgement options must be a keyword list")
+
+  def acknowledge_operation(_operation_id, _opts),
+    do: {:error, :agent_operation_not_found}
+
   @doc "Returns durable Agent readiness for delivery and cross-context existence checks."
   @spec agent_status(String.t()) ::
           :ready | :disabled | :pending | :not_found | {:error, :agent_storage_error}
@@ -618,6 +723,150 @@ defmodule Jidoka.Agents do
 
   defp delivery_signal(_derived, _document, _signal),
     do: invalid("Stored Agent definition is invalid")
+
+  defp continue_operation_submission(
+         %Operation{state: state} = operation,
+         _runtime_input,
+         _signal,
+         _opts
+       )
+       when state in [:terminal, :acknowledged],
+       do: {:ok, operation}
+
+  defp continue_operation_submission(operation, runtime_input, signal, opts) do
+    case Runtime.operation_result(runtime_input, operation.id, runtime_opts(opts)) do
+      {:ok, result} ->
+        Store.complete_operation(operation.id, result)
+
+      {:error, :not_found} ->
+        submit_missing_operation(operation, runtime_input, signal, opts)
+
+      {:error, _reason} = error ->
+        error
+    end
+  end
+
+  defp submit_missing_operation(
+         %Operation{state: :submitted} = operation,
+         _input,
+         _signal,
+         _opts
+       ),
+       do: {:ok, operation}
+
+  defp submit_missing_operation(
+         %Operation{state: :pending} = operation,
+         runtime_input,
+         signal,
+         opts
+       ) do
+    case Runtime.operation_status(runtime_input, runtime_opts(opts)) do
+      {:ok, %{"active_turn_id" => turn_id}} when turn_id == operation.id ->
+        Store.operation_submitted(operation.id)
+
+      {:ok, _status} ->
+        submit_new_operation(operation, runtime_input, signal, opts)
+
+      {:error, _reason} = error ->
+        error
+    end
+  end
+
+  defp submit_new_operation(operation, runtime_input, signal, opts) do
+    case Runtime.submit_operation(runtime_input, signal, operation.id, runtime_opts(opts)) do
+      {:ok, turn_id} when turn_id == operation.id ->
+        Store.operation_submitted(operation.id)
+
+      {:error, _reason} = submission_error ->
+        case Runtime.operation_result(runtime_input, operation.id, runtime_opts(opts)) do
+          {:ok, result} -> Store.complete_operation(operation.id, result)
+          {:error, :not_found} -> submission_error
+          {:error, _reason} = result_error -> result_error
+        end
+    end
+  end
+
+  defp reconcile_operation_result(%Operation{state: state} = operation, _opts)
+       when state in [:terminal, :acknowledged],
+       do: {:ok, operation}
+
+  defp reconcile_operation_result(%Operation{} = operation, opts) do
+    with {:ok, runtime_input} <- operation_runtime_input(operation.agent_id) do
+      case Runtime.operation_result(runtime_input, operation.id, runtime_opts(opts)) do
+        {:ok, result} -> Store.complete_operation(operation.id, result)
+        {:error, :not_found} -> {:ok, operation}
+        {:error, _reason} = error -> error
+      end
+    end
+  end
+
+  defp cancel_stored_operation(%Operation{state: state} = operation, _opts)
+       when state in [:terminal, :acknowledged],
+       do: {:ok, operation}
+
+  defp cancel_stored_operation(%Operation{state: :pending} = operation, opts) do
+    with {:ok, runtime_input} <- operation_runtime_input(operation.agent_id) do
+      case Runtime.operation_result(runtime_input, operation.id, runtime_opts(opts)) do
+        {:ok, result} ->
+          with {:ok, terminal} <- Store.complete_operation(operation.id, result),
+               do: cancel_stored_operation(terminal, opts)
+
+        {:error, :not_found} ->
+          cancel_pending_operation(operation, runtime_input, opts)
+
+        {:error, _reason} = error ->
+          error
+      end
+    end
+  end
+
+  defp cancel_stored_operation(%Operation{state: :submitted} = operation, opts) do
+    with {:ok, runtime_input} <- operation_runtime_input(operation.agent_id),
+         :ok <- Runtime.cancel_operation(runtime_input, operation.id, runtime_opts(opts)),
+         do: reconcile_operation_result(operation, opts)
+  end
+
+  defp cancel_pending_operation(operation, runtime_input, opts) do
+    case Runtime.operation_status(runtime_input, runtime_opts(opts)) do
+      {:ok, %{"active_turn_id" => turn_id}} when turn_id == operation.id ->
+        with {:ok, submitted} <- Store.operation_submitted(operation.id),
+             do: cancel_stored_operation(submitted, opts)
+
+      {:ok, _status} ->
+        {:error, :agent_operation_not_submitted}
+
+      {:error, _reason} = error ->
+        error
+    end
+  end
+
+  defp acknowledge_stored_operation(%Operation{state: :acknowledged} = operation, _opts),
+    do: {:ok, operation}
+
+  defp acknowledge_stored_operation(%Operation{state: :terminal} = operation, opts) do
+    with {:ok, runtime_input} <- operation_runtime_input(operation.agent_id),
+         :ok <-
+           Runtime.acknowledge_operation_result(runtime_input, operation.id, runtime_opts(opts)),
+         do: Store.acknowledge_operation(operation.id)
+  end
+
+  defp acknowledge_stored_operation(%Operation{}, _opts),
+    do: {:error, :agent_operation_not_terminal}
+
+  defp operation_runtime_input(id) do
+    with {:ok, stored} <- Store.get(id),
+         {:ok, derived} <- Lowerer.lower(stored),
+         do: DerivedAgent.runtime_input(derived)
+  end
+
+  defp portable_signal(%Signal{} = signal) do
+    with {:ok, encoded} <- Jason.encode(SignalCodec.to_map(signal)),
+         {:ok, decoded} <- Jason.decode(encoded) do
+      {:ok, decoded}
+    else
+      {:error, _reason} -> invalid("Agent operation Signal must be JSON-safe")
+    end
+  end
 
   defp matching_identity(id, id), do: :ok
   defp matching_identity(_expected, _actual), do: {:error, :agent_identity_mismatch}

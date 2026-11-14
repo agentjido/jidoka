@@ -49,6 +49,19 @@ defmodule JidokaTest.AgentEctoSchema do
         {"metadata", "jsonb", nil, false, :empty_map},
         {"inserted_at", "timestamp without time zone", nil, false, nil}
       ],
+      "jidoka_agent_operations" => [
+        {"id", "character varying", 36, false, nil},
+        {"agent_id", "character varying", 64, false, nil},
+        {"idempotency_key", "character varying", 255, false, nil},
+        {"signal", "jsonb", nil, false, nil},
+        {"state", "character varying", 255, false, "'pending'::character varying"},
+        {"result_status", "character varying", 255, true, nil},
+        {"result", "jsonb", nil, true, nil},
+        {"completed_at_ms", "bigint", nil, true, nil},
+        {"acknowledged_at", "timestamp without time zone", nil, true, nil},
+        {"inserted_at", "timestamp without time zone", nil, false, nil},
+        {"updated_at", "timestamp without time zone", nil, false, nil}
+      ],
       "jidoka_agent_provisioning" => [
         {"agent_id", "character varying", 64, false, nil},
         {"definition_fingerprint", "character varying", 64, false, nil},
@@ -160,6 +173,9 @@ defmodule JidokaTest.AgentEctoSchema do
         "subject_id",
         "subject_version"
       ],
+      "jidoka_agent_operations_agent_idempotency_index" => ["agent_id", "idempotency_key"],
+      "jidoka_agent_operations_agent_state_index" => ["agent_id", "state"],
+      "jidoka_agent_operations_pkey" => ["id"],
       "jidoka_agent_provisioning_pkey" => ["agent_id"],
       "jidoka_agent_schedules_agent_job_index" => ["agent_id", "job_key"],
       "jidoka_agent_schedules_due_index" => ["next_occurrence_at", "lease_expires_at"],
@@ -197,6 +213,19 @@ defmodule JidokaTest.AgentEctoSchema do
         {"data", "TEXT", true, nil, false},
         {"metadata", "TEXT", true, "'{}'", false},
         {"inserted_at", "TEXT", true, nil, false}
+      ],
+      "jidoka_agent_operations" => [
+        {"id", "VARCHAR", true, nil, true},
+        {"agent_id", "VARCHAR", true, nil, false},
+        {"idempotency_key", "VARCHAR", true, nil, false},
+        {"signal", "TEXT", true, nil, false},
+        {"state", "VARCHAR", true, "'pending'", false},
+        {"result_status", "VARCHAR", false, nil, false},
+        {"result", "TEXT", false, nil, false},
+        {"completed_at_ms", "INTEGER", false, nil, false},
+        {"acknowledged_at", "TEXT", false, nil, false},
+        {"inserted_at", "TEXT", true, nil, false},
+        {"updated_at", "TEXT", true, nil, false}
       ],
       "jidoka_agent_provisioning" => [
         {"agent_id", "VARCHAR", true, nil, true},

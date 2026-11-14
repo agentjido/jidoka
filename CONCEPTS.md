@@ -72,6 +72,15 @@ A definition remains unavailable while its reset preparation is incomplete.
 The rule that says whether a definition change keeps compatible saved runtime
 state or replaces it with the new definition's initial state.
 
+### Agent Operation
+
+One durable, idempotent submission to one Agent. Jidoka stores the operation
+before Jido accepts work. The Agent Operation ID is also the Jido Turn ID.
+Jido retains the exact terminal Turn result until Jidoka acknowledges it.
+
+An Agent Operation is product work state. It is not a Jidoka Operation from
+the machine-operation catalog.
+
 ## Runtime Lifecycle
 
 ### Hibernate
@@ -173,8 +182,10 @@ occurrence identity. Jidoka owns durable schedule rows and delivery leases. A
 state policy coordinates these authorities without transferring checkpoint
 ownership to Jidoka.
 
-Jidoka also owns durable AI Sessions and Messages. Jido owns the runtime Turn
-that executes one request. A runtime Turn is not a Jidoka Session record.
+Jidoka also owns durable AI Sessions, Messages, and Agent Operations. Jido owns
+the runtime Turn that executes one request. A runtime Turn is not a Jidoka
+Session record. An Agent Operation links to one exact runtime Turn but does not
+store Jido checkpoint data.
 
 Jidoka owns Inbox storage, leases, delivery attempts, and lifecycle history.
 There is no automatic Inbox consumer in this change. A later Agent plugin can

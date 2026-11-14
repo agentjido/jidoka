@@ -152,6 +152,54 @@ defmodule Jidoka.RuntimeContractTest do
     end
   end
 
+  test "durable operation controls return process-neutral data" do
+    agent = agent("operations")
+    live = live_agent(agent)
+    signal = Signal.new!("agent.greet", %{"message" => "Hello"}, source: "/test")
+    result = turn_result(agent, turn_id: "operation-turn", completed_at: 42)
+
+    ScriptedJido.put(%{
+      resolve: {:ok, self()},
+      agent: live,
+      turn_result: {:ok, result},
+      acknowledge_turn_result: :ok,
+      cancel_turn: :ok,
+      submit: {:error, :rejected}
+    })
+
+    assert {:ok,
+            %{
+              "turn_id" => "operation-turn",
+              "status" => "committed",
+              "durability" => "durable",
+              "completed_at_ms" => 42
+            } = public_result} =
+             Runtime.operation_result(agent, "operation-turn", jido: ScriptedJido)
+
+    refute Enum.any?(Map.values(public_result), &is_pid/1)
+    assert :ok = Runtime.cancel_operation(agent, "operation-turn", jido: ScriptedJido)
+
+    disabled = agent("disabled-operation", enabled: false)
+    ScriptedJido.put(%{agent: live_agent(disabled)})
+
+    assert :ok =
+             Runtime.cancel_operation(disabled, "operation-turn", jido: ScriptedJido)
+
+    assert :ok =
+             Runtime.acknowledge_operation_result(
+               agent,
+               "operation-turn",
+               jido: ScriptedJido
+             )
+
+    ScriptedJido.put(%{agent: live})
+
+    assert_runtime_error(
+      Runtime.submit_operation(agent, signal, "operation-turn", jido: ScriptedJido),
+      :rejected
+    )
+  end
+
   test "hibernate and thaw normalize lifecycle results" do
     agent = agent("lifecycle")
     live = live_agent(agent)

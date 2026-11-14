@@ -11,9 +11,11 @@ defmodule Jidoka.Agents.Store do
   alias Jidoka.Agents.{
     Agent,
     AgentEvent,
+    AgentOperation,
     AgentProvisioning,
     DerivedAgent,
     Domain,
+    Operation,
     Replay,
     Schedule
   }
@@ -26,7 +28,7 @@ defmodule Jidoka.Agents.Store do
              do: Jidoka.Agents.Store.Postgres,
              else: Jidoka.Agents.Store.Sqlite
            )
-  @resources [AgentEvent, Agent, AgentProvisioning, Schedule]
+  @resources [AgentEvent, Agent, AgentOperation, AgentProvisioning, Schedule]
   @subject_type AgentEvent.subject_type()
   @created AgentEvent.created_type()
   @revised AgentEvent.revised_type()
@@ -142,6 +144,133 @@ defmodule Jidoka.Agents.Store do
   end
 
   def with_provisioning_command(_id, _operation), do: {:error, @storage_error}
+
+  @doc false
+  @spec with_operation_command(String.t(), String.t(), (-> result)) :: result
+        when result: term()
+  def with_operation_command(agent_id, key, operation)
+      when is_binary(agent_id) and is_binary(key) and is_function(operation, 0) do
+    if valid_id?(agent_id) and valid_idempotency_key?(key) do
+      :global.trans({{__MODULE__, :operation_command, agent_id, key}, self()}, operation)
+    else
+      {:error, :invalid_agent_operation}
+    end
+  end
+
+  def with_operation_command(_agent_id, _key, _operation),
+    do: {:error, :invalid_agent_operation}
+
+  @doc false
+  @spec with_operation_command(String.t(), (-> result)) :: result when result: term()
+  def with_operation_command(operation_id, operation)
+      when is_binary(operation_id) and is_function(operation, 0) do
+    if Ecto.UUID.cast(operation_id) == {:ok, operation_id} do
+      :global.trans({{__MODULE__, :operation_command, operation_id}, self()}, operation)
+    else
+      {:error, :agent_operation_not_found}
+    end
+  end
+
+  def with_operation_command(_operation_id, _operation),
+    do: {:error, :agent_operation_not_found}
+
+  @doc "Creates or returns one exact idempotent Agent operation."
+  @spec put_operation(String.t(), String.t(), map()) ::
+          {:ok, Operation.t()} | {:error, term()}
+  def put_operation(agent_id, idempotency_key, signal)
+      when is_binary(agent_id) and is_binary(idempotency_key) and is_map(signal) do
+    with :ok <- valid_operation_input(agent_id, idempotency_key, signal) do
+      case read_operation_by_key(agent_id, idempotency_key) do
+        {:ok, nil} -> create_operation(agent_id, idempotency_key, signal)
+        {:ok, operation} -> exact_operation(operation, signal)
+        {:error, _reason} = error -> error
+      end
+    end
+  end
+
+  def put_operation(_agent_id, _idempotency_key, _signal),
+    do: {:error, :invalid_agent_operation}
+
+  @doc "Returns one Agent operation without exposing its Ash record."
+  @spec get_operation(String.t()) ::
+          {:ok, Operation.t()} | {:error, :agent_operation_not_found | :agent_storage_error}
+  def get_operation(operation_id) when is_binary(operation_id) do
+    if Ecto.UUID.cast(operation_id) == {:ok, operation_id} do
+      case Ash.get(AgentOperation, operation_id,
+             domain: Domain,
+             authorize?: false,
+             not_found_error?: false
+           ) do
+        {:ok, nil} -> {:error, :agent_operation_not_found}
+        {:ok, operation} -> {:ok, Operation.from_record(operation)}
+        {:error, _error} -> {:error, @storage_error}
+      end
+    else
+      {:error, :agent_operation_not_found}
+    end
+  end
+
+  def get_operation(_operation_id), do: {:error, :agent_operation_not_found}
+
+  @doc "Records that Jido accepted one stored operation."
+  @spec operation_submitted(String.t()) :: {:ok, Operation.t()} | {:error, term()}
+  def operation_submitted(operation_id) when is_binary(operation_id) do
+    update_operation(operation_id, fn
+      %AgentOperation{state: :pending} = operation ->
+        update_operation_record(operation, %{state: :submitted})
+
+      %AgentOperation{} = operation ->
+        {:ok, operation}
+    end)
+  end
+
+  def operation_submitted(_operation_id), do: {:error, :agent_operation_not_found}
+
+  @doc "Stores one exact terminal Jido result for an Agent operation."
+  @spec complete_operation(String.t(), map()) :: {:ok, Operation.t()} | {:error, term()}
+  def complete_operation(
+        operation_id,
+        %{"turn_id" => operation_id, "status" => status} = result
+      )
+      when is_binary(operation_id) and status in ~w(committed failed cancelled timed_out) do
+    update_operation(operation_id, fn
+      %AgentOperation{state: state, result: stored} = operation
+      when state in [:terminal, :acknowledged] ->
+        if stored == result,
+          do: {:ok, operation},
+          else: halt({:agent_operation_result_conflict, operation_id})
+
+      %AgentOperation{} = operation ->
+        update_operation_record(operation, %{
+          state: :terminal,
+          result_status: String.to_existing_atom(status),
+          result: result,
+          completed_at_ms: result["completed_at_ms"]
+        })
+    end)
+  end
+
+  def complete_operation(_operation_id, _result), do: {:error, :invalid_agent_operation_result}
+
+  @doc "Marks one terminal Agent operation as acknowledged."
+  @spec acknowledge_operation(String.t()) :: {:ok, Operation.t()} | {:error, term()}
+  def acknowledge_operation(operation_id) when is_binary(operation_id) do
+    update_operation(operation_id, fn
+      %AgentOperation{state: :acknowledged} = operation ->
+        {:ok, operation}
+
+      %AgentOperation{state: :terminal} = operation ->
+        update_operation_record(operation, %{
+          state: :acknowledged,
+          acknowledged_at: DateTime.utc_now()
+        })
+
+      %AgentOperation{} ->
+        halt(:agent_operation_not_terminal)
+    end)
+  end
+
+  def acknowledge_operation(_operation_id), do: {:error, :agent_operation_not_found}
 
   defp read_agents(query) do
     query
@@ -1120,6 +1249,98 @@ defmodule Jidoka.Agents.Store do
       end
     end)
   end
+
+  defp valid_operation_input(agent_id, idempotency_key, signal) do
+    cond do
+      not valid_id?(agent_id) -> {:error, :invalid_agent_operation}
+      not valid_idempotency_key?(idempotency_key) -> {:error, :invalid_agent_operation}
+      map_size(signal) == 0 -> {:error, :invalid_agent_operation}
+      true -> :ok
+    end
+  end
+
+  defp valid_idempotency_key?(key), do: byte_size(key) in 1..255
+
+  defp read_operation_by_key(agent_id, idempotency_key) do
+    AgentOperation
+    |> Ash.Query.filter(agent_id == ^agent_id and idempotency_key == ^idempotency_key)
+    |> Ash.read(domain: Domain, authorize?: false)
+    |> case do
+      {:ok, []} -> {:ok, nil}
+      {:ok, [operation]} -> {:ok, operation}
+      {:ok, _operations} -> {:error, @storage_error}
+      {:error, _error} -> {:error, @storage_error}
+    end
+  end
+
+  defp create_operation(agent_id, idempotency_key, signal) do
+    result =
+      AgentOperation
+      |> Ash.Changeset.for_create(:create, %{
+        id: Ecto.UUID.generate(),
+        agent_id: agent_id,
+        idempotency_key: idempotency_key,
+        signal: signal,
+        state: :pending
+      })
+      |> Ash.create(domain: Domain, authorize?: false)
+
+    case result do
+      {:ok, operation} -> {:ok, Operation.from_record(operation)}
+      {:error, _error} -> retry_operation_create(agent_id, idempotency_key, signal)
+    end
+  end
+
+  defp retry_operation_create(agent_id, idempotency_key, signal) do
+    case read_operation_by_key(agent_id, idempotency_key) do
+      {:ok, nil} -> {:error, @storage_error}
+      {:ok, operation} -> exact_operation(operation, signal)
+      {:error, _reason} = error -> error
+    end
+  end
+
+  defp exact_operation(%AgentOperation{signal: signal} = operation, signal),
+    do: {:ok, Operation.from_record(operation)}
+
+  defp exact_operation(%AgentOperation{} = operation, _signal),
+    do: {:error, {:agent_operation_idempotency_conflict, operation.id}}
+
+  defp update_operation(operation_id, update) do
+    with {:ok, %Operation{agent_id: agent_id}} <- get_operation(operation_id) do
+      transact(fn ->
+        with :ok <- @backend.lock_writer([agent_id]),
+             {:ok, operation} <- read_operation_for_update(operation_id),
+             {:ok, updated} <- update.(operation) do
+          updated
+        end
+      end)
+      |> operation_result()
+    end
+  end
+
+  defp read_operation_for_update(operation_id) do
+    case Ash.get(
+           AgentOperation,
+           operation_id,
+           [domain: Domain, authorize?: false, not_found_error?: false] ++
+             @backend.read_lock_options()
+         ) do
+      {:ok, nil} -> halt(:agent_operation_not_found)
+      {:ok, operation} -> {:ok, operation}
+      {:error, _error} -> halt(@storage_error)
+    end
+  end
+
+  defp update_operation_record(operation, attrs) do
+    operation
+    |> Ash.Changeset.for_update(:update, attrs)
+    |> Ash.update(domain: Domain, authorize?: false)
+  end
+
+  defp operation_result({:ok, %AgentOperation{} = operation}),
+    do: {:ok, Operation.from_record(operation)}
+
+  defp operation_result({:error, _reason} = error), do: error
 
   defp transact(fun) do
     Process.delete(@transaction_error_key)

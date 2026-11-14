@@ -4,7 +4,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
   alias Jido.Persistence.Store, as: PersistenceStore
   alias Jidoka.Accounts.{Token, User}
   alias Jidoka.Accounts.Domain, as: AccountsDomain
-  alias Jidoka.Agents.{Agent, AgentEvent, AgentProvisioning, Schedule}
+  alias Jidoka.Agents.{Agent, AgentEvent, AgentOperation, AgentProvisioning, Schedule}
   alias Jidoka.Agents.Domain, as: AgentsDomain
   alias Jidoka.Inference.Credentials.ProviderCredential
   alias Jidoka.Inference.Credentials.Domain, as: CredentialsDomain
@@ -30,12 +30,14 @@ defmodule Jidoka.Storage.SchemaContractTest do
     assert Ash.Domain.Info.resources(AgentsDomain) == [
              Agent,
              AgentEvent,
+             AgentOperation,
              AgentProvisioning,
              Schedule
            ]
 
     assert Ash.DataLayer.data_layer(Agent) == Jidoka.Storage.data_layer()
     assert Ash.DataLayer.data_layer(AgentEvent) == Jidoka.Storage.data_layer()
+    assert Ash.DataLayer.data_layer(AgentOperation) == Jidoka.Storage.data_layer()
     assert Ash.DataLayer.data_layer(AgentProvisioning) == Jidoka.Storage.data_layer()
     assert Ash.DataLayer.data_layer(Schedule) == Jidoka.Storage.data_layer()
 
@@ -43,6 +45,11 @@ defmodule Jidoka.Storage.SchemaContractTest do
     assert AshPostgres.DataLayer.Info.repo(Agent, :read) == Jidoka.Repo.Postgres
     assert AshSqlite.DataLayer.Info.table(Agent) == "jidoka_agents"
     assert AshSqlite.DataLayer.Info.repo(Agent) == Jidoka.Repo.Sqlite
+
+    assert AshPostgres.DataLayer.Info.table(AgentOperation) == "jidoka_agent_operations"
+    assert AshPostgres.DataLayer.Info.repo(AgentOperation, :read) == Jidoka.Repo.Postgres
+    assert AshSqlite.DataLayer.Info.table(AgentOperation) == "jidoka_agent_operations"
+    assert AshSqlite.DataLayer.Info.repo(AgentOperation) == Jidoka.Repo.Sqlite
 
     assert AshPostgres.DataLayer.Info.table(AgentProvisioning) ==
              "jidoka_agent_provisioning"
@@ -314,6 +321,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
     assert postgres_tables(repo) == [
              "jido_persistence_records",
              "jidoka_agent_events",
+             "jidoka_agent_operations",
              "jidoka_agent_provisioning",
              "jidoka_agent_schedules",
              "jidoka_agents",
@@ -388,7 +396,8 @@ defmodule Jidoka.Storage.SchemaContractTest do
                [202_610_311_432_50],
                [202_610_312_219_34],
                [202_610_312_335_12],
-               [202_611_141_748_05]
+               [202_611_141_748_05],
+               [202_611_141_858_20]
              ]
            } =
              Ecto.Adapters.SQL.query!(
@@ -402,6 +411,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
     assert sqlite_tables(repo) == [
              "jido_persistence_records",
              "jidoka_agent_events",
+             "jidoka_agent_operations",
              "jidoka_agent_provisioning",
              "jidoka_agent_schedules",
              "jidoka_agents",
@@ -502,7 +512,8 @@ defmodule Jidoka.Storage.SchemaContractTest do
                [202_610_311_432_57],
                [202_610_312_219_25],
                [202_610_312_335_24],
-               [202_611_141_748_10]
+               [202_611_141_748_10],
+               [202_611_141_858_14]
              ]
            } =
              Ecto.Adapters.SQL.query!(
@@ -521,7 +532,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
                is_nullable = 'YES', column_default
         FROM information_schema.columns
         WHERE table_schema = current_schema()
-          AND table_name IN ('jidoka_agents', 'jidoka_agent_events', 'jidoka_agent_provisioning', 'jidoka_agent_schedules', 'jidoka_messages', 'jidoka_provider_credentials', 'jidoka_sessions', 'jidoka_settings', 'jidoka_storage_credentials', 'jido_persistence_records')
+          AND table_name IN ('jidoka_agents', 'jidoka_agent_events', 'jidoka_agent_operations', 'jidoka_agent_provisioning', 'jidoka_agent_schedules', 'jidoka_messages', 'jidoka_provider_credentials', 'jidoka_sessions', 'jidoka_settings', 'jidoka_storage_credentials', 'jido_persistence_records')
         ORDER BY table_name, ordinal_position
         """,
         []
@@ -576,7 +587,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
         FROM pg_indexes
         JOIN pg_index ON indexrelid = indexname::regclass
         WHERE schemaname = current_schema()
-          AND tablename IN ('jidoka_agents', 'jidoka_agent_events', 'jidoka_agent_provisioning', 'jidoka_agent_schedules', 'jidoka_messages', 'jidoka_provider_credentials', 'jidoka_sessions', 'jidoka_settings', 'jidoka_storage_credentials', 'jido_persistence_records')
+          AND tablename IN ('jidoka_agents', 'jidoka_agent_events', 'jidoka_agent_operations', 'jidoka_agent_provisioning', 'jidoka_agent_schedules', 'jidoka_messages', 'jidoka_provider_credentials', 'jidoka_sessions', 'jidoka_settings', 'jidoka_storage_credentials', 'jido_persistence_records')
         ORDER BY indexname
         """,
         []
@@ -610,6 +621,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
       [
         "jido_persistence_records",
         "jidoka_agent_events",
+        "jidoka_agent_operations",
         "jidoka_agent_provisioning",
         "jidoka_agent_schedules",
         "jidoka_agents",
@@ -632,6 +644,9 @@ defmodule Jidoka.Storage.SchemaContractTest do
 
               "sqlite_autoindex_jidoka_agents_1" ->
                 "jidoka_agents_pkey"
+
+              "sqlite_autoindex_jidoka_agent_operations_1" ->
+                "jidoka_agent_operations_pkey"
 
               "sqlite_autoindex_jidoka_agent_provisioning_1" ->
                 "jidoka_agent_provisioning_pkey"
@@ -670,6 +685,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
     [
       "jido_persistence_records",
       "jidoka_agent_events",
+      "jidoka_agent_operations",
       "jidoka_agent_provisioning",
       "jidoka_agent_schedules",
       "jidoka_agents",

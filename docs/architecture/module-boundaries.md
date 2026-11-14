@@ -74,6 +74,9 @@ path.
 
 - `Jidoka.Runtime.AgentInput` is the Runtime-owned lifecycle input. `Agents`
   converts its derived value before it calls Runtime.
+- `Jidoka.Agents.Operation` is the public durable operation value. `Agents`
+  stores it before submission. `Runtime` contains all `Jido.AgentServer`
+  handles and returns only process-neutral status and result maps.
 - Agent archive does not call Ingress. The database foreign key deletes an
   Inbox when its Agent projection is removed. Projection rebuild updates rows
   in place, so it does not delete active Inboxes.

@@ -6,6 +6,7 @@ defmodule Jidoka.Agents.StoreContractTest do
   alias Jidoka.Agents.{
     Agent,
     AgentEvent,
+    AgentOperation,
     AgentProvisioning,
     DerivedAgent,
     Lowerer,
@@ -18,7 +19,7 @@ defmodule Jidoka.Agents.StoreContractTest do
   alias JidokaTest.{AgentDocuments, AshData}
 
   test "the Agent persistence resources have no public Ash actions" do
-    for resource <- [Agent, AgentEvent, AgentProvisioning, Schedule] do
+    for resource <- [Agent, AgentEvent, AgentOperation, AgentProvisioning, Schedule] do
       assert Ash.Resource.Info.public_actions(resource) == []
     end
   end
@@ -53,7 +54,56 @@ defmodule Jidoka.Agents.StoreContractTest do
         Jidoka.Storage.target()
       )
 
-    assert backend.transaction_contract?([Agent, AgentEvent, Schedule], Jidoka.Storage.repo())
+    assert backend.transaction_contract?(
+             [Agent, AgentEvent, AgentOperation, AgentProvisioning, Schedule],
+             Jidoka.Storage.repo()
+           )
+  end
+
+  test "Agent operations are exact, durable, and do not expose Ash records" do
+    signal = %{
+      "specversion" => "1.0",
+      "id" => Ecto.UUID.generate(),
+      "source" => "/tests/operations",
+      "type" => "agent.greet",
+      "data" => %{"message" => "Hello"}
+    }
+
+    assert {:ok, operation} = Store.put_operation("operation", "request-1", signal)
+    assert %Jidoka.Agents.Operation{state: :pending, signal: ^signal} = operation
+    refute match?(%AgentOperation{}, operation)
+
+    assert {:ok, ^operation} = Store.put_operation("operation", "request-1", signal)
+
+    assert {:error, {:agent_operation_idempotency_conflict, operation_id}} =
+             Store.put_operation(
+               "operation",
+               "request-1",
+               put_in(signal, ["data", "message"], "Different")
+             )
+
+    assert operation_id == operation.id
+    assert {:ok, %{state: :submitted}} = Store.operation_submitted(operation.id)
+
+    result = %{
+      "turn_id" => operation.id,
+      "status" => "committed",
+      "durability" => "durable",
+      "completed_at_ms" => 42,
+      "reply" => nil,
+      "error" => nil,
+      "effects" => "none"
+    }
+
+    assert {:ok, terminal} = Store.complete_operation(operation.id, result)
+    assert terminal.state == :terminal
+    assert terminal.result_status == :committed
+    assert terminal.result == result
+
+    assert {:ok, acknowledged} = Store.acknowledge_operation(operation.id)
+    assert acknowledged.state == :acknowledged
+    assert %DateTime{} = acknowledged.acknowledged_at
+    assert {:ok, ^acknowledged} = Store.acknowledge_operation(operation.id)
   end
 
   test "create rejects a raw Agent document before storage effects" do

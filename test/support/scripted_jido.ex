@@ -42,6 +42,18 @@ defmodule JidokaTest.ScriptedJido do
   def snapshot(ref, timeout), do: result(:snapshot, [ref, timeout], {:error, :not_found})
   def call(ref, signal, opts), do: result(:call, [ref, signal, opts], {:error, :not_configured})
 
+  def submit(ref, signal, opts),
+    do: result(:submit, [ref, signal, opts], {:error, :not_configured})
+
+  def turn_result(ref, turn_id),
+    do: result(:turn_result, [ref, turn_id], {:error, :not_found})
+
+  def acknowledge_turn_result(ref, turn_id),
+    do: result(:acknowledge_turn_result, [ref, turn_id], :ok)
+
+  def cancel_turn(ref, turn_id, timeout),
+    do: result(:cancel_turn, [ref, turn_id, timeout], :ok)
+
   def status(ref, timeout) do
     configured_or(:status, [ref, timeout], fn state ->
       case resolve_agent(ref) do

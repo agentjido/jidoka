@@ -109,6 +109,7 @@ has these durable tables:
 
 - `jidoka_agents`
 - `jidoka_agent_events`
+- `jidoka_agent_operations`
 - `jidoka_agent_schedules`
 - `jidoka_sessions`
 - `jidoka_messages`
@@ -134,6 +135,8 @@ The data has three authorities:
   and initial runtime state. It has no table.
 - Runtime data is the observed Jido Agent pool membership, process state, user
   state, errors, and checkpoints. Jido owns it.
+- Agent Operation data stores one idempotent request, its exact Jido Turn ID,
+  and the terminal result that Jidoka has accepted.
 - Session data stores one Agent identity, the Agent stream version at Session
   creation, the owning Agent definition version, the open or closed boundary,
   and ordered Messages.
@@ -141,6 +144,23 @@ The data has three authorities:
   hashed ingress credentials, and append-only item lifecycle entries.
 - Schedule data stores delayed and recurring occurrence times, generations,
   delivery leases, and acknowledgement results for one Agent.
+
+## Agent Operation boundary
+
+Jidoka stores an Agent Operation before it submits the Signal. The operation
+ID is also the caller-supplied Jido Turn ID. A retry uses the Agent ID and
+idempotency key to return the same operation. The same key with different
+Signal data fails.
+
+Jido keeps one exact terminal Turn result in its checkpoint record. Jidoka
+reads that result without activating a hibernated Agent, copies a portable
+result into the Agent Operation row, and then waits for explicit
+acknowledgement. A pending result blocks later mutable Turns. Acknowledgement
+clears the Jido result first and then marks the Jidoka operation as
+acknowledged. Both actions are safe to retry.
+
+Public operation APIs return only process-neutral data. They do not return a
+PID or a `Jido.AgentServer.Pending` value.
 
 ## Agent Schedule boundary
 

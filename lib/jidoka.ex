@@ -7,6 +7,7 @@ defmodule Jidoka do
       Accounts.Token,
       Accounts.User,
       Agents,
+      Agents.Operation,
       Agents.ScheduleCoordinator,
       Authentication,
       Capabilities,
@@ -152,6 +153,40 @@ defmodule Jidoka do
   @spec deliver(String.t(), Jido.Signal.t(), keyword()) ::
           {:ok, Jidoka.Agents.call_result()} | {:error, term()}
   defdelegate deliver(identity, signal, opts \\ []), to: Jidoka.Agents
+
+  @doc "Returns process-neutral Jido status for one durable Agent."
+  @spec agent_runtime_status(String.t(), keyword()) :: {:ok, map()} | {:error, term()}
+  defdelegate agent_runtime_status(identity, opts \\ []),
+    to: Jidoka.Agents,
+    as: :runtime_status
+
+  @doc "Stores and submits one idempotent asynchronous Agent operation."
+  @spec submit_agent_operation(String.t(), Jido.Signal.t(), String.t(), keyword()) ::
+          {:ok, Jidoka.Agents.Operation.t()} | {:error, term()}
+  defdelegate submit_agent_operation(identity, signal, idempotency_key, opts \\ []),
+    to: Jidoka.Agents,
+    as: :submit_operation
+
+  @doc "Returns and reconciles one durable Agent operation."
+  @spec get_agent_operation(String.t(), keyword()) ::
+          {:ok, Jidoka.Agents.Operation.t()} | {:error, term()}
+  defdelegate get_agent_operation(operation_id, opts \\ []),
+    to: Jidoka.Agents,
+    as: :get_operation
+
+  @doc "Cancels one submitted Agent operation."
+  @spec cancel_agent_operation(String.t(), keyword()) ::
+          {:ok, Jidoka.Agents.Operation.t()} | {:error, term()}
+  defdelegate cancel_agent_operation(operation_id, opts \\ []),
+    to: Jidoka.Agents,
+    as: :cancel_operation
+
+  @doc "Acknowledges one terminal Agent operation and clears its retained Jido result."
+  @spec acknowledge_agent_operation(String.t(), keyword()) ::
+          {:ok, Jidoka.Agents.Operation.t()} | {:error, term()}
+  defdelegate acknowledge_agent_operation(operation_id, opts \\ []),
+    to: Jidoka.Agents,
+    as: :acknowledge_operation
 
   @doc "Stores one complete Signal in an Agent Inbox."
   @spec put_inbox_signal(String.t(), Jido.Signal.t() | map(), keyword()) ::
