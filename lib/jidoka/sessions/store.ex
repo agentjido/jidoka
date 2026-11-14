@@ -64,6 +64,30 @@ defmodule Jidoka.Sessions.Store do
 
   def list_summaries(_agent_id, _opts), do: {:error, :invalid_session_options}
 
+  @doc false
+  @spec destroy_for_agent(String.t()) :: :ok | {:error, term()}
+  def destroy_for_agent(agent_id) when is_binary(agent_id) do
+    transact(fn ->
+      query =
+        Session
+        |> Ash.Query.filter(agent_id == ^agent_id)
+        |> Ash.Query.sort(:id)
+
+      with {:ok, sessions} <- Ash.read(query, domain: Domain, authorize?: false),
+           :ok <- destroy_sessions(sessions) do
+        :ok
+      end
+    end)
+    |> case do
+      {:ok, :ok} -> :ok
+      {:error, _reason} -> {:error, @storage_error}
+    end
+  rescue
+    _exception -> {:error, @storage_error}
+  end
+
+  def destroy_for_agent(_agent_id), do: {:error, :invalid_agent_id}
+
   @doc "Returns one Session and its ordered Messages."
   @spec get(String.t()) :: {:ok, map()} | {:error, term()}
   def get(id) when is_binary(id) do
@@ -553,6 +577,16 @@ defmodule Jidoka.Sessions.Store do
       {:ok, message} -> {:ok, message}
       {:error, _error} -> {:error, @storage_error}
     end
+  end
+
+  defp destroy_sessions(sessions) do
+    Enum.reduce_while(sessions, :ok, fn session, :ok ->
+      case Ash.destroy(session, domain: Domain, authorize?: false) do
+        :ok -> {:cont, :ok}
+        {:ok, _session} -> {:cont, :ok}
+        {:error, _error} -> {:halt, halt(@storage_error)}
+      end
+    end)
   end
 
   defp message_attributes(message, session_id, position) do

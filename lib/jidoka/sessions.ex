@@ -59,6 +59,10 @@ defmodule Jidoka.Sessions do
     with {:ok, opts} <- list_options(opts), do: Store.list_summaries(agent_id, opts)
   end
 
+  @doc false
+  @spec delete_agent_records(String.t()) :: :ok | {:error, term()}
+  defdelegate delete_agent_records(agent_id), to: Store, as: :destroy_for_agent
+
   @doc "Returns one durable Session and its ordered Messages."
   @spec get(String.t()) :: {:ok, session_view()} | {:error, term()}
   def get(session_id), do: Store.get(session_id)

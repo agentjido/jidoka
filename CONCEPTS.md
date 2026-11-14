@@ -36,6 +36,11 @@ Two Agents made from the same Agent Definition have different IDs and
 do not share state or work. The `jidoka.agent` document describes one Agent. It
 is not an Agent Definition record.
 
+### Agent Deletion Tombstone
+
+A durable product record that saves permanent deletion progress. Its completed
+state reserves the deleted external Agent identity and prevents silent reuse.
+
 ### Live Agent Process
 
 The current local Jido process for one Agent. Jidoka uses the stable

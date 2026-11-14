@@ -31,6 +31,9 @@ defmodule Jidoka.Ingress.Store do
   defdelegate destroy(agent_id), to: Queue
 
   @doc false
+  defdelegate prepare_deletion(agent_id), to: Queue
+
+  @doc false
   defdelegate retry(item_id), to: Queue
 
   @doc false

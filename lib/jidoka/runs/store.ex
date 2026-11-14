@@ -84,6 +84,49 @@ defmodule Jidoka.Runs.Store do
 
   def find(_agent_id, _idempotency_key), do: {:error, :background_run_not_found}
 
+  @doc false
+  @spec active_ids(String.t()) :: {:ok, [String.t()]} | {:error, term()}
+  def active_ids(agent_id) when is_binary(agent_id) do
+    BackgroundRun
+    |> Ash.Query.filter(agent_id == ^agent_id and state not in ^@terminal_states)
+    |> Ash.Query.sort(:id)
+    |> Ash.read(domain: Domain, authorize?: false)
+    |> case do
+      {:ok, runs} -> {:ok, Enum.map(runs, & &1.id)}
+      {:error, _error} -> {:error, @storage_error}
+    end
+  rescue
+    _exception -> {:error, @storage_error}
+  end
+
+  def active_ids(_agent_id), do: {:error, :invalid_background_run}
+
+  @doc false
+  @spec destroy_for_agent(String.t()) :: :ok | {:error, term()}
+  def destroy_for_agent(agent_id) when is_binary(agent_id) do
+    result =
+      Ash.transact([ApprovalRequest, BackgroundRun], fn ->
+        query =
+          BackgroundRun
+          |> Ash.Query.filter(agent_id == ^agent_id)
+          |> Ash.Query.sort(:id)
+
+        with {:ok, runs} <- Ash.read(query, domain: Domain, authorize?: false),
+             :ok <- destroy_runs(runs) do
+          :ok
+        end
+      end)
+
+    case result do
+      {:ok, :ok} -> :ok
+      {:error, _error} -> {:error, @storage_error}
+    end
+  rescue
+    _exception -> {:error, @storage_error}
+  end
+
+  def destroy_for_agent(_agent_id), do: {:error, :invalid_background_run}
+
   @doc "Creates or returns the exact approval request for one product run."
   @spec put_approval_request(Run.t()) :: {:ok, Approval.t()} | {:error, term()}
   def put_approval_request(%Run{workflow_kind: :agent_approval, input: input} = run) do
@@ -482,5 +525,15 @@ defmodule Jidoka.Runs.Store do
       {:ok, updated} -> {:ok, updated}
       {:error, _error} -> {:error, @storage_error}
     end
+  end
+
+  defp destroy_runs(runs) do
+    Enum.reduce_while(runs, :ok, fn run, :ok ->
+      case Ash.destroy(run, domain: Domain, authorize?: false) do
+        :ok -> {:cont, :ok}
+        {:ok, _run} -> {:cont, :ok}
+        {:error, _error} -> {:halt, {:error, @storage_error}}
+      end
+    end)
   end
 end

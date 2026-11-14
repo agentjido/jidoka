@@ -149,6 +149,37 @@ defmodule Jidoka.Ingress.Store.Queue do
   def destroy(_agent_id), do: {:error, :inbox_not_found}
 
   @doc false
+  def prepare_deletion(agent_id) when is_binary(agent_id) do
+    transact(fn ->
+      case locked_inbox(agent_id) do
+        {:ok, nil} ->
+          %{ready?: true, current_item_id: nil}
+
+        {:ok, %Inbox{} = inbox} ->
+          with {:ok, paused} <- update_inbox(inbox, %{status: :paused}) do
+            %{
+              ready?: is_nil(paused.current_item_id),
+              current_item_id: paused.current_item_id
+            }
+          else
+            {:error, _reason} -> halt(@storage_error)
+          end
+
+        {:error, _error} ->
+          halt(@storage_error)
+      end
+    end)
+    |> case do
+      {:ok, readiness} -> {:ok, readiness}
+      {:error, reason} -> {:error, reason}
+    end
+  rescue
+    _exception -> {:error, @storage_error}
+  end
+
+  def prepare_deletion(_agent_id), do: {:error, :inbox_not_found}
+
+  @doc false
   def retry(item_id) when is_binary(item_id) do
     transact(fn ->
       case lock_item(item_id) do

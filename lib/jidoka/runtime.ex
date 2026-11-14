@@ -131,6 +131,47 @@ defmodule Jidoka.Runtime do
          do: ensure_running(agent, ref, config)
   end
 
+  @doc "Deletes one inactive durable Agent and lets Jido retain its native tombstone."
+  @spec delete(AgentInput.t(), keyword()) :: :ok | {:error, term()}
+  def delete(agent, opts) do
+    with :ok <- AgentInput.validate(agent),
+         {:ok, config} <- config(opts),
+         {:ok, ref} <- agent_ref(agent.id, config),
+         {:ok, delete?} <- prepare_delete(agent, ref, config) do
+      if delete? do
+        with :ok <- run_step(config, :before_agent_delete, agent.id),
+             :ok <- delete_ref(ref, config),
+             do: run_step(config, :after_agent_delete, agent.id)
+      else
+        :ok
+      end
+    end
+  end
+
+  defp prepare_delete(agent, ref, config) do
+    case agent_status(ref, config) do
+      {:error, :deleted} ->
+        {:ok, false}
+
+      %Status{} ->
+        with :ok <- live_definition_if_present(agent, ref, config),
+             :ok <- deactivate_ref(ref, config),
+             do: {:ok, true}
+
+      {:error, reason} ->
+        unavailable(reason)
+    end
+  end
+
+  defp delete_ref(ref, config) do
+    config
+    |> runtime_result(
+      fn _timeout -> jido_operation(config, :delete_agent, [ref, []]) end,
+      {:indeterminate, :deletion_timeout}
+    )
+    |> normalize_runtime_result()
+  end
+
   @doc "Validates or resets one inactive Agent checkpoint for a candidate definition."
   @spec prepare_definition(
           AgentInput.t(),

@@ -1,7 +1,7 @@
 defmodule Jidoka.Agents do
   use Boundary,
     deps: [Jidoka.{Capabilities, Jido, Repo, Runtime, Storage}],
-    exports: [Operation, ScheduleCoordinator]
+    exports: [Deletion, Operation, ScheduleCoordinator]
 
   @moduledoc """
   Owns durable Agents and joins them to current Runtime observations.
@@ -13,7 +13,7 @@ defmodule Jidoka.Agents do
 
   alias Jido.Signal
   alias Jido.Signal.Codec, as: SignalCodec
-  alias Jidoka.Agents.{DerivedAgent, Lowerer, Operation, Store, StoredAgent, View}
+  alias Jidoka.Agents.{Deletion, DerivedAgent, Lowerer, Operation, Store, StoredAgent, View}
   alias Jidoka.Agents.{ScheduleDispatcher, Schedules}
   alias Jidoka.Capabilities
   alias Jidoka.Runtime
@@ -312,6 +312,53 @@ defmodule Jidoka.Agents do
 
   def archive(_id, _opts), do: {:error, :agent_not_found}
 
+  @doc "Returns saved permanent deletion progress or its completed tombstone."
+  @spec deletion(String.t()) :: {:ok, Deletion.t()} | {:error, term()}
+  def deletion(id) when is_binary(id), do: Store.deletion(id)
+  def deletion(_id), do: {:error, :agent_deletion_not_found}
+
+  @doc false
+  @spec begin_deletion(String.t(), keyword()) :: {:ok, Deletion.t()} | {:error, term()}
+  def begin_deletion(id, opts \\ [])
+
+  def begin_deletion(id, opts) when is_binary(id) and is_list(opts) do
+    with :ok <- keyword_options(opts, "Agent deletion options") do
+      with_runtime_reconciliation(opts, fn ->
+        with {:ok, deletion} <- Store.begin_deletion(id) do
+          continue_deletion_deactivation(deletion, opts)
+        end
+      end)
+    end
+  end
+
+  def begin_deletion(id, _opts) when is_binary(id),
+    do: invalid("Agent deletion options must be a keyword list")
+
+  def begin_deletion(_id, _opts), do: {:error, :agent_not_found}
+
+  @doc false
+  @spec delete_durable_state(String.t(), keyword()) :: {:ok, Deletion.t()} | {:error, term()}
+  def delete_durable_state(id, opts \\ [])
+
+  def delete_durable_state(id, opts) when is_binary(id) and is_list(opts) do
+    with :ok <- keyword_options(opts, "Agent deletion options") do
+      with_runtime_reconciliation(opts, fn -> delete_durable_state_locked(id, opts) end)
+    end
+  end
+
+  def delete_durable_state(id, _opts) when is_binary(id),
+    do: invalid("Agent deletion options must be a keyword list")
+
+  def delete_durable_state(_id, _opts), do: {:error, :agent_not_found}
+
+  @doc false
+  @spec active_deletion_operation_ids(String.t()) :: {:ok, [String.t()]} | {:error, term()}
+  def active_deletion_operation_ids(id), do: Store.active_operation_ids(id)
+
+  @doc false
+  @spec complete_deletion(String.t()) :: {:ok, Deletion.t()} | {:error, term()}
+  def complete_deletion(id), do: Store.complete_deletion(id)
+
   @doc "Reconciles the complete stored enabled set with Runtime."
   @spec reconcile(keyword()) :: :ok | {:error, term()}
   def reconcile(opts \\ [])
@@ -538,13 +585,21 @@ defmodule Jidoka.Agents do
 
   @doc "Returns durable Agent readiness for delivery and cross-context existence checks."
   @spec agent_status(String.t()) ::
-          :ready | :disabled | :pending | :not_found | {:error, :agent_storage_error}
+          :ready
+          | :disabled
+          | :pending
+          | :deleting
+          | :deleted
+          | :not_found
+          | {:error, :agent_storage_error}
   def agent_status(id) when is_binary(id) do
     case Store.get(id) do
       {:ok, %StoredAgent{provisioning_status: :pending}} -> :pending
       {:ok, %StoredAgent{definition_status: :reset_pending}} -> :pending
       {:ok, %StoredAgent{definition_status: :ready, enabled: true}} -> :ready
       {:ok, %StoredAgent{definition_status: :ready, enabled: false}} -> :disabled
+      {:error, :agent_deleting} -> :deleting
+      {:error, :agent_deleted} -> :deleted
       {:error, :agent_not_found} -> :not_found
       {:error, :agent_storage_error} = error -> error
     end
@@ -873,9 +928,34 @@ defmodule Jidoka.Agents do
     do: {:error, :agent_operation_not_terminal}
 
   defp operation_runtime_input(id) do
-    with {:ok, stored} <- Store.get(id),
+    with {:ok, stored} <- Store.get_for_deletion(id),
          {:ok, derived} <- Lowerer.lower(stored),
          do: DerivedAgent.runtime_input(derived)
+  end
+
+  defp continue_deletion_deactivation(%Deletion{state: :blocking} = deletion, opts) do
+    with :ok <- reconcile_locked(opts), do: Store.mark_deletion_inactive(deletion.agent_id)
+  end
+
+  defp continue_deletion_deactivation(%Deletion{} = deletion, _opts), do: {:ok, deletion}
+
+  defp delete_durable_state_locked(id, opts) do
+    with {:ok, deletion} <- Store.deletion(id) do
+      case deletion.state do
+        :inactive ->
+          with {:ok, stored} <- Store.get_for_deletion(id),
+               {:ok, derived} <- Lowerer.lower(stored),
+               {:ok, runtime_input} <- DerivedAgent.runtime_input(derived),
+               :ok <- Runtime.delete(runtime_input, runtime_opts(opts)),
+               do: Store.mark_runtime_deleted(id)
+
+        state when state in [:runtime_deleted, :completed] ->
+          {:ok, deletion}
+
+        :blocking ->
+          {:error, :agent_deletion_not_inactive}
+      end
+    end
   end
 
   defp portable_signal(%Signal{} = signal) do

@@ -120,11 +120,21 @@ defmodule Jidoka.Ingress do
   defdelegate destroy(agent_id), to: Store
 
   @doc false
+  @spec prepare_agent_deletion(String.t()) :: {:ok, map()} | {:error, term()}
+  defdelegate prepare_agent_deletion(agent_id), to: Store, as: :prepare_deletion
+
+  @doc false
+  @spec delete_agent_records(String.t()) :: :ok | {:error, term()}
+  defdelegate delete_agent_records(agent_id), to: Store, as: :destroy
+
+  @doc false
   defdelegate lifecycle(item_id), to: Store, as: :list_lifecycle
 
   defp agent_exists(agent_id) do
     case Agents.agent_status(agent_id) do
       :not_found -> {:error, :agent_not_found}
+      :deleting -> {:error, :agent_deleting}
+      :deleted -> {:error, :agent_deleted}
       {:error, reason} -> {:error, reason}
       _status -> :ok
     end

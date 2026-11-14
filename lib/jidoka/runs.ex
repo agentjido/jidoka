@@ -112,6 +112,14 @@ defmodule Jidoka.Runs do
   @spec find(String.t(), String.t()) :: {:ok, Run.t()} | {:error, term()}
   def find(agent_id, idempotency_key), do: Store.find(agent_id, idempotency_key)
 
+  @doc false
+  @spec active_agent_run_ids(String.t()) :: {:ok, [String.t()]} | {:error, term()}
+  defdelegate active_agent_run_ids(agent_id), to: Store, as: :active_ids
+
+  @doc false
+  @spec delete_agent_records(String.t()) :: :ok | {:error, term()}
+  defdelegate delete_agent_records(agent_id), to: Store, as: :destroy_for_agent
+
   @doc "Returns the saved human approval state for one product run."
   @spec get_approval(String.t()) :: {:ok, Approval.t()} | {:error, term()}
   def get_approval(run_id), do: Store.get_approval(run_id)
@@ -244,6 +252,8 @@ defmodule Jidoka.Runs do
   defp validate_agent(agent_id) do
     case Agents.agent_status(agent_id) do
       status when status in [:ready, :disabled, :pending] -> :ok
+      :deleting -> {:error, :agent_deleting}
+      :deleted -> {:error, :agent_deleted}
       :not_found -> {:error, :agent_not_found}
       {:error, reason} -> {:error, reason}
     end

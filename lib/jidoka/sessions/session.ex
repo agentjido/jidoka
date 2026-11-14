@@ -107,6 +107,11 @@ defmodule Jidoka.Sessions.Session do
       change set_attribute(:status, :closed)
       change set_attribute(:closed_at, &DateTime.utc_now/0)
     end
+
+    destroy :destroy do
+      primary? true
+      public? false
+    end
   end
 
   attributes do

@@ -95,6 +95,11 @@ path.
 - Agent archive deletes durable schedules in the same Ash transaction as the
   archive event and projection. Schedules do not use a cascading foreign key
   because the Agent table is a rebuildable projection.
+- Permanent Agent deletion is a separate public `Jidoka` workflow. `Agents`
+  owns the saved deletion state and tombstone. The workflow pauses Ingress,
+  rejects deletion while a claim, Agent operation, or durable run is active,
+  confirms native Jido deletion, then removes Ingress, Chat, Session, Run, and
+  Agent-owned records in that order. A retry resumes from the saved state.
 - Settings accepts a stable user ID. It does not accept an Accounts request
   scope.
 - Release audit uses the redacted `Jidoka.Agents.audit_snapshot/0` port.

@@ -10,9 +10,11 @@ defmodule Jidoka.Agents.Store do
 
   alias Jidoka.Agents.{
     Agent,
+    AgentDeletion,
     AgentEvent,
     AgentOperation,
     AgentProvisioning,
+    Deletion,
     DerivedAgent,
     Domain,
     Operation,
@@ -28,7 +30,7 @@ defmodule Jidoka.Agents.Store do
              do: Jidoka.Agents.Store.Postgres,
              else: Jidoka.Agents.Store.Sqlite
            )
-  @resources [AgentEvent, Agent, AgentOperation, AgentProvisioning, Schedule]
+  @resources [AgentDeletion, AgentEvent, Agent, AgentOperation, AgentProvisioning, Schedule]
   @subject_type AgentEvent.subject_type()
   @created AgentEvent.created_type()
   @revised AgentEvent.revised_type()
@@ -46,10 +48,11 @@ defmodule Jidoka.Agents.Store do
           {:ok, StoredAgent.t()} | {:error, :agent_not_found | :agent_storage_error}
   def get(id) when is_binary(id) do
     if valid_id?(id) do
-      case Ash.get(Agent, id, domain: Domain, authorize?: false, not_found_error?: false) do
-        {:ok, nil} -> {:error, :agent_not_found}
-        {:ok, resource} -> stored_agent(resource)
-        {:error, _error} -> {:error, @storage_error}
+      case deletion(id) do
+        {:ok, %Deletion{state: :completed}} -> {:error, :agent_deleted}
+        {:ok, %Deletion{}} -> {:error, :agent_deleting}
+        {:error, :agent_deletion_not_found} -> get_agent(id)
+        {:error, _reason} -> {:error, @storage_error}
       end
     else
       {:error, :agent_not_found}
@@ -61,10 +64,123 @@ defmodule Jidoka.Agents.Store do
   @doc "Lists all stored Agents in identity order."
   @spec list() :: {:ok, [StoredAgent.t()]} | {:error, :agent_storage_error}
   def list do
-    Agent
-    |> Ash.Query.sort(:id)
-    |> read_agents()
+    with {:ok, deleted_ids} <- deletion_ids(),
+         {:ok, agents} <-
+           Agent
+           |> Ash.Query.sort(:id)
+           |> read_agents() do
+      {:ok, Enum.reject(agents, &MapSet.member?(deleted_ids, &1.id))}
+    end
   end
+
+  @doc "Returns saved permanent deletion progress or its completed tombstone."
+  @spec deletion(String.t()) ::
+          {:ok, Deletion.t()} | {:error, :agent_deletion_not_found | :agent_storage_error}
+  def deletion(id) when is_binary(id) do
+    if valid_id?(id) do
+      case Ash.get(AgentDeletion, id,
+             domain: Domain,
+             authorize?: false,
+             not_found_error?: false
+           ) do
+        {:ok, nil} -> {:error, :agent_deletion_not_found}
+        {:ok, record} -> {:ok, Deletion.from_record(record)}
+        {:error, _error} -> {:error, @storage_error}
+      end
+    else
+      {:error, :agent_deletion_not_found}
+    end
+  end
+
+  def deletion(_id), do: {:error, :agent_deletion_not_found}
+
+  @doc false
+  @spec get_for_deletion(String.t()) :: {:ok, StoredAgent.t()} | {:error, term()}
+  def get_for_deletion(id) when is_binary(id), do: get_agent(id)
+
+  def get_for_deletion(_id), do: {:error, :agent_not_found}
+
+  @doc "Starts deletion and atomically makes stored runtime intent inactive."
+  @spec begin_deletion(String.t()) :: {:ok, Deletion.t()} | {:error, term()}
+  def begin_deletion(id) when is_binary(id) do
+    transact(fn ->
+      with :ok <- @backend.lock_writer([id]),
+           {:ok, deletion} <- read_deletion_for_update(id) do
+        case deletion do
+          %AgentDeletion{} = existing ->
+            existing
+
+          nil ->
+            with {:ok, agent} <- read_for_update(id),
+                 :ok <- provisioning_ready(id),
+                 {:ok, disabled} <- disable_for_deletion(agent),
+                 {:ok, created} <- create_deletion(disabled) do
+              created
+            end
+        end
+      end
+    end)
+    |> deletion_result()
+  end
+
+  def begin_deletion(_id), do: {:error, :agent_not_found}
+
+  @doc false
+  @spec mark_deletion_inactive(String.t()) :: {:ok, Deletion.t()} | {:error, term()}
+  def mark_deletion_inactive(id), do: advance_deletion(id, :blocking, :inactive, %{})
+
+  @doc false
+  @spec mark_runtime_deleted(String.t()) :: {:ok, Deletion.t()} | {:error, term()}
+  def mark_runtime_deleted(id) do
+    advance_deletion(id, :inactive, :runtime_deleted, %{runtime_deleted_at: DateTime.utc_now()})
+  end
+
+  @doc "Returns active product operations that prevent permanent deletion."
+  @spec active_operation_ids(String.t()) :: {:ok, [String.t()]} | {:error, term()}
+  def active_operation_ids(agent_id) when is_binary(agent_id) do
+    AgentOperation
+    |> Ash.Query.filter(agent_id == ^agent_id and state in [:pending, :submitted])
+    |> Ash.Query.sort(:id)
+    |> Ash.read(domain: Domain, authorize?: false)
+    |> case do
+      {:ok, operations} -> {:ok, Enum.map(operations, & &1.id)}
+      {:error, _error} -> {:error, @storage_error}
+    end
+  end
+
+  def active_operation_ids(_agent_id), do: {:error, :agent_not_found}
+
+  @doc "Deletes Agent-owned product records and completes the retained tombstone."
+  @spec complete_deletion(String.t()) :: {:ok, Deletion.t()} | {:error, term()}
+  def complete_deletion(id) when is_binary(id) do
+    transact(fn ->
+      with :ok <- @backend.lock_writer([id]),
+           {:ok, %AgentDeletion{} = deletion} <- required_deletion_for_update(id) do
+        case deletion.state do
+          :completed ->
+            deletion
+
+          :runtime_deleted ->
+            with :ok <- destroy_agent_records(AgentOperation, agent_id: id),
+                 :ok <- destroy_agent_records(Schedule, agent_id: id),
+                 :ok <- destroy_agent_provisioning(id),
+                 :ok <-
+                   destroy_agent_records(AgentEvent, subject_type: @subject_type, subject_id: id),
+                 :ok <- destroy_agent_projection(id),
+                 {:ok, completed} <-
+                   update_deletion(deletion, %{state: :completed, deleted_at: DateTime.utc_now()}) do
+              completed
+            end
+
+          _state ->
+            halt(:agent_runtime_deletion_not_confirmed)
+        end
+      end
+    end)
+    |> deletion_result()
+  end
+
+  def complete_deletion(_id), do: {:error, :agent_not_found}
 
   @doc "Lists enabled stored Agents in identity order."
   @spec enabled() :: {:ok, [StoredAgent.t()]} | {:error, :agent_storage_error}
@@ -308,6 +424,7 @@ defmodule Jidoka.Agents.Store do
     with :ok <- valid_new_derived_agent(agent) do
       transact(fn ->
         with :ok <- @backend.lock_writer([agent.id]),
+             :ok <- deletion_absent(agent.id),
              {:ok, stored} <- create_or_retry_in_transaction(agent, opts) do
           stored
         end
@@ -324,6 +441,7 @@ defmodule Jidoka.Agents.Store do
     with :ok <- valid_new_derived_agent(agent) do
       transact(fn ->
         with :ok <- @backend.lock_writer([agent.id]),
+             :ok <- deletion_absent(agent.id),
              {:ok, resource} <- read_for_update(agent.id),
              {:ok, provisioning} <- read_provisioning_for_update(agent.id),
              :ok <- matching_provisioning(resource, provisioning, agent),
@@ -345,6 +463,7 @@ defmodule Jidoka.Agents.Store do
     with :ok <- valid_new_derived_agent(agent) do
       transact(fn ->
         with :ok <- @backend.lock_writer([agent.id]),
+             :ok <- deletion_absent(agent.id),
              {:ok, current} <- read_for_update(agent.id),
              :ok <- provisioning_ready(agent.id),
              :ok <- expected_stream_version(current, opts),
@@ -370,6 +489,7 @@ defmodule Jidoka.Agents.Store do
          :ok <- matching_agent_id(id, agent.id) do
       transact(fn ->
         with :ok <- @backend.lock_writer([id]),
+             :ok <- deletion_absent(id),
              {:ok, current} <- read_for_update(id),
              :ok <- provisioning_ready(id),
              :ok <- expected_stream_version(current, opts),
@@ -395,6 +515,7 @@ defmodule Jidoka.Agents.Store do
              is_list(opts) do
     transact(fn ->
       with :ok <- @backend.lock_writer([id]),
+           :ok <- deletion_absent(id),
            {:ok, current} <- read_for_update(id),
            :ok <- provisioning_ready(id),
            :ok <- expected_stream_version(current, opts),
@@ -425,6 +546,7 @@ defmodule Jidoka.Agents.Store do
     result =
       transact(fn ->
         with :ok <- @backend.lock_writer([id]),
+             :ok <- deletion_absent(id),
              {:ok, agent} <- read_for_update(id),
              :ok <- provisioning_ready(id),
              :ok <- expected_stream_version(agent, opts),
@@ -459,6 +581,7 @@ defmodule Jidoka.Agents.Store do
   def disable(id, opts) when is_binary(id) and is_list(opts) do
     transact(fn ->
       with :ok <- @backend.lock_writer([id]),
+           :ok <- deletion_absent(id),
            {:ok, agent} <- read_for_update(id),
            :ok <- expected_stream_version(agent, opts) do
         if agent.enabled do
@@ -482,6 +605,7 @@ defmodule Jidoka.Agents.Store do
       when is_binary(id) and activation in [:eager, :lazy] and is_list(opts) do
     transact(fn ->
       with :ok <- @backend.lock_writer([id]),
+           :ok <- deletion_absent(id),
            {:ok, agent} <- read_for_update(id),
            :ok <- provisioning_ready(id),
            :ok <- expected_stream_version(agent, opts),
@@ -509,6 +633,7 @@ defmodule Jidoka.Agents.Store do
              is_list(opts) do
     transact(fn ->
       with :ok <- @backend.lock_writer([id]),
+           :ok <- deletion_absent(id),
            {:ok, agent} <- read_for_update(id),
            :ok <- provisioning_ready(id),
            :ok <- expected_stream_version(agent, opts),
@@ -528,7 +653,8 @@ defmodule Jidoka.Agents.Store do
 
   def archive(id, opts) when is_binary(id) and is_list(opts) do
     transact(fn ->
-      with :ok <- @backend.lock_writer([id]) do
+      with :ok <- @backend.lock_writer([id]),
+           :ok <- deletion_absent(id) do
         case read_for_update_optional(id) do
           {:ok, nil} ->
             with :ok <- already_archived(id, opts),
@@ -566,6 +692,7 @@ defmodule Jidoka.Agents.Store do
 
       transact(fn ->
         with :ok <- @backend.lock_writer(ids),
+             :ok <- deletions_absent(ids),
              {:ok, existing_agents} <- existing_agents(ids),
              {:ok, existing_streams} <- existing_streams(ids),
              :ok <- import_agents(agents, existing_agents, existing_streams, opts) do
@@ -599,9 +726,12 @@ defmodule Jidoka.Agents.Store do
   @doc false
   @spec transaction_contract() :: :ok | {:error, :agent_storage_error}
   def transaction_contract do
-    if @backend.transaction_contract?([Agent, AgentEvent, Schedule], @storage.repo),
-      do: :ok,
-      else: {:error, @storage_error}
+    if @backend.transaction_contract?(
+         [Agent, AgentDeletion, AgentEvent, AgentOperation, AgentProvisioning, Schedule],
+         @storage.repo
+       ),
+       do: :ok,
+       else: {:error, @storage_error}
   end
 
   @doc false
@@ -940,6 +1070,24 @@ defmodule Jidoka.Agents.Store do
     |> Ash.create(domain: Domain, authorize?: false)
   end
 
+  defp create_deletion(agent) do
+    stored = StoredAgent.from_record(agent, :ready)
+
+    AgentDeletion
+    |> Ash.Changeset.for_create(:create, %{
+      agent_id: agent.id,
+      state: :blocking,
+      definition_fingerprint:
+        definition_fingerprint(%{
+          document: StoredAgent.document(stored),
+          activation: agent.activation
+        }),
+      last_stream_version: agent.stream_version,
+      last_definition_version: agent.definition_version
+    })
+    |> Ash.create(domain: Domain, authorize?: false)
+  end
+
   defp mark_provisioning_ready(%AgentProvisioning{status: :ready} = provisioning),
     do: {:ok, provisioning}
 
@@ -978,6 +1126,154 @@ defmodule Jidoka.Agents.Store do
     agent
     |> Ash.Changeset.for_update(:update, attrs)
     |> Ash.update(domain: Domain, authorize?: false)
+  end
+
+  defp update_deletion(deletion, attrs) do
+    deletion
+    |> Ash.Changeset.for_update(:update, attrs)
+    |> Ash.update(domain: Domain, authorize?: false)
+  end
+
+  defp disable_for_deletion(%Agent{enabled: false} = agent), do: {:ok, agent}
+
+  defp disable_for_deletion(%Agent{} = agent) do
+    case disable_in_transaction(agent, []) do
+      %Agent{} = disabled -> {:ok, disabled}
+      {:error, _reason} = error -> error
+    end
+  end
+
+  defp get_agent(id) do
+    case Ash.get(Agent, id, domain: Domain, authorize?: false, not_found_error?: false) do
+      {:ok, nil} -> {:error, :agent_not_found}
+      {:ok, resource} -> stored_agent(resource)
+      {:error, _error} -> {:error, @storage_error}
+    end
+  end
+
+  defp deletion_ids do
+    AgentDeletion
+    |> Ash.read(domain: Domain, authorize?: false)
+    |> case do
+      {:ok, deletions} -> {:ok, MapSet.new(deletions, & &1.agent_id)}
+      {:error, _error} -> {:error, @storage_error}
+    end
+  end
+
+  defp read_deletion_for_update(id) do
+    Ash.get(
+      AgentDeletion,
+      id,
+      [domain: Domain, authorize?: false, not_found_error?: false] ++
+        @backend.read_lock_options()
+    )
+    |> case do
+      {:ok, deletion} -> {:ok, deletion}
+      {:error, _error} -> halt(@storage_error)
+    end
+  end
+
+  defp required_deletion_for_update(id) do
+    case read_deletion_for_update(id) do
+      {:ok, nil} -> halt(:agent_deletion_not_found)
+      {:ok, %AgentDeletion{} = deletion} -> {:ok, deletion}
+      {:error, _reason} = error -> error
+    end
+  end
+
+  defp deletion_absent(id) do
+    case read_deletion_for_update(id) do
+      {:ok, nil} -> :ok
+      {:ok, %AgentDeletion{state: :completed}} -> halt(:agent_deleted)
+      {:ok, %AgentDeletion{}} -> halt(:agent_deleting)
+      {:error, _reason} = error -> error
+    end
+  end
+
+  defp deletions_absent(ids) do
+    Enum.reduce_while(ids, :ok, fn id, :ok ->
+      case deletion_absent(id) do
+        :ok -> {:cont, :ok}
+        {:error, _reason} = error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp advance_deletion(id, expected, next, attrs) do
+    transact(fn ->
+      with :ok <- @backend.lock_writer([id]),
+           {:ok, %AgentDeletion{} = deletion} <- required_deletion_for_update(id) do
+        cond do
+          deletion.state == expected ->
+            case update_deletion(deletion, Map.put(attrs, :state, next)) do
+              {:ok, updated} -> updated
+              {:error, _error} -> halt(@storage_error)
+            end
+
+          deletion_rank(deletion.state) >= deletion_rank(next) ->
+            deletion
+
+          true ->
+            halt({:invalid_agent_deletion_state, deletion.state})
+        end
+      end
+    end)
+    |> deletion_result()
+  end
+
+  defp deletion_rank(:blocking), do: 0
+  defp deletion_rank(:inactive), do: 1
+  defp deletion_rank(:runtime_deleted), do: 2
+  defp deletion_rank(:completed), do: 3
+
+  defp destroy_agent_projection(id) do
+    case read_for_update_optional(id) do
+      {:ok, nil} -> :ok
+      {:ok, agent} -> destroy_record(agent)
+      {:error, _reason} -> halt(@storage_error)
+    end
+  end
+
+  defp destroy_agent_records(AgentOperation, agent_id: agent_id) do
+    query = Ash.Query.filter(AgentOperation, agent_id == ^agent_id)
+    destroy_agent_query(query)
+  end
+
+  defp destroy_agent_records(Schedule, agent_id: agent_id) do
+    query = Ash.Query.filter(Schedule, agent_id == ^agent_id)
+    destroy_agent_query(query)
+  end
+
+  defp destroy_agent_records(AgentEvent, subject_type: subject_type, subject_id: subject_id) do
+    query =
+      Ash.Query.filter(
+        AgentEvent,
+        subject_type == ^subject_type and subject_id == ^subject_id
+      )
+
+    destroy_agent_query(query)
+  end
+
+  defp destroy_agent_query(query) do
+    case Ash.read(query, [domain: Domain, authorize?: false] ++ @backend.read_lock_options()) do
+      {:ok, records} -> Enum.reduce_while(records, :ok, &destroy_each/2)
+      {:error, _error} -> halt(@storage_error)
+    end
+  end
+
+  defp destroy_each(record, :ok) do
+    case destroy_record(record) do
+      :ok -> {:cont, :ok}
+      {:error, _reason} = error -> {:halt, error}
+    end
+  end
+
+  defp destroy_record(record) do
+    case Ash.destroy(record, domain: Domain, authorize?: false) do
+      :ok -> :ok
+      {:ok, _record} -> :ok
+      {:error, _error} -> halt(@storage_error)
+    end
   end
 
   defp read_for_update(id) do
@@ -1455,6 +1751,11 @@ defmodule Jidoka.Agents.Store do
   defp stored_result({:ok, %Agent{} = resource}), do: stored_agent(resource)
 
   defp stored_result({:error, _reason} = error), do: error
+
+  defp deletion_result({:ok, %AgentDeletion{} = record}),
+    do: {:ok, Deletion.from_record(record)}
+
+  defp deletion_result({:error, _reason} = error), do: error
 
   defp normalize_error(error) do
     if Ash.Error.ash_error?(error), do: @storage_error, else: error

@@ -5,6 +5,7 @@ defmodule Jidoka.Agents.StoreContractTest do
 
   alias Jidoka.Agents.{
     Agent,
+    AgentDeletion,
     AgentEvent,
     AgentOperation,
     AgentProvisioning,
@@ -19,7 +20,14 @@ defmodule Jidoka.Agents.StoreContractTest do
   alias JidokaTest.{AgentDocuments, AshData}
 
   test "the Agent persistence resources have no public Ash actions" do
-    for resource <- [Agent, AgentEvent, AgentOperation, AgentProvisioning, Schedule] do
+    for resource <- [
+          Agent,
+          AgentDeletion,
+          AgentEvent,
+          AgentOperation,
+          AgentProvisioning,
+          Schedule
+        ] do
       assert Ash.Resource.Info.public_actions(resource) == []
     end
   end
@@ -55,7 +63,7 @@ defmodule Jidoka.Agents.StoreContractTest do
       )
 
     assert backend.transaction_contract?(
-             [Agent, AgentEvent, AgentOperation, AgentProvisioning, Schedule],
+             [Agent, AgentDeletion, AgentEvent, AgentOperation, AgentProvisioning, Schedule],
              Jidoka.Storage.repo()
            )
   end

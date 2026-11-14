@@ -69,6 +69,11 @@ defmodule Jidoka.Agents.AgentEvent do
         :metadata
       ]
     end
+
+    destroy :destroy do
+      primary? true
+      public? false
+    end
   end
 
   attributes do

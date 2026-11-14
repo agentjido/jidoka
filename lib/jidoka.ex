@@ -7,6 +7,7 @@ defmodule Jidoka do
       Accounts.Token,
       Accounts.User,
       Agents,
+      Agents.Deletion,
       Agents.Operation,
       Agents.ScheduleCoordinator,
       Authentication,
@@ -114,6 +115,29 @@ defmodule Jidoka do
   @spec archive_agent(String.t(), keyword()) :: :ok | {:error, term()}
   defdelegate archive_agent(identity, opts \\ []), to: Jidoka.Agents, as: :archive
 
+  @doc "Permanently deletes one Agent and retains its product tombstone."
+  @spec delete_agent(String.t(), keyword()) ::
+          {:ok, Jidoka.Agents.Deletion.t()} | {:error, term()}
+  def delete_agent(identity, opts \\ [])
+
+  def delete_agent(identity, opts) when is_binary(identity) and is_list(opts) do
+    with :ok <- deletion_options(opts) do
+      :global.trans({{__MODULE__, :delete_agent, identity}, self()}, fn ->
+        delete_agent_locked(identity, opts)
+      end)
+    end
+  end
+
+  def delete_agent(identity, _opts) when is_binary(identity),
+    do: {:error, :invalid_agent_deletion_options}
+
+  def delete_agent(_identity, _opts), do: {:error, :agent_not_found}
+
+  @doc "Returns permanent deletion progress or the completed Agent tombstone."
+  @spec get_agent_deletion(String.t()) ::
+          {:ok, Jidoka.Agents.Deletion.t()} | {:error, term()}
+  defdelegate get_agent_deletion(identity), to: Jidoka.Agents, as: :deletion
+
   @doc "Lists the stored Agent definitions and current pool observations."
   @spec list_agents(keyword()) :: {:ok, [Jidoka.Agents.agent_view()]} | {:error, term()}
   defdelegate list_agents(opts \\ []), to: Jidoka.Agents, as: :list
@@ -122,6 +146,88 @@ defmodule Jidoka do
   @spec get_agent(String.t(), keyword()) ::
           {:ok, Jidoka.Agents.agent_view()} | {:error, term()}
   defdelegate get_agent(identity, opts \\ []), to: Jidoka.Agents, as: :get
+
+  defp delete_agent_locked(identity, opts) do
+    with {:ok, deletion} <- Jidoka.Agents.begin_deletion(identity, opts),
+         :ok <- deletion_step(opts, :after_agent_inactive, identity),
+         {:ok, deletion} <- continue_agent_deletion(deletion, opts) do
+      {:ok, deletion}
+    end
+  end
+
+  defp continue_agent_deletion(%Jidoka.Agents.Deletion{state: :completed} = deletion, _opts),
+    do: {:ok, deletion}
+
+  defp continue_agent_deletion(%Jidoka.Agents.Deletion{state: :runtime_deleted} = deletion, opts),
+    do: cleanup_deleted_agent(deletion, opts)
+
+  defp continue_agent_deletion(%Jidoka.Agents.Deletion{state: :inactive} = deletion, opts) do
+    with {:ok, outstanding} <- deletion_outstanding_work(deletion.agent_id),
+         :ok <- deletion_ready(deletion.agent_id, outstanding),
+         {:ok, deletion} <- Jidoka.Agents.delete_durable_state(deletion.agent_id, opts),
+         :ok <- deletion_step(opts, :after_runtime_delete, deletion.agent_id),
+         do: cleanup_deleted_agent(deletion, opts)
+  end
+
+  defp continue_agent_deletion(%Jidoka.Agents.Deletion{} = deletion, _opts),
+    do: {:error, {:agent_deletion_pending, deletion.agent_id, %{state: deletion.state}}}
+
+  defp deletion_outstanding_work(agent_id) do
+    with {:ok, inbox} <- Jidoka.Ingress.prepare_agent_deletion(agent_id),
+         {:ok, operations} <- Jidoka.Agents.active_deletion_operation_ids(agent_id),
+         {:ok, runs} <- Jidoka.Runs.active_agent_run_ids(agent_id) do
+      {:ok,
+       %{
+         inbox_item_id: inbox.current_item_id,
+         operation_ids: operations,
+         run_ids: runs
+       }}
+    end
+  end
+
+  defp deletion_ready(agent_id, outstanding) do
+    if is_nil(outstanding.inbox_item_id) and outstanding.operation_ids == [] and
+         outstanding.run_ids == [] do
+      :ok
+    else
+      {:error, {:agent_deletion_pending, agent_id, outstanding}}
+    end
+  end
+
+  defp cleanup_deleted_agent(deletion, opts) do
+    id = deletion.agent_id
+
+    with :ok <- Jidoka.Ingress.delete_agent_records(id),
+         :ok <- deletion_step(opts, :after_inbox_cleanup, id),
+         :ok <- Jidoka.Chat.delete_agent_records(id),
+         :ok <- deletion_step(opts, :after_chat_cleanup, id),
+         :ok <- Jidoka.Sessions.delete_agent_records(id),
+         :ok <- deletion_step(opts, :after_session_cleanup, id),
+         :ok <- Jidoka.Runs.delete_agent_records(id),
+         :ok <- deletion_step(opts, :after_run_cleanup, id),
+         {:ok, completed} <- Jidoka.Agents.complete_deletion(id),
+         :ok <- deletion_step(opts, :after_product_cleanup, id) do
+      {:ok, completed}
+    end
+  end
+
+  defp deletion_options(opts) do
+    allowed = [:context, :jido, :on_step, :timeout]
+
+    cond do
+      not Keyword.keyword?(opts) -> {:error, :invalid_agent_deletion_options}
+      Keyword.keys(opts) -- allowed != [] -> {:error, :invalid_agent_deletion_options}
+      true -> :ok
+    end
+  end
+
+  defp deletion_step(opts, step, id) do
+    case Keyword.get(opts, :on_step) do
+      nil -> :ok
+      callback when is_function(callback, 2) -> callback.(step, id)
+      _callback -> {:error, :invalid_agent_deletion_options}
+    end
+  end
 
   @doc "Lists Agent Definitions in the capability Catalog."
   @spec agent_definitions() :: [map()]

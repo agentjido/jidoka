@@ -13,6 +13,11 @@ SeaweedFS S3 service. Server connects to an S3-compatible network service.
 SQL stores records, references, ownership, and lifecycle state. S3 stores
 immutable bytes. Do not store object bytes in SQL rows.
 
+Permanent Agent deletion uses `jidoka_agent_deletions` as a saved state machine
+and final tombstone. Product records remain authoritative until Jido confirms
+native durable deletion. A completed tombstone reserves the external Agent ID;
+normal Agent creation cannot reuse it.
+
 ## Object storage boundary
 
 `Jidoka.Storage.ObjectStore` is the content-addressed byte boundary.

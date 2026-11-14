@@ -25,6 +25,10 @@ defmodule Jidoka.Chat do
   @allowed_post_options [:idempotency_key, :jido, :mentions, :timeout]
   @allowed_prompt_options [:idempotency_key, :jido, :reply_metadata, :timeout]
 
+  @doc false
+  @spec delete_agent_records(String.t()) :: :ok | {:error, term()}
+  defdelegate delete_agent_records(agent_id), to: Store, as: :destroy_for_agent
+
   @doc "Creates one room and its Agent bindings."
   def create_room(owner, agent_ids, attrs \\ %{}, opts \\ [])
 

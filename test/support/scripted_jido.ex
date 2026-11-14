@@ -137,6 +137,15 @@ defmodule JidokaTest.ScriptedJido do
 
   def hibernate_agent(ref, opts), do: result(:hibernate, [ref, opts], :ok)
 
+  def delete_agent(ref, opts) do
+    configured_or(:delete_agent, [ref, opts], fn state ->
+      durable = state |> Map.get(:durable, %{}) |> Map.delete(ref)
+      active = state |> Map.get(:active, %{}) |> Map.delete(ref)
+      Agent.update(__MODULE__, &(&1 |> Map.put(:durable, durable) |> Map.put(:active, active)))
+      :ok
+    end)
+  end
+
   def stop_agent(id, opts) do
     {:ok, ref} = agent_address(id, partition: opts[:partition])
 

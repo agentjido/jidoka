@@ -38,6 +38,17 @@ defmodule JidokaTest.AgentEctoSchema do
         {"value", "bytea", nil, false, nil},
         {"write_token", "bytea", nil, false, nil}
       ],
+      "jidoka_agent_deletions" => [
+        {"agent_id", "character varying", 64, false, nil},
+        {"state", "character varying", 255, false, :blocking},
+        {"definition_fingerprint", "character varying", 64, false, nil},
+        {"last_stream_version", "integer", nil, false, nil},
+        {"last_definition_version", "integer", nil, false, nil},
+        {"runtime_deleted_at", "timestamp without time zone", nil, true, nil},
+        {"deleted_at", "timestamp without time zone", nil, true, nil},
+        {"inserted_at", "timestamp without time zone", nil, false, nil},
+        {"updated_at", "timestamp without time zone", nil, false, nil}
+      ],
       "jidoka_agent_events" => [
         {"id", "bigint", nil, false, :sequence},
         {"subject_type", "character varying", 255, false, nil},
@@ -214,6 +225,7 @@ defmodule JidokaTest.AgentEctoSchema do
   def index_columns do
     %{
       "jido_persistence_records_pkey" => ["key"],
+      "jidoka_agent_deletions_pkey" => ["agent_id"],
       "jidoka_agent_events_event_type_index" => ["event_type"],
       "jidoka_agent_events_pkey" => ["id"],
       "jidoka_agent_events_subject_version_index" => [
@@ -261,6 +273,17 @@ defmodule JidokaTest.AgentEctoSchema do
         {"key", "BLOB", true, nil, true},
         {"value", "BLOB", true, nil, false},
         {"write_token", "BLOB", true, nil, false}
+      ],
+      "jidoka_agent_deletions" => [
+        {"agent_id", "VARCHAR", true, nil, true},
+        {"state", "VARCHAR", true, "'blocking'", false},
+        {"definition_fingerprint", "VARCHAR", true, nil, false},
+        {"last_stream_version", "INTEGER", true, nil, false},
+        {"last_definition_version", "INTEGER", true, nil, false},
+        {"runtime_deleted_at", "TEXT", false, nil, false},
+        {"deleted_at", "TEXT", false, nil, false},
+        {"inserted_at", "TEXT", true, nil, false},
+        {"updated_at", "TEXT", true, nil, false}
       ],
       "jidoka_agent_events" => [
         {"id", "INTEGER", true, nil, true},

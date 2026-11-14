@@ -87,6 +87,11 @@ defmodule Jidoka.Chat.AgentBinding do
     update :update do
       accept [:session_id, :participant_ref, :response_policy, :status]
     end
+
+    destroy :destroy do
+      primary? true
+      public? false
+    end
   end
 
   attributes do

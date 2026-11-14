@@ -80,6 +80,7 @@ defmodule Jidoka.StorageCase do
           "jidoka_auth_tokens",
           "jidoka_users",
           "jidoka_settings",
+          "jidoka_agent_deletions",
           "jidoka_agent_operations",
           "jidoka_run_approvals",
           "jidoka_background_runs",

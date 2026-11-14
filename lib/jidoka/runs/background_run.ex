@@ -99,6 +99,11 @@ defmodule Jidoka.Runs.BackgroundRun do
         :published_at
       ]
     end
+
+    destroy :destroy do
+      primary? true
+      public? false
+    end
   end
 
   attributes do

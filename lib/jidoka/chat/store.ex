@@ -63,6 +63,30 @@ defmodule Jidoka.Chat.Store do
     _exception -> {:error, :chat_storage_error}
   end
 
+  def destroy_for_agent(agent_id) when is_binary(agent_id) do
+    result =
+      Ash.transact([AgentBinding], fn ->
+        query =
+          AgentBinding
+          |> Ash.Query.filter(agent_id == ^agent_id)
+          |> Ash.Query.sort(:id)
+
+        with {:ok, bindings} <- Ash.read(query, domain: @domain, authorize?: false),
+             :ok <- destroy_bindings(bindings) do
+          :ok
+        end
+      end)
+
+    case result do
+      {:ok, :ok} -> :ok
+      {:error, _error} -> {:error, :chat_storage_error}
+    end
+  rescue
+    _exception -> {:error, :chat_storage_error}
+  end
+
+  def destroy_for_agent(_agent_id), do: {:error, :invalid_agent_identity}
+
   def validate_binding_set(room_id, requested_agent_ids)
       when is_binary(room_id) and is_list(requested_agent_ids) do
     AgentBinding
@@ -113,5 +137,15 @@ defmodule Jidoka.Chat.Store do
     end
   rescue
     _exception -> {:error, :chat_storage_error}
+  end
+
+  defp destroy_bindings(bindings) do
+    Enum.reduce_while(bindings, :ok, fn binding, :ok ->
+      case Ash.destroy(binding, domain: @domain, authorize?: false) do
+        :ok -> {:cont, :ok}
+        {:ok, _binding} -> {:cont, :ok}
+        {:error, _error} -> {:halt, {:error, :chat_storage_error}}
+      end
+    end)
   end
 end

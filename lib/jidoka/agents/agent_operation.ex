@@ -73,6 +73,11 @@ defmodule Jidoka.Agents.AgentOperation do
 
       accept [:state, :result_status, :result, :completed_at_ms, :acknowledged_at]
     end
+
+    destroy :destroy do
+      primary? true
+      public? false
+    end
   end
 
   attributes do

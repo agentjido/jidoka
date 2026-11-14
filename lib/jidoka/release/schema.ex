@@ -8,6 +8,8 @@ defmodule Jidoka.Release.Schema do
     "jido_persistence_records" => ~w(key value write_token),
     "jidoka_agent_events" =>
       ~w(id subject_type subject_id subject_version event_type event_version data metadata inserted_at),
+    "jidoka_agent_deletions" =>
+      ~w(agent_id state definition_fingerprint last_stream_version last_definition_version runtime_deleted_at deleted_at inserted_at updated_at),
     "jidoka_agent_operations" =>
       ~w(id agent_id idempotency_key signal state result_status result completed_at_ms acknowledged_at inserted_at updated_at),
     "jidoka_background_runs" =>
@@ -72,6 +74,17 @@ defmodule Jidoka.Release.Schema do
         "data" => ["text"],
         "metadata" => ["text"],
         "inserted_at" => ["text"]
+      },
+      "jidoka_agent_deletions" => %{
+        "agent_id" => ["varchar"],
+        "state" => ["varchar"],
+        "definition_fingerprint" => ["varchar"],
+        "last_stream_version" => ["integer"],
+        "last_definition_version" => ["integer"],
+        "runtime_deleted_at" => ["text"],
+        "deleted_at" => ["text"],
+        "inserted_at" => ["text"],
+        "updated_at" => ["text"]
       },
       "jidoka_agent_operations" => %{
         "id" => ["varchar"],
@@ -343,6 +356,17 @@ defmodule Jidoka.Release.Schema do
         "metadata" => ["jsonb"],
         "inserted_at" => ["timestamp without time zone"]
       },
+      "jidoka_agent_deletions" => %{
+        "agent_id" => ["character varying"],
+        "state" => ["character varying"],
+        "definition_fingerprint" => ["character varying"],
+        "last_stream_version" => ["integer"],
+        "last_definition_version" => ["integer"],
+        "runtime_deleted_at" => ["timestamp without time zone"],
+        "deleted_at" => ["timestamp without time zone"],
+        "inserted_at" => ["timestamp without time zone"],
+        "updated_at" => ["timestamp without time zone"]
+      },
       "jidoka_agent_operations" => %{
         "id" => ["character varying"],
         "agent_id" => ["character varying"],
@@ -591,6 +615,9 @@ defmodule Jidoka.Release.Schema do
   }
 
   @required_defaults %{
+    "jidoka_agent_deletions" => %{
+      "state" => ["blocking"]
+    },
     "jidoka_agent_events" => %{
       "event_version" => ["1"],
       "metadata" => ["{}"]
@@ -666,6 +693,8 @@ defmodule Jidoka.Release.Schema do
   }
 
   @nullable_columns MapSet.new([
+                      {"jidoka_agent_deletions", "runtime_deleted_at"},
+                      {"jidoka_agent_deletions", "deleted_at"},
                       {"jidoka_agent_operations", "result_status"},
                       {"jidoka_agent_operations", "result"},
                       {"jidoka_agent_operations", "completed_at_ms"},
@@ -717,6 +746,7 @@ defmodule Jidoka.Release.Schema do
     "jidoka_auth_tokens" => ["jti"],
     "jido_persistence_records" => ["key"],
     "jidoka_agent_events" => ["id"],
+    "jidoka_agent_deletions" => ["agent_id"],
     "jidoka_agent_operations" => ["id"],
     "jidoka_background_runs" => ["id"],
     "jidoka_run_approvals" => ["run_id"],
