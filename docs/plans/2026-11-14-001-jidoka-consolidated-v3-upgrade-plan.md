@@ -1,7 +1,7 @@
 ---
 title: Jidoka consolidated Jido V3 upgrade plan (U5)
 date: 2026-11-14
-status: locally-implemented-and-checked
+status: portable-git-sources-checked
 scope: jidoka
 core_revision: 05723b96c6ead47dec04fe69b1c34ad62f999c54
 ---
@@ -461,3 +461,48 @@ Final logs are `/tmp/jidoka-local-model-precommit.log`,
 `/tmp/jidoka-local-probe.log`, and `/tmp/jidoka-local-*-compile.log`.
 The earlier full Server suite and checkpoint/Hibernate limits still apply.
 No commit or push was made.
+
+## Portable Git delivery
+
+The user authorized commit and push to `release/v3`. The original checkout
+moved from its unchanged `main` baseline to this new branch without discarding
+changes. Commit `f51b870` records the checked migration. The dependency follow-up
+replaces all eight sibling source paths with these published immutable refs:
+
+| Dependency | GitHub repository | Revision |
+| --- | --- | --- |
+| Jido | `agentjido/jido` | `05723b96c6ead47dec04fe69b1c34ad62f999c54` |
+| AshJido | `agentjido/ash_jido` | `081eb345a865e914d54ec11c15ed7daa8a0d3cde` |
+| Browser | `agentjido/jido_browser` | `00b9a096a7e622a04b35fd4adad6788266211fd9` |
+| Chat | `agentjido/jido_chat` | `7652b6d74c4fc8170149ae1cfd08f981cfb1ea27` |
+| Connect | `agentjido/jido_connect` | `17bd51aab9af98a898ac7185994cfdb4a7dbb92f` |
+| Harness | `agentjido/jido_harness` | `20fe00f7e954b8634b5ca73fc8cb7ee55230de24` |
+| Shell | `agentjido/jido_shell` | `f2addc04ca620078f74885cb71f10a7cd29f763e` |
+| VFS | `agentjido/jido_vfs` | `eba18f591b66a88efab4aacfd7cd50ab2475efee` |
+| Workspace | `agentjido/jido_workspace` | `d52101451a9d74e61729d994978d9e8bc62758d3` |
+
+Connect retains `sparse: "apps/jido_connect"`. Each provider and core has an
+explicit root override. Mix generated the new lock without changing the
+checked Hex package versions. No split Action, Signal, or AI application is
+active. Earlier statements that portable refs were unavailable describe the
+initial audit and are superseded by this checked source table.
+
+A separate Git clone at `/tmp/jidoka-v3-portable` fetched all sources from
+GitHub. It had no sibling dependency sources or copied build artifacts. It
+used a new `_u5_portable` test database partition. All these checks passed:
+
+| Check | Exit | Result |
+| --- | --- | --- |
+| `mix deps.get` | 0 | All immutable Git sources resolved |
+| `mix deps.tree` | 0 | Active source graph recorded |
+| `mix precommit` | 0 | 539 tests passed from fresh sources |
+| `MIX_TARGET=desktop mix compile --warnings-as-errors` | 0 | Fresh Desktop build passed |
+| `MIX_TARGET=server mix compile --warnings-as-errors` | 0 | Fresh Server build passed |
+| Module ownership check | 0 | Agent, Action, Signal, and AI ToolSource have exactly one owner: `:jido` |
+| `git diff --check` | 0 | No whitespace errors |
+
+Logs are `/tmp/jidoka-portable-{deps,tree,precommit,desktop,server,ownership}.log`.
+The final integration preserves `tmp/onboarding-v3-4002` and restarts the
+Desktop server on port 4002. It does not rerun onboarding or reset data.
+The earlier wider Server suite failures, old-format checkpoint data policy,
+open-review Hibernate limit, and background teardown diagnostics still apply.
