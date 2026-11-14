@@ -110,6 +110,7 @@ has these durable tables:
 - `jidoka_agents`
 - `jidoka_agent_events`
 - `jidoka_agent_operations`
+- `jidoka_background_runs`
 - `jidoka_agent_schedules`
 - `jidoka_sessions`
 - `jidoka_session_requests`
@@ -138,6 +139,9 @@ The data has three authorities:
   state, errors, and checkpoints. Jido owns it.
 - Agent Operation data stores one idempotent request, its exact Jido Turn ID,
   and the terminal result that Jidoka has accepted.
+- Background Run data stores product identity, workflow kind, product state,
+  the opaque Jido run ID, and one published product outcome. Jido stores the
+  Flow continuation and execution result in `jido_persistence_records`.
 - Session data stores one Agent identity, the Agent stream version at Session
   creation, the owning Agent definition version, the open or closed boundary,
   and ordered Messages.

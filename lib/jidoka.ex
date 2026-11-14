@@ -29,6 +29,9 @@ defmodule Jidoka do
       Repo.Postgres,
       Repo.Sqlite,
       Runtime,
+      Runs,
+      Runs.RecoveryCoordinator,
+      Runs.Run,
       Sessions,
       Sessions.RecoveryCoordinator,
       Sessions.Session,
@@ -134,6 +137,29 @@ defmodule Jidoka do
   @doc "Validates and saves one catalog-backed bot."
   @spec create_bot(map()) :: {:ok, Jidoka.Agents.agent_view()} | {:error, map()}
   defdelegate create_bot(params), to: Jidoka.Agents
+
+  @doc "Starts or returns one idempotent durable background run."
+  @spec start_background_run(
+          String.t(),
+          Jidoka.Runs.Run.workflow_kind(),
+          map(),
+          String.t(),
+          keyword()
+        ) ::
+          {:ok, Jidoka.Runs.Run.t()} | {:error, term()}
+  defdelegate start_background_run(agent_id, workflow_kind, input, idempotency_key, opts \\ []),
+    to: Jidoka.Runs,
+    as: :start
+
+  @doc "Returns and reconciles one durable background run."
+  @spec get_background_run(String.t(), keyword()) ::
+          {:ok, Jidoka.Runs.Run.t()} | {:error, term()}
+  defdelegate get_background_run(run_id, opts \\ []), to: Jidoka.Runs, as: :get
+
+  @doc "Returns one background run by its product idempotency identity."
+  @spec find_background_run(String.t(), String.t()) ::
+          {:ok, Jidoka.Runs.Run.t()} | {:error, term()}
+  defdelegate find_background_run(agent_id, idempotency_key), to: Jidoka.Runs, as: :find
 
   @doc "Lists all capabilities known to the system."
   @spec capabilities() :: [map()]

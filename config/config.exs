@@ -63,6 +63,7 @@ config :jidoka,
     Jidoka.Chat.Domain,
     Jidoka.Inference.Credentials.Domain,
     Jidoka.Ingress.Domain,
+    Jidoka.Runs.Domain,
     Jidoka.Sessions.Domain,
     Jidoka.Settings.Domain,
     Jidoka.Storage.Credentials.Domain,
@@ -119,6 +120,12 @@ config :jidoka, Jidoka.Sessions.RecoveryCoordinator,
   timeout: 60_000
 
 config :jidoka, Jidoka.Chat.RecoveryCoordinator,
+  enabled: true,
+  poll_interval: 1_000,
+  batch_size: 25,
+  timeout: 60_000
+
+config :jidoka, Jidoka.Runs.RecoveryCoordinator,
   enabled: true,
   poll_interval: 1_000,
   batch_size: 25,

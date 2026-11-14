@@ -10,6 +10,8 @@ defmodule Jidoka.Storage.SchemaContractTest do
   alias Jidoka.Inference.Credentials.Domain, as: CredentialsDomain
   alias Jidoka.Ingress.{Credential, Inbox, Item, LifecycleEntry}
   alias Jidoka.Ingress.Domain, as: IngressDomain
+  alias Jidoka.Runs.BackgroundRun
+  alias Jidoka.Runs.Domain, as: RunsDomain
   alias Jidoka.Sessions.{Message, Session, SessionRequest}
   alias Jidoka.Sessions.Domain, as: SessionsDomain
   alias Jidoka.Settings.Setting
@@ -125,6 +127,21 @@ defmodule Jidoka.Storage.SchemaContractTest do
     assert Ash.Resource.Info.identities(Item)
            |> Enum.map(&{&1.name, &1.keys}) ==
              [{:signal_identity, [:agent_id, :signal_source, :signal_id]}]
+  end
+
+  test "the Runs domain owns product state but not Jido continuation state" do
+    assert Ash.Domain.Info.resources(RunsDomain) == [BackgroundRun]
+    assert Ash.DataLayer.data_layer(BackgroundRun) == Jidoka.Storage.data_layer()
+    assert AshPostgres.DataLayer.Info.table(BackgroundRun) == "jidoka_background_runs"
+    assert AshPostgres.DataLayer.Info.repo(BackgroundRun, :read) == Jidoka.Repo.Postgres
+    assert AshSqlite.DataLayer.Info.table(BackgroundRun) == "jidoka_background_runs"
+    assert AshSqlite.DataLayer.Info.repo(BackgroundRun) == Jidoka.Repo.Sqlite
+
+    attributes = BackgroundRun |> Ash.Resource.Info.attributes() |> Enum.map(& &1.name)
+    assert :jido_run_id in attributes
+    refute :checkpoint in attributes
+    refute :continuation in attributes
+    refute :execution in attributes
   end
 
   test "the provider credential resource uses the selected encrypted data layer" do
@@ -332,6 +349,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
              "jidoka_agent_schedules",
              "jidoka_agents",
              "jidoka_auth_tokens",
+             "jidoka_background_runs",
              "jidoka_chat_agent_bindings",
              "jidoka_chat_messages",
              "jidoka_chat_rooms",
@@ -407,7 +425,8 @@ defmodule Jidoka.Storage.SchemaContractTest do
                [202_611_141_858_20],
                [202_611_141_937_23],
                [202_611_141_942_27],
-               [202_611_141_945_29]
+               [202_611_141_945_29],
+               [202_611_142_028_11]
              ]
            } =
              Ecto.Adapters.SQL.query!(
@@ -426,6 +445,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
              "jidoka_agent_schedules",
              "jidoka_agents",
              "jidoka_auth_tokens",
+             "jidoka_background_runs",
              "jidoka_chat_agent_bindings",
              "jidoka_chat_messages",
              "jidoka_chat_rooms",
@@ -527,7 +547,8 @@ defmodule Jidoka.Storage.SchemaContractTest do
                [202_611_141_858_14],
                [202_611_141_937_14],
                [202_611_141_942_17],
-               [202_611_141_945_18]
+               [202_611_141_945_18],
+               [202_611_142_028_01]
              ]
            } =
              Ecto.Adapters.SQL.query!(
@@ -546,7 +567,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
                is_nullable = 'YES', column_default
         FROM information_schema.columns
         WHERE table_schema = current_schema()
-          AND table_name IN ('jidoka_agents', 'jidoka_agent_events', 'jidoka_agent_operations', 'jidoka_agent_provisioning', 'jidoka_agent_schedules', 'jidoka_messages', 'jidoka_provider_credentials', 'jidoka_session_requests', 'jidoka_sessions', 'jidoka_settings', 'jidoka_storage_credentials', 'jido_persistence_records')
+          AND table_name IN ('jidoka_agents', 'jidoka_agent_events', 'jidoka_agent_operations', 'jidoka_agent_provisioning', 'jidoka_agent_schedules', 'jidoka_background_runs', 'jidoka_messages', 'jidoka_provider_credentials', 'jidoka_session_requests', 'jidoka_sessions', 'jidoka_settings', 'jidoka_storage_credentials', 'jido_persistence_records')
         ORDER BY table_name, ordinal_position
         """,
         []
@@ -601,7 +622,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
         FROM pg_indexes
         JOIN pg_index ON indexrelid = indexname::regclass
         WHERE schemaname = current_schema()
-          AND tablename IN ('jidoka_agents', 'jidoka_agent_events', 'jidoka_agent_operations', 'jidoka_agent_provisioning', 'jidoka_agent_schedules', 'jidoka_messages', 'jidoka_provider_credentials', 'jidoka_session_requests', 'jidoka_sessions', 'jidoka_settings', 'jidoka_storage_credentials', 'jido_persistence_records')
+          AND tablename IN ('jidoka_agents', 'jidoka_agent_events', 'jidoka_agent_operations', 'jidoka_agent_provisioning', 'jidoka_agent_schedules', 'jidoka_background_runs', 'jidoka_messages', 'jidoka_provider_credentials', 'jidoka_session_requests', 'jidoka_sessions', 'jidoka_settings', 'jidoka_storage_credentials', 'jido_persistence_records')
         ORDER BY indexname
         """,
         []
@@ -639,6 +660,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
         "jidoka_agent_provisioning",
         "jidoka_agent_schedules",
         "jidoka_agents",
+        "jidoka_background_runs",
         "jidoka_messages",
         "jidoka_provider_credentials",
         "jidoka_session_requests",
@@ -668,6 +690,9 @@ defmodule Jidoka.Storage.SchemaContractTest do
 
               "sqlite_autoindex_jidoka_agent_schedules_1" ->
                 "jidoka_agent_schedules_pkey"
+
+              "sqlite_autoindex_jidoka_background_runs_1" ->
+                "jidoka_background_runs_pkey"
 
               "sqlite_autoindex_jidoka_messages_1" ->
                 "jidoka_messages_pkey"
@@ -707,6 +732,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
       "jidoka_agent_provisioning",
       "jidoka_agent_schedules",
       "jidoka_agents",
+      "jidoka_background_runs",
       "jidoka_messages",
       "jidoka_provider_credentials",
       "jidoka_session_requests",

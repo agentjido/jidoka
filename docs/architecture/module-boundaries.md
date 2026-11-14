@@ -26,6 +26,7 @@ Product contexts have these allowed dependencies:
 - `Chat` -> `Agents`, `Jido`, `Repo`, `Sessions`, `Storage`
 - `Inference` -> `Repo`, `Settings`, `Storage`, `Vault`
 - `Ingress` -> `Agents`, `Repo`, `Storage`
+- `Runs` -> `Agents`, `Jido`, `Repo`, `Storage`
 - `Sessions` -> `Agents`, `Repo`, `Storage`
 - `Settings` -> `Repo`, `Storage`
 
@@ -85,6 +86,9 @@ path.
 - `Jidoka.Ingress.DeliveryCoordinator` owns automatic Inbox polling and
   supervised delivery tasks. Delivery calls only the public `Agents` operation
   API. The Inbox Store continues to own claims and settlement.
+- `Jidoka.Runs` owns product background run identity, status, and outcome
+  publication. Jido Durable owns each Flow continuation and execution result.
+  Jidoka stores only the opaque Jido run identity.
 - Agent archive does not call Ingress. The database foreign key deletes an
   Inbox when its Agent projection is removed. Projection rebuild updates rows
   in place, so it does not delete active Inboxes.

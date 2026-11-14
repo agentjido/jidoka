@@ -41,6 +41,8 @@ defmodule Jidoka.Application do
       Jidoka.Sessions.RecoveryCoordinator,
       {Task.Supervisor, name: Jidoka.Chat.RecoveryTaskSupervisor},
       Jidoka.Chat.RecoveryCoordinator,
+      {Task.Supervisor, name: Jidoka.Runs.RecoveryTaskSupervisor},
+      Jidoka.Runs.RecoveryCoordinator,
       JidokaOps.MCP.Supervisor,
       {Jidoka.Startup, startup_options()},
       JidokaWeb.Endpoint

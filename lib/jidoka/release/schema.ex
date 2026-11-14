@@ -10,6 +10,8 @@ defmodule Jidoka.Release.Schema do
       ~w(id subject_type subject_id subject_version event_type event_version data metadata inserted_at),
     "jidoka_agent_operations" =>
       ~w(id agent_id idempotency_key signal state result_status result completed_at_ms acknowledged_at inserted_at updated_at),
+    "jidoka_background_runs" =>
+      ~w(id agent_id idempotency_key workflow_kind input state jido_run_id next_wake_at_ms outcome failure published_at inserted_at updated_at),
     "jidoka_agent_provisioning" =>
       ~w(agent_id definition_fingerprint status inserted_at updated_at),
     "jidoka_agents" =>
@@ -79,6 +81,21 @@ defmodule Jidoka.Release.Schema do
         "result" => ["text"],
         "completed_at_ms" => ["integer"],
         "acknowledged_at" => ["text"],
+        "inserted_at" => ["text"],
+        "updated_at" => ["text"]
+      },
+      "jidoka_background_runs" => %{
+        "id" => ["varchar"],
+        "agent_id" => ["varchar"],
+        "idempotency_key" => ["varchar"],
+        "workflow_kind" => ["varchar"],
+        "input" => ["text"],
+        "state" => ["varchar"],
+        "jido_run_id" => ["varchar"],
+        "next_wake_at_ms" => ["integer"],
+        "outcome" => ["text"],
+        "failure" => ["text"],
+        "published_at" => ["text"],
         "inserted_at" => ["text"],
         "updated_at" => ["text"]
       },
@@ -324,6 +341,21 @@ defmodule Jidoka.Release.Schema do
         "inserted_at" => ["timestamp without time zone"],
         "updated_at" => ["timestamp without time zone"]
       },
+      "jidoka_background_runs" => %{
+        "id" => ["character varying"],
+        "agent_id" => ["character varying"],
+        "idempotency_key" => ["character varying"],
+        "workflow_kind" => ["character varying"],
+        "input" => ["jsonb"],
+        "state" => ["character varying"],
+        "jido_run_id" => ["character varying"],
+        "next_wake_at_ms" => ["bigint"],
+        "outcome" => ["jsonb"],
+        "failure" => ["jsonb"],
+        "published_at" => ["timestamp without time zone"],
+        "inserted_at" => ["timestamp without time zone"],
+        "updated_at" => ["timestamp without time zone"]
+      },
       "jidoka_agent_provisioning" => %{
         "agent_id" => ["character varying"],
         "definition_fingerprint" => ["character varying"],
@@ -538,6 +570,9 @@ defmodule Jidoka.Release.Schema do
     "jidoka_agent_operations" => %{
       "state" => ["pending"]
     },
+    "jidoka_background_runs" => %{
+      "state" => ["pending"]
+    },
     "jidoka_agent_provisioning" => %{
       "status" => ["pending"]
     },
@@ -604,6 +639,10 @@ defmodule Jidoka.Release.Schema do
                       {"jidoka_agent_operations", "result"},
                       {"jidoka_agent_operations", "completed_at_ms"},
                       {"jidoka_agent_operations", "acknowledged_at"},
+                      {"jidoka_background_runs", "next_wake_at_ms"},
+                      {"jidoka_background_runs", "outcome"},
+                      {"jidoka_background_runs", "failure"},
+                      {"jidoka_background_runs", "published_at"},
                       {"jidoka_agent_schedules", "cron_expression"},
                       {"jidoka_agent_schedules", "generation"},
                       {"jidoka_agent_schedules", "next_occurrence_at"},
@@ -643,6 +682,7 @@ defmodule Jidoka.Release.Schema do
     "jido_persistence_records" => ["key"],
     "jidoka_agent_events" => ["id"],
     "jidoka_agent_operations" => ["id"],
+    "jidoka_background_runs" => ["id"],
     "jidoka_agent_provisioning" => ["agent_id"],
     "jidoka_agents" => ["id"],
     "jidoka_agent_schedules" => ["id"],
@@ -670,6 +710,18 @@ defmodule Jidoka.Release.Schema do
     "jidoka_agent_operations_agent_state_index" => %{
       table: "jidoka_agent_operations",
       tokens: ["agent_id", "state"]
+    },
+    "jidoka_background_runs_agent_idempotency_index" => %{
+      table: "jidoka_background_runs",
+      tokens: ["unique", "agent_id", "idempotency_key"]
+    },
+    "jidoka_background_runs_jido_run_id_index" => %{
+      table: "jidoka_background_runs",
+      tokens: ["unique", "jido_run_id"]
+    },
+    "jidoka_background_runs_recovery_index" => %{
+      table: "jidoka_background_runs",
+      tokens: ["state", "inserted_at"]
     },
     "jidoka_agent_schedules_agent_job_index" => %{
       table: "jidoka_agent_schedules",
@@ -789,6 +841,14 @@ defmodule Jidoka.Release.Schema do
     "jidoka_agent_operations_state" => %{
       table: "jidoka_agent_operations",
       tokens: ["state", "pending", "submitted", "terminal", "acknowledged"]
+    },
+    "jidoka_background_runs_state" => %{
+      table: "jidoka_background_runs",
+      tokens: ["state", "pending", "running", "waiting", "completed", "failed", "uncertain"]
+    },
+    "jidoka_background_runs_workflow_kind" => %{
+      table: "jidoka_background_runs",
+      tokens: ["workflow_kind", "agent_readiness"]
     },
     "jidoka_agent_provisioning_status" => %{
       table: "jidoka_agent_provisioning",

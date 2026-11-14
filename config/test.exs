@@ -6,6 +6,7 @@ config :jidoka, Jidoka.Agents.ScheduleCoordinator, enabled: false
 config :jidoka, Jidoka.Ingress.DeliveryCoordinator, enabled: false
 config :jidoka, Jidoka.Sessions.RecoveryCoordinator, enabled: false
 config :jidoka, Jidoka.Chat.RecoveryCoordinator, enabled: false
+config :jidoka, Jidoka.Runs.RecoveryCoordinator, enabled: false
 config :jidoka, dev_routes: true
 config :ash, :disable_async?, true
 config :jidoka, Jidoka.Vault, key: :binary.copy(<<23>>, 32)

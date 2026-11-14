@@ -18,6 +18,7 @@ defmodule Jidoka.ApplicationTest do
     assert Jidoka.Ingress.DeliveryCoordinator in children
     assert Jidoka.Sessions.RecoveryCoordinator in children
     assert Jidoka.Chat.RecoveryCoordinator in children
+    assert Jidoka.Runs.RecoveryCoordinator in children
     assert Enum.at(children, 1) == Jidoka.Vault
     assert Enum.at(children, 2) == Jidoka.Storage.repo()
 
@@ -72,6 +73,15 @@ defmodule Jidoka.ApplicationTest do
     chat_recovery_index =
       Enum.find_index(children, &(&1 == Jidoka.Chat.RecoveryCoordinator))
 
+    run_recovery_tasks_index =
+      Enum.find_index(
+        children,
+        &match?({Task.Supervisor, [name: Jidoka.Runs.RecoveryTaskSupervisor]}, &1)
+      )
+
+    run_recovery_index =
+      Enum.find_index(children, &(&1 == Jidoka.Runs.RecoveryCoordinator))
+
     assert runtime_tasks_index == jido_index + 1
     assert guide_index == runtime_tasks_index + 1
     assert schedule_tasks_index == guide_index + 1
@@ -82,7 +92,9 @@ defmodule Jidoka.ApplicationTest do
     assert session_recovery_index == session_recovery_tasks_index + 1
     assert chat_recovery_tasks_index == session_recovery_index + 1
     assert chat_recovery_index == chat_recovery_tasks_index + 1
-    assert chat_recovery_index < startup_index
+    assert run_recovery_tasks_index == chat_recovery_index + 1
+    assert run_recovery_index == run_recovery_tasks_index + 1
+    assert run_recovery_index < startup_index
 
     assert {Startup, _startup_options} = Enum.at(children, startup_index)
     assert is_pid(Process.whereis(JidokaOps.MCP.Supervisor))
