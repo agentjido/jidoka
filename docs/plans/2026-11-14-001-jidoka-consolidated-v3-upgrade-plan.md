@@ -1,16 +1,18 @@
 ---
 title: Jidoka consolidated Jido V3 upgrade plan (U5)
 date: 2026-11-14
-status: portable-git-sources-checked
+status: checkpoint-rebuild-checked
 scope: jidoka
-core_revision: 05723b96c6ead47dec04fe69b1c34ad62f999c54
+core_revision: 047bf746330a2fbe7c3b25c045552e0303c97eaf
+initial_core_revision: 05723b96c6ead47dec04fe69b1c34ad62f999c54
 ---
 
 # Jidoka consolidated Jido V3 upgrade plan (U5)
 
-> Update: The coordinator later authorized local implementation and isolated
-> checks. The final result is in “Local implementation result” below. The
-> original audit and its original authority limits remain as recorded context.
+> Final update: The data-preserving checkpoint correction passed two clean
+> default builds, strict restore, 544 tests, both target builds, and the final
+> browser/tool check. See “Checkpoint compatibility correction” below. Earlier
+> audit findings and authority limits remain as historical context.
 
 ## Result and authority
 
@@ -556,3 +558,159 @@ precommit`: exit 0, 539 tests passed. Its log is
 `/tmp/jidoka-delivery-precommit.log`. The expected failure-path test logs and
 background wake cleanup warnings remain visible. The final source graph and
 server data were not changed by these tests.
+
+## Checkpoint compatibility correction
+
+The user requested a data-preserving clean-rebuild fix after the delivery
+above. Core commit `047bf746330a2fbe7c3b25c045552e0303c97eaf` makes Joi object
+and struct field order deterministic. It keeps the strict snapshot code
+fingerprint check. The core coordinator reported full `mix test.ci`,
+`mix quality`, and the GitHub CI run passing:
+[core CI](https://github.com/agentjido/jido/actions/runs/43612567389).
+
+The original and new ReAct schemas compare equal when only object schema
+field lists are canonicalized. Ordered routes, effects, defaults, and all
+other definition values are retained. The old ReAct fingerprint was
+`2e49fd2e25bbfc6f0c9bd89c4b0f2370`. The first clean fixed build produced
+`e8b9a7b4ae56b9f7824aa8489cb66ec8`.
+
+### One-time explicit migration
+
+A complete stopped-home backup was made at
+`/private/tmp/jidoka-checkpoint-compat-backup/home`. Its SQLite integrity check
+passed. The original verified artifact loaded both saved checkpoints through
+normal strict Jido restore before any rebuild. A protected export retained
+the exact Agent state, definitions, identities, durable and Agent revisions,
+and completed turn metadata. All 20 database table digests remained unchanged
+after export and proposal generation.
+
+The offline operator tool is
+`scripts/2026-11-14-checkpoint-rebuild.exs`; its procedure is in
+`docs/operations/checkpoint-rebuild-2026-11-14.md`. It is not an application
+Runtime API or an automatic startup migration. It uses public Jido load and
+save operations. It does not edit database checkpoint bytes or replace a
+snapshot fingerprint manifest. It accepts only the exact old and fixed core
+revisions and the two known checkpoint identities.
+
+The coordinator independently checked and accepted proposal digest
+`8737ec6f6dc8b0f42cc09f04a3f398a57dad569ae57585e60e81b90b56783077`.
+Only the product checkpoint's `Jido.AI.Reasoning.ReAct` code reference changed.
+The Chat checkpoint had no changed code reference. Both complete trusted
+definitions passed comparison with only schema object field order normalized.
+Both candidate states were exactly equal to the verified original states.
+
+| Checkpoint | Partition | Durable revision | Agent revision | Exact state SHA-256 |
+| --- | --- | --- | --- | --- |
+| `jido` | none | 8 → 9 | 4 unchanged | `1e9237833b7f3b320ff2eaa7822581ccf5e79ef2943b2ededeb7e6514a3d2702` |
+| `room_onboarding` | `chat` | 10 → 11 | 5 unchanged | `558f1c8594010043d669196aa5fc20aa686f9ac34f3dbcf587fddd8c1a66085d` |
+
+The accepted apply used compare-and-swap for both saves. Immediate strict
+restore passed with exact state, identity, definition version, Agent revision,
+and settled turn metadata. SQLite integrity passed afterward. Only
+`jido_persistence_records` changed; all other 19 table contents remained
+exactly equal to the original backup. There was no reset or new onboarding.
+
+The first build used no existing `_build/dev` artifact and passed compilation
+with warnings as errors. Its same-home server startup passed on port 4002.
+That startup had no browser interaction or live tool turn. After stopping it,
+read-only strict verification passed with durable revisions 9 and 11 and Agent
+revisions 4 and 5. Startup made no checkpoint revision or state change. No
+second migration was used. Logs are `/tmp/jidoka-rebuild-{export,plan,apply,clean-a,startup-a,verify-a}.log`.
+
+### Final provider graph
+
+All final provider Git revisions were fetched and their actual checkout HEADs
+were checked against these pins. Connect retains its sparse application path.
+
+| Dependency | Final revision |
+| --- | --- |
+| Jido | `047bf746330a2fbe7c3b25c045552e0303c97eaf` |
+| AshJido | `ae6ebdfadad0676ce5047a6b8aa580cd66ad7012` |
+| Browser | `44737d26440b9ab1a2e12690aa15e60ca7bd1103` |
+| Chat | `5c211eb5c4b4152ec43b558c02226f57a2de61f9` |
+| Connect | `c8e12b724a8f6c045715a633fe3c7d01404720d9` |
+| Harness | `20fe00f7e954b8634b5ca73fc8cb7ee55230de24` |
+| Shell | `f2addc04ca620078f74885cb71f10a7cd29f763e` |
+| VFS | `eba18f591b66a88efab4aacfd7cd50ab2475efee` |
+| Workspace | `93ad3c84a3bec7bbfcc6807132c3aecc851eed5c` |
+
+The full Server suite limits and provider package/audit limits recorded above
+remain separate from this checkpoint correction. Clean rebuilds at arbitrary
+source roots or compiler versions still need their own strict compatibility
+check; this procedure does not claim that all such artifacts are compatible.
+
+### Second clean build and final graph checks
+
+The second build also started without any `_build/dev` artifact. It used the
+final functional provider revisions and four BEAM schedulers. The first clean
+build used 36 schedulers. Both builds produced the same ReAct fingerprint:
+`e8b9a7b4ae56b9f7824aa8489cb66ec8`. The second build passed compilation with
+warnings as errors. Strict restore then passed with the same original state
+hashes, durable revisions 9 and 11, Agent revisions 4 and 5, and exact completed
+turn metadata. There was no second migration.
+
+A final Chat follow-up to `5c211eb5c4b4152ec43b558c02226f57a2de61f9` changed
+only a test synchronization wait and result documentation. The coordinator
+checked that it changed no runtime or dependency source. After this final pin
+and incremental compilation, strict restore passed again with exact state and
+metadata. The final `mix precommit` passed all 544 tests. Logs are:
+
+- `/tmp/jidoka-rebuild-clean-b.log`
+- `/tmp/jidoka-rebuild-verify-b.log`
+- `/tmp/jidoka-rebuild-verify-final.log`
+- `/tmp/jidoka-rebuild-precommit-final.log`
+
+Before any new live tool turn, all 19 non-checkpoint tables remained exactly
+equal to the original backup. Exactly the two known Agent checkpoint records
+changed; all other Jido persistence records were unchanged. SQLite integrity
+passed. The protected backup, original matching artifact, export, and accepted
+proposal are retained for rollback.
+
+Final provider CI evidence reported by the coordinator:
+
+- [Chat](https://github.com/agentjido/jido_chat/actions/runs/43613963208): all four supported test matrix jobs pass. Only the known Hex dry run fails.
+- [Browser](https://github.com/agentjido/jido_browser/actions/runs/43613000295): all four test jobs and smoke pass. Only the known Hex dry run fails.
+- [AshJido](https://github.com/agentjido/ash_jido/actions/runs/43613128287): all four test jobs, compile, and other quality checks pass. The unchanged dependency audit fails.
+- Core and Connect CI pass. The tested Connect implementation pin remains `c8e12b724a8f6c045715a633fe3c7d01404720d9`; a later documentation-only branch head is not required by this consumer.
+
+Final compile and ownership gates passed on the exact pinned graph:
+
+| Check | Result |
+| --- | --- |
+| Final default `mix precommit` | 544 tests passed, exit 0 |
+| `MIX_TARGET=desktop mix compile --warnings-as-errors` | Exit 0 |
+| `MIX_TARGET=server mix compile --warnings-as-errors` | Exit 0 |
+| Root default module ownership check, no compile or application start | Core `047bf746`; no active split Action, Signal, or AI app; unique `:jido` owner for Agent, Action, Signal, and AI ToolSource |
+| `git diff --check` | Passed |
+
+The target build logs are `/tmp/jidoka-rebuild-desktop-final.log` and
+`/tmp/jidoka-rebuild-server-final.log`. The normal default artifact remains the
+final runtime artifact. The wider Server suite was not repeated; its earlier
+recorded limits still apply.
+
+### Final browser acceptance and cleanup
+
+The coordinator checked the final default server on port 4002 after both clean
+builds. The owner `OnboardingTest` remained signed in. All earlier conversation
+entries and tool results `4`, `12`, and `15` remained visible. The original six
+Customer Operations rows remained visible. The root URL redirected to
+`/agents`, with onboarding complete.
+
+A new live `add(11, 13)` tool call returned `24` with a plain visible reply.
+A full browser reload retained `24` and all prior history. This intentional new
+turn advances live state and transcript metadata. The original proposal's
+exact old-state verification must not be applied again or used to roll back
+that new turn. The final browser proof is retained at
+`/Users/mhostetler/Source/Jido/docs/plans/archive/2026-11-14-core-checkpoint/jidoka-final-browser.jpg`.
+
+The server remains running with the active onboarding home and normal new
+`_build/dev` artifact. A later optional direct SQLite read was blocked by the
+live database lock; the server was left running. SQLite integrity and exact
+state/table preservation had already passed before the live turn, and the
+coordinator verified prior history again through the application afterward.
+
+The task-only `/tmp/jidoka-v3-portable` clone and redundant first clean build
+were removed after preserving this evidence. The complete rollback home,
+original matching artifact, verified export, and accepted proposal remain in
+`/private/tmp/jidoka-checkpoint-compat-backup`. The original project checkout,
+active build, active home, and unrelated files remain in place.
