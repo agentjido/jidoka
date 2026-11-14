@@ -47,7 +47,7 @@ defmodule Jidoka.MixProject do
 
   def cli do
     [
-      preferred_envs: [precommit: :test]
+      preferred_envs: [precommit: :test, "jido_v3.recovery": :test]
     ]
   end
 
@@ -185,7 +185,10 @@ defmodule Jidoka.MixProject do
         "esbuild jidoka --minify",
         "phx.digest"
       ],
-      precommit: ["compile --warnings-as-errors", "deps.unlock --unused", "format", "test"]
+      precommit: ["compile --warnings-as-errors", "deps.unlock --unused", "format", "test"],
+      "jido_v3.recovery": [
+        "test --seed 0 --max-cases 1 test/jidoka/agents_test.exs test/jidoka/runtime_lifecycle_test.exs test/jidoka/agents/operations_test.exs test/jidoka/ingress/delivery_coordinator_test.exs test/jidoka/sessions/recovery_test.exs test/jidoka/runs_test.exs test/jidoka/agents/schedules_test.exs test/jidoka/agents/deletion_test.exs"
+      ]
     ]
   end
 end
