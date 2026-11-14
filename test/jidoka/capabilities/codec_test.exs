@@ -4,6 +4,15 @@ defmodule Jidoka.Capabilities.CodecTest do
   alias Jidoka.Capabilities
   alias Jidoka.Capabilities.Agents.Greeter
 
+  test "catalog starts with action lists and plugin maps" do
+    catalog = start_supervised!({Capabilities.Catalog, name: nil})
+
+    for module <- [Jido.Browser.Actions.WebFetch, Jido.Browser.Plugin] do
+      entry = Enum.find(List.wrap(module.__jido_catalog_manifest__()), &(&1.target == module))
+      assert {:ok, {_kind, ^module}} = Capabilities.Catalog.fetch({entry.id, entry.vsn}, catalog)
+    end
+  end
+
   test "encodes and decodes one trusted Agent definition" do
     definition = Greeter.definition()
 

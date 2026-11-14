@@ -71,7 +71,7 @@ defmodule Jidoka.Agents.ScheduleDispatcher do
              lease.generation,
              lease.next_occurrence_at
            ),
-         {:ok, occurrence} <- JidoScheduler.occurrence(signal) do
+         {:ok, occurrence} <- JidoScheduler.Occurrence.from_signal(signal) do
       {:ok, signal, occurrence.id}
     end
   end

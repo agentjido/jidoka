@@ -7,7 +7,13 @@ defmodule JidokaWeb.ActionWorkbenchLiveTest do
 
   test "shows Actions as a peer library with shareable routes", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/actions/greet")
-    browser_action = Jido.Browser.Actions.WebFetch.__jido_authoring__()
+
+    browser_action =
+      Enum.find(
+        List.wrap(Jido.Browser.Actions.WebFetch.__jido_catalog_manifest__()),
+        &(&1.target == Jido.Browser.Actions.WebFetch)
+      )
+
     browser_slug = Base.url_encode64(browser_action.id, padding: false)
 
     assert has_element?(view, "#action-workbench")

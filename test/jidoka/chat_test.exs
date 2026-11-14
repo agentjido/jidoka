@@ -5,14 +5,14 @@ defmodule Jidoka.ChatTestAgentClient do
 
   def call(_agent_id, "jido.ai.request", %{"input" => input}, opts) do
     session = opts[:context].jido_ai_session
-    run_id = "run_#{Jido.generate_id()}"
-    request_id = "request_#{Jido.generate_id()}"
+    run_id = "run_#{Jido.Id.uuid7()}"
+    request_id = "request_#{Jido.Id.uuid7()}"
     now = System.system_time(:millisecond)
     refs = %{request_id: request_id, run_id: run_id}
 
     user =
       Jido.Thread.Entry.new(
-        id: "message_#{Jido.generate_id()}",
+        id: "message_#{Jido.Id.uuid7()}",
         kind: :ai_message,
         payload: %{role: :user, content: input},
         refs: refs,
@@ -21,16 +21,22 @@ defmodule Jidoka.ChatTestAgentClient do
 
     assistant =
       Jido.Thread.Entry.new(
-        id: "message_#{Jido.generate_id()}",
+        id: "message_#{Jido.Id.uuid7()}",
         kind: :ai_message,
-        payload: %{role: :assistant, content: "Reply: #{input}"},
+        payload: %{
+          role: :assistant,
+          content: [
+            %{type: :thinking, text: "private reasoning"},
+            %{type: :text, text: "Reply: #{input}"}
+          ]
+        },
         refs: refs,
         at: now + 1
       )
 
     outcome =
       Jido.Thread.Entry.new(
-        id: "outcome_#{Jido.generate_id()}",
+        id: "outcome_#{Jido.Id.uuid7()}",
         kind: :ai_request_outcome,
         payload: %{status: :completed},
         refs: refs,
@@ -101,7 +107,7 @@ defmodule Jidoka.ChatTest do
 
     message =
       Message.new(%{
-        id: "message_#{Jido.generate_id()}",
+        id: "message_#{Jido.Id.uuid7()}",
         room_id: room.id,
         actor: Actor.new(%{id: "human", kind: :human}),
         content: [Content.text("Hello")]
@@ -180,7 +186,7 @@ defmodule Jidoka.ChatTest do
 
     assert {:ok, [%{agent_id: "agent-a"}]} = Chat.Store.list_bindings(room_id)
 
-    assert {:ok, ["human", %Jido.Agent.Ref{id: "agent-a"}]} =
+    assert {:ok, ["human", %Jido.Agent.Address{id: "agent-a"}]} =
              Chat.Storage.get_members(Chat.Domain, room_id)
   end
 
@@ -381,17 +387,20 @@ defmodule Jidoka.ChatTest do
       id: jido
     )
 
-    assert {:ok, ref} = Jido.agent_ref(jido, room_id)
+    assert {:ok, ref} = Jido.agent_address(jido, room_id)
 
     assert {:ok, server} =
-             Jido.start_agent_ref(jido, ref, Jidoka.Chat.LocalRoom,
+             Jido.start_agent(jido, Jidoka.Chat.LocalRoom,
+               id: ref.id,
                persistence: :inherit,
                persistence_mode: :create
              )
 
     assert :ok = Jido.AgentServer.await_ready(server)
-    assert :ok = Jido.stop_agent_ref(jido, ref)
-    assert {:ok, [_checkpoint]} = Jidoka.Storage.checkpoint_records()
+    assert :ok = Jido.stop_agent(jido, server)
+
+    assert {:ok, checkpoint, revision} =
+             Jido.Persistence.load_agent_with_revision(jido, Jidoka.Chat.LocalRoom, room_id)
 
     assert {:ok, room} =
              Chat.create_room(context.owner, ["agent-one"], %{id: room_id}, jido: jido)
@@ -400,13 +409,15 @@ defmodule Jidoka.ChatTest do
     assert {:error, :not_found} = Jido.resolve_agent(jido, ref)
     assert {:ok, room_server} = Jido.resolve_agent(jido, chat_ref!(jido, room_id))
     assert :ok = Jido.AgentServer.await_ready(room_server)
-    assert {:ok, [_checkpoint]} = Jidoka.Storage.checkpoint_records()
+
+    assert {:ok, ^checkpoint, ^revision} =
+             Jido.Persistence.load_agent_with_revision(jido, Jidoka.Chat.LocalRoom, room_id)
   end
 
-  defp unique_id(prefix), do: "#{prefix}_#{Jido.generate_id()}"
+  defp unique_id(prefix), do: "#{prefix}_#{Jido.Id.uuid7()}"
 
   defp chat_ref!(jido, room_id) do
-    {:ok, ref} = Jido.agent_ref(jido, room_id, partition: "chat")
+    {:ok, ref} = Jido.agent_address(jido, room_id, partition: "chat")
     ref
   end
 
@@ -425,7 +436,7 @@ defmodule Jidoka.ChatTest do
 
   defp message(id, room_id, text) do
     Message.new(%{
-      id: "message_#{id}_#{Jido.generate_id()}",
+      id: "message_#{id}_#{Jido.Id.uuid7()}",
       room_id: room_id,
       actor: Actor.new(%{id: "human", kind: :human}),
       content: [Content.text(text)]

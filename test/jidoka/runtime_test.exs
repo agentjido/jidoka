@@ -11,9 +11,9 @@ defmodule Jidoka.RuntimeTest do
   end
 
   defmodule SlowJido do
-    alias Jido.Agent.Ref
+    alias Jido.Agent.Address, as: Ref
 
-    def agent_ref(id), do: Ref.new(namespace: "jidoka/test/slow", id: id)
+    def agent_address(id), do: Ref.new(namespace: "jidoka/test/slow", id: id)
     def resolve_agent(_ref), do: {:ok, Process.whereis(__MODULE__)}
     def agent(_ref, _timeout), do: Elixir.Agent.get(__MODULE__, & &1)
 
@@ -39,7 +39,7 @@ defmodule Jidoka.RuntimeTest do
     assert :ok = Runtime.reconcile([alice])
     assert :ok = Runtime.reconcile([alice])
 
-    assert [{"alice", pid}] = Jidoka.Jido.list_agents()
+    assert [{"alice", pid}] = Jido.list_agents(Jidoka.Jido)
     assert is_pid(pid)
 
     assert %{
@@ -63,7 +63,7 @@ defmodule Jidoka.RuntimeTest do
     assert %{lifecycle: :dormant, running: false, state: nil, error: nil} =
              Runtime.observe(lazy, [])
 
-    assert Enum.map(Jidoka.Jido.list_agents(), &elem(&1, 0)) == ["eager"]
+    assert Enum.map(Jido.list_agents(Jidoka.Jido), &elem(&1, 0)) == ["eager"]
   end
 
   test "a lazy call starts the Agent and later restores its checkpoint" do
@@ -95,17 +95,17 @@ defmodule Jidoka.RuntimeTest do
     assert {:error, {:runtime_unavailable, :agent_not_running}} =
              Runtime.dispatch(counter, counter_signal(), [])
 
-    assert [] = Jidoka.Jido.list_agents()
+    assert [] = Jido.list_agents(Jidoka.Jido)
   end
 
   test "reconciliation persists and stops live Agents that are no longer enabled" do
     counter = agent("counter", kind: :counter, activation: :eager)
 
     assert :ok = Runtime.reconcile([counter])
-    assert [{"counter", _pid}] = Jidoka.Jido.list_agents()
+    assert [{"counter", _pid}] = Jido.list_agents(Jidoka.Jido)
 
     assert :ok = Runtime.reconcile([])
-    assert [] = Jidoka.Jido.list_agents()
+    assert [] = Jido.list_agents(Jidoka.Jido)
     assert %{lifecycle: :hibernated, running: false} = Runtime.observe(counter, [])
   end
 
@@ -119,7 +119,7 @@ defmodule Jidoka.RuntimeTest do
     assert {:error, {:agent_definition_conflict, "zulu"}} =
              Runtime.reconcile([missing, current])
 
-    assert Enum.map(Jidoka.Jido.list_agents(), &elem(&1, 0)) == ["zulu"]
+    assert Enum.map(Jido.list_agents(Jidoka.Jido), &elem(&1, 0)) == ["zulu"]
   end
 
   test "definition preparation preserves or resets an inactive checkpoint" do
@@ -231,8 +231,8 @@ defmodule Jidoka.RuntimeTest do
   defp start_fake_pool(jido, state) do
     for {name, initial} <- [
           {jido, state},
-          {Jido.registry_name(jido), nil},
-          {Jido.agent_supervisor_name(jido), nil}
+          {Jido.Instance.Names.registry(jido), nil},
+          {Jido.Instance.Names.agent_supervisor(jido), nil}
         ] do
       start_supervised!(%{
         id: name,

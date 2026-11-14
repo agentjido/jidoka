@@ -1,17 +1,24 @@
 defmodule Jidoka.Inference.Transport.ReqLLM do
   @moduledoc false
 
+  alias Jidoka.Inference.LocalModels
+
   @behaviour Jidoka.Inference.Transport
 
   @impl true
-  def generate_text(model, messages, opts), do: ReqLLM.generate_text(model, messages, opts)
+  def generate_text(model, messages, opts) do
+    with {:ok, model} <- LocalModels.input(model), do: ReqLLM.generate_text(model, messages, opts)
+  end
 
   @impl true
-  def stream_text(model, messages, opts), do: ReqLLM.stream_text(model, messages, opts)
+  def stream_text(model, messages, opts) do
+    with {:ok, model} <- LocalModels.input(model), do: ReqLLM.stream_text(model, messages, opts)
+  end
 
   @impl true
   def generate_object(model, messages, schema, opts) do
-    ReqLLM.generate_object(model, messages, schema, opts)
+    with {:ok, model} <- LocalModels.input(model),
+         do: ReqLLM.generate_object(model, messages, schema, opts)
   end
 
   @impl true

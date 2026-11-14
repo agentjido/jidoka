@@ -116,7 +116,12 @@ defmodule Jidoka.Capabilities.AgentDocumentsTest do
              })
 
     plugins = get_in(document, ["definition", "definition", "plugins"])
-    browser_manifest = Jido.Browser.Plugin.__jido_authoring__()
+
+    browser_manifest =
+      Enum.find(
+        List.wrap(Jido.Browser.Plugin.__jido_catalog_manifest__()),
+        &(&1.target == Jido.Browser.Plugin)
+      )
 
     refute Enum.any?(plugins, fn plugin ->
              plugin["provider"] == %{"id" => browser_manifest.id, "vsn" => browser_manifest.vsn}
@@ -146,14 +151,24 @@ defmodule Jidoka.Capabilities.AgentDocumentsTest do
              })
 
     plugins = get_in(document, ["definition", "definition", "plugins"])
-    browser_manifest = Jido.Browser.Plugin.__jido_authoring__()
+
+    browser_manifest =
+      Enum.find(
+        List.wrap(Jido.Browser.Plugin.__jido_catalog_manifest__()),
+        &(&1.target == Jido.Browser.Plugin)
+      )
 
     assert Enum.any?(plugins, fn plugin ->
              plugin["provider"] == %{"id" => browser_manifest.id, "vsn" => browser_manifest.vsn}
            end)
 
     ai_plugin = Enum.find(plugins, &(&1["provider"]["id"] == "jido.ai/agent"))
-    web_fetch = Jido.Browser.Actions.WebFetch.__jido_authoring__()
+
+    web_fetch =
+      Enum.find(
+        List.wrap(Jido.Browser.Actions.WebFetch.__jido_catalog_manifest__()),
+        &(&1.target == Jido.Browser.Actions.WebFetch)
+      )
 
     assert %{"id" => web_fetch.id, "vsn" => web_fetch.vsn} in ai_plugin["data"]["tools"]
     assert length(ai_plugin["data"]["tools"]) == 22
@@ -202,7 +217,12 @@ defmodule Jidoka.Capabilities.AgentDocumentsTest do
     assert {:error, :agent_does_not_support_tools} =
              Capabilities.instantiate_agent("jidoka/agents/greeter", %{
                id: "non-ai-agent",
-               capabilities: [Jido.Browser.Actions.WebFetch.__jido_authoring__().id]
+               capabilities: [
+                 Enum.find(
+                   List.wrap(Jido.Browser.Actions.WebFetch.__jido_catalog_manifest__()),
+                   &(&1.target == Jido.Browser.Actions.WebFetch)
+                 ).id
+               ]
              })
   end
 

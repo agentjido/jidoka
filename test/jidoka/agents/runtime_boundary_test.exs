@@ -29,7 +29,7 @@ defmodule Jidoka.Agents.RuntimeBoundaryTest do
     assert {:ok, fetched} = Agents.get(id, jido: ScriptedJido)
     assert fetched.status == :running
 
-    ScriptedJido.put(%{call: {:ok, live, []}})
+    ScriptedJido.put(%{call: {:ok, turn_result(id, live.state.data)}})
 
     assert {:ok, %{"greetings" => 0}} =
              Agents.call(id, "agent.greet", %{"message" => "Hello"}, jido: ScriptedJido)
@@ -56,7 +56,7 @@ defmodule Jidoka.Agents.RuntimeBoundaryTest do
     ScriptedJido.put(%{
       call: fn _ref, delivered, _opts ->
         send(parent, {:delivered, delivered})
-        {:ok, live, []}
+        {:ok, turn_result(id, live.state.data)}
       end
     })
 
@@ -100,12 +100,11 @@ defmodule Jidoka.Agents.RuntimeBoundaryTest do
 
     parent = self()
     reply_signal = Signal.new!("jido.ai.response", %{"output" => "ok"}, source: "/test")
-    reply = %Jido.Agent.Directive.Reply{signal: reply_signal}
 
     ScriptedJido.put(%{
       call: fn _ref, _signal, opts ->
         send(parent, {:call_context, opts[:context]})
-        {:ok, live, [reply]}
+        {:ok, turn_result(id, reply_signal.data)}
       end
     })
 
@@ -205,6 +204,21 @@ defmodule Jidoka.Agents.RuntimeBoundaryTest do
     ScriptedJido.put(%{agent: {:error, :offline}})
     assert {:ok, unavailable} = Agents.get(id, jido: ScriptedJido)
     assert unavailable.runtime.error == %{"code" => "runtime_unavailable"}
+  end
+
+  defp turn_result(id, data) do
+    {:ok, address} = ScriptedJido.agent_address(id)
+
+    %Jido.AgentServer.TurnResult{
+      turn_id: "test-turn",
+      agent_address: address,
+      agent_activation_id: "test-activation",
+      status: :committed,
+      durability: :durable,
+      agent_revision: 1,
+      persistence_revision: 1,
+      reply: Signal.new!("agent.reply", data, source: "/tests")
+    }
   end
 
   defp configure_live(id, live) do

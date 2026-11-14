@@ -191,7 +191,7 @@ defmodule Jidoka.OnboardingTest do
   defp register_owner, do: JidokaWeb.ConnCase.register_incomplete_user()
 
   defp stop_runtime_agent(id) do
-    case Jidoka.Jido.stop_agent(id) do
+    case Jido.stop_agent(Jidoka.Jido, id) do
       :ok -> :ok
       {:error, :not_found} -> :ok
       {:error, _reason} -> :ok

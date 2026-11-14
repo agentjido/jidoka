@@ -26,7 +26,7 @@ defmodule Jidoka.Agents.Schedules do
 
   def reconcile(agent_id, context, desired, opts)
       when is_binary(agent_id) and is_map(context) and is_map(desired) and is_list(opts) do
-    with :ok <- JidoScheduler.validate_cron_state(desired, []),
+    with :ok <- validate_cron_state(desired),
          {:ok, prepared} <- prepare_recurring(agent_id, context, desired, opts) do
       transact(fn -> reconcile_locked(agent_id, prepared) end)
       |> unit_result()
@@ -66,7 +66,7 @@ defmodule Jidoka.Agents.Schedules do
         cron_expression: nil,
         timezone: "Etc/UTC",
         generation: nil,
-        signal: Signal.to_map(signal),
+        signal: Signal.Codec.to_map(signal),
         misfire_policy: misfire_policy(opts),
         next_occurrence_at: DateTime.add(current_time, delay_ms, :millisecond),
         attempt_count: 0
@@ -362,7 +362,7 @@ defmodule Jidoka.Agents.Schedules do
             cron_expression: Map.fetch!(spec, :cron_expression),
             timezone: Map.fetch!(spec, :timezone),
             generation: Map.get(spec, :generation),
-            signal: Signal.to_map(Map.fetch!(spec, :message)),
+            signal: Signal.Codec.to_map(Map.fetch!(spec, :message)),
             misfire_policy: policy,
             next_occurrence_at: next_occurrence(spec, current_time),
             attempt_count: 0
@@ -660,7 +660,7 @@ defmodule Jidoka.Agents.Schedules do
   defp decode_record(schedule) do
     with {:ok, job_id} <- decode_term(schedule.job_data),
          {:ok, scope} <- decode_term(schedule.scope_data),
-         {:ok, signal} <- Signal.from_map(schedule.signal) do
+         {:ok, signal} <- Signal.Codec.from_map(schedule.signal) do
       {:ok,
        %{
          id: schedule.id,
@@ -780,4 +780,13 @@ defmodule Jidoka.Agents.Schedules do
   end
 
   defp wake_coordinator({:error, _reason} = error, _metadata), do: error
+
+  defp validate_cron_state(desired) do
+    {:scheduler, schema} = JidoScheduler.state_spec([])
+
+    case Jido.Joi.validate(schema, %{cron: desired}) do
+      :ok -> :ok
+      {:error, errors} -> {:error, {:invalid_schedule_state, errors}}
+    end
+  end
 end

@@ -8,12 +8,12 @@ defmodule Jidoka.Capabilities.Agents.Counter do
     vsn: 1
 
   state do
-    schema Zoi.object(%{
+    schema Jido.Joi.object(%{
              data:
-               Zoi.object(%{
-                 "label" => Zoi.string(),
-                 "count" => Zoi.integer(),
-                 "last_change" => Zoi.integer()
+               Jido.Joi.object(%{
+                 "label" => Jido.Joi.string(),
+                 "count" => Jido.Joi.integer(),
+                 "last_change" => Jido.Joi.integer()
                })
            })
 

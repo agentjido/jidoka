@@ -8,7 +8,7 @@ defmodule Jidoka.Inference.Selection do
 
   def put(role, model, opts) when is_binary(model) do
     with {:ok, model} <- Configuration.canonical_model(model) do
-      if Keyword.get(opts, :allow_unavailable?, false) or model in Catalog.available_models(opts),
+      if Keyword.get(opts, :allow_unavailable?, false) or Catalog.compatible?(model, opts),
         do: Configuration.put(role, model, opts),
         else: {:error, :model_unavailable}
     end

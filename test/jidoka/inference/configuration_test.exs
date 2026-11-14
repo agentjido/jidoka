@@ -3,6 +3,29 @@ defmodule Jidoka.Inference.ConfigurationTest do
 
   alias Jidoka.Inference.{Configuration, Selection}
 
+  test "saves an installed tool-capable Ollama tag outside the catalog" do
+    model = "ollama:installation-specific:latest"
+
+    opts = [
+      available_models: fn _ -> [] end,
+      ollama_show: fn "installation-specific:latest" ->
+        {:ok, %{"capabilities" => ["completion", "tools"]}}
+      end
+    ]
+
+    assert :ok = Selection.put(:fast, model, opts)
+    assert {:ok, ^model} = Configuration.fetch(:fast)
+
+    assert {:error, :model_unavailable} =
+             Selection.put(
+               :fast,
+               model,
+               Keyword.put(opts, :ollama_show, fn _ ->
+                 {:ok, %{"capabilities" => ["completion"]}}
+               end)
+             )
+  end
+
   test "default APIs combine configured aliases and persistent settings" do
     original_config = Application.get_env(:jidoka, Jidoka.Inference, [])
 

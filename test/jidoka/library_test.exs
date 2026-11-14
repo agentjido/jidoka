@@ -16,31 +16,33 @@ defmodule Jidoka.CapabilitiesTest do
     registry = Jidoka.Capabilities.Catalog.registry()
 
     assert {:ok, Jidoka.Capabilities.Agents.Greeter} =
-             Jido.Authoring.Registry.resolve(
+             Jido.Catalog.resolve(
                registry,
-               {"jidoka/agents/greeter", 1},
-               :agent
+               {"jidoka/agents/greeter", 1}
              )
 
     assert {:ok, Jido.AI.Reasoning.ReAct} =
-             Jido.Authoring.Registry.resolve(
+             Jido.Catalog.resolve(
                registry,
-               {"jido.ai/reasoning/react", 1},
-               :flow
+               {"jido.ai/reasoning/react", 1}
              )
 
     assert {:ok, Jido.AI.Agent.Plugin} =
-             Jido.Authoring.Registry.resolve(
+             Jido.Catalog.resolve(
                registry,
-               {"jido.ai/agent", 1},
-               :plugin
+               {"jido.ai/agent", 1}
              )
 
     assert Jason.decode!(Jason.encode!(Capabilities.references())) == Capabilities.references()
   end
 
   test "the library includes package capabilities, Skills, and profiles" do
-    web_fetch = Jido.Browser.Actions.WebFetch.__jido_authoring__()
+    web_fetch =
+      Enum.find(
+        List.wrap(Jido.Browser.Actions.WebFetch.__jido_catalog_manifest__()),
+        &(&1.target == Jido.Browser.Actions.WebFetch)
+      )
+
     web_fetch_id = web_fetch.id
     web_fetch_vsn = web_fetch.vsn
 
@@ -72,7 +74,12 @@ defmodule Jidoka.CapabilitiesTest do
   end
 
   test "library resolution accepts latest and exact capability references" do
-    manifest = Jido.Browser.Actions.WebFetch.__jido_authoring__()
+    manifest =
+      Enum.find(
+        List.wrap(Jido.Browser.Actions.WebFetch.__jido_catalog_manifest__()),
+        &(&1.target == Jido.Browser.Actions.WebFetch)
+      )
+
     manifest_vsn = manifest.vsn
 
     assert {:ok, %{kind: :action, target: Jido.Browser.Actions.WebFetch, vsn: ^manifest_vsn}} =
@@ -231,7 +238,11 @@ defmodule Jidoka.CapabilitiesTest do
   end
 
   test "the workbench runner rejects undeclared and effectful Actions" do
-    browser_action = Jido.Browser.Actions.WebFetch.__jido_authoring__()
+    browser_action =
+      Enum.find(
+        List.wrap(Jido.Browser.Actions.WebFetch.__jido_catalog_manifest__()),
+        &(&1.target == Jido.Browser.Actions.WebFetch)
+      )
 
     assert {:ok,
             %{
@@ -255,7 +266,7 @@ defmodule Jidoka.CapabilitiesTest do
   end
 
   test "the workbench runner applies a bounded timeout" do
-    assert {:error, %Jido.Action.Error.TimeoutError{timeout: 1}} =
+    assert {:error, %Jido.Error.TimeoutError{timeout: 1}} =
              Capabilities.test_run(
                "tests/actions/versioned",
                %{"delay_ms" => 50, "value" => 7},

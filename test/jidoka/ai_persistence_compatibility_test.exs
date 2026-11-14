@@ -45,14 +45,14 @@ defmodule Jidoka.AIPersistenceCompatibilityTest do
     registry = registry()
 
     assert {:ok, json} =
-             Jido.Authoring.encode_json(Agent.definition(),
-               registry: registry,
+             Jido.Codec.encode_json(Agent.definition(),
+               catalog: registry,
                codec: Jido.Agent.Codec
              )
 
     assert {:ok, definition} =
-             Jido.Authoring.decode_json(json,
-               registry: registry,
+             Jido.Codec.decode_json(json,
+               catalog: registry,
                codec: Jido.Agent.Codec
              )
 
@@ -63,37 +63,39 @@ defmodule Jidoka.AIPersistenceCompatibilityTest do
       {Jido, name: jido, namespace: "jidoka/ai-compatibility/#{suffix}", persistence: store}
     )
 
-    assert {:ok, ref} = Jido.agent_ref(jido, id)
+    assert {:ok, ref} = Jido.agent_address(jido, id)
 
     assert {:ok, pid} =
-             Jido.start_agent_ref(jido, ref, definition,
+             Jido.start_agent(jido, definition,
+               id: ref.id,
                persistence: :inherit,
                persistence_mode: :create
              )
 
     assert :ok = Jido.AgentServer.await_ready(pid)
-    initial = Jido.agent(jido, ref)
+    initial = Server.snapshot(pid).agent
 
-    assert :ok = Jido.hibernate_ref(jido, ref)
+    assert {:ok, %Jido.AgentServer.Snapshot{}} = Server.stop(pid)
     assert {:error, :not_found} = Jido.resolve_agent(jido, ref)
 
     assert {:ok, pid} =
-             Jido.start_agent_ref(jido, ref, definition,
+             Jido.start_agent(jido, definition,
+               id: ref.id,
                persistence: :inherit,
                persistence_mode: :restore
              )
 
     assert :ok = Jido.AgentServer.await_ready(pid)
-    assert Jido.agent(jido, ref) == initial
+    assert Server.snapshot(pid).agent == initial
   end
 
-  test "a restored AI review hydrates only the active fact frontier" do
+  test "a durable AI review survives activation loss and approval" do
     suffix = System.unique_integer([:positive])
     jido = :"jidoka_ai_frontier_#{suffix}"
     store = {Jido.Persistence.ETS, table: :"jidoka_ai_frontier_store_#{suffix}"}
     id = "ai-frontier-worker"
     namespace = "jidoka/ai-frontier/#{suffix}"
-    {:ok, calls} = Elixir.Agent.start_link(fn -> 0 end)
+    calls = start_supervised!({Elixir.Agent, fn -> 0 end})
     test_pid = self()
 
     expect(ReqLLM, :generate_text, 2, fn model, context, _options ->
@@ -114,10 +116,11 @@ defmodule Jidoka.AIPersistenceCompatibilityTest do
     end)
 
     start_supervised!({Jido, name: jido, namespace: namespace, persistence: store})
-    assert {:ok, ref} = Jido.agent_ref(jido, id)
+    assert {:ok, ref} = Jido.agent_address(jido, id)
 
     assert {:ok, server} =
-             Jido.start_agent_ref(jido, ref, Agent.definition(),
+             Jido.start_agent(jido, Agent.definition(),
+               id: ref.id,
                persistence: :inherit,
                persistence_mode: :create
              )
@@ -131,13 +134,38 @@ defmodule Jidoka.AIPersistenceCompatibilityTest do
       })
 
     pending = Server.submit(server, request)
-    wait = waiting(server)
 
-    assert :ok = Jido.hibernate_ref(jido, ref)
-    assert {:error, _reason} = Server.await(pending)
+    assert {:ok, %Jido.AgentServer.TurnResult{status: :waiting, waits: [wait]}} =
+             Server.await(pending)
+
+    assert {:ok, runtime_input} =
+             Jidoka.Runtime.AgentInput.new(id, Agent.definition(), true, :lazy)
+
+    assert {:error, reason} = Jidoka.Runtime.hibernate(runtime_input, jido: jido, timeout: 100)
+
+    assert reason in [
+             {:runtime_unavailable, :quiesce_timeout},
+             {:indeterminate, :hibernate_timeout}
+           ]
+
+    assert waiting(server).id == wait.id
+
+    %{pid: activation} =
+      Enum.find(
+        Supervisor.which_children(Jido.Instance.Names.agent_supervisor(jido))
+        |> Enum.map(fn {_id, pid, _type, _modules} -> %{pid: pid} end),
+        fn %{pid: pid} -> pid == server or activation_contains?(pid, server) end
+      )
+
+    assert :ok =
+             DynamicSupervisor.terminate_child(
+               Jido.Instance.Names.agent_supervisor(jido),
+               activation
+             )
 
     assert {:ok, restored} =
-             Jido.start_agent_ref(jido, ref, Agent.definition(),
+             Jido.start_agent(jido, Agent.definition(),
+               id: ref.id,
                persistence: :inherit,
                persistence_mode: :restore
              )
@@ -146,58 +174,48 @@ defmodule Jidoka.AIPersistenceCompatibilityTest do
     restored_wait = waiting(restored)
     assert restored_wait.id == wait.id
 
-    turn_id = Server.status(restored).active.turn_id
-    execution_id = {:jido_execution, Jido.namespace(jido), nil, id, turn_id}
-
     approval =
       Jido.Signal.new!("jido.ai.review.approved", review_match(restored_wait, "approved"),
         source: "/tests"
       )
 
-    assert :ok = Server.deliver_wait(restored, restored_wait.id, approval)
+    resume = Task.async(fn -> Server.call(restored, approval, timeout: 30_000) end)
     assert_receive {:second_model_call, model_call}, 5_000
-
-    assert {:ok, workflow} =
-             Runic.Runner.get_workflow(Jido.exec_runner_name(jido), execution_id)
-
-    vertices = Map.values(workflow.graph.vertices)
-    assert Enum.any?(vertices, &is_struct(&1, Runic.Workflow.FactRef))
-    assert Enum.any?(vertices, &is_struct(&1, Runic.Workflow.Fact))
-
     send(model_call, :continue_model_call)
-    assert :ok = Server.quiesce(restored, timeout: 30_000)
+    assert {:ok, %Jido.AgentServer.TurnResult{status: :committed}} = Task.await(resume, 30_000)
+    assert {:ok, _status} = Server.quiesce(restored, timeout: 30_000)
 
-    assert Enum.any?(Server.agent(restored).state.session.thread.entries, fn entry ->
+    assert Enum.any?(Server.snapshot(restored).agent.state.session.thread.entries, fn entry ->
              entry.kind == :ai_message and entry.payload["role"] == "assistant" and
                entry.payload["content"] == "Approved result: 5"
            end)
   end
 
   defp registry do
-    Jido.Authoring.Registry.new!(%{
-      {"jidoka/tests/ai-persistence-agent", 1} => {:agent, Agent},
-      {"jido.ai/agent", 1} => {:plugin, Jido.AI.Agent.Plugin},
-      {"jido.ai/reasoning/react", 1} => {:flow, Jido.AI.Reasoning.ReAct},
-      {"jidoka/tests/tools/add", 1} => {:action, Add},
-      {"jidoka/tests/schemas/ai-persistence-agent-state", 1} =>
-        {:schema, Agent.definition().schema}
+    Jido.Catalog.from_targets!(__MODULE__, :jidoka, %{
+      {"jidoka/tests/ai-persistence-agent", 1} => Agent,
+      {"jido.ai/agent", 1} => Jido.AI.Agent.Plugin,
+      {"jido.ai/reasoning/react", 1} => Jido.AI.Reasoning.ReAct,
+      {"jidoka/tests/tools/add", 1} => Add,
+      {"jidoka/tests/schemas/ai-persistence-agent-state", 1} => Agent.definition().schema
     })
   end
 
-  defp waiting(server, attempts \\ 500)
+  defp waiting(server), do: waiting(server, System.monotonic_time(:millisecond) + 5_000)
 
-  defp waiting(server, 0),
-    do: flunk("Agent did not enter a review wait: #{inspect(Server.status(server))}")
-
-  defp waiting(server, attempts) do
+  defp waiting(server, deadline) do
     case Server.status(server) do
-      %{active: %{stage: :waiting}, waits: [wait]} ->
+      %{work_state: :waiting, waits: [wait]} ->
         wait
 
-      _status ->
-        Process.sleep(10)
-        waiting(server, attempts - 1)
+      status ->
+        assert System.monotonic_time(:millisecond) < deadline, inspect(status)
+        waiting(server, deadline)
     end
+  end
+
+  defp activation_contains?(root, server) do
+    Enum.any?(Supervisor.which_children(root), fn {_id, pid, _type, _modules} -> pid == server end)
   end
 
   defp review_match(wait, name) do

@@ -1,7 +1,7 @@
 defmodule JidokaTest.FailingPersistenceAdapter do
   @moduledoc false
 
-  @behaviour Jido.Persistence.Adapter
+  @behaviour Jido.Persistence.Store
 
   def validate_options(opts), do: Jido.Persistence.ETS.validate_options(opts)
 

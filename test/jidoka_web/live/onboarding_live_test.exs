@@ -16,8 +16,8 @@ defmodule JidokaWeb.OnboardingLiveTest do
 
     def call(_agent_id, "jido.ai.request", %{"input" => input}, opts) do
       session = opts[:context].jido_ai_session
-      run_id = "run_#{Jido.generate_id()}"
-      request_id = "request_#{Jido.generate_id()}"
+      run_id = "run_#{Jido.Id.uuid7()}"
+      request_id = "request_#{Jido.Id.uuid7()}"
       now = System.system_time(:millisecond)
       refs = %{request_id: request_id, run_id: run_id}
 
@@ -34,7 +34,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
           assistant_entries ++
           [
             Jido.Thread.Entry.new(
-              id: "outcome_#{Jido.generate_id()}",
+              id: "outcome_#{Jido.Id.uuid7()}",
               kind: :ai_request_outcome,
               payload: %{status: :completed},
               refs: refs,
@@ -51,7 +51,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
 
     defp entry(role, content, refs, at) do
       Jido.Thread.Entry.new(
-        id: "message_#{Jido.generate_id()}",
+        id: "message_#{Jido.Id.uuid7()}",
         kind: :ai_message,
         payload: %{role: role, content: content},
         refs: refs,
@@ -71,6 +71,10 @@ defmodule JidokaWeb.OnboardingLiveTest do
   end
 
   setup do
+    # Each test clears durable records. Clear the matching resident recovery state.
+    :ok = Supervisor.terminate_child(Jidoka.Supervisor, Jidoka.Jido)
+    {:ok, _pid} = Supervisor.restart_child(Jidoka.Supervisor, Jidoka.Jido)
+
     original = %{
       detector: Application.get_env(:jidoka, :inference_scanner),
       scan: Application.get_env(:jidoka, :inference_scan),
@@ -437,6 +441,22 @@ defmodule JidokaWeb.OnboardingLiveTest do
     assert has_element?(view, "#model-connection-required")
   end
 
+  test "an owner can rescan local models from provider setup", %{conn: conn} do
+    assert :ok = prepare_selected_model("Local", @model)
+    conn = log_in_incomplete_owner(conn)
+    set_scan_models([@model])
+    set_probe({:error, :unavailable})
+    {:ok, view, _html} = live(conn, ~p"/")
+    render_async(view)
+    view |> form("#model-choice-form", model: @model) |> render_submit()
+    render_async(view, 10_000)
+    view |> element("#change-provider") |> render_click()
+    assert has_element?(view, "#rescan-local-models")
+    view |> element("#rescan-local-models") |> render_click()
+    render_async(view, 10_000)
+    assert has_element?(view, "#model-choice-form")
+  end
+
   test "Phoenix filters provider secrets from logged parameters" do
     secret = "unique-filter-secret"
 
@@ -703,7 +723,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
   defp restore_app_env(key, value), do: Application.put_env(:jidoka, key, value)
 
   defp stop_runtime_agent(id) do
-    case Jidoka.Jido.stop_agent(id) do
+    case Jido.stop_agent(Jidoka.Jido, id) do
       :ok -> :ok
       {:error, :not_found} -> :ok
       {:error, _reason} -> :ok

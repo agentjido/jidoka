@@ -26,7 +26,7 @@ defmodule Jidoka.Ingress do
     with :ok <- keyword_options(opts),
          {:ok, signal} <- signal(signal) do
       for_agent(agent_id, fn ->
-        Store.put(agent_id, Signal.to_map(signal))
+        Store.put(agent_id, Signal.Codec.to_map(signal))
       end)
     end
   end
@@ -147,7 +147,7 @@ defmodule Jidoka.Ingress do
   end
 
   defp signal(%Signal{} = signal), do: {:ok, signal}
-  defp signal(signal) when is_map(signal), do: Signal.from_map(signal)
+  defp signal(signal) when is_map(signal), do: Signal.Codec.from_map(signal)
   defp signal(_signal), do: {:error, :invalid_inbox_signal}
 
   defp keyword_options(opts) do

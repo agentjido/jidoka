@@ -61,32 +61,18 @@ defmodule Jidoka.MixProject do
   defp deps do
     [
       # Jido packages
-      {:jido, github: "agentjido/jido", branch: "release/v3", override: true},
-      {:jido_ai, github: "agentjido/jido_ai", branch: "release/v3"},
-      {:jido_vfs,
-       github: "agentjido/jido_vfs",
-       ref: "ae702fca9d78b81d9c8e7cf7ee624e8c819362c9",
-       override: true},
-      {:jido_workspace,
-       github: "agentjido/jido_workspace",
-       ref: "740ec401e4a4c68c5d4297f647a5d097def21478",
-       override: true},
-      {:jido_shell,
-       github: "agentjido/jido_shell",
-       ref: "e8696fba7bdf3d73888e5d1ac66c99db0be45e19",
-       override: true},
-      # Integrations
-      {:jido_chat, path: "../../proj_jido_chat/jido_chat", override: true},
-      {:jido_browser, path: "../jido_browser"},
-      {:jido_connect,
-       github: "agentjido/jido_connect", branch: "release/3.0", sparse: "apps/jido_connect"},
-      {:jido_harness, github: "agentjido/jido_harness", branch: "main"},
-      {:arbor_mcp, "== 2.0.0-rc.6"},
-
-      # Shared source overrides for the Jido packages
-      {:jido_action, github: "agentjido/jido_action", branch: "release/v3", override: true},
-      {:jido_signal, github: "agentjido/jido_signal", branch: "release/v3", override: true},
-      {:runic, github: "zblanco/runic", branch: "main", override: true},
+      {:jido,
+       github: "agentjido/jido", ref: "05723b96c6ead47dec04fe69b1c34ad62f999c54", override: true},
+      {:jido_vfs, path: "../jido_workspace/jido_vfs", override: true},
+      {:jido_workspace, path: "../jido_workspace/jido_workspace", override: true},
+      {:jido_shell, path: "../jido_workspace/jido_shell", override: true},
+      {:jido_chat, path: "../jido_chat/jido_chat", override: true},
+      {:jido_browser, path: "../jido_adapters/jido_browser", override: true},
+      {:jido_connect, path: "../jido_connect/jido_connect/apps/jido_connect", override: true},
+      {:jido_harness, path: "../jido_connect/jido_harness", override: true},
+      {:arbor_mcp, "== 2.0.0-rc.7"},
+      {:jsv, "~> 0.26.2", override: true},
+      {:req_llm, "~> 1.30"},
       {:zoi, "~> 0.19.0", override: true},
 
       # Phoenix and database
@@ -96,7 +82,7 @@ defmodule Jidoka.MixProject do
       {:ash_authentication, "~> 4.15.0"},
       {:ash_authentication_phoenix, "~> 2.17.4"},
       {:ash_cloak, "~> 0.4.0"},
-      {:ash_jido, "~> 3.0.0-beta.1"},
+      {:ash_jido, path: "../jido_adapters/ash_jido", override: true},
       {:ash_postgres, "~> 2.15"},
       {:ash_sqlite, "~> 0.2.19"},
       {:ecto_sediment, "== 0.1.0-beta.4", runtime: desktop_target?()},

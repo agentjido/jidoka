@@ -946,13 +946,7 @@ defmodule JidokaWeb.AgentWorkbenchLive do
     end)
   end
 
-  defp message_content(payload) do
-    case map_field(payload, :content, "") do
-      content when is_binary(content) -> content
-      content when is_list(content) -> Jason.encode!(content)
-      _content -> ""
-    end
-  end
+  defp message_content(payload), do: Jidoka.Sessions.visible_text(payload)
 
   defp append_session_message(socket, agent_id, session_id, role, content) do
     message = %{

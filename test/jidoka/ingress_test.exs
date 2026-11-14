@@ -45,10 +45,10 @@ defmodule Jidoka.IngressTest do
 
     assert {:ok, {:created, created}} = Ingress.put(id, signal)
     assert created.agent_id == id
-    assert created.envelope == Signal.to_map(signal)
+    assert created.envelope == Signal.Codec.to_map(signal)
     assert created.state == :available
 
-    assert {:ok, {:duplicate, duplicate}} = Ingress.put(id, Signal.to_map(signal))
+    assert {:ok, {:duplicate, duplicate}} = Ingress.put(id, Signal.Codec.to_map(signal))
     assert duplicate.id == created.id
 
     assert {:ok, [listed]} = Ingress.list(id)
@@ -83,11 +83,11 @@ defmodule Jidoka.IngressTest do
 
     signal = Signal.new!("agent.greet", %{"message" => "Later"}, source: "/tests/hibernate")
     assert {:ok, {:created, item}} = Ingress.put(id, signal)
-    assert {:ok, stable_ref} = Jidoka.Jido.agent_ref(id)
+    assert {:ok, stable_ref} = Jido.agent_address(Jidoka.Jido, id)
     assert {:ok, _instance} = Agents.hibernate(id, jido: Jidoka.Jido)
     assert {:ok, %{agent_id: ^id, state: :available}} = Ingress.get_item(item.id)
     assert {:ok, _instance} = Agents.thaw(id, jido: Jidoka.Jido)
-    assert {:ok, ^stable_ref} = Jidoka.Jido.agent_ref(id)
+    assert {:ok, ^stable_ref} = Jido.agent_address(Jidoka.Jido, id)
     assert {:ok, %{agent_id: ^id, state: :available}} = Ingress.get_item(item.id)
   end
 

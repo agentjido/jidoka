@@ -4,7 +4,7 @@ defmodule Jidoka.Capabilities.Catalog do
   use GenServer
 
   alias Jido.Agent
-  alias Jido.Authoring.Registry, as: AuthoringRegistry
+  alias Jido.Catalog, as: JidoCatalog
   alias Jidoka.Capabilities.Actions
   alias Jidoka.Capabilities.Actions.{Add, Greet, Increment, Multiply, ResetCounter}
   alias Jidoka.Capabilities.Agents.{Counter, Greeter, React}
@@ -35,7 +35,7 @@ defmodule Jidoka.Capabilities.Catalog do
   }
 
   @type server :: GenServer.server()
-  @type entries :: %{optional(AuthoringRegistry.key()) => AuthoringRegistry.entry()}
+  @type entries :: %{optional(JidoCatalog.key()) => {atom(), term()}}
 
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts \\ []) do
@@ -47,29 +47,28 @@ defmodule Jidoka.Capabilities.Catalog do
     end
   end
 
-  @spec registry(server()) :: AuthoringRegistry.t()
+  @spec registry(server()) :: JidoCatalog.t()
   def registry(server \\ __MODULE__), do: GenServer.call(server, :registry)
 
   @spec references(server()) :: [map()]
   def references(server \\ __MODULE__), do: GenServer.call(server, :references)
 
-  @spec list(atom(), server()) :: [{AuthoringRegistry.key(), AuthoringRegistry.entry()}]
+  @spec list(atom(), server()) :: [{JidoCatalog.key(), {atom(), term()}}]
   def list(kind, server \\ __MODULE__) when is_atom(kind),
     do: GenServer.call(server, {:list, kind})
 
-  @spec entries(server()) :: [{AuthoringRegistry.key(), AuthoringRegistry.entry()}]
+  @spec entries(server()) :: [{JidoCatalog.key(), {atom(), term()}}]
   def entries(server \\ __MODULE__) do
     server
-    |> registry()
-    |> Map.fetch!(:entries)
+    |> GenServer.call(:entries)
     |> Enum.sort_by(fn {{id, vsn}, {kind, _target}} -> {id, vsn, kind} end)
   end
 
-  @spec fetch(AuthoringRegistry.key(), server()) ::
-          {:ok, AuthoringRegistry.entry()}
-          | {:error, {:unknown_capability, AuthoringRegistry.key()}}
+  @spec fetch(JidoCatalog.key(), server()) ::
+          {:ok, {atom(), term()}}
+          | {:error, {:unknown_capability, JidoCatalog.key()}}
   def fetch(reference, server \\ __MODULE__) do
-    case Map.fetch(registry(server).entries, reference) do
+    case Map.fetch(GenServer.call(server, :entries), reference) do
       {:ok, entry} -> {:ok, entry}
       :error -> {:error, {:unknown_capability, reference}}
     end
@@ -78,9 +77,11 @@ defmodule Jidoka.Capabilities.Catalog do
   @spec resolve(String.t(), pos_integer(), atom(), server()) :: {:ok, term()} | {:error, term()}
   def resolve(id, vsn, kind, server \\ __MODULE__)
       when is_binary(id) and is_integer(vsn) and vsn > 0 and is_atom(kind) do
-    server
-    |> registry()
-    |> AuthoringRegistry.resolve({id, vsn}, kind)
+    case fetch({id, vsn}, server) do
+      {:ok, {^kind, target}} -> {:ok, target}
+      {:ok, {actual, _target}} -> {:error, {:capability_kind_mismatch, kind, actual}}
+      {:error, _reason} = error -> error
+    end
   end
 
   @spec default_entries() :: entries()
@@ -107,6 +108,8 @@ defmodule Jidoka.Capabilities.Catalog do
   @impl true
   def handle_call(:registry, _from, state), do: {:reply, state.registry, state}
 
+  def handle_call(:entries, _from, state), do: {:reply, state.entries, state}
+
   def handle_call({:list, kind}, _from, state) do
     entries =
       state.entries
@@ -130,7 +133,12 @@ defmodule Jidoka.Capabilities.Catalog do
   defp build_registry(entries) do
     with :ok <- load_targets(entries),
          :ok <- validate_targets(entries),
-         do: AuthoringRegistry.new(entries)
+         do:
+           JidoCatalog.from_targets(
+             __MODULE__,
+             :jidoka,
+             Map.new(entries, fn {key, {_kind, target}} -> {key, target} end)
+           )
   end
 
   defp load_targets(entries) do
@@ -215,7 +223,7 @@ defmodule Jidoka.Capabilities.Catalog do
 
   defp validate_target(:schema, target) do
     with true <- not is_nil(Zoi.Type.impl_for(target)),
-         :ok <- Jido.Authoring.validate_static(target) do
+         :ok <- Jido.Joi.validate_static(target) do
       :ok
     else
       false -> {:error, :expected_zoi_schema}
@@ -243,8 +251,9 @@ defmodule Jidoka.Capabilities.Catalog do
         [Jido.Browser.Plugin, Jido.Browser.Plugin.Debug, Jido.Browser.Plugin.All]
 
     Map.new(modules, fn module ->
-      %{id: id, kind: kind, target: target, vsn: vsn} = module.__jido_authoring__()
-      {{id, vsn}, {kind, target}}
+      kind = if module in Jido.Browser.ActionRegistry.actions(), do: :action, else: :plugin
+      entry = Enum.find(List.wrap(module.__jido_catalog_manifest__()), &(&1.target == module))
+      {{entry.id, entry.vsn}, {kind, module}}
     end)
   end
 

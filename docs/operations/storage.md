@@ -83,6 +83,19 @@ packaged release executable. The default Desktop home is `~/.jido`. Agent
 definitions and events use Ash. Jido checkpoint bytes use the official AshJido
 persistence adapter against the same selected Repo.
 
+The consolidated Jido revision `05723b96c6ead47dec04fe69b1c34ad62f999c54`
+uses persistence record format 3 and `jido:agent:v3:` keys. It does not read
+format-1 records from the earlier Jidoka lock. The local upgrade does not
+convert, remove, or overwrite existing records. Test the upgrade with isolated
+data. Do not start this artifact on an existing installation until a supported
+upgrade or a separate fresh-data policy is approved.
+
+Explicit Hibernate checks the settled durable snapshot before it stops the
+activation. An open review wait cannot pass this public stop path in the
+selected core revision. The operation reports failure within its time budget;
+it does not cancel the wait or report a successful Hibernate. This is a runtime
+limit until core supplies a public wait-passivation contract.
+
 Jido owns checkpoint keys, bytes, formats, revisions, validation, replacement,
 and compare-and-swap writes. Jidoka owns Agent documents, Agent events, and the
 durable definition workflow status. Jidoka does not decode or change Jido

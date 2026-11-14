@@ -398,7 +398,15 @@
             <.agent_mark label="Setup guide" />
             <div class="jidoka-guide-provider-step">
               <strong>Setup guide</strong>
-              <p>Choose a provider and add its API key.</p>
+              <p>Choose a provider and add its API key, or scan local models again.</p>
+              <button
+                id="rescan-local-models"
+                type="button"
+                phx-click="retry-scan"
+                class="jidoka-button jidoka-button-secondary"
+              >
+                Scan local models again
+              </button>
 
               <div :if={is_nil(@selected_provider)} class="jidoka-guide-provider-search">
                 <.form for={@search_form} id="provider-search-form" phx-change="search-providers">

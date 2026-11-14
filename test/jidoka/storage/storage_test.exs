@@ -23,7 +23,7 @@ defmodule Jidoka.StorageTest do
 
     assert repo in Jidoka.Application.children()
 
-    assert {AshJido.Persistence.Adapter, resource: Record} =
+    assert %Jido.Persistence.Config{store: {AshJido.Persistence.Adapter, resource: Record}} =
              Jidoka.Jido.__jido_persistence__()
 
     assert :ok = AshJido.Persistence.StoreInfo.validate(Record)
@@ -38,7 +38,7 @@ defmodule Jidoka.StorageTest do
   test "runtime configuration cannot select a different store" do
     assert Jidoka.Storage.repo() == Jidoka.Storage.config_target().repo
     assert Jidoka.Storage.target() == Jidoka.Storage.config_target().target
-    assert Jidoka.Storage.checkpoint_adapter() == Jidoka.Jido.__jido_persistence__()
+    assert Jidoka.Storage.checkpoint_adapter() == Jidoka.Jido.__jido_persistence__().store
     assert {:ok, %{enabled: false}} = Jidoka.Storage.health()
   end
 

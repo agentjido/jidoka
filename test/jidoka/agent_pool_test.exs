@@ -4,10 +4,10 @@ defmodule Jidoka.AgentPoolTest do
   test "the application owns one Agent supervisor and one unique capability Catalog" do
     assert is_pid(Process.whereis(Jidoka.Capabilities.Catalog))
     assert is_pid(Process.whereis(Jidoka.Jido))
-    assert is_pid(Process.whereis(Jidoka.Jido.agent_supervisor_name()))
-    assert is_pid(Process.whereis(Jidoka.Jido.registry_name()))
+    assert is_pid(Process.whereis(Jido.Instance.Names.agent_supervisor(Jidoka.Jido)))
+    assert is_pid(Process.whereis(Jido.Instance.Names.registry(Jidoka.Jido)))
 
-    assert Registry.count(Jidoka.Jido.registry_name()) >= 0
+    assert Registry.count(Jido.Instance.Names.registry(Jidoka.Jido)) >= 0
   end
 
   test "the application does not start a separate orchestration runtime" do

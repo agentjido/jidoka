@@ -57,6 +57,11 @@ defmodule Jidoka.Inference.Catalog do
     |> valid_model_specs()
   end
 
+  def compatible?(model, opts \\ []) do
+    model in available_models(opts) or
+      match?({:ok, _model}, Jidoka.Inference.LocalModels.resolve(model, opts))
+  end
+
   @spec configured_providers() :: [map()]
   def configured_providers do
     Credentials.statuses()

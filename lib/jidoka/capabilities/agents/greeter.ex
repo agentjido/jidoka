@@ -8,13 +8,13 @@ defmodule Jidoka.Capabilities.Agents.Greeter do
     vsn: 1
 
   state do
-    schema Zoi.object(%{
+    schema Jido.Joi.object(%{
              data:
-               Zoi.object(%{
-                 "label" => Zoi.string(),
-                 "greetings" => Zoi.integer() |> Zoi.min(0),
-                 "last_message" => Zoi.string() |> Zoi.nullable(),
-                 "last_response" => Zoi.string() |> Zoi.nullable()
+               Jido.Joi.object(%{
+                 "label" => Jido.Joi.string(),
+                 "greetings" => Jido.Joi.integer() |> Jido.Joi.min(0),
+                 "last_message" => Jido.Joi.string() |> Jido.Joi.nullable(),
+                 "last_response" => Jido.Joi.string() |> Jido.Joi.nullable()
                })
            })
 

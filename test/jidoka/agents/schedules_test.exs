@@ -38,15 +38,15 @@ defmodule Jidoka.Agents.SchedulesTest do
 
     assert {:ok, _agent} = arm_schedule(id, 1, 3)
     due_at = due_at(id, 1)
-    assert {:ok, stable_ref} = Jidoka.Jido.agent_ref(id)
+    assert {:ok, stable_ref} = Jido.agent_address(Jidoka.Jido, id)
     assert {:ok, %{status: :hibernated}} = Agents.hibernate(id)
-    assert {:error, :not_found} = Jidoka.Jido.resolve_agent(stable_ref)
+    assert {:error, :not_found} = Jido.resolve_agent(Jidoka.Jido, stable_ref)
 
     assert {:ok, %{delivered: 1}} =
              ScheduleCoordinator.run_once(ScheduleCoordinator, now: due_at)
 
-    assert {:ok, ^stable_ref} = Jidoka.Jido.agent_ref(id)
-    assert {:ok, _pid} = Jidoka.Jido.resolve_agent(stable_ref)
+    assert {:ok, ^stable_ref} = Jido.agent_address(Jidoka.Jido, id)
+    assert {:ok, _pid} = Jido.resolve_agent(Jidoka.Jido, stable_ref)
 
     assert {:ok, %{runtime: %{state: %{"count" => 9}}}} = Agents.get(id)
   end
@@ -58,13 +58,13 @@ defmodule Jidoka.Agents.SchedulesTest do
     assert {:ok, _result} = Agents.call(id, "counter.increment", %{"amount" => 1})
     assert {:ok, _agent} = arm_schedule(id, 2, 4)
     due_at = due_at(id, 2)
-    assert {:ok, ref} = Jidoka.Jido.agent_ref(id)
-    assert {:ok, before_pid} = Jidoka.Jido.resolve_agent(ref)
+    assert {:ok, ref} = Jido.agent_address(Jidoka.Jido, id)
+    assert {:ok, before_pid} = Jido.resolve_agent(Jidoka.Jido, ref)
 
     assert {:ok, %{delivered: 1}} =
              ScheduleCoordinator.run_once(ScheduleCoordinator, now: due_at)
 
-    assert {:ok, ^before_pid} = Jidoka.Jido.resolve_agent(ref)
+    assert {:ok, ^before_pid} = Jido.resolve_agent(Jidoka.Jido, ref)
     assert {:ok, %{runtime: %{state: %{"count" => 5}}}} = Agents.get(id)
   end
 
@@ -562,12 +562,12 @@ defmodule Jidoka.Agents.SchedulesTest do
     assert {:ok, _agent} = arm_schedule(id, 5, 2)
     due_at = due_at(id, 5)
     assert {:ok, _agent} = Agents.disable(id)
-    assert {:ok, ref} = Jidoka.Jido.agent_ref(id)
+    assert {:ok, ref} = Jido.agent_address(Jidoka.Jido, id)
 
     assert {:ok, %{disabled: 1, delivered: 0}} =
              ScheduleCoordinator.run_once(ScheduleCoordinator, now: due_at)
 
-    assert {:error, :not_found} = Jidoka.Jido.resolve_agent(ref)
+    assert {:error, :not_found} = Jido.resolve_agent(Jidoka.Jido, ref)
     assert {:ok, [_schedule]} = Schedules.due(due_at, 10)
   end
 

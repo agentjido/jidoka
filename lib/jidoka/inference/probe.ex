@@ -13,7 +13,7 @@ defmodule Jidoka.Inference.Probe do
 
   @spec compatible?(String.t(), keyword()) :: boolean()
   def compatible?(model, opts \\ []) when is_binary(model),
-    do: model in Catalog.available_models(opts)
+    do: Catalog.compatible?(model, opts)
 
   defp run_probe(model, opts) do
     probe = Keyword.get(opts, :probe, &default_probe/1)

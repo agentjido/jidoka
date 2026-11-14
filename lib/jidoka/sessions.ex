@@ -61,6 +61,10 @@ defmodule Jidoka.Sessions do
   @spec message_delta([term()]) :: {:ok, [map()]} | {:error, term()}
   def message_delta(entries), do: ThreadCodec.message_delta(entries)
 
+  @doc "Returns the visible text from a Session message payload."
+  @spec visible_text(term()) :: String.t()
+  defdelegate visible_text(payload), to: ThreadCodec
+
   @doc "Runs one AI request with the selected Session and stores its new Messages."
   @spec send_message(String.t(), String.t(), keyword()) :: term() | {:error, term()}
   def send_message(session_id, input, opts \\ [])

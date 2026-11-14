@@ -81,6 +81,16 @@ The role is the product default. The concrete model in the Agent document is
 the durable execution definition. A later settings change does not silently
 rewrite an existing Agent definition.
 
+Installed Ollama tags can be absent from LLMDB. Inference checks Ollama's
+`/api/show` capability list for completion and tools, then creates an inline
+ReqLLM model for its `/v1` endpoint. The saved role and Agent definition keep
+the concrete string tag. Runtime request translation stays at the Inference
+transport edge. A tag name alone does not prove tool support. Other local
+providers still need compatible catalog metadata.
+
+An owner can scan local models again from provider setup. This uses the
+existing Guide Agent scan transition and preserves the owner.
+
 ## Onboarding room
 
 The room ID is `room_onboarding`. It is not a temporary tutorial view. The
@@ -129,3 +139,7 @@ The running web application must not delete its own database. A future
 
 A hosted **Delete my account** feature is a separate product and retention
 workflow. It must not use the Desktop factory-reset operation.
+
+Session messages retain their structured inference payload. The public
+`Jidoka.Sessions.visible_text/1` projection selects only text parts for Chat
+and the workbench. Thinking parts are not included in visible replies.

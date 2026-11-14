@@ -3,6 +3,23 @@ defmodule Jidoka.Sessions.ThreadCodecTest do
 
   alias Jidoka.Sessions.ThreadCodec
 
+  test "shows only text content parts from current and durable messages" do
+    parts = [
+      %{type: :thinking, text: "private reasoning"},
+      %{type: :text, text: "Answer"},
+      %{type: :image, text: "not visible"},
+      %{type: :text, text: "."}
+    ]
+
+    assert Jidoka.Sessions.visible_text(%{content: parts}) == "Answer."
+
+    assert Jidoka.Sessions.visible_text(Jason.decode!(Jason.encode!(%{content: parts}))) ==
+             "Answer."
+
+    assert Jidoka.Sessions.visible_text(%{"content" => "Legacy text"}) == "Legacy text"
+    assert Jidoka.Sessions.visible_text(%{content: [%{type: :thinking, text: "private"}]}) == ""
+  end
+
   test "rebuilds one portable session and groups messages by run" do
     inserted_at = ~U[2026-01-02 03:04:05.678Z]
 

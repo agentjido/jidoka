@@ -285,8 +285,8 @@ defmodule Jidoka.AgentsTest do
     assert {:ok, %{"count" => 22}} =
              Agents.call(id, "counter.increment", %{}, opts)
 
-    assert {:ok, ref} = Jidoka.Jido.agent_ref(id)
-    assert {:ok, pid} = Jidoka.Jido.resolve_agent(ref)
+    assert {:ok, ref} = Jido.agent_address(Jidoka.Jido, id)
+    assert {:ok, pid} = Jido.resolve_agent(Jidoka.Jido, ref)
     assert is_pid(pid)
   end
 
@@ -753,7 +753,7 @@ defmodule Jidoka.AgentsTest do
     assert {:ok, %{stored: %{enabled: false}, runtime: %{materialized: false}}} =
              Task.await(disable, 5_000)
 
-    assert [] = Jidoka.Jido.list_agents()
+    assert [] = Jido.list_agents(Jidoka.Jido)
   end
 
   test "create and enable does not double-wrap a partial Runtime failure" do

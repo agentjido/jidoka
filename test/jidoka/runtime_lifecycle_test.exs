@@ -32,6 +32,34 @@ defmodule Jidoka.RuntimeLifecycleTest do
              Agents.thaw(id)
   end
 
+  test "Hibernate preserves an initial checkpoint before the first call" do
+    id = "never-called"
+
+    assert {:ok, _agent} =
+             Agents.create_and_enable(AgentDocuments.counter(id, "Initial", %{"count" => 9}))
+
+    assert {:ok, %{status: :running}} = Agents.thaw(id)
+    {:ok, address} = Jido.agent_address(Jidoka.Jido, id)
+    {:ok, pid} = Jido.resolve_agent(Jidoka.Jido, address)
+    monitor = Process.monitor(pid)
+
+    assert {:ok, %{status: :hibernated}} = Agents.hibernate(id)
+    assert_receive {:DOWN, ^monitor, :process, ^pid, :shutdown}
+    assert {:ok, %{runtime: %{state: %{"count" => 9}}}} = Agents.thaw(id)
+  end
+
+  test "a rejected input does not replace the last committed checkpoint" do
+    id = "failed-input"
+
+    assert {:ok, _agent} =
+             Agents.create_and_enable(AgentDocuments.counter(id, "Failure", %{"count" => 4}))
+
+    assert {:ok, %{"count" => 6}} = Agents.call(id, "counter.increment", %{})
+    assert {:error, _reason} = Agents.call(id, "counter.increment", %{"amount" => "invalid"})
+    assert {:ok, %{status: :hibernated}} = Agents.hibernate(id)
+    assert {:ok, %{runtime: %{state: %{"count" => 6}}}} = Agents.thaw(id)
+  end
+
   test "disable removes a live Agent and enable can restore it" do
     id = "disable-enable"
     document = AgentDocuments.counter(id, "Counter", %{"count" => 4})
@@ -42,7 +70,7 @@ defmodule Jidoka.RuntimeLifecycleTest do
              Agents.call(id, "counter.increment", %{})
 
     assert {:ok, %{status: :saved, stored: %{enabled: false}}} = Agents.disable(id)
-    assert [] = Jidoka.Jido.list_agents()
+    assert [] = Jido.list_agents(Jidoka.Jido)
 
     assert {:ok, %{status: :hibernated, stored: %{enabled: true}}} = Agents.enable(id)
 

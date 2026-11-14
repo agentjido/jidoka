@@ -10,7 +10,7 @@ defmodule Jidoka.Chat do
   """
 
   alias Jido.Chat.Actor
-  alias Jido.Chat.Runtime.Signal.Room.{Join, Message, Post}
+  alias Jido.Chat.Runtime.Signal.Room.{Join, Message, Post, Posted}
   alias Jidoka.Chat.{AgentBinding, Storage, Store}
   alias Jidoka.Runtime
 
@@ -119,12 +119,12 @@ defmodule Jidoka.Chat do
 
     agents
     |> Enum.reduce_while({:ok, []}, fn agent, {:ok, bindings} ->
-      with {:ok, ref} <- Jido.agent_ref(jido, agent.id),
+      with {:ok, ref} <- Jido.agent_address(jido, agent.id),
            attrs = %{
-             id: "binding_#{Jido.generate_id()}",
+             id: "binding_#{Jido.Id.uuid7()}",
              room_id: room_id,
              agent_id: agent.id,
-             participant_ref: Jido.Agent.Ref.to_map!(ref),
+             participant_ref: Jido.Agent.Address.to_map!(ref),
              response_policy: policy,
              status: :active
            },
@@ -169,7 +169,7 @@ defmodule Jidoka.Chat do
              jido: jido,
              context: %{actor: @human_member}
            ) do
-        {:ok, _agent, _directives} -> {:cont, :ok}
+        {:ok, _result} -> {:cont, :ok}
         {:error, reason} -> {:halt, {:error, reason}}
         other -> {:halt, {:error, {:invalid_room_join, other}}}
       end
@@ -180,11 +180,14 @@ defmodule Jidoka.Chat do
     with signal <-
            Post.new!(
              %{"post" => Jido.Chat.Post.to_map(post), "mentions" => mentions},
-             id: Jido.Signal.ID.generate!()
+             id: Jido.Id.uuid7()
            ),
-         {:ok, agent, _directives} <-
+         {:ok, %{reply: %Jido.Signal{} = reply}} <-
            Runtime.call_chat_room(room_id, signal, jido: jido, context: %{actor: actor}),
-         %Jido.Signal{} = fact <- Enum.find(agent.state.room.messages, &(&1.id == signal.id)),
+         true <- reply.type == Posted.type(),
+         true <- Jido.Signal.get_context(reply, "jidocausationid") == signal.id,
+         {:ok, %{"message" => %Jido.Signal{} = fact}} <- Posted.validate_data(reply.data),
+         true <- fact.id == signal.id,
          {:ok, data} <- Message.validate_data(fact.data),
          message = Jido.Chat.Message.from_map(data["message"]),
          {:ok, ^message} <- Storage.append_message(@storage_resource, message) do
@@ -280,32 +283,12 @@ defmodule Jidoka.Chat do
          {:ok, messages} <- Jidoka.Sessions.message_delta(entries),
          message when not is_nil(message) <-
            Enum.find(Enum.reverse(messages), &(&1.role == :assistant)),
-         content when is_binary(content) <- content_text(message.payload) do
+         content when is_binary(content) <- Jidoka.Sessions.visible_text(message.payload) do
       {:ok, content}
     else
       _other -> {:error, :assistant_message_not_found}
     end
   end
-
-  defp content_text(payload) when is_map(payload) do
-    payload
-    |> Map.get(:content, Map.get(payload, "content"))
-    |> content_text()
-  end
-
-  defp content_text(content) when is_binary(content), do: content
-
-  defp content_text(content) when is_list(content) do
-    content
-    |> Enum.map(fn
-      %{text: text} when is_binary(text) -> text
-      %{"text" => text} when is_binary(text) -> text
-      _part -> ""
-    end)
-    |> Enum.join()
-  end
-
-  defp content_text(_content), do: nil
 
   defp response_field(response, key) when is_map(response),
     do: Map.get(response, key, Map.get(response, Atom.to_string(key)))
@@ -382,7 +365,7 @@ defmodule Jidoka.Chat do
 
   defp mention_refs(_bindings, _agent_ids), do: {:error, :invalid_mentions}
 
-  defp participant_ref!(binding), do: Jido.Agent.Ref.from_map!(binding.participant_ref)
+  defp participant_ref!(binding), do: Jido.Agent.Address.from_map!(binding.participant_ref)
 
   defp owned_room(owner_id, room_id) when is_binary(room_id) do
     case Storage.get_room(@storage_resource, room_id) do
@@ -400,7 +383,7 @@ defmodule Jidoka.Chat do
 
   defp room_value(owner_id, attrs) do
     %{
-      id: Map.get(attrs, :id, "room_#{Jido.generate_id()}"),
+      id: Map.get(attrs, :id, "room_#{Jido.Id.uuid7()}"),
       owner_user_id: owner_id,
       title: Map.get(attrs, :title, "New room"),
       status: :open,

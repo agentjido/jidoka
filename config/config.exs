@@ -146,7 +146,7 @@ config :jidoka, Jidoka.Inference,
     embedding: "openai:text-embedding-3-small"
   }
 
-config :jido_ai, inference_client: Jidoka.Inference
+config :jido, ai_inference_client: Jidoka.Inference
 
 # Configure the endpoint
 config :jidoka, JidokaWeb.Endpoint,

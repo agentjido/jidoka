@@ -48,7 +48,7 @@ defmodule Jidoka.Runtime do
     end
   end
 
-  @doc "Starts or restores one enabled Agent, then calls it through its stable Agent Ref."
+  @doc "Starts or restores one enabled Agent, then calls it through its stable Agent Address."
   @spec call(AgentInput.t(), Signal.t(), keyword()) ::
           {:ok, call_result()} | {:error, term()}
   def call(agent, signal, opts) do
@@ -156,7 +156,7 @@ defmodule Jidoka.Runtime do
 
   @doc false
   @spec call_chat_room(String.t(), Signal.t(), keyword()) ::
-          {:ok, Agent.t(), [term()]} | {:error, term()}
+          {:ok, Jido.AgentServer.TurnResult.t()} | {:error, term()}
   def call_chat_room(room_id, signal, opts)
       when is_binary(room_id) and room_id != "" do
     with :ok <- trusted_signal(signal),
@@ -259,9 +259,7 @@ defmodule Jidoka.Runtime do
   defp config(_opts), do: unavailable(:invalid_runtime_options)
 
   defp pool_running?(jido) when is_atom(jido) do
-    is_pid(Process.whereis(jido)) and
-      is_pid(Process.whereis(Jido.registry_name(jido))) and
-      is_pid(Process.whereis(Jido.agent_supervisor_name(jido)))
+    is_pid(Process.whereis(jido))
   end
 
   defp pool_running?(_jido), do: false
@@ -451,10 +449,14 @@ defmodule Jidoka.Runtime do
            runtime_result(
              config,
              fn _timeout ->
-               jido_operation(config, :start_agent_ref, [
-                 ref,
+               jido_operation(config, :start_agent, [
                  source,
-                 [persistence: :inherit, persistence_mode: mode]
+                 [
+                   id: ref.id,
+                   partition: ref.partition,
+                   persistence: :inherit,
+                   persistence_mode: mode
+                 ]
                ])
              end,
              {:indeterminate, :start_timeout}
@@ -485,10 +487,9 @@ defmodule Jidoka.Runtime do
            runtime_result(
              config,
              fn _timeout ->
-               jido_operation(config, :start_agent_ref, [
-                 ref,
+               jido_operation(config, :start_agent, [
                  room_module,
-                 [persistence: false, idle_policy: :stop]
+                 [id: ref.id, partition: ref.partition, persistence: false, idle_policy: :stop]
                ])
              end,
              {:indeterminate, :start_timeout}
@@ -553,7 +554,7 @@ defmodule Jidoka.Runtime do
         config
         |> runtime_result(
           fn timeout ->
-            jido_operation(config, :hibernate_ref, [
+            jido_operation(config, :hibernate_agent, [
               ref,
               [timeout: bounded_timeout(timeout)]
             ])
@@ -573,31 +574,32 @@ defmodule Jidoka.Runtime do
   defp normalize_hibernate({:error, reason}), do: unavailable(reason)
   defp normalize_hibernate(other), do: unavailable({:invalid_hibernate_result, other})
 
-  defp normalize_call({:ok, %Agent{} = agent, directives}) when is_list(directives) do
-    case Enum.find(directives, &match?(%Jido.Agent.Directive.Reply{}, &1)) do
-      %Jido.Agent.Directive.Reply{signal: %{data: data}}
-      when is_map(data) and not is_struct(data) ->
-        {:ok, data}
+  defp normalize_call(
+         {:ok, %Jido.AgentServer.TurnResult{status: :committed, reply: %Signal{data: data}}}
+       )
+       when is_map(data) and not is_struct(data), do: {:ok, data}
 
-      %Jido.Agent.Directive.Reply{} ->
-        unavailable(:invalid_call_reply)
+  defp normalize_call(
+         {:ok, %Jido.AgentServer.TurnResult{status: :committed, reply: nil} = result}
+       ),
+       do: {:ok, {:read_committed_state, result}}
 
-      nil ->
-        call_state(agent)
-    end
-  end
+  defp normalize_call({:ok, %Jido.AgentServer.TurnResult{status: status, error: error}}),
+    do: unavailable(error || {:turn_not_committed, status})
 
   defp normalize_call({:error, _reason} = error), do: normalize_runtime_result(error)
   defp normalize_call(_result), do: unavailable(:invalid_call_result)
 
   defp call_state(%Agent{state: %{data: data}})
-       when is_map(data) and not is_struct(data),
-       do: {:ok, data}
+       when is_map(data) and not is_struct(data), do: {:ok, data}
 
   defp call_state(_agent), do: unavailable(:invalid_call_state)
 
-  defp normalize_chat_call({:ok, %Agent{} = agent, directives}) when is_list(directives),
-    do: {:ok, agent, directives}
+  defp normalize_chat_call({:ok, %Jido.AgentServer.TurnResult{status: :committed} = result}),
+    do: {:ok, result}
+
+  defp normalize_chat_call({:ok, %Jido.AgentServer.TurnResult{status: status, error: error}}),
+    do: unavailable(error || {:turn_not_committed, status})
 
   defp normalize_chat_call({:error, _reason} = error), do: normalize_runtime_result(error)
   defp normalize_chat_call(_result), do: unavailable(:invalid_chat_call_result)
@@ -626,6 +628,31 @@ defmodule Jidoka.Runtime do
       {:indeterminate, :call_timeout}
     )
     |> normalize_call()
+    |> case do
+      {:ok, {:read_committed_state, result}} ->
+        snapshot =
+          runtime_value(config, fn timeout ->
+            jido_operation(config, :snapshot, [ref, bounded_timeout(timeout)])
+          end)
+
+        case snapshot do
+          %Jido.AgentServer.Snapshot{
+            agent_address: address,
+            agent_activation_id: activation,
+            agent_revision: revision,
+            agent: agent
+          }
+          when address == result.agent_address and activation == result.agent_activation_id and
+                 revision == result.agent_revision ->
+            call_state(agent)
+
+          _other ->
+            unavailable(:committed_result_unavailable)
+        end
+
+      result ->
+        result
+    end
   end
 
   defp exact_stored_or_live_definition(agent, ref, config) do
@@ -769,14 +796,14 @@ defmodule Jidoka.Runtime do
   end
 
   defp agent_ref(id, config) do
-    case jido_operation(config, :agent_ref, [id]) do
+    case jido_operation(config, :agent_address, [id]) do
       {:ok, ref} -> {:ok, ref}
       {:error, reason} -> unavailable(reason)
     end
   end
 
   defp chat_room_ref(id, config) do
-    case jido_operation(config, :agent_ref, [id, [partition: @chat_partition]]) do
+    case jido_operation(config, :agent_address, [id, [partition: @chat_partition]]) do
       {:ok, ref} -> {:ok, ref}
       {:error, reason} -> unavailable(reason)
     end
@@ -786,11 +813,70 @@ defmodule Jidoka.Runtime do
     runtime_value(config, fn _timeout -> jido_operation(config, :resolve_agent, [ref]) end)
   end
 
+  defp jido_operation(%{jido: jido}, :snapshot, [address, timeout]) do
+    if function_exported?(jido, :snapshot, 2) do
+      jido.snapshot(address, timeout)
+    else
+      with {:ok, pid} <- Jido.resolve_agent(jido, address) do
+        Jido.AgentServer.snapshot(pid, timeout)
+      end
+    end
+  end
+
+  defp jido_operation(%{jido: jido}, :agent, [address, timeout]) do
+    if function_exported?(jido, :agent, 2) do
+      jido.agent(address, timeout)
+    else
+      with {:ok, pid} <- Jido.resolve_agent(jido, address),
+           %Jido.AgentServer.Snapshot{agent: agent} <- Jido.AgentServer.snapshot(pid, timeout) do
+        agent
+      end
+    end
+  end
+
+  defp jido_operation(%{jido: jido} = config, :hibernate_agent, [address, opts]) do
+    if function_exported?(jido, :hibernate_agent, 2) do
+      jido.hibernate_agent(address, opts)
+    else
+      with {:ok, pid} <- Jido.resolve_agent(jido, address),
+           {:ok, _status} <-
+             Jido.AgentServer.quiesce(pid, active: :finish, timeout: opts[:timeout]),
+           :ok <- verify_durable_snapshot(pid, address, config),
+           {:ok, timeout} <- remaining_timeout(config),
+           {:ok, _snapshot} <- Jido.AgentServer.stop(pid, :shutdown, bounded_timeout(timeout)) do
+        :ok
+      end
+    end
+  end
+
   defp jido_operation(%{jido: jido}, operation, args) do
     if function_exported?(jido, operation, length(args)) do
       apply(jido, operation, args)
     else
       apply(Jido, operation, [jido | args])
+    end
+  end
+
+  defp verify_durable_snapshot(pid, address, config) do
+    with {:ok, timeout} <- remaining_timeout(config),
+         %Jido.AgentServer.Snapshot{
+           agent: agent,
+           durability: :durable,
+           persistence_revision: revision
+         } <-
+           Jido.AgentServer.snapshot(pid, bounded_timeout(timeout)),
+         {:ok, saved, ^revision} <-
+           Persistence.load_agent_with_revision(
+             config.jido,
+             agent.module,
+             address.id,
+             partition: address.partition
+           ),
+         true <- saved === agent do
+      :ok
+    else
+      {:error, _reason} = error -> error
+      _other -> {:error, :checkpoint_snapshot_mismatch}
     end
   end
 

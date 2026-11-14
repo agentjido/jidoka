@@ -1,7 +1,7 @@
 defmodule JidokaTest.ScriptedJido do
   @moduledoc false
 
-  alias Jido.Agent.Ref
+  alias Jido.Agent.Address, as: Ref
 
   def __jido_persistence__ do
     if Process.whereis(__MODULE__),
@@ -9,9 +9,9 @@ defmodule JidokaTest.ScriptedJido do
       else: nil
   end
 
-  def agent_ref(id), do: agent_ref(id, [])
+  def agent_address(id), do: agent_address(id, [])
 
-  def agent_ref(id, opts) do
+  def agent_address(id, opts) do
     result(
       :agent_ref,
       [id, opts],
@@ -21,12 +21,17 @@ defmodule JidokaTest.ScriptedJido do
 
   def resolve_agent(ref), do: result(:resolve, [ref], {:error, :not_found})
   def agent(ref, timeout), do: result(:agent, [ref, timeout], {:error, :not_found})
+  def snapshot(ref, timeout), do: result(:snapshot, [ref, timeout], {:error, :not_found})
   def call(ref, signal, opts), do: result(:call, [ref, signal, opts], {:error, :not_configured})
 
-  def start_agent_ref(ref, source, opts),
-    do: result(:start_agent, [ref, source, opts], {:error, :not_configured})
+  def start_agent(source, opts) do
+    {:ok, address} =
+      Ref.new(namespace: "jidoka/test/scripted", id: opts[:id], partition: opts[:partition])
 
-  def hibernate_ref(ref, opts), do: result(:hibernate, [ref, opts], :ok)
+    result(:start_agent, [address, source, opts], {:error, :not_configured})
+  end
+
+  def hibernate_agent(ref, opts), do: result(:hibernate, [ref, opts], :ok)
   def list_agents, do: result(:list_agents, [], [])
 
   def put(values), do: Agent.update(__MODULE__, &Map.merge(&1, values))
@@ -41,11 +46,7 @@ defmodule JidokaTest.ScriptedJido do
   end
 
   def start_pool! do
-    for name <- [
-          __MODULE__,
-          Jido.registry_name(__MODULE__),
-          Jido.agent_supervisor_name(__MODULE__)
-        ] do
+    for name <- [__MODULE__] do
       initial = if name == __MODULE__, do: %{}, else: nil
 
       ExUnit.Callbacks.start_supervised!(%{

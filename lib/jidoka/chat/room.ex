@@ -57,6 +57,7 @@ defmodule Jidoka.Chat.Room do
     end
 
     update :update do
+      require_atomic? false
       accept [:title, :status, :members, :metadata]
     end
 

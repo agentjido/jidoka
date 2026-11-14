@@ -21,7 +21,7 @@ defmodule JidokaWeb.IngressControllerTest do
     conn =
       conn
       |> put_req_header("authorization", "Bearer #{token}")
-      |> post(path, Signal.to_map(signal))
+      |> post(path, Signal.Codec.to_map(signal))
 
     assert %{
              "result" => "created",
@@ -37,7 +37,7 @@ defmodule JidokaWeb.IngressControllerTest do
     duplicate_conn =
       build_conn()
       |> put_req_header("authorization", "Bearer #{token}")
-      |> post(path, Signal.to_map(signal))
+      |> post(path, Signal.Codec.to_map(signal))
 
     assert %{"result" => "duplicate"} = json_response(duplicate_conn, 200)
     assert {:ok, [_item]} = Ingress.list(id)
@@ -50,7 +50,7 @@ defmodule JidokaWeb.IngressControllerTest do
     assert {:ok, _agent} = Agents.create(AgentDocuments.greeter(id, "Unauthorized"))
 
     signal = Signal.new!("agent.greet", %{"message" => "Hello"}, source: "/tests/http")
-    conn = post(conn, "/api/agents/#{id}/ingress/signals", Signal.to_map(signal))
+    conn = post(conn, "/api/agents/#{id}/ingress/signals", Signal.Codec.to_map(signal))
 
     assert %{"error" => %{"code" => "missing_inbox_token"}} = json_response(conn, 401)
     assert {:ok, []} = Ingress.list(id)
@@ -67,7 +67,7 @@ defmodule JidokaWeb.IngressControllerTest do
     conn =
       conn
       |> put_req_header("authorization", "Bearer #{token}")
-      |> post("/api/agents/#{id}/ingress/signals", Signal.to_map(signal))
+      |> post("/api/agents/#{id}/ingress/signals", Signal.Codec.to_map(signal))
 
     assert %{"error" => %{"code" => "setup_required"}} = json_response(conn, 503)
     assert {:ok, []} = Ingress.list(id)

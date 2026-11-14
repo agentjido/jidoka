@@ -58,11 +58,16 @@ defmodule JidokaOps.CatalogTest do
   test "keeps Jido Action identity aligned with operation identity" do
     for operation <- Catalog.list(:jido_action) do
       surface = Map.fetch!(operation.surfaces, :jido_action)
-      authoring = surface.module.__jido_authoring__()
+
+      authoring =
+        Enum.find(
+          List.wrap(surface.module.__jido_catalog_manifest__()),
+          &(&1.target == surface.module)
+        )
 
       assert authoring.id == operation.id
       assert authoring.vsn == operation.vsn
-      assert authoring.name == surface.name
+      assert surface.module.name() == surface.name
     end
   end
 end

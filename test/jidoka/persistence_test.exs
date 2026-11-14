@@ -17,8 +17,12 @@ defmodule Jidoka.PersistenceTest do
   end
 
   test "the Jido instance stores durable bytes through the selected Repo" do
-    assert {AshJido.Persistence.Adapter, resource: Jidoka.Storage.Checkpoints.Record} =
-             persistence = Jidoka.Jido.__jido_persistence__()
+    assert %Jido.Persistence.Config{
+             store:
+               {AshJido.Persistence.Adapter, resource: Jidoka.Storage.Checkpoints.Record} =
+                 persistence
+           } =
+             Jidoka.Jido.__jido_persistence__()
 
     assert {:ok, ^persistence} = Store.open(persistence)
 
@@ -45,6 +49,15 @@ defmodule Jidoka.PersistenceTest do
 
     assert :ok = Runtime.hibernate(agent, [])
     assert {:ok, records} = Jidoka.Storage.checkpoint_records()
-    assert length(records) == 1
+    {:ok, address} = Jido.agent_address(Jidoka.Jido, agent.id)
+    key = Jido.Persistence.agent_key(address)
+    assert Enum.any?(records, &(&1.key == key and is_binary(&1.value)))
+
+    assert {:ok, %{state: %{data: %{"count" => 2}}}, _revision} =
+             Jido.Persistence.load_agent_with_revision(
+               Jidoka.Jido,
+               agent.jido_definition.module,
+               agent.id
+             )
   end
 end

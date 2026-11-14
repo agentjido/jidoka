@@ -25,7 +25,7 @@ is not an Agent Definition record.
 ### Live Agent Process
 
 The current local Jido process for one Agent. Jidoka uses the stable
-`Jido.Agent.Ref` made from the Jido namespace and Agent ID. The process
+`Jido.Agent.Address` made from the Jido namespace and Agent ID. The process
 can stop, hibernate, and start again. The Agent ID does not change.
 
 ## Agent Domain

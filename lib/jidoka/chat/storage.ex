@@ -238,8 +238,8 @@ defmodule Jidoka.Chat.Storage do
   defp encode_member(member) when is_binary(member) and member != "",
     do: {:ok, %{"kind" => "local", "id" => member}}
 
-  defp encode_member(%Jido.Agent.Ref{} = ref),
-    do: {:ok, %{"kind" => "agent", "ref" => Jido.Agent.Ref.to_map!(ref)}}
+  defp encode_member(%Jido.Agent.Address{} = ref),
+    do: {:ok, %{"kind" => "agent", "ref" => Jido.Agent.Address.to_map!(ref)}}
 
   defp encode_member(_member), do: {:error, :invalid_members}
 
@@ -248,7 +248,7 @@ defmodule Jidoka.Chat.Storage do
     |> Map.get("items", [])
     |> Enum.map(fn
       %{"kind" => "local", "id" => id} -> id
-      %{"kind" => "agent", "ref" => ref} -> Jido.Agent.Ref.from_map!(ref)
+      %{"kind" => "agent", "ref" => ref} -> Jido.Agent.Address.from_map!(ref)
     end)
   end
 

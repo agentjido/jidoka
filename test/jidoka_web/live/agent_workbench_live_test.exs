@@ -55,6 +55,42 @@ defmodule JidokaWeb.AgentWorkbenchLiveTest do
     assert render(view) =~ "Unknown Jidoka Agent document type or version"
   end
 
+  test "renders stored text parts without reasoning or content JSON", %{conn: conn} do
+    assert {:ok, session} = Jidoka.Sessions.create("jido")
+    refs = %{request_id: "parts-request", run_id: "parts-run"}
+
+    entries =
+      [
+        Jido.Thread.Entry.new(
+          id: "parts-assistant",
+          kind: :ai_message,
+          refs: refs,
+          at: 1,
+          payload: %{
+            role: :assistant,
+            content: [
+              %{type: :thinking, text: "private reasoning must stay hidden"},
+              %{type: :text, text: "Visible answer."}
+            ]
+          }
+        ),
+        Jido.Thread.Entry.new(
+          id: "parts-outcome",
+          kind: :ai_request_outcome,
+          refs: refs,
+          at: 2,
+          payload: %{status: :completed}
+        )
+      ]
+      |> Enum.map(&Jido.Thread.Entry.encode/1)
+
+    assert {:ok, _session} = Jidoka.Sessions.Store.append(session.id, entries)
+    {:ok, view, _html} = live(conn, ~p"/agents/jido")
+    assert has_element?(view, "#conversation", "Visible answer.")
+    refute has_element?(view, "#conversation", "private reasoning")
+    refute has_element?(view, "#conversation", ~s("type"))
+  end
+
   test "renders AI routes as conversations with visible sessions", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/agents/jido")
 

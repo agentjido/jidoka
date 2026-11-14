@@ -1,6 +1,21 @@
 defmodule Jidoka.Sessions.ThreadCodec do
   @moduledoc "Converts durable Session messages to and from portable Jido thread entries."
 
+  @doc "Returns visible text without reasoning or other non-text content parts."
+  @spec visible_text(term()) :: String.t()
+  def visible_text(payload) when is_map(payload), do: visible_text(field(payload, :content))
+  def visible_text(content) when is_binary(content), do: content
+
+  def visible_text(parts) when is_list(parts) do
+    Enum.map_join(parts, fn part ->
+      if field(part, :type) in [:text, "text"] and is_binary(field(part, :text)),
+        do: field(part, :text),
+        else: ""
+    end)
+  end
+
+  def visible_text(_content), do: ""
+
   @spec to_session(map()) :: Jido.Session.t()
   def to_session(session) when is_map(session) do
     now = datetime_ms(session.inserted_at)

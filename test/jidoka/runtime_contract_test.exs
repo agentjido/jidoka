@@ -88,14 +88,40 @@ defmodule Jidoka.RuntimeContractTest do
     signal = Signal.new!("agent.greet", %{"message" => "Hello"}, source: "/test")
     ScriptedJido.put(%{resolve: {:ok, self()}, agent: live})
 
-    ScriptedJido.put(%{call: {:ok, live, []}})
+    result = turn_result(agent)
+
+    snapshot =
+      struct!(
+        Jido.AgentServer.Snapshot,
+        Map.take(
+          Map.from_struct(result),
+          [
+            :agent_address,
+            :agent_activation_id,
+            :agent_revision,
+            :persistence_revision,
+            :durability
+          ]
+        )
+        |> Map.put(:agent, live)
+      )
+
+    ScriptedJido.put(%{call: {:ok, result}, snapshot: snapshot})
 
     assert {:ok, %{"greetings" => 0}} =
              Runtime.dispatch(agent, signal, jido: ScriptedJido)
 
+    for changes <- [%{agent_revision: 2}, %{agent_activation_id: "replacement"}] do
+      ScriptedJido.put(%{snapshot: struct!(snapshot, changes)})
+
+      assert_runtime_error(
+        Runtime.dispatch(agent, signal, jido: ScriptedJido),
+        :committed_result_unavailable
+      )
+    end
+
     reply_signal = Signal.new!("agent.reply", %{"answer" => 42}, source: "/test")
-    reply = %Jido.Agent.Directive.Reply{signal: reply_signal}
-    ScriptedJido.put(%{call: {:ok, live, [reply]}})
+    ScriptedJido.put(%{call: {:ok, turn_result(agent, reply: reply_signal)}})
 
     assert {:ok, %{"answer" => 42}} = Runtime.dispatch(agent, signal, jido: ScriptedJido)
 
@@ -112,6 +138,18 @@ defmodule Jidoka.RuntimeContractTest do
 
     assert {:error, {:agent_pending, "pending"}} =
              Runtime.call(disabled, signal, jido: ScriptedJido)
+  end
+
+  test "accepted terminal failures do not report a successful delivery" do
+    agent = agent("failed-turn")
+    live = live_agent(agent)
+    signal = Signal.new!("agent.greet", %{"message" => "Hello"}, source: "/test")
+    ScriptedJido.put(%{resolve: {:ok, self()}, agent: live})
+
+    for status <- [:failed, :cancelled, :timed_out, :uncertain, :waiting] do
+      ScriptedJido.put(%{call: {:ok, turn_result(agent, status: status, error: :failed_turn)}})
+      assert_runtime_error(Runtime.dispatch(agent, signal, jido: ScriptedJido), :failed_turn)
+    end
   end
 
   test "hibernate and thaw normalize lifecycle results" do
@@ -344,6 +382,23 @@ defmodule Jidoka.RuntimeContractTest do
     {:ok, derived} = Lowerer.lower(%{stored | enabled: enabled})
     {:ok, runtime_input} = DerivedAgent.runtime_input(derived)
     runtime_input
+  end
+
+  defp turn_result(agent, attrs \\ []) do
+    {:ok, address} = Jido.Agent.Address.new(namespace: "jidoka/test/scripted", id: agent.id)
+
+    struct!(
+      Jido.AgentServer.TurnResult,
+      [
+        turn_id: "test-turn",
+        agent_address: address,
+        agent_activation_id: "test-activation",
+        status: :committed,
+        durability: :durable,
+        agent_revision: 1,
+        persistence_revision: 1
+      ] ++ attrs
+    )
   end
 
   defp live_agent(agent) do

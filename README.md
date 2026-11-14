@@ -270,7 +270,11 @@ Desktop-to-Server synchronization in this release.
 
 Jidoka Agents and Agent events use Ash resources. Jido runtime checkpoint bytes
 use the official `AshJido.Persistence.Adapter` against the same selected Repo.
-The existing `jido_persistence_records` table and its byte format do not change.
+The `jido_persistence_records` table remains the byte store. The consolidated
+Jido target writes record format 3. It does not read the format-1 records from
+the earlier locked runtime. This local upgrade leaves existing data untouched.
+Use isolated test data for verification. A supported upgrade or a separately
+approved fresh-data policy is required before use with existing installations.
 
 This schema is a clean break for an unreleased product. It does not upgrade a
 prior product schema. Use a fresh Server database or reset the Desktop data

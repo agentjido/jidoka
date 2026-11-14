@@ -68,27 +68,33 @@ defmodule Jidoka.Onboarding.GuideAgent do
     plugins: [{Jido.Agent.Plugin.FSM, %{definition_vsn: 2}}]
 
   state do
-    schema Zoi.object(%{
-             activity: Zoi.enum(@activities) |> Zoi.default(:idle),
-             error: Zoi.enum(@errors) |> Zoi.nullable() |> Zoi.default(nil),
-             agent_name: Zoi.string() |> Zoi.min(1) |> Zoi.max(200) |> Zoi.default("Jido"),
-             started_at: Zoi.datetime() |> Zoi.nullable() |> Zoi.default(nil),
-             scan_completed_at: Zoi.datetime() |> Zoi.nullable() |> Zoi.default(nil),
+    schema Jido.Joi.object(%{
+             activity: Jido.Joi.enum(@activities) |> Jido.Joi.default(:idle),
+             error: Jido.Joi.enum(@errors) |> Jido.Joi.nullable() |> Jido.Joi.default(nil),
+             agent_name:
+               Jido.Joi.string()
+               |> Jido.Joi.min(1)
+               |> Jido.Joi.max(200)
+               |> Jido.Joi.default("Jido"),
+             started_at: Zoi.datetime() |> Jido.Joi.nullable() |> Jido.Joi.default(nil),
+             scan_completed_at: Zoi.datetime() |> Jido.Joi.nullable() |> Jido.Joi.default(nil),
              connection:
-               Zoi.object(%{
-                 source: Zoi.enum([:environment, :stored, :local]),
-                 provider: Zoi.string() |> Zoi.min(1),
-                 model: Zoi.string() |> Zoi.min(1)
+               Jido.Joi.object(%{
+                 source: Jido.Joi.enum([:environment, :stored, :local]),
+                 provider: Jido.Joi.string() |> Jido.Joi.min(1),
+                 model: Jido.Joi.string() |> Jido.Joi.min(1)
                })
-               |> Zoi.nullable()
-               |> Zoi.default(nil),
-             connection_confirmed_at: Zoi.datetime() |> Zoi.nullable() |> Zoi.default(nil),
-             connection_verified_at: Zoi.datetime() |> Zoi.nullable() |> Zoi.default(nil),
-             owner_name: Zoi.string() |> Zoi.nullable() |> Zoi.default(nil),
-             owner_email: Zoi.string() |> Zoi.nullable() |> Zoi.default(nil),
-             owner_registered?: Zoi.boolean() |> Zoi.default(false),
-             completed_at: Zoi.datetime() |> Zoi.nullable() |> Zoi.default(nil),
-             conversation: Zoi.list(Zoi.map()) |> Zoi.default([])
+               |> Jido.Joi.nullable()
+               |> Jido.Joi.default(nil),
+             connection_confirmed_at:
+               Zoi.datetime() |> Jido.Joi.nullable() |> Jido.Joi.default(nil),
+             connection_verified_at:
+               Zoi.datetime() |> Jido.Joi.nullable() |> Jido.Joi.default(nil),
+             owner_name: Jido.Joi.string() |> Jido.Joi.nullable() |> Jido.Joi.default(nil),
+             owner_email: Jido.Joi.string() |> Jido.Joi.nullable() |> Jido.Joi.default(nil),
+             owner_registered?: Jido.Joi.boolean() |> Jido.Joi.default(false),
+             completed_at: Zoi.datetime() |> Jido.Joi.nullable() |> Jido.Joi.default(nil),
+             conversation: Jido.Joi.list(Jido.Joi.map()) |> Jido.Joi.default([])
            })
   end
 
@@ -283,7 +289,7 @@ defmodule Jidoka.Onboarding.GuideAgent do
         true -> @signals.scan_provisioning
       end
 
-    Jido.Agent.input_signal(definition(), signal_type, data, source: agent.signal_source)
+    Jido.Signal.new(signal_type, data, source: agent.signal_source)
   end
 
   defp signal(agent, :connection_selected, data) do
@@ -292,7 +298,7 @@ defmodule Jidoka.Onboarding.GuideAgent do
         do: @signals.connection_selected,
         else: @signals.connection_selected_owner_required
 
-    Jido.Agent.input_signal(definition(), signal_type, data, source: agent.signal_source)
+    Jido.Signal.new(signal_type, data, source: agent.signal_source)
   end
 
   defp signal(agent, :owner_registered, data) do
@@ -301,13 +307,13 @@ defmodule Jidoka.Onboarding.GuideAgent do
         do: @signals.owner_connection_required,
         else: @signals.owner_provisioning
 
-    Jido.Agent.input_signal(definition(), signal_type, data, source: agent.signal_source)
+    Jido.Signal.new(signal_type, data, source: agent.signal_source)
   end
 
   defp signal(agent, event, data) do
     case Map.fetch(@signals, event) do
       {:ok, signal_type} ->
-        Jido.Agent.input_signal(definition(), signal_type, data, source: agent.signal_source)
+        Jido.Signal.new(signal_type, data, source: agent.signal_source)
 
       :error ->
         {:error, :unknown_guide_event}

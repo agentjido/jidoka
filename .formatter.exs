@@ -9,8 +9,6 @@
     :ecto,
     :ecto_sql,
     :jido,
-    :jido_action,
-    :jido_ai,
     :phoenix
   ],
   locals_without_parens: [

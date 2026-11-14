@@ -28,7 +28,9 @@ defmodule Jidoka.Capabilities.Profiles.WebBrowsing do
   end
 
   defp reference(module) do
-    %{id: id, vsn: vsn} = module.__jido_authoring__()
+    %{id: id, vsn: vsn} =
+      Enum.find(List.wrap(module.__jido_catalog_manifest__()), &(&1.target == module))
+
     %{"id" => id, "vsn" => vsn}
   end
 end

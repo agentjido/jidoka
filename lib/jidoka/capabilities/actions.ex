@@ -170,10 +170,19 @@ defmodule Jidoka.Capabilities.Actions do
   end
 
   defp run_test(module, input, state, timeout) do
-    case Jido.Exec.run(module, input, %{agent_state: %{data: state}},
-           timeout: timeout,
-           task_supervisor: @test_supervisor
-         ) do
+    task =
+      Task.Supervisor.async_nolink(@test_supervisor, fn ->
+        Jido.Exec.run(module, input, %{agent_state: %{data: state}}, timeout: timeout)
+      end)
+
+    result =
+      case Task.yield(task, timeout) || Task.shutdown(task, :brutal_kill) do
+        {:ok, result} -> result
+        {:exit, reason} -> {:error, {:action_test_failed, reason}}
+        nil -> {:error, Jido.Error.timeout_error("Action test timed out", %{timeout: timeout})}
+      end
+
+    case result do
       {:ok, result} -> {:ok, result}
       {:ok, _result, effects} -> {:error, {:action_test_effects_not_supported, length(effects)}}
       {:error, _reason} = error -> error

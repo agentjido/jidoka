@@ -3,7 +3,6 @@ defmodule JidokaTest.AgentDocuments do
 
   alias Jidoka.Capabilities.Agents.{Counter, Greeter}
   alias Jido.Agent
-  alias Jido.Agent.Directive
   alias Jido.Plugin.Scheduler
   alias JidokaTest.Actions.ArmSchedule
 
@@ -43,11 +42,28 @@ defmodule JidokaTest.AgentDocuments do
         initial_state
       )
 
-    {:ok, definition, _diff} =
-      Agent.mutate(Counter.definition(), [
-        Directive.plugin_add(Scheduler),
-        Directive.route_add("scheduler.arm", ArmSchedule)
-      ])
+    base = Counter.definition()
+    {:ok, plugin_data} = Scheduler.lower(%{}, %{})
+
+    contribution = %{
+      id: Scheduler.id(),
+      provider: Scheduler,
+      vsn: Scheduler.vsn(),
+      data: plugin_data
+    }
+
+    route = %{
+      path: "scheduler.arm",
+      handler: %{kind: :action, target: ArmSchedule},
+      defaults: %{}
+    }
+
+    {:ok, definition} =
+      Agent.define(%{
+        Map.from_struct(base)
+        | plugins: base.plugins ++ [contribution],
+          routes: base.routes ++ [route]
+      })
 
     definition = %{definition | initial_state: %{data: data}}
     {:ok, instance} = Agent.instantiate(definition, id: id)

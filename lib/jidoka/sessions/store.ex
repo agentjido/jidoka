@@ -113,7 +113,7 @@ defmodule Jidoka.Sessions.Store do
 
   defp create_session(%AgentBoundary{} = boundary, attrs) do
     values = %{
-      id: Map.get(attrs, :id, "session_#{Jido.generate_id()}"),
+      id: Map.get(attrs, :id, "session_#{Jido.Id.uuid7()}"),
       agent_id: boundary.agent_id,
       agent_stream_version: boundary.stream_version,
       agent_definition_version: boundary.definition_version,
