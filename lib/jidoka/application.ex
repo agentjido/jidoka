@@ -35,6 +35,8 @@ defmodule Jidoka.Application do
       Jidoka.Onboarding.GuideSession,
       {Task.Supervisor, name: Jidoka.Agents.ScheduleTaskSupervisor},
       Jidoka.Agents.ScheduleCoordinator,
+      {Task.Supervisor, name: Jidoka.Ingress.DeliveryTaskSupervisor},
+      Jidoka.Ingress.DeliveryCoordinator,
       JidokaOps.MCP.Supervisor,
       {Jidoka.Startup, startup_options()},
       JidokaWeb.Endpoint

@@ -15,6 +15,7 @@ defmodule Jidoka.ApplicationTest do
     assert Jidoka.Storage.repo() in children
     assert JidokaOps.MCP.Supervisor in children
     assert Jidoka.Agents.ScheduleCoordinator in children
+    assert Jidoka.Ingress.DeliveryCoordinator in children
     assert Enum.at(children, 1) == Jidoka.Vault
     assert Enum.at(children, 2) == Jidoka.Storage.repo()
 
@@ -41,11 +42,23 @@ defmodule Jidoka.ApplicationTest do
       )
 
     coordinator_index = Enum.find_index(children, &(&1 == Jidoka.Agents.ScheduleCoordinator))
+
+    ingress_tasks_index =
+      Enum.find_index(
+        children,
+        &match?({Task.Supervisor, [name: Jidoka.Ingress.DeliveryTaskSupervisor]}, &1)
+      )
+
+    ingress_coordinator_index =
+      Enum.find_index(children, &(&1 == Jidoka.Ingress.DeliveryCoordinator))
+
     assert runtime_tasks_index == jido_index + 1
     assert guide_index == runtime_tasks_index + 1
     assert schedule_tasks_index == guide_index + 1
     assert coordinator_index == schedule_tasks_index + 1
-    assert coordinator_index < startup_index
+    assert ingress_tasks_index == coordinator_index + 1
+    assert ingress_coordinator_index == ingress_tasks_index + 1
+    assert ingress_coordinator_index < startup_index
 
     assert {Startup, _startup_options} = Enum.at(children, startup_index)
     assert is_pid(Process.whereis(JidokaOps.MCP.Supervisor))

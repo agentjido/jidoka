@@ -77,6 +77,9 @@ path.
 - `Jidoka.Agents.Operation` is the public durable operation value. `Agents`
   stores it before submission. `Runtime` contains all `Jido.AgentServer`
   handles and returns only process-neutral status and result maps.
+- `Jidoka.Ingress.DeliveryCoordinator` owns automatic Inbox polling and
+  supervised delivery tasks. Delivery calls only the public `Agents` operation
+  API. The Inbox Store continues to own claims and settlement.
 - Agent archive does not call Ingress. The database foreign key deletes an
   Inbox when its Agent projection is removed. Projection rebuild updates rows
   in place, so it does not delete active Inboxes.

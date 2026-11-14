@@ -187,8 +187,19 @@ The current item and lease fields on the Inbox row serialize consumption for
 one Agent. PostgreSQL uses row locks and `SKIP LOCKED`. Desktop uses
 its single database writer. An expired lease returns the item to `available`.
 A completed item remains available for operations and audit until a future
-retention policy removes it. No automatic consumer or wake coordinator is part
-of this storage change.
+retention policy removes it.
+
+The Inbox Delivery Coordinator polls active Inboxes and sleeps when no Inbox
+has pending work. A new item, resume, or retry wakes it. It resumes an unexpired
+claim after a process restart. Each claimed item uses
+`inbox-item:<inbox-item-id>` as the durable Agent Operation idempotency key.
+The operation is acknowledged before the Inbox claim is settled. If the
+coordinator stops between these writes, the next worker reads the acknowledged
+operation and settles the same claim without another Agent mutation.
+
+An item for a disabled or temporarily unavailable Agent returns to
+`available` with a retry time. A terminal failed Agent Operation moves the item
+to `dead_letter`. An operator can retry or discard that item.
 
 The Inbox does not have a database foreign key to `jidoka_agents`. That table
 is a rebuildable Agent projection. A projection rebuild must not

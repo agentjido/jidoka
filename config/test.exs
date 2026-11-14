@@ -3,6 +3,7 @@ import Config
 secret_key_base = "EWfs+3WM5s9WgfrWO3gjprR/du5qoikF2VXIBOrBqwckjK9tH1KuQhDXy1kfjTjZ"
 config :jidoka, reconcile_runtime: false
 config :jidoka, Jidoka.Agents.ScheduleCoordinator, enabled: false
+config :jidoka, Jidoka.Ingress.DeliveryCoordinator, enabled: false
 config :jidoka, dev_routes: true
 config :ash, :disable_async?, true
 config :jidoka, Jidoka.Vault, key: :binary.copy(<<23>>, 32)

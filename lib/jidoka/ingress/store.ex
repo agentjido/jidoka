@@ -40,6 +40,12 @@ defmodule Jidoka.Ingress.Store do
   defdelegate claim_next(agent_id, opts \\ []), to: Queue
 
   @doc false
+  defdelegate pending_agent_ids(now, limit), to: Queue
+
+  @doc false
+  defdelegate pending?(), to: Queue
+
+  @doc false
   defdelegate complete(claim_id), to: Queue
 
   @doc false

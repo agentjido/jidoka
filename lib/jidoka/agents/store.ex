@@ -212,6 +212,25 @@ defmodule Jidoka.Agents.Store do
 
   def get_operation(_operation_id), do: {:error, :agent_operation_not_found}
 
+  @doc "Returns one Agent operation by its product idempotency identity."
+  @spec find_operation(String.t(), String.t()) ::
+          {:ok, Operation.t()} | {:error, :agent_operation_not_found | :agent_storage_error}
+  def find_operation(agent_id, idempotency_key)
+      when is_binary(agent_id) and is_binary(idempotency_key) do
+    if valid_id?(agent_id) and valid_idempotency_key?(idempotency_key) do
+      case read_operation_by_key(agent_id, idempotency_key) do
+        {:ok, nil} -> {:error, :agent_operation_not_found}
+        {:ok, operation} -> {:ok, Operation.from_record(operation)}
+        {:error, _reason} = error -> error
+      end
+    else
+      {:error, :agent_operation_not_found}
+    end
+  end
+
+  def find_operation(_agent_id, _idempotency_key),
+    do: {:error, :agent_operation_not_found}
+
   @doc "Records that Jido accepted one stored operation."
   @spec operation_submitted(String.t()) :: {:ok, Operation.t()} | {:error, term()}
   def operation_submitted(operation_id) when is_binary(operation_id) do

@@ -1,6 +1,7 @@
 defmodule Jidoka.Ingress do
   use Boundary,
-    deps: [Jidoka.{Agents, Repo, Storage}]
+    deps: [Jidoka.{Agents, Repo, Storage}],
+    exports: [DeliveryCoordinator]
 
   @moduledoc """
   Owns one durable Signal buffer for each Agent.
@@ -12,7 +13,7 @@ defmodule Jidoka.Ingress do
 
   alias Jido.Signal
   alias Jidoka.Agents
-  alias Jidoka.Ingress.Store
+  alias Jidoka.Ingress.{DeliveryCoordinator, Store}
 
   @type item_state :: :available | :claimed | :completed | :dead_letter | :discarded
 
@@ -25,9 +26,9 @@ defmodule Jidoka.Ingress do
       when is_binary(agent_id) and is_list(opts) do
     with :ok <- keyword_options(opts),
          {:ok, signal} <- signal(signal) do
-      for_agent(agent_id, fn ->
-        Store.put(agent_id, Signal.Codec.to_map(signal))
-      end)
+      agent_id
+      |> for_agent(fn -> Store.put(agent_id, Signal.Codec.to_map(signal)) end)
+      |> notify_delivery()
     end
   end
 
@@ -83,6 +84,7 @@ defmodule Jidoka.Ingress do
     for_agent(agent_id, fn ->
       Store.set_status(agent_id, :active)
     end)
+    |> notify_delivery()
   end
 
   def resume(_agent_id), do: {:error, :inbox_not_found}
@@ -91,6 +93,7 @@ defmodule Jidoka.Ingress do
   @spec retry(String.t()) :: {:ok, map()} | {:error, term()}
   def retry(item_id) when is_binary(item_id) do
     Store.retry(item_id)
+    |> notify_delivery()
   end
 
   def retry(_item_id), do: {:error, :inbox_item_not_found}
@@ -153,4 +156,11 @@ defmodule Jidoka.Ingress do
   defp keyword_options(opts) do
     if Keyword.keyword?(opts) and opts == [], do: :ok, else: {:error, :invalid_inbox_options}
   end
+
+  defp notify_delivery({:ok, _value} = result) do
+    DeliveryCoordinator.wake()
+    result
+  end
+
+  defp notify_delivery(result), do: result
 end

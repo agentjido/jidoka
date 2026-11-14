@@ -103,6 +103,15 @@ config :jidoka, Jidoka.Agents.ScheduleCoordinator,
   lease_ms: 60_000,
   batch_size: 100
 
+config :jidoka, Jidoka.Ingress.DeliveryCoordinator,
+  enabled: true,
+  poll_interval: 1_000,
+  lease_ms: 60_000,
+  batch_size: 100,
+  operation_timeout: 55_000,
+  operation_poll_interval: 25,
+  retry_delay_ms: 1_000
+
 config :jidoka, Jidoka.Capabilities.Actions,
   test_timeout_ms: 5_000,
   test_max_concurrency: 4

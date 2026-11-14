@@ -188,6 +188,8 @@ Session record. An Agent Operation links to one exact runtime Turn but does not
 store Jido checkpoint data.
 
 Jidoka owns Inbox storage, leases, delivery attempts, and lifecycle history.
-There is no automatic Inbox consumer in this change. A later Agent plugin can
-claim buffered Signals and can use the existing Jido Scheduler plugin. Wake
-coordination is a separate feature.
+The Inbox Delivery Coordinator claims work and submits each item through the
+public durable Agent Operation API. The Inbox Item ID is the operation
+idempotency identity. A restarted worker can resume a claim without applying
+the Signal twice. The coordinator acknowledges the retained Jido result before
+it completes or fails the Inbox Item.

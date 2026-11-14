@@ -221,6 +221,7 @@ defmodule Jidoka.Ingress.Store.Queue do
       when is_binary(agent_id) and is_list(opts) do
     lease_ms = Keyword.get(opts, :lease_ms, @default_lease_ms)
     max_attempts = Keyword.get(opts, :max_attempts, @default_max_attempts)
+    resume? = Keyword.get(opts, :resume?, false)
 
     transact(fn ->
       case locked_inbox(agent_id) do
@@ -229,7 +230,11 @@ defmodule Jidoka.Ingress.Store.Queue do
 
         {:ok, %Inbox{} = inbox} ->
           with {:ok, inbox} <- reclaim_expired_current(inbox, max_attempts) do
-            if inbox.current_item_id, do: :busy, else: claim_oldest(inbox, lease_ms)
+            cond do
+              inbox.current_item_id && resume? -> current_claim(inbox)
+              inbox.current_item_id -> :busy
+              true -> claim_oldest(inbox, lease_ms)
+            end
           end
 
         {:ok, nil} ->
@@ -239,6 +244,48 @@ defmodule Jidoka.Ingress.Store.Queue do
           halt(@storage_error)
       end
     end)
+  rescue
+    _exception -> {:error, @storage_error}
+  end
+
+  @doc false
+  def pending_agent_ids(%DateTime{} = current_time, limit)
+      when is_integer(limit) and limit > 0 do
+    query =
+      Inbox
+      |> Ash.Query.filter(
+        status == :active and
+          exists(
+            items,
+            state == :claimed or (state == :available and available_at <= ^current_time)
+          )
+      )
+      |> Ash.Query.sort(agent_id: :asc)
+      |> Ash.Query.limit(limit)
+
+    case Ash.read(query, domain: Domain, authorize?: false) do
+      {:ok, inboxes} -> {:ok, Enum.map(inboxes, & &1.agent_id)}
+      {:error, _error} -> {:error, @storage_error}
+    end
+  rescue
+    _exception -> {:error, @storage_error}
+  end
+
+  def pending_agent_ids(_current_time, _limit),
+    do: {:error, :invalid_inbox_pending_query}
+
+  @doc false
+  def pending? do
+    query =
+      Inbox
+      |> Ash.Query.filter(status == :active and exists(items, state in [:available, :claimed]))
+      |> Ash.Query.limit(1)
+
+    case Ash.read(query, domain: Domain, authorize?: false) do
+      {:ok, []} -> {:ok, false}
+      {:ok, [_inbox]} -> {:ok, true}
+      {:error, _error} -> {:error, @storage_error}
+    end
   rescue
     _exception -> {:error, @storage_error}
   end
@@ -452,6 +499,21 @@ defmodule Jidoka.Ingress.Store.Queue do
 
       {:error, _error} ->
         halt(@storage_error)
+    end
+  end
+
+  defp current_claim(%Inbox{current_item_id: item_id} = inbox) do
+    with {:ok, %Item{state: :claimed} = item} <- lock_item(item_id),
+         true <- item.agent_id == inbox.agent_id,
+         true <- is_binary(item.claim_id),
+         false <- expired?(item.claimed_until) do
+      %{
+        claim_id: item.claim_id,
+        claimed_until: item.claimed_until,
+        item: View.item(item, true)
+      }
+    else
+      _invalid -> halt(@storage_error)
     end
   end
 

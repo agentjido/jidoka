@@ -16,6 +16,7 @@ defmodule Jidoka do
       Inference,
       Inference.Assessment,
       Ingress,
+      Ingress.DeliveryCoordinator,
       Jido,
       Onboarding,
       Onboarding.Access,
@@ -173,6 +174,13 @@ defmodule Jidoka do
   defdelegate get_agent_operation(operation_id, opts \\ []),
     to: Jidoka.Agents,
     as: :get_operation
+
+  @doc "Returns one durable Agent operation by its product idempotency identity."
+  @spec find_agent_operation(String.t(), String.t()) ::
+          {:ok, Jidoka.Agents.Operation.t()} | {:error, term()}
+  defdelegate find_agent_operation(identity, idempotency_key),
+    to: Jidoka.Agents,
+    as: :find_operation
 
   @doc "Cancels one submitted Agent operation."
   @spec cancel_agent_operation(String.t(), keyword()) ::

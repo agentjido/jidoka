@@ -477,6 +477,17 @@ defmodule Jidoka.Agents do
 
   def get_operation(_operation_id, _opts), do: {:error, :agent_operation_not_found}
 
+  @doc "Returns one durable Agent operation by its product idempotency identity."
+  @spec find_operation(String.t(), String.t()) ::
+          {:ok, Operation.t()} | {:error, term()}
+  def find_operation(id, idempotency_key)
+      when is_binary(id) and is_binary(idempotency_key) do
+    Store.find_operation(id, idempotency_key)
+  end
+
+  def find_operation(_id, _idempotency_key),
+    do: {:error, :agent_operation_not_found}
+
   @doc "Cancels one submitted Agent operation and reconciles its terminal result."
   @spec cancel_operation(String.t(), keyword()) :: {:ok, Operation.t()} | {:error, term()}
   def cancel_operation(operation_id, opts \\ [])

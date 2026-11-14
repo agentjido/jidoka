@@ -45,10 +45,15 @@ The Signal source and claim Inbox identity come from trusted Agent execution
 context. They do not come from model arguments. The target of a send operation
 is validated model input.
 
+Jidoka also has an automatic Inbox Delivery Coordinator. It uses Inbox claims
+and durable Agent Operations. The manual claim operation remains registered,
+but no stored Agent capability selects it. Automatic delivery is the current
+product consumption path.
+
 ## Current limit
 
 The Signal Actions are registered only in `JidokaOps`. They are not yet
 registered in `Jidoka.Capabilities`, so no stored Agent can select them yet.
-Add settlement operations for complete, defer, and fail before a profile makes
-claim available to Agents. Then add a capability-provider contract that does
-not reverse the dependency from `JidokaOps` to `Jidoka`.
+Add manual settlement operations for complete, defer, and fail before a
+profile makes claim available to Agents. Then add a capability-provider
+contract that does not reverse the dependency from `JidokaOps` to `Jidoka`.

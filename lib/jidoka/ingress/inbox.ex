@@ -72,4 +72,11 @@ defmodule Jidoka.Ingress.Inbox do
     create_timestamp :inserted_at
     update_timestamp :updated_at
   end
+
+  relationships do
+    has_many :items, Jidoka.Ingress.Item do
+      source_attribute :agent_id
+      destination_attribute :agent_id
+    end
+  end
 end
