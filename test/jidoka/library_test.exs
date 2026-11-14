@@ -3,6 +3,7 @@ defmodule Jidoka.CapabilitiesTest do
 
   alias Jidoka.Capabilities
   alias Jidoka.Capabilities.Actions.{Add, Greet, Increment, Multiply, ResetCounter}
+  alias Jidoka.Capabilities.Manifest
 
   @registrations [
     {"actions/add/v1", Add},
@@ -71,6 +72,79 @@ defmodule Jidoka.CapabilitiesTest do
 
     assert Jason.decode!(Jason.encode!(Capabilities.library())) == Capabilities.library()
     assert Jidoka.capabilities() == Capabilities.library()
+  end
+
+  test "every curated entry has a JSON-safe typed manifest and current readiness" do
+    manifests = Capabilities.library()
+
+    assert length(manifests) == length(Jidoka.Capabilities.Catalog.entries())
+
+    for manifest <- manifests do
+      assert manifest["key"] == %{"id" => manifest["id"], "vsn" => manifest["vsn"]}
+      assert is_binary(manifest["label"])
+      assert manifest["label"] != ""
+      assert is_list(manifest["tags"])
+      assert manifest["readiness"]["status"] in ["ready", "unavailable"]
+      assert is_boolean(manifest["readiness"]["available"])
+      assert is_list(manifest["readiness"]["reasons"])
+      assert is_nil(manifest["input_schema"]) or is_map(manifest["input_schema"])
+      assert is_nil(manifest["output_schema"]) or is_map(manifest["output_schema"])
+    end
+
+    assert Jason.decode!(Jason.encode!(manifests)) == manifests
+
+    assert {:ok, greet} = Jidoka.capability("actions/greet/v1")
+    assert greet["input_schema"] == Greet.authoring_contract()["input_schema"]
+    assert greet["output_schema"] == Greet.authoring_contract()["output_schema"]
+
+    assert {:ok, %{"available" => true, "reasons" => [], "status" => "ready"}} =
+             Jidoka.capability_readiness("actions/greet/v1")
+  end
+
+  test "readiness explains an unavailable trusted dependency" do
+    missing = Module.concat(JidokaTest, MissingManifestDependency)
+
+    assert {:ok, manifest} =
+             Manifest.new(
+               {"tests/actions/unavailable", 1},
+               {:action, Greet},
+               requirements: [{:module, missing}]
+             )
+
+    catalog =
+      start_supervised!(
+        Supervisor.child_spec(
+          {Jidoka.Capabilities.Catalog,
+           name: nil, entries: %{{"tests/actions/unavailable", 1} => manifest}},
+          id: {:unavailable_capability_catalog, make_ref()}
+        )
+      )
+
+    assert [public] = Capabilities.library(catalog)
+    assert public["assignable_to_agent"]
+
+    assert public["readiness"] == %{
+             "available" => false,
+             "status" => "unavailable",
+             "reasons" => [
+               %{"code" => "module_unavailable", "dependency" => inspect(missing)}
+             ]
+           }
+
+    assert {:ok, Greet} =
+             Jido.Catalog.resolve(
+               Jidoka.Capabilities.Catalog.registry(catalog),
+               {"tests/actions/unavailable", 1}
+             )
+
+    assert {:error,
+            {:capability_unavailable, {"tests/actions/unavailable", 1},
+             [%{"code" => "module_unavailable"}]}} =
+             Jidoka.Capabilities.AgentSelection.apply(
+               Jidoka.Capabilities.Agents.React.definition(),
+               [{"tests/actions/unavailable", 1}],
+               catalog
+             )
   end
 
   test "library resolution accepts latest and exact capability references" do
@@ -183,6 +257,21 @@ defmodule Jidoka.CapabilitiesTest do
       assert {:error, {:invalid_capability_target, _reference, _reason}} =
                Jidoka.Capabilities.Catalog.start_link(name: nil, entries: entries)
     end
+  end
+
+  test "Catalog startup rejects a malformed typed manifest" do
+    assert {:ok, manifest} =
+             Manifest.new({"tests/actions/greet", 1}, {:action, Greet})
+
+    malformed = %{manifest | label: "Forged label"}
+    previous = Process.flag(:trap_exit, true)
+    on_exit(fn -> Process.flag(:trap_exit, previous) end)
+
+    assert {:error, {:invalid_capability_manifest, {"tests/actions/greet", 1}, :metadata}} =
+             Jidoka.Capabilities.Catalog.start_link(
+               name: nil,
+               entries: %{{"tests/actions/greet", 1} => malformed}
+             )
   end
 
   test "registry initialization fails when a module target is unavailable" do

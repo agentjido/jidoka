@@ -12,6 +12,13 @@ learnings; direct edits are fine. Glossary only, not a spec or catch-all.
 A reusable JSON or Catalog definition. It has behavior and defaults. It is not
 a running process and it is not a durable Agent.
 
+### Capability Manifest
+
+Typed operator metadata for one trusted Catalog key and version. It includes a
+label, schemas, current dependency readiness, and safe unavailable reasons.
+The manifest describes trusted code. It does not authorize an Agent to use the
+capability.
+
 ### Agent
 
 One durable and independent use of an Agent Definition. It has one permanent

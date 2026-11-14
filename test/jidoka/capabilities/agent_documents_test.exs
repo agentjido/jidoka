@@ -206,6 +206,11 @@ defmodule Jidoka.Capabilities.AgentDocumentsTest do
   end
 
   test "only assignable library entries can be selected by an Agent" do
+    assert {:ok, schema_manifest} =
+             Jidoka.capability({"jidoka/schemas/react-agent-state", 1})
+
+    refute schema_manifest["assignable_to_agent"]
+
     assert {:error,
             {:capability_not_assignable_to_agent, {"jidoka/schemas/react-agent-state", 1},
              :schema}} =

@@ -3,7 +3,7 @@ defmodule Jidoka.Capabilities.Codec do
 
   alias Jido.Agent
   alias Jido.Codec.Reference
-  alias Jidoka.Capabilities.Catalog
+  alias Jidoka.Capabilities.{Catalog, Manifest}
 
   @spec decode_agent(map(), Catalog.server()) :: {:ok, Agent.definition()} | {:error, term()}
   def decode_agent(document, server \\ Catalog)
@@ -43,8 +43,8 @@ defmodule Jidoka.Capabilities.Codec do
       when is_binary(path) and kind in [:action, :flow] and is_atom(target) do
     with {:ok, reference} <-
            Reference.encode(Catalog.registry(), target),
-         true <- function_exported?(target, :authoring_contract, 0),
-         contract <- target.authoring_contract(),
+         {:ok, %Manifest{kind: ^kind} = manifest} <-
+           Catalog.manifest({reference["id"], reference["vsn"]}),
          {:ok, defaults} <- json_safe(defaults) do
       {:ok,
        %{
@@ -52,15 +52,15 @@ defmodule Jidoka.Capabilities.Codec do
          "signal_type" => path,
          "target_id" => reference["id"],
          "target_version" => reference["vsn"],
-         "name" => contract["name"],
-         "description" => contract["description"],
-         "input_schema" => contract["input_schema"],
-         "output_schema" => contract["output_schema"],
+         "name" => manifest.label,
+         "description" => manifest.description,
+         "input_schema" => manifest.input_schema,
+         "output_schema" => manifest.output_schema,
          "defaults" => defaults,
          "priority" => 0
        }}
     else
-      false -> {:error, {:invalid_capability_target, target}}
+      {:ok, %Manifest{kind: actual}} -> {:error, {:capability_kind_mismatch, kind, actual}}
       {:error, _reason} = error -> error
     end
   end

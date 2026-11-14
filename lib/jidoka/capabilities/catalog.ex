@@ -9,7 +9,7 @@ defmodule Jidoka.Capabilities.Catalog do
   alias Jidoka.Capabilities.Actions.{Add, Greet, Increment, Multiply, ResetCounter}
   alias Jidoka.Capabilities.Agents.{Counter, Greeter, React}
   alias Jidoka.Capabilities.Profiles.WebBrowsing
-  alias Jidoka.Capabilities.Skill
+  alias Jidoka.Capabilities.{Manifest, Skill}
 
   @configured_entries Application.compile_env(:jidoka, __MODULE__, [])
                       |> Keyword.get(:entries, %{})
@@ -35,7 +35,8 @@ defmodule Jidoka.Capabilities.Catalog do
   }
 
   @type server :: GenServer.server()
-  @type entries :: %{optional(JidoCatalog.key()) => {atom(), term()}}
+  @type entry :: {atom(), term()} | Manifest.t()
+  @type entries :: %{optional(JidoCatalog.key()) => entry()}
 
   @spec start_link(keyword()) :: GenServer.on_start()
   def start_link(opts \\ []) do
@@ -52,6 +53,26 @@ defmodule Jidoka.Capabilities.Catalog do
 
   @spec references(server()) :: [map()]
   def references(server \\ __MODULE__), do: GenServer.call(server, :references)
+
+  @doc "Lists all validated capability manifests."
+  @spec manifests(server()) :: [Manifest.t()]
+  def manifests(server \\ __MODULE__), do: GenServer.call(server, :manifests)
+
+  @doc "Returns one exact typed capability manifest."
+  @spec manifest(JidoCatalog.key(), server()) ::
+          {:ok, Manifest.t()} | {:error, {:unknown_capability, term()}}
+  def manifest(reference, server \\ __MODULE__) do
+    case Map.fetch(GenServer.call(server, :manifests_by_reference), reference) do
+      {:ok, manifest} -> {:ok, manifest}
+      :error -> {:error, {:unknown_capability, reference}}
+    end
+  end
+
+  @doc "Returns current readiness for one exact capability."
+  @spec readiness(JidoCatalog.key(), server()) :: {:ok, map()} | {:error, term()}
+  def readiness(reference, server \\ __MODULE__) do
+    with {:ok, manifest} <- manifest(reference, server), do: {:ok, Manifest.readiness(manifest)}
+  end
 
   @spec list(atom(), server()) :: [{JidoCatalog.key(), {atom(), term()}}]
   def list(kind, server \\ __MODULE__) when is_atom(kind),
@@ -97,8 +118,13 @@ defmodule Jidoka.Capabilities.Catalog do
 
   @impl true
   def init(entries) when is_map(entries) and not is_struct(entries) do
-    case build_registry(entries) do
-      {:ok, registry} -> {:ok, %{entries: entries, registry: registry}}
+    with {:ok, normalized} <- normalize_entries(entries),
+         :ok <- load_targets(normalized),
+         :ok <- validate_targets(normalized),
+         {:ok, manifests} <- build_manifests(entries, normalized),
+         {:ok, registry} <- build_registry(normalized) do
+      {:ok, %{entries: normalized, manifests: manifests, registry: registry}}
+    else
       {:error, reason} -> {:stop, reason}
     end
   end
@@ -109,6 +135,14 @@ defmodule Jidoka.Capabilities.Catalog do
   def handle_call(:registry, _from, state), do: {:reply, state.registry, state}
 
   def handle_call(:entries, _from, state), do: {:reply, state.entries, state}
+
+  def handle_call(:manifests, _from, state) do
+    manifests = state.manifests |> Map.values() |> Enum.sort_by(&{&1.id, &1.vsn, &1.kind})
+    {:reply, manifests, state}
+  end
+
+  def handle_call(:manifests_by_reference, _from, state),
+    do: {:reply, state.manifests, state}
 
   def handle_call({:list, kind}, _from, state) do
     entries =
@@ -121,24 +155,53 @@ defmodule Jidoka.Capabilities.Catalog do
 
   def handle_call(:references, _from, state) do
     references =
-      state.entries
-      |> Enum.map(fn {{id, vsn}, {kind, _target}} ->
-        %{"id" => id, "vsn" => vsn, "kind" => Atom.to_string(kind)}
+      state.manifests
+      |> Enum.map(fn {{id, vsn}, manifest} ->
+        %{"id" => id, "vsn" => vsn, "kind" => Atom.to_string(manifest.kind)}
       end)
       |> Enum.sort_by(&{&1["id"], &1["vsn"], &1["kind"]})
 
     {:reply, references, state}
   end
 
+  defp normalize_entries(entries) do
+    Enum.reduce_while(entries, {:ok, %{}}, fn
+      {reference, %Manifest{} = manifest}, {:ok, normalized} ->
+        if reference == {manifest.id, manifest.vsn} do
+          {:cont, {:ok, Map.put(normalized, reference, Manifest.entry(manifest))}}
+        else
+          {:halt, {:error, {:invalid_capability_manifest, reference, :reference_mismatch}}}
+        end
+
+      {reference, {kind, target}}, {:ok, normalized} ->
+        {:cont, {:ok, Map.put(normalized, reference, {kind, target})}}
+
+      {reference, _entry}, _acc ->
+        {:halt, {:error, {:invalid_capability_target, reference, :invalid_capability_entry}}}
+    end)
+  end
+
+  defp build_manifests(source, normalized) do
+    Enum.reduce_while(normalized, {:ok, %{}}, fn {reference, entry}, {:ok, manifests} ->
+      result =
+        case Map.fetch!(source, reference) do
+          %Manifest{} = manifest -> Manifest.validate(manifest)
+          _entry -> Manifest.new(reference, entry)
+        end
+
+      case result do
+        {:ok, manifest} -> {:cont, {:ok, Map.put(manifests, reference, manifest)}}
+        {:error, _reason} = error -> {:halt, error}
+      end
+    end)
+  end
+
   defp build_registry(entries) do
-    with :ok <- load_targets(entries),
-         :ok <- validate_targets(entries),
-         do:
-           JidoCatalog.from_targets(
-             __MODULE__,
-             :jidoka,
-             Map.new(entries, fn {key, {_kind, target}} -> {key, target} end)
-           )
+    JidoCatalog.from_targets(
+      __MODULE__,
+      :jidoka,
+      Map.new(entries, fn {key, {_kind, target}} -> {key, target} end)
+    )
   end
 
   defp load_targets(entries) do

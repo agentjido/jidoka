@@ -1,7 +1,7 @@
 defmodule Jidoka.Capabilities.Library do
   @moduledoc "Discovery and resolution for all capabilities known to Jidoka."
 
-  alias Jidoka.Capabilities.Catalog
+  alias Jidoka.Capabilities.{Catalog, Manifest}
 
   @type resolved :: %{
           required(:id) => String.t(),
@@ -13,18 +13,9 @@ defmodule Jidoka.Capabilities.Library do
   @doc "Lists every capability without exposing executable targets."
   @spec list(Catalog.server()) :: [map()]
   def list(server \\ Catalog) do
-    Enum.map(Catalog.entries(server), fn {{id, vsn}, {kind, target}} ->
-      details = details(kind, target, id)
-
-      %{
-        "id" => id,
-        "vsn" => vsn,
-        "kind" => Atom.to_string(kind),
-        "name" => details.name,
-        "description" => details.description,
-        "assignable_to_agent" => kind in [:action, :flow, :plugin, :profile, :skill]
-      }
-    end)
+    server
+    |> Catalog.manifests()
+    |> Enum.map(&Manifest.public/1)
   end
 
   @doc "Resolves an exact reference or the latest version of one ID."
@@ -34,6 +25,22 @@ defmodule Jidoka.Capabilities.Library do
          {:ok, {kind, target}} <- Catalog.fetch({id, vsn}, server) do
       {:ok, %{id: id, vsn: vsn, kind: kind, target: target}}
     end
+  end
+
+  @doc "Returns one public capability manifest by exact or latest reference."
+  @spec describe(term(), Catalog.server()) :: {:ok, map()} | {:error, term()}
+  def describe(reference, server \\ Catalog) do
+    with {:ok, capability} <- resolve(reference, server),
+         {:ok, manifest} <- Catalog.manifest({capability.id, capability.vsn}, server) do
+      {:ok, Manifest.public(manifest)}
+    end
+  end
+
+  @doc "Returns current readiness by exact or latest reference."
+  @spec readiness(term(), Catalog.server()) :: {:ok, map()} | {:error, term()}
+  def readiness(reference, server \\ Catalog) do
+    with {:ok, capability} <- resolve(reference, server),
+         do: Catalog.readiness({capability.id, capability.vsn}, server)
   end
 
   defp normalize_reference(id, server) when is_binary(id) do
@@ -66,41 +73,5 @@ defmodule Jidoka.Capabilities.Library do
       {_reference, _entry} -> []
     end)
     |> List.last()
-  end
-
-  defp details(kind, target, _id) when kind in [:action, :flow] do
-    contract = target.authoring_contract()
-    %{name: contract["name"], description: contract["description"]}
-  end
-
-  defp details(:agent, target, _id) do
-    definition = target.definition()
-    %{name: definition.name, description: definition.description}
-  end
-
-  defp details(:profile, target, _id),
-    do: %{name: target.name(), description: target.description()}
-
-  defp details(:skill, target, _id),
-    do: %{name: target.name, description: target.description}
-
-  defp details(_kind, target, id) when is_atom(target) do
-    %{
-      name: callback(target, :name) || display_name(id),
-      description: callback(target, :description)
-    }
-  end
-
-  defp details(_kind, _target, id), do: %{name: display_name(id), description: nil}
-
-  defp callback(module, callback) do
-    if function_exported?(module, callback, 0), do: apply(module, callback, []), else: nil
-  end
-
-  defp display_name(id) do
-    id
-    |> String.split(["/", "."])
-    |> List.last()
-    |> String.replace(["-", "_"], " ")
   end
 end

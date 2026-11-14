@@ -144,4 +144,25 @@ defmodule Jidoka.Capabilities.CodecTest do
   test "passes plain malformed definition documents to the authoring decoder" do
     assert {:error, _reason} = Capabilities.decode_agent(%{})
   end
+
+  test "rejects unknown and malformed stored capability keys" do
+    assert {:ok, document} = Capabilities.encode_agent(Greeter.definition())
+
+    unknown =
+      put_in(
+        document,
+        ["definition", "routes", Access.at(0), "handler", "target"],
+        %{"id" => "actions/not-curated", "vsn" => 1}
+      )
+
+    malformed =
+      put_in(
+        document,
+        ["definition", "routes", Access.at(0), "handler", "target"],
+        %{"id" => "actions/greet/v1", "vsn" => "1"}
+      )
+
+    assert {:error, _reason} = Capabilities.decode_agent(unknown)
+    assert {:error, _reason} = Capabilities.decode_agent(malformed)
+  end
 end

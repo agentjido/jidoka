@@ -12,6 +12,7 @@ defmodule Jidoka do
       Authentication,
       Capabilities,
       Capabilities.Catalog,
+      Capabilities.Manifest,
       Chat,
       Chat.RecoveryCoordinator,
       Inference,
@@ -129,6 +130,14 @@ defmodule Jidoka do
   @doc "Lists all capabilities known to the system."
   @spec capabilities() :: [map()]
   defdelegate capabilities(), to: Jidoka.Capabilities, as: :library
+
+  @doc "Returns one trusted capability manifest by exact or latest reference."
+  @spec capability(term()) :: {:ok, map()} | {:error, term()}
+  defdelegate capability(reference), to: Jidoka.Capabilities, as: :describe_capability
+
+  @doc "Returns current readiness for one trusted capability."
+  @spec capability_readiness(term()) :: {:ok, map()} | {:error, term()}
+  defdelegate capability_readiness(reference), to: Jidoka.Capabilities
 
   @doc "Returns the Actions that product Agent definitions can select."
   @spec actions() :: [map()]

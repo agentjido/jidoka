@@ -1,5 +1,5 @@
 defmodule Jidoka.Capabilities do
-  use Boundary, deps: [], exports: [Catalog]
+  use Boundary, deps: [], exports: [Catalog, Manifest]
 
   @moduledoc """
   The library of trusted capabilities known to Jidoka.
@@ -15,6 +15,8 @@ defmodule Jidoka.Capabilities do
 
   defdelegate library(server \\ Catalog), to: Library, as: :list
   defdelegate resolve(reference, server \\ Catalog), to: Library
+  defdelegate describe_capability(reference, server \\ Catalog), to: Library, as: :describe
+  defdelegate capability_readiness(reference, server \\ Catalog), to: Library, as: :readiness
 
   defdelegate put_agent_tool_sources(context, agent), to: AgentToolSources, as: :put
 

@@ -33,7 +33,9 @@ defmodule Jidoka.Capabilities.AgentSelection do
   end
 
   defp expand_one(reference, server, stack) do
-    with {:ok, capability} <- Library.resolve(reference, server) do
+    with {:ok, capability} <- Library.resolve(reference, server),
+         {:ok, readiness} <- Catalog.readiness({capability.id, capability.vsn}, server),
+         :ok <- available(capability, readiness) do
       key = {capability.id, capability.vsn}
 
       cond do
@@ -51,6 +53,15 @@ defmodule Jidoka.Capabilities.AgentSelection do
       end
     end
   end
+
+  defp available(_capability, %{"available" => true}), do: :ok
+
+  defp available(capability, %{"available" => false, "reasons" => reasons}) do
+    {:error, {:capability_unavailable, {capability.id, capability.vsn}, reasons}}
+  end
+
+  defp available(capability, _readiness),
+    do: {:error, {:capability_unavailable, {capability.id, capability.vsn}, []}}
 
   defp unique(capabilities) do
     capabilities

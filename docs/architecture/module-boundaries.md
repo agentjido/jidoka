@@ -55,6 +55,8 @@ A boundary always exports its root. Add another export only for one of these
 reasons:
 
 - It is a public value type.
+- `Jidoka.Capabilities.Manifest` is the public typed value for trusted Catalog
+  metadata. Executable targets stay behind the `Capabilities` API.
 - A framework requires the concrete resource module. Current examples are the
   account resources and `Jidoka.Sessions.Session`.
 - It is an infrastructure contract, such as `Jidoka.Storage.Database.Resource`
