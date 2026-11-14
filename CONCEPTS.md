@@ -107,6 +107,13 @@ One ordered, durable model-history item in a Session. A Message stores its
 portable role and payload, request correlation, terminal request status, and
 original occurrence time.
 
+### Session Request
+
+One accepted AI request saved before Jido executes it. It stores the client
+idempotency key, exact Agent Operation identity, transcript publication state,
+and result handoff state. A Chat handoff remains incomplete until its shared
+room reply is durable.
+
 ### Selected Session
 
 The portable `Jido.Session` value that Jidoka rebuilds from durable Messages
@@ -182,10 +189,11 @@ occurrence identity. Jidoka owns durable schedule rows and delivery leases. A
 state policy coordinates these authorities without transferring checkpoint
 ownership to Jidoka.
 
-Jidoka also owns durable AI Sessions, Messages, and Agent Operations. Jido owns
-the runtime Turn that executes one request. A runtime Turn is not a Jidoka
-Session record. An Agent Operation links to one exact runtime Turn but does not
-store Jido checkpoint data.
+Jidoka also owns durable AI Sessions, Session Requests, Messages, and Agent
+Operations. Jido owns the runtime Turn that executes one request. A runtime
+Turn is not a Jidoka Session record. A Session Request links transcript and
+Chat publication to one exact Agent Operation without storing Jido checkpoint
+data.
 
 Jidoka owns Inbox storage, leases, delivery attempts, and lifecycle history.
 The Inbox Delivery Coordinator claims work and submits each item through the

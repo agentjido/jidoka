@@ -31,6 +31,8 @@ defmodule Jidoka.Release.Schema do
       ~w(agent_id status current_item_id lease_expires_at last_received_at last_delivered_at inserted_at updated_at),
     "jidoka_messages" =>
       ~w(id session_id position role payload refs request_id run_id status occurred_at_ms inserted_at),
+    "jidoka_session_requests" =>
+      ~w(id session_id agent_id idempotency_key input stream input_visibility caller_context state operation_id response failure_code failure_details published_at inserted_at updated_at acknowledged_at handoff),
     "jidoka_provider_credentials" => ~w(provider encrypted_api_key inserted_at updated_at),
     "jidoka_storage_credentials" =>
       ~w(name encrypted_access_key_id encrypted_secret_access_key encrypted_session_token inserted_at updated_at),
@@ -240,6 +242,26 @@ defmodule Jidoka.Release.Schema do
         "updated_by" => ["varchar"],
         "inserted_at" => ["text"],
         "updated_at" => ["text"]
+      },
+      "jidoka_session_requests" => %{
+        "id" => ["varchar"],
+        "session_id" => ["varchar"],
+        "agent_id" => ["varchar"],
+        "idempotency_key" => ["varchar"],
+        "input" => ["text"],
+        "stream" => ["integer"],
+        "input_visibility" => ["varchar"],
+        "caller_context" => ["text"],
+        "state" => ["varchar"],
+        "operation_id" => ["varchar"],
+        "response" => ["text"],
+        "failure_code" => ["varchar"],
+        "failure_details" => ["text"],
+        "published_at" => ["text"],
+        "inserted_at" => ["text"],
+        "updated_at" => ["text"],
+        "acknowledged_at" => ["text"],
+        "handoff" => ["varchar"]
       },
       "jidoka_sessions" => %{
         "id" => ["varchar"],
@@ -463,6 +485,26 @@ defmodule Jidoka.Release.Schema do
         "inserted_at" => ["timestamp without time zone"],
         "updated_at" => ["timestamp without time zone"]
       },
+      "jidoka_session_requests" => %{
+        "id" => ["character varying"],
+        "session_id" => ["character varying"],
+        "agent_id" => ["character varying"],
+        "idempotency_key" => ["character varying"],
+        "input" => ["text"],
+        "stream" => ["boolean"],
+        "input_visibility" => ["character varying"],
+        "caller_context" => ["jsonb"],
+        "state" => ["character varying"],
+        "operation_id" => ["character varying"],
+        "response" => ["jsonb"],
+        "failure_code" => ["character varying"],
+        "failure_details" => ["jsonb"],
+        "published_at" => ["timestamp without time zone"],
+        "inserted_at" => ["timestamp without time zone"],
+        "updated_at" => ["timestamp without time zone"],
+        "acknowledged_at" => ["timestamp without time zone"],
+        "handoff" => ["character varying"]
+      },
       "jidoka_sessions" => %{
         "id" => ["character varying"],
         "agent_id" => ["character varying"],
@@ -540,6 +582,12 @@ defmodule Jidoka.Release.Schema do
     "jidoka_settings" => %{
       "schema_version" => ["1"]
     },
+    "jidoka_session_requests" => %{
+      "stream" => ["false", "0"],
+      "input_visibility" => ["visible"],
+      "state" => ["pending"],
+      "handoff" => ["session"]
+    },
     "jidoka_sessions" => %{
       "title" => ["New conversation"],
       "status" => ["open"],
@@ -579,6 +627,11 @@ defmodule Jidoka.Release.Schema do
                       {"jidoka_ingress_inboxes", "lease_expires_at"},
                       {"jidoka_ingress_inboxes", "last_received_at"},
                       {"jidoka_ingress_inboxes", "last_delivered_at"},
+                      {"jidoka_session_requests", "operation_id"},
+                      {"jidoka_session_requests", "response"},
+                      {"jidoka_session_requests", "failure_code"},
+                      {"jidoka_session_requests", "published_at"},
+                      {"jidoka_session_requests", "acknowledged_at"},
                       {"jidoka_sessions", "closed_at"},
                       {"jidoka_settings", "updated_by"},
                       {"jidoka_storage_credentials", "encrypted_session_token"},
@@ -604,6 +657,7 @@ defmodule Jidoka.Release.Schema do
     "jidoka_provider_credentials" => ["provider"],
     "jidoka_storage_credentials" => ["name"],
     "jidoka_settings" => ["id"],
+    "jidoka_session_requests" => ["id"],
     "jidoka_sessions" => ["id"],
     "jidoka_users" => ["id"]
   }
@@ -692,6 +746,18 @@ defmodule Jidoka.Release.Schema do
     "jidoka_messages_session_request_index" => %{
       table: "jidoka_messages",
       tokens: ["session_id", "request_id"]
+    },
+    "jidoka_session_requests_idempotency_index" => %{
+      table: "jidoka_session_requests",
+      tokens: ["unique", "session_id", "idempotency_key"]
+    },
+    "jidoka_session_requests_operation_index" => %{
+      table: "jidoka_session_requests",
+      tokens: ["unique", "operation_id", "where"]
+    },
+    "jidoka_session_requests_recovery_index" => %{
+      table: "jidoka_session_requests",
+      tokens: ["state", "inserted_at"]
     },
     "jidoka_settings_unique_scope_key_index" => %{
       table: "jidoka_settings",

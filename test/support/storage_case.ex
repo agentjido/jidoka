@@ -90,6 +90,7 @@ defmodule Jidoka.StorageCase do
           "jidoka_chat_messages",
           "jidoka_chat_rooms",
           "jidoka_messages",
+          "jidoka_session_requests",
           "jidoka_sessions",
           "jidoka_storage_credentials",
           "jidoka_provider_credentials",

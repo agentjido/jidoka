@@ -1,10 +1,10 @@
 defmodule Jidoka.Sessions.StoreTest do
   use Jidoka.StorageCase, async: false
 
-  alias Jidoka.Sessions.{AgentBoundary, Message, Session, Store}
+  alias Jidoka.Sessions.{AgentBoundary, Message, Session, SessionRequest, Store}
 
   test "the Session persistence resources have no public Ash actions" do
-    for resource <- [Session, Message] do
+    for resource <- [Session, Message, SessionRequest] do
       assert Ash.Resource.Info.public_actions(resource) == []
     end
   end

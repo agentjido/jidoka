@@ -7,9 +7,9 @@ defmodule Jidoka.Sessions.Store do
 
   require Ash.Query
 
-  alias Jidoka.Sessions.{AgentBoundary, Domain, Message, Session, ThreadCodec}
+  alias Jidoka.Sessions.{AgentBoundary, Domain, Message, Session, SessionRequest, ThreadCodec}
 
-  @resources [Message, Session]
+  @resources [Message, Session, SessionRequest]
   @storage Application.compile_env!(:jidoka, :storage)
   @read_lock if(@storage.target == :server, do: [lock: "FOR UPDATE"], else: [])
   @storage_error :session_storage_error
@@ -111,6 +111,173 @@ defmodule Jidoka.Sessions.Store do
 
   def append(_id, _entries, _opts), do: {:error, :invalid_session_entries}
 
+  @doc "Creates or returns one exact durable Session request."
+  @spec put_request(String.t(), String.t(), map()) :: {:ok, map()} | {:error, term()}
+  def put_request(session_id, idempotency_key, attrs)
+      when is_binary(session_id) and is_binary(idempotency_key) and is_map(attrs) do
+    transact(fn ->
+      with {:ok, session} <- read_for_update(session_id),
+           :ok <- open_session(session),
+           {:ok, request} <- read_request_by_key(session_id, idempotency_key) do
+        request
+        |> create_or_match_request(session, idempotency_key, attrs)
+        |> case do
+          {:ok, value} -> value
+          {:error, reason} -> halt(reason)
+        end
+      end
+    end)
+    |> normalize_transaction()
+  rescue
+    _exception -> {:error, @storage_error}
+  end
+
+  def put_request(_session_id, _idempotency_key, _attrs),
+    do: {:error, :invalid_session_request}
+
+  @doc "Returns one durable Session request."
+  @spec get_request(String.t()) :: {:ok, map()} | {:error, term()}
+  def get_request(id) when is_binary(id) do
+    case Ash.get(SessionRequest, id,
+           domain: Domain,
+           authorize?: false,
+           not_found_error?: false
+         ) do
+      {:ok, nil} -> {:error, :session_request_not_found}
+      {:ok, request} -> {:ok, public_request(request)}
+      {:error, _error} -> {:error, @storage_error}
+    end
+  rescue
+    _exception -> {:error, @storage_error}
+  end
+
+  def get_request(_id), do: {:error, :session_request_not_found}
+
+  @doc false
+  @spec get_request(String.t(), String.t()) :: {:ok, map()} | {:error, term()}
+  def get_request(session_id, idempotency_key)
+      when is_binary(session_id) and is_binary(idempotency_key) do
+    case read_request_by_key(session_id, idempotency_key) do
+      {:ok, nil} -> {:error, :session_request_not_found}
+      {:ok, request} -> {:ok, public_request(request)}
+      {:error, _reason} = error -> error
+    end
+  rescue
+    _exception -> {:error, @storage_error}
+  end
+
+  def get_request(_session_id, _idempotency_key),
+    do: {:error, :session_request_not_found}
+
+  @doc "Attaches one exact Agent operation to a Session request."
+  @spec attach_operation(String.t(), String.t()) :: {:ok, map()} | {:error, term()}
+  def attach_operation(request_id, operation_id)
+      when is_binary(request_id) and is_binary(operation_id) do
+    update_request(request_id, fn request ->
+      cond do
+        is_nil(request.operation_id) ->
+          update_request_record(request, %{operation_id: operation_id})
+
+        request.operation_id == operation_id ->
+          {:ok, request}
+
+        true ->
+          halt(:session_request_operation_conflict)
+      end
+    end)
+  end
+
+  def attach_operation(_request_id, _operation_id),
+    do: {:error, :session_request_not_found}
+
+  @doc "Publishes one exact Agent response into the Session transcript."
+  @spec publish_request(String.t(), map(), [map()]) :: {:ok, map()} | {:error, term()}
+  def publish_request(request_id, response, encoded_entries)
+      when is_binary(request_id) and is_map(response) and is_list(encoded_entries) do
+    with {:ok, request} <- get_request(request_id),
+         {:ok, messages} <-
+           ThreadCodec.message_delta(encoded_entries,
+             input_visibility: request.input_visibility
+           ) do
+      transact(fn -> publish_request_in_transaction(request_id, response, messages) end)
+      |> normalize_transaction()
+    end
+  rescue
+    _exception -> {:error, @storage_error}
+  end
+
+  def publish_request(_request_id, _response, _encoded_entries),
+    do: {:error, :invalid_session_response}
+
+  @doc "Marks one Session request as a terminal failure."
+  @spec fail_request(String.t(), String.t(), map()) :: {:ok, map()} | {:error, term()}
+  def fail_request(request_id, code, details)
+      when is_binary(request_id) and is_binary(code) and is_map(details) do
+    update_request(request_id, fn
+      %SessionRequest{state: :published} ->
+        halt(:session_request_already_published)
+
+      %SessionRequest{state: :failed} = request ->
+        {:ok, request}
+
+      %SessionRequest{} = request ->
+        update_request_record(request, %{
+          state: :failed,
+          failure_code: code,
+          failure_details: details
+        })
+    end)
+  end
+
+  def fail_request(_request_id, _code, _details),
+    do: {:error, :session_request_not_found}
+
+  @doc "Marks the exact retained Agent result as acknowledged."
+  @spec acknowledge_request(String.t()) :: {:ok, map()} | {:error, term()}
+  def acknowledge_request(request_id) when is_binary(request_id) do
+    update_request(request_id, fn
+      %SessionRequest{state: :pending} ->
+        halt(:session_request_not_terminal)
+
+      %SessionRequest{acknowledged_at: acknowledged_at} = request
+      when not is_nil(acknowledged_at) ->
+        {:ok, request}
+
+      %SessionRequest{} = request ->
+        update_request_record(request, %{acknowledged_at: DateTime.utc_now()})
+    end)
+  end
+
+  def acknowledge_request(_request_id), do: {:error, :session_request_not_found}
+
+  @doc "Lists a bounded recovery batch of incomplete Session requests."
+  @spec pending_requests(pos_integer()) :: {:ok, [map()]} | {:error, term()}
+  def pending_requests(limit) when is_integer(limit) and limit > 0,
+    do: incomplete_requests(:session, limit)
+
+  def pending_requests(_limit), do: {:error, :invalid_session_request_query}
+
+  @doc false
+  @spec incomplete_requests(:session | :chat, pos_integer()) ::
+          {:ok, [map()]} | {:error, term()}
+  def incomplete_requests(handoff, limit)
+      when handoff in [:session, :chat] and is_integer(limit) and limit > 0 do
+    SessionRequest
+    |> Ash.Query.filter(handoff == ^handoff and (state == :pending or is_nil(acknowledged_at)))
+    |> Ash.Query.sort([:inserted_at, :id])
+    |> Ash.Query.limit(limit)
+    |> Ash.read(domain: Domain, authorize?: false)
+    |> case do
+      {:ok, requests} -> {:ok, Enum.map(requests, &public_request/1)}
+      {:error, _error} -> {:error, @storage_error}
+    end
+  rescue
+    _exception -> {:error, @storage_error}
+  end
+
+  def incomplete_requests(_handoff, _limit),
+    do: {:error, :invalid_session_request_query}
+
   defp create_session(%AgentBoundary{} = boundary, attrs) do
     values = %{
       id: Map.get(attrs, :id, "session_#{Jido.Id.uuid7()}"),
@@ -129,6 +296,121 @@ defmodule Jidoka.Sessions.Store do
     |> case do
       {:ok, record} -> {:ok, record}
       {:error, _error} -> {:error, @storage_error}
+    end
+  end
+
+  defp create_or_match_request(nil, session, idempotency_key, attrs) do
+    values = %{
+      id: Ecto.UUID.generate(),
+      session_id: session.id,
+      agent_id: session.agent_id,
+      idempotency_key: idempotency_key,
+      input: Map.fetch!(attrs, :input),
+      stream: Map.fetch!(attrs, :stream),
+      input_visibility: Map.fetch!(attrs, :input_visibility),
+      caller_context: Map.fetch!(attrs, :caller_context),
+      handoff: Map.get(attrs, :handoff, :session),
+      state: :pending
+    }
+
+    SessionRequest
+    |> Ash.Changeset.for_create(:create, values)
+    |> Ash.create(domain: Domain, authorize?: false)
+    |> case do
+      {:ok, request} -> {:ok, public_request(request)}
+      {:error, _error} -> {:error, @storage_error}
+    end
+  end
+
+  defp create_or_match_request(%SessionRequest{} = request, _session, _key, attrs) do
+    expected =
+      attrs
+      |> Map.put_new(:handoff, :session)
+      |> Map.take([:input, :stream, :input_visibility, :caller_context, :handoff])
+
+    actual =
+      request
+      |> Map.from_struct()
+      |> Map.take([:input, :stream, :input_visibility, :caller_context, :handoff])
+
+    if actual == expected,
+      do: {:ok, public_request(request)},
+      else: {:error, {:session_request_idempotency_conflict, request.id}}
+  end
+
+  defp read_request_by_key(session_id, idempotency_key) do
+    SessionRequest
+    |> Ash.Query.filter(session_id == ^session_id and idempotency_key == ^idempotency_key)
+    |> Ash.read_one([domain: Domain, authorize?: false] ++ @read_lock)
+    |> case do
+      {:ok, request} -> {:ok, request}
+      {:error, _error} -> {:error, @storage_error}
+    end
+  end
+
+  defp publish_request_in_transaction(request_id, response, messages) do
+    with {:ok, request} <- read_request_for_update(request_id) do
+      case request.state do
+        :published ->
+          if request.response == response,
+            do: public_request(request),
+            else: halt(:session_request_publication_conflict)
+
+        :failed ->
+          halt(:session_request_failed)
+
+        :pending ->
+          case append_in_transaction(request.session_id, messages) do
+            {:error, _reason} = error ->
+              error
+
+            session when is_map(session) ->
+              with {:ok, published} <-
+                     update_request_record(request, %{
+                       state: :published,
+                       response: response,
+                       failure_code: nil,
+                       failure_details: %{},
+                       published_at: DateTime.utc_now()
+                     }) do
+                public_request(published)
+              end
+          end
+      end
+    end
+  end
+
+  defp update_request(request_id, update) do
+    transact(fn ->
+      with {:ok, request} <- read_request_for_update(request_id),
+           {:ok, updated} <- update.(request) do
+        public_request(updated)
+      end
+    end)
+    |> normalize_transaction()
+  rescue
+    _exception -> {:error, @storage_error}
+  end
+
+  defp read_request_for_update(request_id) do
+    case Ash.get(
+           SessionRequest,
+           request_id,
+           [domain: Domain, authorize?: false, not_found_error?: false] ++ @read_lock
+         ) do
+      {:ok, nil} -> halt(:session_request_not_found)
+      {:ok, request} -> {:ok, request}
+      {:error, _error} -> halt(@storage_error)
+    end
+  end
+
+  defp update_request_record(request, attrs) do
+    request
+    |> Ash.Changeset.for_update(:update, attrs)
+    |> Ash.update(domain: Domain, authorize?: false)
+    |> case do
+      {:ok, updated} -> {:ok, updated}
+      {:error, _error} -> halt(@storage_error)
     end
   end
 
@@ -369,6 +651,32 @@ defmodule Jidoka.Sessions.Store do
       inserted_at: message.inserted_at
     }
   end
+
+  defp public_request(request) do
+    %{
+      id: request.id,
+      session_id: request.session_id,
+      agent_id: request.agent_id,
+      idempotency_key: request.idempotency_key,
+      input: request.input,
+      stream: request.stream,
+      input_visibility: request.input_visibility,
+      caller_context: request.caller_context,
+      handoff: request.handoff,
+      state: request.state,
+      operation_id: request.operation_id,
+      response: request.response,
+      failure_code: request.failure_code,
+      failure_details: request.failure_details,
+      published_at: request.published_at,
+      acknowledged_at: request.acknowledged_at,
+      inserted_at: request.inserted_at,
+      updated_at: request.updated_at
+    }
+  end
+
+  defp normalize_transaction({:ok, value}), do: {:ok, value}
+  defp normalize_transaction({:error, reason}), do: {:error, reason}
 
   defp transact(fun) do
     Process.delete(@transaction_error_key)

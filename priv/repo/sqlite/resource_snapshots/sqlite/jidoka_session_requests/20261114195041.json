@@ -1,0 +1,291 @@
+{
+  "attributes": [
+    {
+      "default": "nil",
+      "size": 36,
+      "type": [
+        "varchar",
+        36
+      ],
+      "source": "id",
+      "references": null,
+      "allow_nil?": false,
+      "primary_key?": true,
+      "generated?": false
+    },
+    {
+      "default": "nil",
+      "size": 255,
+      "type": [
+        "varchar",
+        255
+      ],
+      "source": "session_id",
+      "references": {
+        "name": "jidoka_session_requests_session_id_fkey",
+        "table": "jidoka_sessions",
+        "primary_key?": true,
+        "destination_attribute": "id",
+        "multitenancy": {
+          "global": null,
+          "attribute": null,
+          "strategy": null
+        },
+        "on_delete": "delete",
+        "on_update": null,
+        "deferrable": false,
+        "match_tenant?": false,
+        "destination_attribute_default": null,
+        "destination_attribute_generated": null
+      },
+      "allow_nil?": false,
+      "primary_key?": false,
+      "generated?": false
+    },
+    {
+      "default": "nil",
+      "size": 64,
+      "type": [
+        "varchar",
+        64
+      ],
+      "source": "agent_id",
+      "references": null,
+      "allow_nil?": false,
+      "primary_key?": false,
+      "generated?": false
+    },
+    {
+      "default": "nil",
+      "size": 255,
+      "type": [
+        "varchar",
+        255
+      ],
+      "source": "idempotency_key",
+      "references": null,
+      "allow_nil?": false,
+      "primary_key?": false,
+      "generated?": false
+    },
+    {
+      "default": "nil",
+      "size": null,
+      "type": "text",
+      "source": "input",
+      "references": null,
+      "allow_nil?": false,
+      "primary_key?": false,
+      "generated?": false
+    },
+    {
+      "default": "false",
+      "size": null,
+      "type": "boolean",
+      "source": "stream",
+      "references": null,
+      "allow_nil?": false,
+      "primary_key?": false,
+      "generated?": false
+    },
+    {
+      "default": "\"visible\"",
+      "size": 255,
+      "type": [
+        "varchar",
+        255
+      ],
+      "source": "input_visibility",
+      "references": null,
+      "allow_nil?": false,
+      "primary_key?": false,
+      "generated?": false
+    },
+    {
+      "default": "%{}",
+      "size": null,
+      "type": "map",
+      "source": "caller_context",
+      "references": null,
+      "allow_nil?": false,
+      "primary_key?": false,
+      "generated?": false
+    },
+    {
+      "default": "\"session\"",
+      "size": 255,
+      "type": [
+        "varchar",
+        255
+      ],
+      "source": "handoff",
+      "references": null,
+      "allow_nil?": false,
+      "primary_key?": false,
+      "generated?": false
+    },
+    {
+      "default": "\"pending\"",
+      "size": 255,
+      "type": [
+        "varchar",
+        255
+      ],
+      "source": "state",
+      "references": null,
+      "allow_nil?": false,
+      "primary_key?": false,
+      "generated?": false
+    },
+    {
+      "default": "nil",
+      "size": 36,
+      "type": [
+        "varchar",
+        36
+      ],
+      "source": "operation_id",
+      "references": null,
+      "allow_nil?": true,
+      "primary_key?": false,
+      "generated?": false
+    },
+    {
+      "default": "nil",
+      "size": null,
+      "type": "map",
+      "source": "response",
+      "references": null,
+      "allow_nil?": true,
+      "primary_key?": false,
+      "generated?": false
+    },
+    {
+      "default": "nil",
+      "size": 255,
+      "type": [
+        "varchar",
+        255
+      ],
+      "source": "failure_code",
+      "references": null,
+      "allow_nil?": true,
+      "primary_key?": false,
+      "generated?": false
+    },
+    {
+      "default": "%{}",
+      "size": null,
+      "type": "map",
+      "source": "failure_details",
+      "references": null,
+      "allow_nil?": false,
+      "primary_key?": false,
+      "generated?": false
+    },
+    {
+      "default": "nil",
+      "size": null,
+      "type": "utc_datetime_usec",
+      "source": "published_at",
+      "references": null,
+      "allow_nil?": true,
+      "primary_key?": false,
+      "generated?": false
+    },
+    {
+      "default": "nil",
+      "size": null,
+      "type": "utc_datetime_usec",
+      "source": "acknowledged_at",
+      "references": null,
+      "allow_nil?": true,
+      "primary_key?": false,
+      "generated?": false
+    },
+    {
+      "default": "nil",
+      "size": null,
+      "type": "utc_datetime_usec",
+      "source": "inserted_at",
+      "references": null,
+      "allow_nil?": false,
+      "primary_key?": false,
+      "generated?": false
+    },
+    {
+      "default": "nil",
+      "size": null,
+      "type": "utc_datetime_usec",
+      "source": "updated_at",
+      "references": null,
+      "allow_nil?": false,
+      "primary_key?": false,
+      "generated?": false
+    }
+  ],
+  "table": "jidoka_session_requests",
+  "hash": "E71650316843C9B5449636C5A7566FB8574B46E0874E9C7EFA9B13027FCFF72C",
+  "repo": "Elixir.Jidoka.Repo.Sqlite",
+  "strict?": false,
+  "custom_indexes": [
+    {
+      "message": null,
+      "name": "jidoka_session_requests_idempotency_index",
+      "table": null,
+      "include": null,
+      "fields": [
+        "session_id",
+        "idempotency_key"
+      ],
+      "where": null,
+      "unique": true,
+      "using": null
+    },
+    {
+      "message": null,
+      "name": "jidoka_session_requests_operation_index",
+      "table": null,
+      "include": null,
+      "fields": [
+        "operation_id"
+      ],
+      "where": "operation_id IS NOT NULL",
+      "unique": true,
+      "using": null
+    },
+    {
+      "message": null,
+      "name": "jidoka_session_requests_recovery_index",
+      "table": null,
+      "include": null,
+      "fields": [
+        "state",
+        "inserted_at"
+      ],
+      "where": null,
+      "unique": false,
+      "using": null
+    }
+  ],
+  "identities": [
+    {
+      "name": "idempotency",
+      "keys": [
+        "session_id",
+        "idempotency_key"
+      ],
+      "base_filter": null,
+      "nils_distinct?": true,
+      "index_name": "jidoka_session_requests_idempotency_index"
+    }
+  ],
+  "custom_statements": [],
+  "multitenancy": {
+    "global": null,
+    "attribute": null,
+    "strategy": null
+  },
+  "base_filter": null,
+  "has_create_action": true
+}

@@ -112,6 +112,18 @@ config :jidoka, Jidoka.Ingress.DeliveryCoordinator,
   operation_poll_interval: 25,
   retry_delay_ms: 1_000
 
+config :jidoka, Jidoka.Sessions.RecoveryCoordinator,
+  enabled: true,
+  poll_interval: 1_000,
+  batch_size: 25,
+  timeout: 60_000
+
+config :jidoka, Jidoka.Chat.RecoveryCoordinator,
+  enabled: true,
+  poll_interval: 1_000,
+  batch_size: 25,
+  timeout: 60_000
+
 config :jidoka, Jidoka.Capabilities.Actions,
   test_timeout_ms: 5_000,
   test_max_concurrency: 4

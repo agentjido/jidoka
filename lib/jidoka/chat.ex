@@ -1,6 +1,7 @@
 defmodule Jidoka.Chat do
   use Boundary,
-    deps: [Jidoka.{Agents, Jido, Repo, Runtime, Sessions, Storage}]
+    deps: [Jidoka.{Agents, Jido, Repo, Runtime, Sessions, Storage}],
+    exports: [RecoveryCoordinator]
 
   @moduledoc """
   Owns Jidoka rooms while delegating room behavior and message values to Jido Chat.
@@ -21,8 +22,8 @@ defmodule Jidoka.Chat do
   @session_transaction_resources [AgentBinding, Jidoka.Sessions.Session]
   @transaction_error_key {__MODULE__, :transaction_error}
   @allowed_create_keys [:id, :metadata, :title]
-  @allowed_post_options [:jido, :mentions, :timeout]
-  @allowed_prompt_options [:jido, :reply_metadata, :timeout]
+  @allowed_post_options [:idempotency_key, :jido, :mentions, :timeout]
+  @allowed_prompt_options [:idempotency_key, :jido, :reply_metadata, :timeout]
 
   @doc "Creates one room and its Agent bindings."
   def create_room(owner, agent_ids, attrs \\ %{}, opts \\ [])
@@ -99,10 +100,13 @@ defmodule Jidoka.Chat do
   defp post_selected_message(owner_id, room, bindings, value, opts) do
     with {:ok, post} <- post(value),
          post = origin_post(post, Actor.new(%{id: owner_id, kind: :human})),
+         post = request_post(post, opts),
+         {:ok, post_id} <- post_id(room.id, opts),
          {:ok, mentions} <- mention_refs(bindings, Keyword.get(opts, :mentions, [])),
          members = [@human_member | Enum.map(bindings, &participant_ref!/1)],
          :ok <- ensure_room_started(room.id, members, runtime(opts)),
-         {:ok, message} <- post_to_room(room.id, @human_member, post, mentions, runtime(opts)),
+         {:ok, message} <-
+           post_to_room(room.id, @human_member, post, mentions, runtime(opts), post_id),
          {:ok, replies} <- run_agents(room, bindings, message, mentions, opts) do
       {:ok, %{message: message, replies: replies}}
     end
@@ -190,11 +194,19 @@ defmodule Jidoka.Chat do
     end)
   end
 
-  defp post_to_room(room_id, actor, post, mentions, jido) do
+  defp post_to_room(room_id, actor, post, mentions, jido, signal_id) do
+    case Storage.get_message(@storage_resource, signal_id) do
+      {:ok, nil} -> commit_post_to_room(room_id, actor, post, mentions, jido, signal_id)
+      {:ok, message} -> compatible_room_message(message, room_id, post)
+      {:error, _reason} = error -> error
+    end
+  end
+
+  defp commit_post_to_room(room_id, actor, post, mentions, jido, signal_id) do
     with signal <-
            Post.new!(
              %{"post" => Jido.Chat.Post.to_map(post), "mentions" => mentions},
-             id: Jido.Id.uuid7()
+             id: signal_id
            ),
          {:ok, %{reply: %Jido.Signal{} = reply}} <-
            Runtime.call_chat_room(room_id, signal, jido: jido, context: %{actor: actor}),
@@ -211,6 +223,14 @@ defmodule Jidoka.Chat do
       {:error, _reason} = error -> error
       _other -> {:error, :invalid_room_message}
     end
+  end
+
+  defp compatible_room_message(message, room_id, post) do
+    if message.room_id == room_id and message.thread_id == post.thread_id and
+         message.reply_to_id == post.reply_to_id and message.content == post.content and
+         message.metadata == post.metadata,
+       do: {:ok, message},
+       else: {:error, :room_message_conflict}
   end
 
   defp run_agents(room, bindings, message, mentions, opts) do
@@ -237,14 +257,30 @@ defmodule Jidoka.Chat do
 
   defp run_agent(room, binding, prompt, reply_to_id, opts) do
     with {:ok, binding} <- ensure_session(room, binding),
-         {:ok, actor} <- agent_actor(binding),
-         {:ok, response} <-
+         {:ok, request_key} <- request_key(room.id, binding.id, reply_to_id, opts),
+         {:ok, actor} <- agent_actor(binding) do
+      run_agent_request(room, binding, actor, prompt, reply_to_id, request_key, opts)
+    end
+  end
+
+  defp run_agent_request(room, binding, actor, prompt, reply_to_id, request_key, opts) do
+    handoff_opts = Keyword.take(opts, [:jido, :timeout])
+
+    with {:ok, response} <-
            Jidoka.Sessions.send_message(
              binding.session_id,
              prompt,
+             handoff: :chat,
+             idempotency_key: request_key,
              timeout: Keyword.get(opts, :timeout, 180_000),
              input_visibility: input_visibility(reply_to_id),
-             context: session_context(room.id, binding.id, reply_to_id)
+             context:
+               session_context(
+                 room.id,
+                 binding.id,
+                 reply_to_id,
+                 Keyword.get(opts, :reply_metadata, %{})
+               )
            ),
          {:ok, text} <- assistant_text(response),
          reply =
@@ -253,8 +289,85 @@ defmodule Jidoka.Chat do
              metadata: reply_metadata(binding, actor, opts)
            ),
          {:ok, response} <-
-           post_to_room(room.id, participant_ref!(binding), reply, [], runtime(opts)) do
+           post_to_room(
+             room.id,
+             participant_ref!(binding),
+             reply,
+             [],
+             runtime(opts),
+             reply_id(binding.session_id, request_key)
+           ),
+         :ok <-
+           Jidoka.Sessions.acknowledge_handoff(
+             binding.session_id,
+             request_key,
+             handoff_opts
+           ) do
       {:ok, response}
+    else
+      {:error, :assistant_message_not_found} = error ->
+        with :ok <-
+               Jidoka.Sessions.acknowledge_handoff(
+                 binding.session_id,
+                 request_key,
+                 handoff_opts
+               ),
+             do: error
+
+      {:error, _reason} = error ->
+        error
+    end
+  end
+
+  @doc false
+  @spec recover_request(map(), keyword()) :: {:ok, Jido.Chat.Message.t()} | {:error, term()}
+  def recover_request(request, opts \\ [])
+
+  def recover_request(request, opts) when is_map(request) and is_list(opts) do
+    with {:ok, context} <- recovery_context(request),
+         {:ok, room} <- recovery_room(context.room_id),
+         :ok <- open_room(room),
+         {:ok, binding} <- Store.get_binding_for_update(context.binding_id),
+         true <- binding.session_id == request.session_id,
+         {:ok, bindings} <- Store.list_bindings(room.id),
+         members = [@human_member | Enum.map(bindings, &participant_ref!/1)],
+         :ok <- ensure_room_started(room.id, members, runtime(opts)),
+         {:ok, response} <- Jidoka.Sessions.recover_request(request.id, opts),
+         {:ok, actor} <- agent_actor(binding) do
+      publish_recovered_response(request, context, room, binding, actor, response, opts)
+    else
+      false -> {:error, :session_agent_binding_changed}
+      {:error, _reason} = error -> error
+      _other -> {:error, :invalid_chat_recovery_request}
+    end
+  end
+
+  def recover_request(_request, _opts), do: {:error, :invalid_chat_recovery_request}
+
+  defp publish_recovered_response(request, context, room, binding, actor, response, opts) do
+    with {:ok, text} <- assistant_text(response),
+         reply =
+           Jido.Chat.Post.text(text,
+             reply_to_id: context.reply_to_id,
+             metadata: recovery_reply_metadata(binding, actor, context.reply_metadata)
+           ),
+         {:ok, message} <-
+           post_to_room(
+             room.id,
+             participant_ref!(binding),
+             reply,
+             [],
+             runtime(opts),
+             reply_id(request.session_id, request.idempotency_key)
+           ),
+         :ok <- Jidoka.Sessions.acknowledge_handoff(request.id, opts) do
+      {:ok, message}
+    else
+      {:error, :assistant_message_not_found} = error ->
+        with :ok <- Jidoka.Sessions.acknowledge_handoff(request.id, opts), do: error
+
+      {:error, _reason} = error ->
+        error
     end
   end
 
@@ -316,11 +429,27 @@ defmodule Jidoka.Chat do
     %{post | metadata: metadata}
   end
 
-  defp session_context(room_id, binding_id, room_message_id) do
+  defp request_post(post, opts) do
+    case Keyword.get(opts, :idempotency_key) do
+      nil ->
+        post
+
+      key ->
+        request = %{
+          "idempotency_key" => key,
+          "mentions" => opts |> Keyword.get(:mentions, []) |> Enum.sort()
+        }
+
+        %{post | metadata: Map.put(post.metadata, "jidoka_chat_request", request)}
+    end
+  end
+
+  defp session_context(room_id, binding_id, room_message_id, reply_metadata) do
     %{
       jidoka_chat_binding_id: binding_id,
       jidoka_chat_room_id: room_id,
-      jidoka_chat_room_message_id: room_message_id
+      jidoka_chat_room_message_id: room_message_id,
+      jidoka_chat_reply_metadata: reply_metadata
     }
   end
 
@@ -338,6 +467,10 @@ defmodule Jidoka.Chat do
   end
 
   defp reply_metadata(binding, actor, opts) do
+    recovery_reply_metadata(binding, actor, Keyword.get(opts, :reply_metadata, %{}))
+  end
+
+  defp recovery_reply_metadata(binding, actor, custom_metadata) do
     Map.merge(
       %{
         "jidoka" => %{
@@ -346,7 +479,7 @@ defmodule Jidoka.Chat do
           "session_id" => binding.session_id
         }
       },
-      Keyword.get(opts, :reply_metadata, %{})
+      custom_metadata
     )
     |> Map.put("jido_chat_origin", %{"actor" => Actor.to_map(actor)})
   end
@@ -501,9 +634,72 @@ defmodule Jidoka.Chat do
   end
 
   defp options(opts, allowed) do
-    if is_list(opts) and Keyword.keyword?(opts) and Keyword.keys(opts) -- allowed == [],
-      do: :ok,
-      else: {:error, :invalid_chat_options}
+    if is_list(opts) and Keyword.keyword?(opts) and Keyword.keys(opts) -- allowed == [] and
+         valid_idempotency_key?(Keyword.get(opts, :idempotency_key)),
+       do: :ok,
+       else: {:error, :invalid_chat_options}
+  end
+
+  defp valid_idempotency_key?(nil), do: true
+
+  defp valid_idempotency_key?(key),
+    do: is_binary(key) and byte_size(key) in 1..160
+
+  defp post_id(room_id, opts) do
+    case Keyword.get(opts, :idempotency_key) do
+      nil -> {:ok, Jido.Id.uuid7()}
+      key -> {:ok, deterministic_id("chat-post:#{room_id}:#{key}")}
+    end
+  end
+
+  defp request_key(room_id, binding_id, reply_to_id, opts) do
+    client_key = Keyword.get(opts, :idempotency_key)
+
+    key =
+      case {reply_to_id, client_key} do
+        {reply_to_id, _key} when is_binary(reply_to_id) ->
+          "chat-message:#{reply_to_id}:#{binding_id}"
+
+        {nil, key} when is_binary(key) ->
+          "chat-prompt:#{room_id}:#{binding_id}:#{key}"
+
+        {nil, nil} ->
+          "chat-prompt:#{room_id}:#{binding_id}:#{Jido.Id.uuid7()}"
+      end
+
+    if byte_size(key) <= 255,
+      do: {:ok, key},
+      else: {:ok, "chat:" <> deterministic_id(key)}
+  end
+
+  defp reply_id(session_id, request_key),
+    do: deterministic_id("chat-reply:#{session_id}:#{request_key}")
+
+  defp deterministic_id(value), do: :sha256 |> :crypto.hash(value) |> Jido.Id.uuid8()
+
+  defp recovery_context(request) do
+    context = request.caller_context
+
+    values = %{
+      binding_id: Map.get(context, "jidoka_chat_binding_id"),
+      room_id: Map.get(context, "jidoka_chat_room_id"),
+      reply_to_id: Map.get(context, "jidoka_chat_room_message_id"),
+      reply_metadata: Map.get(context, "jidoka_chat_reply_metadata", %{})
+    }
+
+    if is_binary(values.binding_id) and is_binary(values.room_id) and
+         (is_nil(values.reply_to_id) or is_binary(values.reply_to_id)) and
+         is_map(values.reply_metadata),
+       do: {:ok, values},
+       else: {:error, :invalid_chat_recovery_request}
+  end
+
+  defp recovery_room(room_id) do
+    case Storage.get_room(@storage_resource, room_id) do
+      {:ok, nil} -> {:error, :room_not_found}
+      {:ok, room} -> {:ok, room}
+      {:error, _reason} = error -> error
+    end
   end
 
   defp runtime(opts), do: Keyword.get(opts, :jido, Jidoka.Chat.Runtime.jido())

@@ -37,6 +37,10 @@ defmodule Jidoka.Application do
       Jidoka.Agents.ScheduleCoordinator,
       {Task.Supervisor, name: Jidoka.Ingress.DeliveryTaskSupervisor},
       Jidoka.Ingress.DeliveryCoordinator,
+      {Task.Supervisor, name: Jidoka.Sessions.RecoveryTaskSupervisor},
+      Jidoka.Sessions.RecoveryCoordinator,
+      {Task.Supervisor, name: Jidoka.Chat.RecoveryTaskSupervisor},
+      Jidoka.Chat.RecoveryCoordinator,
       JidokaOps.MCP.Supervisor,
       {Jidoka.Startup, startup_options()},
       JidokaWeb.Endpoint

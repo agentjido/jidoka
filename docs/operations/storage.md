@@ -112,6 +112,7 @@ has these durable tables:
 - `jidoka_agent_operations`
 - `jidoka_agent_schedules`
 - `jidoka_sessions`
+- `jidoka_session_requests`
 - `jidoka_messages`
 - `jidoka_ingress_inboxes`
 - `jidoka_ingress_items`

@@ -91,6 +91,21 @@ defmodule Jidoka.Chat.Storage do
 
   def append_message(_resource, _message), do: {:error, :invalid_message}
 
+  @doc false
+  @spec get_message(term(), String.t()) ::
+          {:ok, Jido.Chat.Message.t() | nil} | {:error, term()}
+  def get_message(_resource, id) when is_binary(id) and id != "" do
+    case Ash.get(RoomMessage, id, domain: @domain, authorize?: false, not_found_error?: false) do
+      {:ok, nil} -> {:ok, nil}
+      {:ok, record} -> {:ok, Jido.Chat.Message.from_map(record.payload)}
+      {:error, _error} -> {:error, :chat_storage_error}
+    end
+  rescue
+    _exception -> {:error, :chat_storage_error}
+  end
+
+  def get_message(_resource, _id), do: {:error, :invalid_message_id}
+
   @impl Jido.Chat.Runtime.Storage.History
   def list_messages(_resource, room_id, opts \\ [])
 
