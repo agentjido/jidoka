@@ -111,6 +111,7 @@ has these durable tables:
 - `jidoka_agent_events`
 - `jidoka_agent_operations`
 - `jidoka_background_runs`
+- `jidoka_run_approvals`
 - `jidoka_agent_schedules`
 - `jidoka_sessions`
 - `jidoka_session_requests`
@@ -142,6 +143,9 @@ The data has three authorities:
 - Background Run data stores product identity, workflow kind, product state,
   the opaque Jido run ID, and one published product outcome. Jido stores the
   Flow continuation and execution result in `jido_persistence_records`.
+- Approval data stores one named human request and one final decision for a
+  Background Run. Jidoka saves the decision before it signals the Jido run.
+  Jido owns the durable wait checkpoint and resumes the Flow exactly once.
 - Session data stores one Agent identity, the Agent stream version at Session
   creation, the owning Agent definition version, the open or closed boundary,
   and ordered Messages.

@@ -8,7 +8,7 @@ defmodule Jidoka.Runs.Store do
 
   require Ash.Query
 
-  alias Jidoka.Runs.{BackgroundRun, Domain, Run}
+  alias Jidoka.Runs.{Approval, ApprovalRequest, BackgroundRun, Domain, Run}
 
   @storage_error :background_run_storage_error
   @terminal_states [:completed, :failed, :uncertain]
@@ -36,8 +36,8 @@ defmodule Jidoka.Runs.Store do
           {:ok, Run.t()} | {:error, term()}
   def put(agent_id, workflow_kind, input, idempotency_key)
       when is_binary(agent_id) and is_map(input) and is_binary(idempotency_key) do
-    with :ok <- validate(agent_id, workflow_kind, input, idempotency_key),
-         {:ok, input} <- canonical_map(input),
+    with {:ok, input} <- canonical_map(input),
+         :ok <- validate(agent_id, workflow_kind, input, idempotency_key),
          {:ok, existing} <- read_by_key(agent_id, idempotency_key) do
       case existing do
         nil -> create(agent_id, workflow_kind, input, idempotency_key)
@@ -83,6 +83,84 @@ defmodule Jidoka.Runs.Store do
   end
 
   def find(_agent_id, _idempotency_key), do: {:error, :background_run_not_found}
+
+  @doc "Creates or returns the exact approval request for one product run."
+  @spec put_approval_request(Run.t()) :: {:ok, Approval.t()} | {:error, term()}
+  def put_approval_request(%Run{workflow_kind: :agent_approval, input: input} = run) do
+    attrs = %{
+      prompt: Map.fetch!(input, "prompt"),
+      details: Map.get(input, "details", %{})
+    }
+
+    case get_approval_record(run.id) do
+      {:ok, nil} -> create_approval(run.id, attrs)
+      {:ok, approval} -> exact_approval(approval, attrs)
+      {:error, _reason} = error -> error
+    end
+  rescue
+    _exception -> {:error, @storage_error}
+  end
+
+  def put_approval_request(_run), do: {:error, :background_run_approval_not_supported}
+
+  @doc "Returns one saved approval request and decision."
+  @spec get_approval(String.t()) :: {:ok, Approval.t()} | {:error, term()}
+  def get_approval(run_id) when is_binary(run_id) do
+    case get_approval_record(run_id) do
+      {:ok, nil} -> {:error, :background_run_approval_not_found}
+      {:ok, approval} -> {:ok, Approval.from_record(approval)}
+      {:error, _reason} = error -> error
+    end
+  rescue
+    _exception -> {:error, @storage_error}
+  end
+
+  def get_approval(_run_id), do: {:error, :background_run_approval_not_found}
+
+  @doc "Saves one idempotent human decision before Jido receives its Signal."
+  @spec decide_approval(String.t(), Approval.decision(), String.t(), map()) ::
+          {:ok, Approval.t()} | {:error, term()}
+  def decide_approval(run_id, decision, decision_key, decision_data)
+      when is_binary(run_id) and decision in [:approved, :denied] and
+             is_binary(decision_key) and is_map(decision_data) do
+    with :ok <- valid_decision_key(decision_key),
+         false <- is_struct(decision_data),
+         {:ok, decision_data} <- canonical_map(decision_data),
+         {:ok, approval} <- required_approval_record(run_id) do
+      decide_approval_record(approval, decision, decision_key, decision_data)
+    else
+      true -> {:error, :invalid_background_run_decision}
+      {:error, _reason} = error -> error
+    end
+  rescue
+    _exception -> {:error, @storage_error}
+  end
+
+  def decide_approval(_run_id, _decision, _decision_key, _decision_data),
+    do: {:error, :invalid_background_run_decision}
+
+  @doc "Marks that Jido accepted the saved decision Signal."
+  @spec approval_signalled(String.t()) :: {:ok, Approval.t()} | {:error, term()}
+  def approval_signalled(run_id) when is_binary(run_id) do
+    with {:ok, approval} <- required_approval_record(run_id) do
+      case approval do
+        %ApprovalRequest{state: :pending} ->
+          {:error, :background_run_approval_not_decided}
+
+        %ApprovalRequest{signalled_at: %DateTime{}} ->
+          {:ok, Approval.from_record(approval)}
+
+        %ApprovalRequest{} ->
+          approval
+          |> update_approval_record(%{signalled_at: DateTime.utc_now()})
+          |> approval_result()
+      end
+    end
+  rescue
+    _exception -> {:error, @storage_error}
+  end
+
+  def approval_signalled(_run_id), do: {:error, :background_run_approval_not_found}
 
   @doc "Records the latest nonterminal Jido execution state."
   @spec observe(String.t(), :running | :waiting, non_neg_integer() | nil) ::
@@ -170,7 +248,16 @@ defmodule Jidoka.Runs.Store do
 
   def incomplete(_limit), do: {:error, :invalid_background_run_query}
 
-  defp validate(agent_id, :agent_readiness, input, idempotency_key) do
+  defp validate(agent_id, workflow_kind, input, idempotency_key)
+       when workflow_kind in [:agent_readiness, :agent_approval] do
+    with :ok <- validate_common(agent_id, input, idempotency_key),
+         do: validate_workflow_input(workflow_kind, input)
+  end
+
+  defp validate(_agent_id, _workflow_kind, _input, _idempotency_key),
+    do: {:error, :unsupported_background_workflow}
+
+  defp validate_common(agent_id, input, idempotency_key) do
     cond do
       not Regex.match?(~r/^[a-z][a-z0-9_-]*$/, agent_id) ->
         {:error, :invalid_background_run}
@@ -185,15 +272,21 @@ defmodule Jidoka.Runs.Store do
         {:error, :invalid_background_run}
 
       true ->
-        case canonical_map(input) do
-          {:ok, _input} -> :ok
-          {:error, _reason} -> {:error, :invalid_background_run}
-        end
+        :ok
     end
   end
 
-  defp validate(_agent_id, _workflow_kind, _input, _idempotency_key),
-    do: {:error, :unsupported_background_workflow}
+  defp validate_workflow_input(:agent_readiness, _input), do: :ok
+
+  defp validate_workflow_input(:agent_approval, input) do
+    prompt = Map.get(input, "prompt")
+    details = Map.get(input, "details", %{})
+
+    if is_binary(prompt) and String.trim(prompt) != "" and byte_size(prompt) <= 2_000 and
+         is_map(details) and not is_struct(details),
+       do: :ok,
+       else: {:error, :invalid_background_run_approval}
+  end
 
   defp canonical_map(value) do
     with {:ok, json} <- Jason.encode(value),
@@ -229,6 +322,98 @@ defmodule Jidoka.Runs.Store do
       do: {:ok, Run.from_record(run)},
       else: {:error, {:background_run_idempotency_conflict, run.id}}
   end
+
+  defp create_approval(run_id, attrs) do
+    ApprovalRequest
+    |> Ash.Changeset.for_create(:create, Map.merge(attrs, %{run_id: run_id, state: :pending}))
+    |> Ash.create(domain: Domain, authorize?: false)
+    |> approval_result()
+  end
+
+  defp exact_approval(%ApprovalRequest{} = approval, attrs) do
+    if approval.prompt == attrs.prompt and approval.details == attrs.details,
+      do: {:ok, Approval.from_record(approval)},
+      else: {:error, {:background_run_approval_conflict, approval.run_id}}
+  end
+
+  defp decide_approval_record(
+         %ApprovalRequest{state: :decided} = approval,
+         decision,
+         decision_key,
+         decision_data
+       ) do
+    if approval.decision == decision and approval.decision_key == decision_key and
+         approval.decision_data == decision_data,
+       do: {:ok, Approval.from_record(approval)},
+       else: {:error, {:background_run_decision_conflict, approval.run_id}}
+  end
+
+  defp decide_approval_record(
+         %ApprovalRequest{state: :pending} = approval,
+         decision,
+         decision_key,
+         decision_data
+       ) do
+    with {:ok, owner} <- read_approval_by_decision_key(decision_key),
+         :ok <- available_decision_key(owner, approval.run_id) do
+      approval
+      |> update_approval_record(%{
+        state: :decided,
+        decision_key: decision_key,
+        decision: decision,
+        decision_data: decision_data,
+        decided_at: DateTime.utc_now()
+      })
+      |> approval_result()
+    end
+  end
+
+  defp valid_decision_key(key) when byte_size(key) in 1..255, do: :ok
+  defp valid_decision_key(_key), do: {:error, :invalid_background_run_decision}
+
+  defp available_decision_key(nil, _run_id), do: :ok
+  defp available_decision_key(%ApprovalRequest{run_id: run_id}, run_id), do: :ok
+
+  defp available_decision_key(%ApprovalRequest{}, _run_id),
+    do: {:error, :background_run_decision_key_conflict}
+
+  defp read_approval_by_decision_key(decision_key) do
+    ApprovalRequest
+    |> Ash.Query.filter(decision_key == ^decision_key)
+    |> Ash.read_one(domain: Domain, authorize?: false)
+    |> case do
+      {:ok, approval} -> {:ok, approval}
+      {:error, _error} -> {:error, @storage_error}
+    end
+  end
+
+  defp get_approval_record(run_id) do
+    case Ash.get(ApprovalRequest, run_id,
+           domain: Domain,
+           authorize?: false,
+           not_found_error?: false
+         ) do
+      {:ok, approval} -> {:ok, approval}
+      {:error, _error} -> {:error, @storage_error}
+    end
+  end
+
+  defp required_approval_record(run_id) do
+    case get_approval_record(run_id) do
+      {:ok, nil} -> {:error, :background_run_approval_not_found}
+      {:ok, approval} -> {:ok, approval}
+      {:error, _reason} = error -> error
+    end
+  end
+
+  defp update_approval_record(approval, attrs) do
+    approval
+    |> Ash.Changeset.for_update(:update, attrs)
+    |> Ash.update(domain: Domain, authorize?: false)
+  end
+
+  defp approval_result({:ok, approval}), do: {:ok, Approval.from_record(approval)}
+  defp approval_result({:error, _error}), do: {:error, @storage_error}
 
   defp read_by_key(agent_id, idempotency_key) do
     BackgroundRun

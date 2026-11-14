@@ -38,7 +38,7 @@ defmodule Jidoka.Runs.Run do
   defstruct @fields
 
   @type state :: :pending | :running | :waiting | :completed | :failed | :uncertain
-  @type workflow_kind :: :agent_readiness
+  @type workflow_kind :: :agent_readiness | :agent_approval
 
   @type t :: %__MODULE__{
           id: String.t(),

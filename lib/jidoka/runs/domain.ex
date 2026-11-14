@@ -5,5 +5,6 @@ defmodule Jidoka.Runs.Domain do
 
   resources do
     resource Jidoka.Runs.BackgroundRun
+    resource Jidoka.Runs.ApprovalRequest
   end
 end

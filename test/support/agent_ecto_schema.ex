@@ -143,6 +143,19 @@ defmodule JidokaTest.AgentEctoSchema do
         {"updated_at", "timestamp without time zone", nil, false, :utc_now},
         {"encrypted_api_key", "bytea", nil, false, nil}
       ],
+      "jidoka_run_approvals" => [
+        {"run_id", "character varying", 36, false, nil},
+        {"prompt", "text", nil, false, nil},
+        {"details", "jsonb", nil, false, nil},
+        {"state", "character varying", 255, false, "'pending'::character varying"},
+        {"decision_key", "character varying", 255, true, nil},
+        {"decision", "character varying", 255, true, nil},
+        {"decision_data", "jsonb", nil, true, nil},
+        {"decided_at", "timestamp without time zone", nil, true, nil},
+        {"signalled_at", "timestamp without time zone", nil, true, nil},
+        {"inserted_at", "timestamp without time zone", nil, false, nil},
+        {"updated_at", "timestamp without time zone", nil, false, nil}
+      ],
       "jidoka_storage_credentials" => [
         {"name", "character varying", 255, false, nil},
         {"encrypted_access_key_id", "bytea", nil, false, nil},
@@ -226,6 +239,9 @@ defmodule JidokaTest.AgentEctoSchema do
       "jidoka_messages_session_position_index" => ["session_id", "position"],
       "jidoka_messages_session_request_index" => ["session_id", "request_id"],
       "jidoka_provider_credentials_pkey" => ["provider"],
+      "jidoka_run_approvals_decision_key_index" => ["decision_key"],
+      "jidoka_run_approvals_pkey" => ["run_id"],
+      "jidoka_run_approvals_state_index" => ["state", "inserted_at"],
       "jidoka_storage_credentials_pkey" => ["name"],
       "jidoka_settings_pkey" => ["id"],
       "jidoka_settings_unique_scope_key_index" => ["scope_type", "scope_id", "key"],
@@ -350,6 +366,19 @@ defmodule JidokaTest.AgentEctoSchema do
         {"updated_at", "TEXT", true, nil, false},
         {"inserted_at", "TEXT", true, nil, false},
         {"provider", "VARCHAR", true, nil, true}
+      ],
+      "jidoka_run_approvals" => [
+        {"run_id", "VARCHAR", true, nil, true},
+        {"prompt", "TEXT", true, nil, false},
+        {"details", "TEXT", true, nil, false},
+        {"state", "VARCHAR", true, "'pending'", false},
+        {"decision_key", "VARCHAR", false, nil, false},
+        {"decision", "VARCHAR", false, nil, false},
+        {"decision_data", "TEXT", false, nil, false},
+        {"decided_at", "TEXT", false, nil, false},
+        {"signalled_at", "TEXT", false, nil, false},
+        {"inserted_at", "TEXT", true, nil, false},
+        {"updated_at", "TEXT", true, nil, false}
       ],
       "jidoka_storage_credentials" => [
         {"name", "VARCHAR", true, nil, true},

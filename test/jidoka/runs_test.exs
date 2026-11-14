@@ -172,6 +172,145 @@ defmodule Jidoka.RunsTest do
     refute :result in attributes
   end
 
+  test "a saved human decision resumes one named wait after restart" do
+    agent_id = "approval-agent"
+    create_agent!(agent_id)
+
+    suffix = System.unique_integer([:positive])
+    jido = :"jidoka_approval_test_#{suffix}"
+    child_id = {:jidoka_approval_test, suffix}
+    child = durable_jido_child(jido, "jidoka/approval/test/#{suffix}")
+    start_supervised!(child, id: child_id)
+
+    request = %{
+      "prompt" => "Approve the Agent readiness report?",
+      "details" => %{"report" => "weekly"}
+    }
+
+    assert {:ok, %Run{state: :waiting, next_wake_at_ms: nil} = waiting} =
+             Jidoka.start_background_run(
+               agent_id,
+               :agent_approval,
+               request,
+               "approval-run-1",
+               jido: jido,
+               now: 1_000
+             )
+
+    assert {:ok, %{state: :pending, decision: nil}} =
+             Jidoka.get_background_run_approval(waiting.id)
+
+    assert {:ok, ref} = Jido.Durable.ref(jido, waiting.jido_run_id)
+
+    assert {:ok, %{state: :waiting, waits: [wait]}} = Jido.Durable.status(jido, ref)
+    assert "human_approval" in wait.path
+    assert Enum.map(wait.options, & &1.name) == ["approved", "denied"]
+
+    assert :ok = stop_supervised(child_id)
+
+    evidence = %{"reviewer" => "operator-7", "ticket" => "change-42"}
+
+    assert {:error, {:background_run_deferred, run_id}} =
+             Jidoka.decide_background_run(
+               waiting.id,
+               :approved,
+               "decision-1",
+               evidence,
+               jido: jido,
+               now: 2_000
+             )
+
+    assert run_id == waiting.id
+
+    assert {:ok,
+            %{
+              state: :decided,
+              decision: :approved,
+              decision_key: "decision-1",
+              decision_data: ^evidence,
+              signalled_at: nil
+            }} = Jidoka.get_background_run_approval(waiting.id)
+
+    assert {:error, {:background_run_decision_conflict, ^run_id}} =
+             Jidoka.decide_background_run(
+               waiting.id,
+               :denied,
+               "decision-2",
+               %{"reviewer" => "operator-8"},
+               jido: jido,
+               now: 2_000
+             )
+
+    start_supervised!(child, id: child_id)
+    coordinator = start_coordinator!()
+
+    assert {:ok, %{pending: 1, completed: 1, failed: 0, deferred: 0}} =
+             RecoveryCoordinator.run_once(coordinator,
+               jido: jido,
+               now: 2_000,
+               operation_timeout: 5_000
+             )
+
+    assert {:ok,
+            %Run{
+              id: ^run_id,
+              state: :completed,
+              published_at: published_at,
+              outcome: %{
+                "agent_id" => ^agent_id,
+                "status" => "approved",
+                "decision_key" => "decision-1",
+                "evidence" => ^evidence,
+                "request" => ^request
+              }
+            }} = Jidoka.get_background_run(run_id, jido: jido, now: 2_000)
+
+    assert {:ok, %{state: :decided, signalled_at: %DateTime{}}} =
+             Jidoka.get_background_run_approval(run_id)
+
+    assert {:ok, %{run: %Run{id: ^run_id, published_at: ^published_at}}} =
+             Jidoka.decide_background_run(
+               run_id,
+               :approved,
+               "decision-1",
+               evidence,
+               jido: jido,
+               now: 3_000
+             )
+
+    assert {:error, {:background_run_decision_conflict, ^run_id}} =
+             Jidoka.decide_background_run(
+               run_id,
+               :approved,
+               "decision-1",
+               %{"reviewer" => "different"},
+               jido: jido,
+               now: 3_000
+             )
+
+    assert {:ok, %{state: :completed, waits: []}} = Jido.Durable.status(jido, ref)
+
+    assert {:ok, %Run{state: :waiting} = second_run} =
+             Jidoka.start_background_run(
+               agent_id,
+               :agent_approval,
+               request,
+               "approval-run-2",
+               jido: jido,
+               now: 4_000
+             )
+
+    assert {:error, :background_run_decision_key_conflict} =
+             Jidoka.decide_background_run(
+               second_run.id,
+               :approved,
+               "decision-1",
+               evidence,
+               jido: jido,
+               now: 4_000
+             )
+  end
+
   defp create_agent!(id) do
     document = JidokaTest.AgentDocuments.greeter(id, "Readiness Agent")
     assert {:ok, _agent} = Jidoka.create_agent(document)

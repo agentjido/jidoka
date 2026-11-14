@@ -4,7 +4,7 @@ defmodule Jidoka.Runs.BackgroundRun do
   use Jidoka.Storage.Resource, domain: Jidoka.Runs.Domain
 
   @states [:pending, :running, :waiting, :completed, :failed, :uncertain]
-  @workflow_kinds [:agent_readiness]
+  @workflow_kinds [:agent_readiness, :agent_approval]
 
   postgres do
     table "jidoka_background_runs"
@@ -33,7 +33,7 @@ defmodule Jidoka.Runs.BackgroundRun do
 
     check_constraints do
       check_constraint :workflow_kind, "jidoka_background_runs_workflow_kind",
-        check: "workflow_kind IN ('agent_readiness')"
+        check: "workflow_kind IN ('agent_readiness', 'agent_approval')"
 
       check_constraint :state, "jidoka_background_runs_state",
         check: "state IN ('pending', 'running', 'waiting', 'completed', 'failed', 'uncertain')"

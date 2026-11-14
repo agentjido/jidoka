@@ -30,6 +30,7 @@ defmodule Jidoka do
       Repo.Sqlite,
       Runtime,
       Runs,
+      Runs.Approval,
       Runs.RecoveryCoordinator,
       Runs.Run,
       Sessions,
@@ -160,6 +161,25 @@ defmodule Jidoka do
   @spec find_background_run(String.t(), String.t()) ::
           {:ok, Jidoka.Runs.Run.t()} | {:error, term()}
   defdelegate find_background_run(agent_id, idempotency_key), to: Jidoka.Runs, as: :find
+
+  @doc "Returns the saved human approval state for one background run."
+  @spec get_background_run_approval(String.t()) ::
+          {:ok, Jidoka.Runs.Approval.t()} | {:error, term()}
+  defdelegate get_background_run_approval(run_id), to: Jidoka.Runs, as: :get_approval
+
+  @doc "Saves one human decision, then signals the matching durable wait."
+  @spec decide_background_run(
+          String.t(),
+          Jidoka.Runs.Approval.decision(),
+          String.t(),
+          map(),
+          keyword()
+        ) ::
+          {:ok, %{run: Jidoka.Runs.Run.t(), approval: Jidoka.Runs.Approval.t()}}
+          | {:error, term()}
+  defdelegate decide_background_run(run_id, decision, decision_key, decision_data, opts \\ []),
+    to: Jidoka.Runs,
+    as: :decide
 
   @doc "Lists all capabilities known to the system."
   @spec capabilities() :: [map()]

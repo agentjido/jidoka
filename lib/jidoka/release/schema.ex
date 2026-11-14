@@ -12,6 +12,8 @@ defmodule Jidoka.Release.Schema do
       ~w(id agent_id idempotency_key signal state result_status result completed_at_ms acknowledged_at inserted_at updated_at),
     "jidoka_background_runs" =>
       ~w(id agent_id idempotency_key workflow_kind input state jido_run_id next_wake_at_ms outcome failure published_at inserted_at updated_at),
+    "jidoka_run_approvals" =>
+      ~w(run_id prompt details state decision_key decision decision_data decided_at signalled_at inserted_at updated_at),
     "jidoka_agent_provisioning" =>
       ~w(agent_id definition_fingerprint status inserted_at updated_at),
     "jidoka_agents" =>
@@ -96,6 +98,19 @@ defmodule Jidoka.Release.Schema do
         "outcome" => ["text"],
         "failure" => ["text"],
         "published_at" => ["text"],
+        "inserted_at" => ["text"],
+        "updated_at" => ["text"]
+      },
+      "jidoka_run_approvals" => %{
+        "run_id" => ["varchar"],
+        "prompt" => ["text"],
+        "details" => ["text"],
+        "state" => ["varchar"],
+        "decision_key" => ["varchar"],
+        "decision" => ["varchar"],
+        "decision_data" => ["text"],
+        "decided_at" => ["text"],
+        "signalled_at" => ["text"],
         "inserted_at" => ["text"],
         "updated_at" => ["text"]
       },
@@ -356,6 +371,19 @@ defmodule Jidoka.Release.Schema do
         "inserted_at" => ["timestamp without time zone"],
         "updated_at" => ["timestamp without time zone"]
       },
+      "jidoka_run_approvals" => %{
+        "run_id" => ["character varying"],
+        "prompt" => ["text"],
+        "details" => ["jsonb"],
+        "state" => ["character varying"],
+        "decision_key" => ["character varying"],
+        "decision" => ["character varying"],
+        "decision_data" => ["jsonb"],
+        "decided_at" => ["timestamp without time zone"],
+        "signalled_at" => ["timestamp without time zone"],
+        "inserted_at" => ["timestamp without time zone"],
+        "updated_at" => ["timestamp without time zone"]
+      },
       "jidoka_agent_provisioning" => %{
         "agent_id" => ["character varying"],
         "definition_fingerprint" => ["character varying"],
@@ -573,6 +601,9 @@ defmodule Jidoka.Release.Schema do
     "jidoka_background_runs" => %{
       "state" => ["pending"]
     },
+    "jidoka_run_approvals" => %{
+      "state" => ["pending"]
+    },
     "jidoka_agent_provisioning" => %{
       "status" => ["pending"]
     },
@@ -643,6 +674,11 @@ defmodule Jidoka.Release.Schema do
                       {"jidoka_background_runs", "outcome"},
                       {"jidoka_background_runs", "failure"},
                       {"jidoka_background_runs", "published_at"},
+                      {"jidoka_run_approvals", "decision_key"},
+                      {"jidoka_run_approvals", "decision"},
+                      {"jidoka_run_approvals", "decision_data"},
+                      {"jidoka_run_approvals", "decided_at"},
+                      {"jidoka_run_approvals", "signalled_at"},
                       {"jidoka_agent_schedules", "cron_expression"},
                       {"jidoka_agent_schedules", "generation"},
                       {"jidoka_agent_schedules", "next_occurrence_at"},
@@ -683,6 +719,7 @@ defmodule Jidoka.Release.Schema do
     "jidoka_agent_events" => ["id"],
     "jidoka_agent_operations" => ["id"],
     "jidoka_background_runs" => ["id"],
+    "jidoka_run_approvals" => ["run_id"],
     "jidoka_agent_provisioning" => ["agent_id"],
     "jidoka_agents" => ["id"],
     "jidoka_agent_schedules" => ["id"],
@@ -721,6 +758,14 @@ defmodule Jidoka.Release.Schema do
     },
     "jidoka_background_runs_recovery_index" => %{
       table: "jidoka_background_runs",
+      tokens: ["state", "inserted_at"]
+    },
+    "jidoka_run_approvals_decision_key_index" => %{
+      table: "jidoka_run_approvals",
+      tokens: ["unique", "decision_key", "where"]
+    },
+    "jidoka_run_approvals_state_index" => %{
+      table: "jidoka_run_approvals",
       tokens: ["state", "inserted_at"]
     },
     "jidoka_agent_schedules_agent_job_index" => %{
@@ -848,7 +893,19 @@ defmodule Jidoka.Release.Schema do
     },
     "jidoka_background_runs_workflow_kind" => %{
       table: "jidoka_background_runs",
-      tokens: ["workflow_kind", "agent_readiness"]
+      tokens: ["workflow_kind", "agent_readiness", "agent_approval"]
+    },
+    "jidoka_run_approvals_state" => %{
+      table: "jidoka_run_approvals",
+      tokens: ["state", "pending", "decided"]
+    },
+    "jidoka_run_approvals_decision" => %{
+      table: "jidoka_run_approvals",
+      tokens: ["decision", "approved", "denied"]
+    },
+    "jidoka_run_approvals_decision_state" => %{
+      table: "jidoka_run_approvals",
+      tokens: ["state", "pending", "decided", "decision_key", "decision_data", "decided_at"]
     },
     "jidoka_agent_provisioning_status" => %{
       table: "jidoka_agent_provisioning",

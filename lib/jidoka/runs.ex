@@ -1,7 +1,7 @@
 defmodule Jidoka.Runs do
   use Boundary,
     deps: [Jidoka.{Agents, Jido, Repo, Storage}],
-    exports: [RecoveryCoordinator, Run]
+    exports: [Approval, RecoveryCoordinator, Run]
 
   @moduledoc """
   Owns product background runs that execute through `Jido.Durable`.
@@ -13,7 +13,7 @@ defmodule Jidoka.Runs do
   alias Jido.Durable
   alias Jido.Durable.Status
   alias Jidoka.Agents
-  alias Jidoka.Runs.{AgentReadinessFlow, Run, Store}
+  alias Jidoka.Runs.{AgentApprovalFlow, AgentReadinessFlow, Approval, Run, Store}
 
   @default_jido Jidoka.Jido
   @terminal_states [:completed, :failed, :uncertain]
@@ -69,6 +69,39 @@ defmodule Jidoka.Runs do
   @spec find(String.t(), String.t()) :: {:ok, Run.t()} | {:error, term()}
   def find(agent_id, idempotency_key), do: Store.find(agent_id, idempotency_key)
 
+  @doc "Returns the saved human approval state for one product run."
+  @spec get_approval(String.t()) :: {:ok, Approval.t()} | {:error, term()}
+  def get_approval(run_id), do: Store.get_approval(run_id)
+
+  @doc "Saves one human decision, then signals the matching durable wait."
+  @spec decide(String.t(), Approval.decision(), String.t(), map(), keyword()) ::
+          {:ok, %{run: Run.t(), approval: Approval.t()}} | {:error, term()}
+  def decide(run_id, decision, decision_key, decision_data, opts \\ [])
+
+  def decide(run_id, decision, decision_key, decision_data, opts)
+      when is_binary(run_id) and is_binary(decision_key) and is_map(decision_data) and
+             is_list(opts) do
+    with :ok <- validate_options(opts) do
+      result =
+        Store.with_command(run_id, fn ->
+          with {:ok, run} <- Store.get(run_id),
+               :ok <- approval_workflow(run),
+               {:ok, _approval} <-
+                 Store.decide_approval(run_id, decision, decision_key, decision_data),
+               {:ok, run} <- reconcile(run, opts),
+               {:ok, approval} <- Store.get_approval(run_id) do
+            {:ok, %{run: run, approval: approval}}
+          end
+        end)
+
+      Jidoka.Runs.RecoveryCoordinator.wake()
+      result
+    end
+  end
+
+  def decide(_run_id, _decision, _decision_key, _decision_data, _opts),
+    do: {:error, :invalid_background_run_decision}
+
   @doc false
   @spec recover(String.t(), keyword()) :: {:ok, Run.t()} | {:error, term()}
   def recover(run_id, opts \\ []), do: get(run_id, opts)
@@ -77,7 +110,8 @@ defmodule Jidoka.Runs do
     do: {:ok, run}
 
   defp continue_start(%Run{state: :pending} = run, opts) do
-    with {:ok, signal} <- request_signal(run),
+    with {:ok, run} <- ensure_product_state(run),
+         {:ok, signal} <- request_signal(run),
          {:ok, %Status{} = status} <-
            Durable.start(jido(opts), flow(run.workflow_kind), signal, start_options(run, opts)) do
       publish_status(run, status, opts, false)
@@ -90,6 +124,7 @@ defmodule Jidoka.Runs do
 
   defp put_and_continue(agent_id, workflow_kind, input, idempotency_key, opts) do
     with {:ok, run} <- Store.put(agent_id, workflow_kind, input, idempotency_key),
+         {:ok, run} <- ensure_product_state(run),
          do: continue_start(run, opts)
   end
 
@@ -97,7 +132,8 @@ defmodule Jidoka.Runs do
     do: {:ok, run}
 
   defp reconcile(%Run{} = run, opts) do
-    with {:ok, ref} <- Durable.ref(jido(opts), run.jido_run_id),
+    with {:ok, run} <- ensure_product_state(run),
+         {:ok, ref} <- Durable.ref(jido(opts), run.jido_run_id),
          {:ok, %Status{} = status} <- Durable.status(jido(opts), ref) do
       publish_status(run, status, opts, true)
     else
@@ -107,23 +143,27 @@ defmodule Jidoka.Runs do
   end
 
   defp publish_status(run, %Status{state: :completed, ref: ref}, opts, _resume?) do
-    case Durable.result(jido(opts), ref) do
-      {:ok, outcome} when is_map(outcome) -> publish_outcome(run.id, outcome)
-      {:ok, outcome, _effects} when is_map(outcome) -> publish_outcome(run.id, outcome)
-      {:error, reason} -> Store.fail(run.id, :failed, failure(reason))
-      _other -> Store.fail(run.id, :failed, %{"code" => "invalid_durable_result"})
+    with :ok <- mark_approval_signalled(run) do
+      case Durable.result(jido(opts), ref) do
+        {:ok, outcome} when is_map(outcome) -> publish_outcome(run.id, outcome)
+        {:ok, outcome, _effects} when is_map(outcome) -> publish_outcome(run.id, outcome)
+        {:error, reason} -> Store.fail(run.id, :failed, failure(reason))
+        _other -> Store.fail(run.id, :failed, %{"code" => "invalid_durable_result"})
+      end
     end
   end
 
   defp publish_status(run, %Status{state: state, ref: ref}, opts, _resume?)
        when state in [:failed, :uncertain] do
-    reason =
-      case Durable.result(jido(opts), ref) do
-        {:error, error} -> error
-        other -> other
-      end
+    with :ok <- mark_approval_signalled(run) do
+      reason =
+        case Durable.result(jido(opts), ref) do
+          {:error, error} -> error
+          other -> other
+        end
 
-    Store.fail(run.id, state, failure(reason))
+      Store.fail(run.id, state, failure(reason))
+    end
   end
 
   defp publish_status(run, %Status{state: :ready, ref: ref}, opts, true) do
@@ -136,14 +176,14 @@ defmodule Jidoka.Runs do
 
   defp publish_status(
          run,
-         %Status{state: :waiting, ref: ref, next_wake_at: next_wake_at},
+         %Status{state: :waiting, ref: ref, next_wake_at: next_wake_at} = status,
          opts,
          true
        ) do
-    if due?(next_wake_at, opts) do
-      resume(run, ref, opts)
-    else
-      Store.observe(run.id, :waiting, next_wake_at)
+    cond do
+      due?(next_wake_at, opts) -> resume(run, ref, opts)
+      run.workflow_kind == :agent_approval -> signal_saved_approval(run, status, opts)
+      true -> Store.observe(run.id, :waiting, next_wake_at)
     end
   end
 
@@ -167,6 +207,10 @@ defmodule Jidoka.Runs do
   end
 
   defp request_signal(%Run{} = run) do
+    request_signal(run.workflow_kind, run)
+  end
+
+  defp request_signal(:agent_readiness, %Run{} = run) do
     Jido.Signal.new(
       "jidoka.runs.agent_readiness.requested",
       %{agent_id: run.agent_id, request: run.input},
@@ -176,7 +220,80 @@ defmodule Jidoka.Runs do
     )
   end
 
+  defp request_signal(:agent_approval, %Run{} = run) do
+    Jido.Signal.new(
+      "jidoka.runs.approval.requested",
+      %{run_id: run.id, agent_id: run.agent_id, request: run.input},
+      id: run.jido_run_id,
+      source: "/jidoka/runs",
+      subject: run.agent_id
+    )
+  end
+
   defp flow(:agent_readiness), do: AgentReadinessFlow
+  defp flow(:agent_approval), do: AgentApprovalFlow
+
+  defp ensure_product_state(%Run{workflow_kind: :agent_approval} = run) do
+    with {:ok, _approval} <- Store.put_approval_request(run), do: {:ok, run}
+  end
+
+  defp ensure_product_state(%Run{} = run), do: {:ok, run}
+
+  defp approval_workflow(%Run{workflow_kind: :agent_approval}), do: :ok
+  defp approval_workflow(%Run{}), do: {:error, :background_run_approval_not_supported}
+
+  defp signal_saved_approval(run, %Status{ref: ref, waits: waits}, opts) do
+    with {:ok, %Approval{} = approval} <- Store.get_approval(run.id) do
+      case approval.state do
+        :pending ->
+          Store.observe(run.id, :waiting, nil)
+
+        :decided ->
+          with {:ok, signal} <- decision_signal(run, approval),
+               {:ok, wait} <- matching_wait(waits, signal, run.id),
+               {:ok, %Status{} = status} <-
+                 Durable.signal(jido(opts), ref, wait.id, signal, resume_options(opts)),
+               {:ok, _approval} <- Store.approval_signalled(run.id) do
+            publish_status(run, status, opts, false)
+          else
+            {:error, _reason} -> {:error, {:background_run_deferred, run.id}}
+          end
+      end
+    end
+  end
+
+  defp decision_signal(run, approval) do
+    event = "jidoka.runs.approval.#{Atom.to_string(approval.decision)}"
+
+    Jido.Signal.new(
+      event,
+      %{
+        run_id: run.id,
+        agent_id: run.agent_id,
+        decision_key: approval.decision_key,
+        evidence: approval.decision_data
+      },
+      id: "#{run.jido_run_id}:#{approval.decision_key}",
+      source: "/jidoka/approvals",
+      subject: run.agent_id
+    )
+  end
+
+  defp matching_wait(waits, signal, run_id) do
+    case Enum.find(waits, &Jido.Exec.Wait.matches?(&1, signal.type, signal.data)) do
+      nil -> {:error, {:background_run_approval_wait_not_found, run_id}}
+      wait -> {:ok, wait}
+    end
+  end
+
+  defp mark_approval_signalled(%Run{workflow_kind: :agent_approval} = run) do
+    case Store.approval_signalled(run.id) do
+      {:ok, _approval} -> :ok
+      {:error, _reason} = error -> error
+    end
+  end
+
+  defp mark_approval_signalled(%Run{}), do: :ok
 
   defp wake_recovery({:ok, %Run{state: state}}) when state not in @terminal_states do
     Jidoka.Runs.RecoveryCoordinator.wake()
