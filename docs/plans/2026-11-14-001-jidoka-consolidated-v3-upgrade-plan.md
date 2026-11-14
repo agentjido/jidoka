@@ -506,3 +506,53 @@ The final integration preserves `tmp/onboarding-v3-4002` and restarts the
 Desktop server on port 4002. It does not rerun onboarding or reset data.
 The earlier wider Server suite failures, old-format checkpoint data policy,
 open-review Hibernate limit, and background teardown diagnostics still apply.
+
+### Delivery restart and provider CI limits
+
+The original server command uses the host default target, with Desktop storage:
+
+```sh
+PORT=4002 JIDO_HOME=/Users/mhostetler/Source/Jido/jidoka/tmp/onboarding-v3-4002 mix phx.server
+```
+
+Changing this command to `MIX_TARGET=desktop` selected a different compiled
+artifact under `_build/desktop_dev`. Its startup correctly failed the saved
+checkpoint code-reference check for `Jido.AI.Reasoning.ReAct`. This was current
+format 3 data, created against the exact target core revision. It was not an
+old-format conversion failure. The core source was unchanged and clean. The
+old and new ReAct modules had different schema property list order from
+`Joi.object` / `Zoi.object`, and different BEAM fingerprints. The saved record
+was not edited. No upgrade Action ran, and no validation check was disabled.
+
+The original default-target artifact under `_build/dev` retained the matching
+code fingerprint. It started successfully against the same home after the
+portable dependency fetch. A second same-target restart also passed and left the server listening on
+`127.0.0.1:4002` with the same saved data.
+This does not prove checkpoint portability between separately compiled
+artifacts. The independently clean Desktop and Server builds prove compilation;
+they do not resolve this cross-artifact checkpoint limit. Diagnostic logs are
+`/tmp/jidoka-startup-diagnostic.log`, `/tmp/jidoka-delivery-server.log`, and
+`/tmp/jidoka-delivery-server-restart.log`.
+
+Provider CI limits reported by the release coordinator remain visible:
+
+- Browser and Chat compile, tests, and quality checks pass. Their Hex package
+  dry runs fail because the required core dependency uses Git.
+- AshJido compile, all four test jobs, and code quality pass. Its dependency
+  audit fails on unchanged Ash 3.37.0 advisories CVE-2026-96581 and
+  CVE-2026-114214.
+
+The delivery does not change provider revisions, weaken these checks, or
+expand into an Ash dependency upgrade.
+
+The coordinator's final browser check passed after both restarts. The owner
+remained signed in. The Agent and all earlier chat messages remained available.
+The root route redirected to `/agents`. A new `add(left: 9, right: 6)` tool call
+returned 15, and the visible answer was `15`, with no reasoning text. The
+server remains running on port 4002 with the original onboarding home.
+
+The original checkout also passed a final `MIX_TEST_PARTITION=_u5_portable mix
+precommit`: exit 0, 539 tests passed. Its log is
+`/tmp/jidoka-delivery-precommit.log`. The expected failure-path test logs and
+background wake cleanup warnings remain visible. The final source graph and
+server data were not changed by these tests.
