@@ -24,6 +24,7 @@ defmodule Jidoka.Agents do
           required(:stream_version) => pos_integer(),
           required(:definition_version) => pos_integer(),
           required(:definition_status) => :ready | :reset_pending,
+          required(:provisioning_status) => :pending | :ready,
           required(:enabled) => boolean(),
           required(:activation) => :eager | :lazy
         }
@@ -79,7 +80,7 @@ defmodule Jidoka.Agents do
   def create(attrs, opts) when is_list(opts) do
     if Keyword.keyword?(opts) do
       with {:ok, derived} <- Lowerer.lower(attrs, Keyword.take(opts, [:activation])),
-           {:ok, agent} <- Store.create(derived, command_opts(opts)) do
+           {:ok, agent} <- provision_agent(derived, opts) do
         view(agent, opts)
       end
     else
@@ -200,7 +201,9 @@ defmodule Jidoka.Agents do
   def import_missing(documents) when is_list(documents) do
     with {:ok, derived} <- lower_documents(documents),
          :ok <- unique_derived_ids(derived),
-         do: Store.import_missing(derived)
+         :ok <- Store.import_missing(derived),
+         :ok <- provision_imports(derived),
+         do: reconcile()
   end
 
   def import_missing(_documents),
@@ -414,6 +417,7 @@ defmodule Jidoka.Agents do
           :ready | :disabled | :pending | :not_found | {:error, :agent_storage_error}
   def agent_status(id) when is_binary(id) do
     case Store.get(id) do
+      {:ok, %StoredAgent{provisioning_status: :pending}} -> :pending
       {:ok, %StoredAgent{definition_status: :reset_pending}} -> :pending
       {:ok, %StoredAgent{definition_status: :ready, enabled: true}} -> :ready
       {:ok, %StoredAgent{definition_status: :ready, enabled: false}} -> :disabled
@@ -423,6 +427,73 @@ defmodule Jidoka.Agents do
   end
 
   def agent_status(_id), do: :not_found
+
+  defp provision_agent(%DerivedAgent{} = derived, opts) do
+    Store.with_provisioning_command(derived.id, fn ->
+      case Store.create(derived, command_opts(opts)) do
+        {:ok, stored} -> complete_provisioning(derived, stored, opts)
+        {:error, _reason} = error -> error
+      end
+    end)
+  end
+
+  defp complete_provisioning(derived, stored, opts) do
+    if stored.provisioning_status == :ready do
+      case confirm_runtime_provisioning(derived, opts) do
+        :ok -> {:ok, stored}
+        {:error, reason} -> {:error, {:agent_durable_state_lost, stored.id, reason}}
+      end
+    else
+      with :ok <- provision_runtime(derived, opts),
+           {:ok, provisioned} <- Store.provisioned(derived) do
+        {:ok, provisioned}
+      else
+        {:error, reason} -> provisioning_pending_error(stored.id, reason, opts)
+      end
+    end
+  end
+
+  defp provision_runtime(derived, opts) do
+    with {:ok, runtime_input} <- DerivedAgent.runtime_input(derived),
+         do: Runtime.provision(runtime_input, runtime_opts(opts))
+  end
+
+  defp confirm_runtime_provisioning(derived, opts) do
+    with {:ok, runtime_input} <- DerivedAgent.runtime_input(derived),
+         do: Runtime.confirm_provisioned(runtime_input, runtime_opts(opts))
+  end
+
+  defp provisioning_pending_error(id, reason, opts) do
+    with {:ok, pending} <- Store.get(id),
+         {:ok, agent} <- view(pending, opts) do
+      {:error,
+       {:agent_provisioning_pending,
+        %{agent: agent, stream_version: pending.stream_version, reason: reason}}}
+    else
+      {:error, _other_reason} -> {:error, reason}
+    end
+  end
+
+  defp provision_imports(derived) do
+    Enum.reduce_while(derived, :ok, fn agent, :ok ->
+      case Store.get(agent.id) do
+        {:ok, %StoredAgent{provisioning_status: :ready}} ->
+          {:cont, :ok}
+
+        {:ok, %StoredAgent{provisioning_status: :pending}} ->
+          case provision_agent(agent, []) do
+            {:ok, _stored} -> {:cont, :ok}
+            {:error, reason} -> {:halt, {:error, {:agent_import_failed, agent.id, reason}}}
+          end
+
+        {:error, :agent_not_found} ->
+          {:cont, :ok}
+
+        {:error, reason} ->
+          {:halt, {:error, {:agent_import_failed, agent.id, reason}}}
+      end
+    end)
+  end
 
   defp apply_enable_misfire(%StoredAgent{enabled: true}, _opts), do: :ok
 
@@ -449,7 +520,12 @@ defmodule Jidoka.Agents do
   end
 
   defp prepare_call(id, signal_type, input, opts) do
-    with {:ok, %StoredAgent{definition_status: :ready, enabled: true} = agent} <- Store.get(id),
+    with {:ok,
+          %StoredAgent{
+            provisioning_status: :ready,
+            definition_status: :ready,
+            enabled: true
+          } = agent} <- Store.get(id),
          {:ok, derived} <- Lowerer.lower(agent),
          {:ok, signal} <- call_signal(derived, StoredAgent.document(agent), signal_type, input),
          {:ok, runtime_input} <- DerivedAgent.runtime_input(derived),
@@ -458,6 +534,9 @@ defmodule Jidoka.Agents do
     else
       {:ok, %StoredAgent{definition_status: :reset_pending}} ->
         {:error, :agent_definition_pending}
+
+      {:ok, %StoredAgent{provisioning_status: :pending}} ->
+        {:error, :agent_provisioning_pending}
 
       {:ok, %StoredAgent{enabled: false}} ->
         {:error, :agent_disabled}
@@ -468,7 +547,12 @@ defmodule Jidoka.Agents do
   end
 
   defp prepare_delivery(id, %Signal{} = signal, opts) do
-    with {:ok, %StoredAgent{definition_status: :ready, enabled: true} = agent} <- Store.get(id),
+    with {:ok,
+          %StoredAgent{
+            provisioning_status: :ready,
+            definition_status: :ready,
+            enabled: true
+          } = agent} <- Store.get(id),
          {:ok, derived} <- Lowerer.lower(agent),
          {:ok, signal} <- delivery_signal(derived, StoredAgent.document(agent), signal),
          {:ok, runtime_input} <- DerivedAgent.runtime_input(derived),
@@ -477,6 +561,9 @@ defmodule Jidoka.Agents do
     else
       {:ok, %StoredAgent{definition_status: :reset_pending}} ->
         {:error, :agent_definition_pending}
+
+      {:ok, %StoredAgent{provisioning_status: :pending}} ->
+        {:error, :agent_provisioning_pending}
 
       {:ok, %StoredAgent{enabled: false}} ->
         {:error, :agent_disabled}
@@ -496,6 +583,9 @@ defmodule Jidoka.Agents do
 
   defp lifecycle_available(%StoredAgent{definition_status: :reset_pending}),
     do: {:error, :agent_definition_pending}
+
+  defp lifecycle_available(%StoredAgent{provisioning_status: :pending}),
+    do: {:error, :agent_provisioning_pending}
 
   defp lifecycle_available(%StoredAgent{enabled: false}),
     do: {:error, :agent_must_be_enabled}

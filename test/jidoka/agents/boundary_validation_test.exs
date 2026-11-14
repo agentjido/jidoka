@@ -102,7 +102,8 @@ defmodule Jidoka.Agents.BoundaryValidationTest do
   test "store state guards return stable errors" do
     document = JidokaTest.AgentDocuments.greeter("guarded", "Guarded")
     {:ok, derived} = Jidoka.Agents.Lowerer.lower(document)
-    assert {:ok, agent} = Store.create(derived)
+    assert {:ok, _pending} = Store.create(derived)
+    assert {:ok, agent} = Store.provisioned(derived)
 
     assert {:error, :agent_definition_not_pending} =
              Store.definition_prepared(agent.id, agent.definition_version)

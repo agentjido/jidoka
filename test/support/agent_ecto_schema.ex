@@ -49,6 +49,13 @@ defmodule JidokaTest.AgentEctoSchema do
         {"metadata", "jsonb", nil, false, :empty_map},
         {"inserted_at", "timestamp without time zone", nil, false, nil}
       ],
+      "jidoka_agent_provisioning" => [
+        {"agent_id", "character varying", 64, false, nil},
+        {"definition_fingerprint", "character varying", 64, false, nil},
+        {"status", "character varying", 255, false, "'pending'::character varying"},
+        {"inserted_at", "timestamp without time zone", nil, false, nil},
+        {"updated_at", "timestamp without time zone", nil, false, nil}
+      ],
       "jidoka_agent_schedules" => [
         {"id", "character varying", 255, false, nil},
         {"agent_id", "character varying", 255, false, nil},
@@ -153,6 +160,7 @@ defmodule JidokaTest.AgentEctoSchema do
         "subject_id",
         "subject_version"
       ],
+      "jidoka_agent_provisioning_pkey" => ["agent_id"],
       "jidoka_agent_schedules_agent_job_index" => ["agent_id", "job_key"],
       "jidoka_agent_schedules_due_index" => ["next_occurrence_at", "lease_expires_at"],
       "jidoka_agent_schedules_lease_index" => ["lease_id"],
@@ -189,6 +197,13 @@ defmodule JidokaTest.AgentEctoSchema do
         {"data", "TEXT", true, nil, false},
         {"metadata", "TEXT", true, "'{}'", false},
         {"inserted_at", "TEXT", true, nil, false}
+      ],
+      "jidoka_agent_provisioning" => [
+        {"agent_id", "VARCHAR", true, nil, true},
+        {"definition_fingerprint", "VARCHAR", true, nil, false},
+        {"status", "VARCHAR", true, "'pending'", false},
+        {"inserted_at", "TEXT", true, nil, false},
+        {"updated_at", "TEXT", true, nil, false}
       ],
       "jidoka_agent_schedules" => [
         {"id", "VARCHAR", true, nil, true},

@@ -29,6 +29,28 @@ defmodule Jidoka.Runtime do
           required(:error) => term() | nil
         }
 
+  @doc "Creates or confirms one inactive durable Agent record."
+  @spec provision(AgentInput.t(), keyword()) :: :ok | {:error, term()}
+  def provision(agent, opts) do
+    with :ok <- AgentInput.validate(agent),
+         {:ok, config} <- config(opts),
+         {:ok, ref} <- agent_ref(agent.id, config),
+         {:ok, source} <-
+           normalize_agent_source(Agent.instantiate(agent.jido_definition, id: agent.id)),
+         :ok <- run_step(config, :before_agent_provision, agent.id),
+         :ok <- create_or_confirm_agent(agent, ref, source, config),
+         do: run_step(config, :after_agent_provision, agent.id)
+  end
+
+  @doc "Confirms that one exact inactive durable Agent record exists."
+  @spec confirm_provisioned(AgentInput.t(), keyword()) :: :ok | {:error, term()}
+  def confirm_provisioned(agent, opts) do
+    with :ok <- AgentInput.validate(agent),
+         {:ok, config} <- config(opts),
+         {:ok, ref} <- agent_ref(agent.id, config),
+         do: confirm_durable_agent(agent, ref, config)
+  end
+
   @doc "Reconciles one complete set of enabled Agents with the Agent pool."
   @spec reconcile([AgentInput.t()], keyword()) :: :ok | {:error, term()}
   def reconcile(agents, opts \\ []) do
@@ -434,6 +456,59 @@ defmodule Jidoka.Runtime do
 
       {:error, reason} ->
         unavailable(reason)
+    end
+  end
+
+  defp create_or_confirm_agent(agent, ref, source, config) do
+    case durable_agent(ref, config) do
+      {:ok, %Agent{} = saved, _persistence_revision, _agent_revision, _turn} ->
+        matching_definition(saved, agent)
+
+      {:error, :not_found} ->
+        create_durable_agent(agent, ref, source, config)
+
+      {:error, reason} ->
+        unavailable(reason)
+
+      other ->
+        unavailable({:invalid_durable_agent, other})
+    end
+  end
+
+  defp create_durable_agent(agent, ref, source, config) do
+    result =
+      runtime_result(
+        config,
+        fn _timeout -> jido_operation(config, :create_agent, [ref, source, []]) end,
+        {:indeterminate, :provision_timeout}
+      )
+
+    case result do
+      {:ok, ^ref} -> :ok
+      {:error, :conflict} -> confirm_durable_agent(agent, ref, config)
+      {:error, reason} -> unavailable(reason)
+      other -> unavailable({:invalid_provision_result, other})
+    end
+  end
+
+  defp confirm_durable_agent(agent, ref, config) do
+    case durable_agent(ref, config) do
+      {:ok, %Agent{} = saved, _persistence_revision, _agent_revision, _turn} ->
+        matching_definition(saved, agent)
+
+      {:error, reason} ->
+        unavailable(reason)
+
+      other ->
+        unavailable({:invalid_durable_agent, other})
+    end
+  end
+
+  defp durable_agent(ref, %{jido: jido}) do
+    if function_exported?(jido, :durable_agent, 1) do
+      jido.durable_agent(ref)
+    else
+      Persistence.load_agent_address(jido, ref, instance: jido)
     end
   end
 

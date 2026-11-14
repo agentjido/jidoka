@@ -1,7 +1,7 @@
 defmodule JidokaTest.AshData do
   @moduledoc false
 
-  alias Jidoka.Agents.{Agent, AgentEvent, Domain}
+  alias Jidoka.Agents.{Agent, AgentEvent, AgentProvisioning, Domain}
 
   def agent(id) do
     Ash.get!(Agent, id, domain: Domain, authorize?: false, not_found_error?: false)
@@ -19,7 +19,7 @@ defmodule JidokaTest.AshData do
     |> Ash.read!(domain: Domain, authorize?: false)
   end
 
-  def count(resource) when resource in [Agent, AgentEvent] do
+  def count(resource) when resource in [Agent, AgentEvent, AgentProvisioning] do
     Ash.count!(resource, domain: Domain, authorize?: false)
   end
 

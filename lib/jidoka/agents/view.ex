@@ -40,12 +40,13 @@ defmodule Jidoka.Agents.View do
       name: stored.name,
       description: stored.description,
       source: :data_defined,
-      status: agent_status(stored.enabled, observation, runtime_error),
+      status: agent_status(stored, observation, runtime_error),
       stored: %{
         document: derived.document,
         stream_version: stored.stream_version,
         definition_version: stored.definition_version,
         definition_status: stored.definition_status,
+        provisioning_status: stored.provisioning_status,
         enabled: stored.enabled,
         activation: stored.activation
       },
@@ -71,13 +72,18 @@ defmodule Jidoka.Agents.View do
 
   defp joined_runtime_error(_stored, observation), do: observation.error
 
-  defp agent_status(true, %{lifecycle: :hibernated}, _error), do: :hibernated
-  defp agent_status(_enabled, _observation, error) when not is_nil(error), do: :unavailable
-  defp agent_status(false, %{lifecycle: :absent}, nil), do: :saved
-  defp agent_status(true, %{lifecycle: :absent}, nil), do: :pending
-  defp agent_status(true, %{lifecycle: :dormant}, nil), do: :dormant
-  defp agent_status(true, %{lifecycle: :running}, nil), do: :running
-  defp agent_status(_enabled, _observation, nil), do: :unavailable
+  defp agent_status(%StoredAgent{provisioning_status: :pending}, _observation, _error),
+    do: :pending
+
+  defp agent_status(%StoredAgent{enabled: true}, %{lifecycle: :hibernated}, _error),
+    do: :hibernated
+
+  defp agent_status(_stored, _observation, error) when not is_nil(error), do: :unavailable
+  defp agent_status(%StoredAgent{enabled: false}, %{lifecycle: :absent}, nil), do: :saved
+  defp agent_status(%StoredAgent{enabled: true}, %{lifecycle: :absent}, nil), do: :pending
+  defp agent_status(%StoredAgent{enabled: true}, %{lifecycle: :dormant}, nil), do: :dormant
+  defp agent_status(%StoredAgent{enabled: true}, %{lifecycle: :running}, nil), do: :running
+  defp agent_status(_stored, _observation, nil), do: :unavailable
 
   defp unavailable_observation(reason) do
     %{

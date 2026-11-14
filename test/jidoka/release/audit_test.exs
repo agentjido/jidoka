@@ -26,7 +26,7 @@ defmodule Jidoka.Release.AuditTest do
     assert manifest.compiled_target == Jidoka.Storage.target()
     assert manifest.agent_count == 1
     assert manifest.event_count == 2
-    assert manifest.checkpoint_count == 1
+    assert manifest.checkpoint_count == 2
     assert manifest.agent_digest == manifest.replay_digest
 
     for field <- [

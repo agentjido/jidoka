@@ -431,7 +431,9 @@ defmodule Jidoka.Agents.ReplayTest do
   end
 
   defp create(document) do
-    with {:ok, agent} <- Lowerer.lower(document), do: Store.create(agent)
+    with {:ok, agent} <- Lowerer.lower(document),
+         {:ok, _pending} <- Store.create(agent),
+         do: Store.provisioned(agent)
   end
 
   defp created_event(id) do

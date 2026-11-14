@@ -2,12 +2,23 @@ defmodule Jidoka.Agents.StoreContractTest do
   use Jidoka.StorageCase, async: false
 
   alias Jido.Signal
-  alias Jidoka.Agents.{Agent, AgentEvent, DerivedAgent, Lowerer, Schedule, Schedules, Store}
+
+  alias Jidoka.Agents.{
+    Agent,
+    AgentEvent,
+    AgentProvisioning,
+    DerivedAgent,
+    Lowerer,
+    Schedule,
+    Schedules,
+    Store
+  }
+
   alias Jidoka.Agents.StoredAgent
   alias JidokaTest.{AgentDocuments, AshData}
 
   test "the Agent persistence resources have no public Ash actions" do
-    for resource <- [Agent, AgentEvent, Schedule] do
+    for resource <- [Agent, AgentEvent, AgentProvisioning, Schedule] do
       assert Ash.Resource.Info.public_actions(resource) == []
     end
   end
@@ -97,6 +108,7 @@ defmodule Jidoka.Agents.StoreContractTest do
 
     assert AshData.count(Agent) == 0
     assert AshData.count(AgentEvent) == 0
+    assert AshData.count(AgentProvisioning) == 0
 
     assert_raise RuntimeError, "injected exception", fn ->
       Store.create(agent,
@@ -109,10 +121,35 @@ defmodule Jidoka.Agents.StoreContractTest do
 
     assert AshData.count(Agent) == 0
     assert AshData.count(AgentEvent) == 0
+    assert AshData.count(AgentProvisioning) == 0
+  end
+
+  test "provisioning is an exact idempotent operation separate from Agent events" do
+    original = derived(AgentDocuments.greeter("provisioning", "Provisioning"))
+    different = derived(AgentDocuments.greeter("provisioning", "Different"))
+
+    assert {:ok, %StoredAgent{provisioning_status: :pending, stream_version: 1}} =
+             Store.create(original)
+
+    assert {:ok, %StoredAgent{provisioning_status: :pending, stream_version: 1}} =
+             Store.create(original)
+
+    assert {:error, {:agent_provisioning_conflict, "provisioning"}} =
+             Store.create(different)
+
+    assert {:ok, %StoredAgent{provisioning_status: :ready, stream_version: 1}} =
+             Store.provisioned(original)
+
+    assert {:ok, %StoredAgent{provisioning_status: :ready, stream_version: 1}} =
+             Store.provisioned(original)
+
+    assert AshData.count(Agent) == 1
+    assert AshData.count(AgentEvent) == 1
+    assert AshData.count(AgentProvisioning) == 1
   end
 
   test "enable is idempotent under concurrent calls" do
-    assert {:ok, _agent} = Store.create(derived(AgentDocuments.greeter("race", "Race")))
+    assert {:ok, _agent} = create_ready(derived(AgentDocuments.greeter("race", "Race")))
 
     results =
       1..2
@@ -135,7 +172,7 @@ defmodule Jidoka.Agents.StoreContractTest do
   end
 
   test "a failed enable and import leave no partial write" do
-    assert {:ok, _agent} = Store.create(derived(AgentDocuments.greeter("saved", "Saved")))
+    assert {:ok, _agent} = create_ready(derived(AgentDocuments.greeter("saved", "Saved")))
 
     for failure_step <- [:after_event, :after_projection] do
       assert {:error, :injected_failure} =
@@ -174,7 +211,7 @@ defmodule Jidoka.Agents.StoreContractTest do
     revised = derived(revised_document)
 
     assert {:ok, %StoredAgent{stream_version: 1, definition_version: 1}} =
-             Store.create(derived(original))
+             create_ready(derived(original))
 
     assert {:error, :injected_failure} =
              Store.revise(revised,
@@ -244,7 +281,7 @@ defmodule Jidoka.Agents.StoreContractTest do
     original = AgentDocuments.greeter(id, "Original")
     revised = Map.put(original, "name", "Revised")
 
-    assert {:ok, _agent} = Store.create(derived(original))
+    assert {:ok, _agent} = create_ready(derived(original))
     assert {:ok, _agent} = Store.revise(derived(revised), expected_stream_version: 1)
 
     assert {:ok,
@@ -278,7 +315,7 @@ defmodule Jidoka.Agents.StoreContractTest do
     original = AgentDocuments.greeter(id, "Original")
     revised = Map.put(original, "name", "Revised")
 
-    assert {:ok, _agent} = Store.create(derived(original))
+    assert {:ok, _agent} = create_ready(derived(original))
     assert {:ok, _agent} = Store.revise(derived(revised), expected_stream_version: 1)
 
     results =
@@ -314,7 +351,7 @@ defmodule Jidoka.Agents.StoreContractTest do
     original = AgentDocuments.greeter(id, "Original")
     revised = Map.put(original, "name", "Revised")
 
-    assert {:ok, _agent} = Store.create(derived(original))
+    assert {:ok, _agent} = create_ready(derived(original))
 
     assert {:ok,
             %StoredAgent{
@@ -374,7 +411,7 @@ defmodule Jidoka.Agents.StoreContractTest do
     task_supervisor = start_supervised!({Task.Supervisor, name: nil})
 
     assert {:ok, _agent} =
-             Store.create(derived(AgentDocuments.greeter("serialize", "Serialize")))
+             create_ready(derived(AgentDocuments.greeter("serialize", "Serialize")))
 
     test_process = self()
 
@@ -433,7 +470,7 @@ defmodule Jidoka.Agents.StoreContractTest do
     task_supervisor = start_supervised!({Task.Supervisor, name: nil})
 
     assert {:ok, _agent} =
-             Store.create(derived(AgentDocuments.greeter("audit-lock", "Audit lock")))
+             create_ready(derived(AgentDocuments.greeter("audit-lock", "Audit lock")))
 
     test_process = self()
 
@@ -517,7 +554,7 @@ defmodule Jidoka.Agents.StoreContractTest do
     original = AgentDocuments.greeter(id, "Original")
     revised = Map.put(original, "name", "Revised")
 
-    assert {:ok, _agent} = Store.create(derived(original))
+    assert {:ok, _agent} = create_ready(derived(original))
 
     assert {:error, {:unsupported_agent_state_policy, :unknown}} =
              Store.revise(derived(revised), state_policy: :unknown)
@@ -533,7 +570,7 @@ defmodule Jidoka.Agents.StoreContractTest do
     original = AgentDocuments.greeter(id, "Original")
     revised = Map.put(original, "name", "Revised")
 
-    assert {:ok, _agent} = Store.create(derived(original))
+    assert {:ok, _agent} = create_ready(derived(original))
 
     assert {:ok, pending} =
              Store.revise(derived(revised), expected_stream_version: 1, state_policy: :reset)
@@ -562,7 +599,7 @@ defmodule Jidoka.Agents.StoreContractTest do
     original = AgentDocuments.greeter(id, "Original")
     revised = Map.put(original, "name", "Revised")
 
-    assert {:ok, _agent} = Store.create(derived(original))
+    assert {:ok, _agent} = create_ready(derived(original))
     assert {:ok, _agent} = Store.revise(derived(revised))
 
     assert {:ok, {%StoredAgent{definition_version: 2}, ^original}} =
@@ -583,7 +620,7 @@ defmodule Jidoka.Agents.StoreContractTest do
     pending_id = "pending-import"
     original = AgentDocuments.greeter(pending_id, "Pending")
     revised = Map.put(original, "name", "Pending revised")
-    assert {:ok, _agent} = Store.create(derived(original))
+    assert {:ok, _agent} = create_ready(derived(original))
     assert {:ok, _agent} = Store.revise(derived(revised), state_policy: :reset)
 
     assert {:error, {:agent_import_failed, ^pending_id, :agent_definition_pending}} =
@@ -591,7 +628,7 @@ defmodule Jidoka.Agents.StoreContractTest do
 
     missing_id = "projection-missing"
     missing = AgentDocuments.greeter(missing_id, "Missing")
-    assert {:ok, _agent} = Store.create(derived(missing))
+    assert {:ok, _agent} = create_ready(derived(missing))
     assert AshData.delete_agents!() == 2
 
     assert {:error, {:agent_import_failed, ^missing_id, :agent_projection_missing}} =
@@ -600,7 +637,10 @@ defmodule Jidoka.Agents.StoreContractTest do
 
   test "archived retries enforce the optional stream token" do
     id = "archived-retry"
-    assert {:ok, _agent} = Store.create(derived(AgentDocuments.greeter(id, "Archived")))
+
+    assert {:ok, _agent} =
+             create_ready(derived(AgentDocuments.greeter(id, "Archived")))
+
     assert :ok = Store.archive(id)
 
     signal = Signal.new!("agent.greet", %{"message" => "orphan"}, source: "/tests/archive")
@@ -642,7 +682,7 @@ defmodule Jidoka.Agents.StoreContractTest do
              id
              |> AgentDocuments.greeter(String.capitalize(id))
              |> derived()
-             |> Store.create()
+             |> create_ready()
 
     if enabled do
       assert {:ok, %StoredAgent{id: ^id, enabled: true}} = Store.enable(id)
@@ -652,5 +692,9 @@ defmodule Jidoka.Agents.StoreContractTest do
   defp derived(document, opts \\ []) do
     {:ok, agent} = Lowerer.lower(document, opts)
     agent
+  end
+
+  defp create_ready(agent, opts \\ []) do
+    with {:ok, _pending} <- Store.create(agent, opts), do: Store.provisioned(agent)
   end
 end

@@ -93,6 +93,7 @@ defmodule Jidoka.StorageCase do
           "jidoka_storage_credentials",
           "jidoka_provider_credentials",
           "jidoka_agent_events",
+          "jidoka_agent_provisioning",
           "jidoka_agents",
           "jido_persistence_records"
         ] do

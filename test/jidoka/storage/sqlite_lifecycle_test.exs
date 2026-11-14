@@ -7,7 +7,12 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
     alias JidokaTest.AgentFixture.Agent
     alias JidokaTest.SqliteLifecycleRepo, as: LifecycleRepo
 
-    @migration_versions [20_261_031_143_257, 20_261_031_221_925, 20_261_031_233_524]
+    @migration_versions [
+      20_261_031_143_257,
+      20_261_031_221_925,
+      20_261_031_233_524,
+      20_261_114_174_810
+    ]
 
     setup do
       root =

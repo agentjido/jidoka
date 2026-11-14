@@ -24,6 +24,37 @@ defmodule JidokaTest.ScriptedJido do
   def snapshot(ref, timeout), do: result(:snapshot, [ref, timeout], {:error, :not_found})
   def call(ref, signal, opts), do: result(:call, [ref, signal, opts], {:error, :not_configured})
 
+  def create_agent(ref, source, opts) do
+    case Agent.get(__MODULE__, &Map.get(&1, :create_agent)) do
+      callback when is_function(callback, 3) ->
+        callback.(ref, source, opts)
+
+      nil ->
+        Agent.get_and_update(__MODULE__, fn state ->
+          durable = Map.get(state, :durable, %{})
+
+          if Map.has_key?(durable, ref) do
+            {{:error, :conflict}, state}
+          else
+            value = {source, 0, 0, nil}
+            {{:ok, ref}, Map.put(state, :durable, Map.put(durable, ref, value))}
+          end
+        end)
+    end
+  end
+
+  def durable_agent(ref) do
+    Agent.get(__MODULE__, fn state ->
+      case state |> Map.get(:durable, %{}) |> Map.fetch(ref) do
+        {:ok, {source, revision, agent_revision, turn}} ->
+          {:ok, source, revision, agent_revision, turn}
+
+        :error ->
+          {:error, :not_found}
+      end
+    end)
+  end
+
   def start_agent(source, opts) do
     {:ok, address} =
       Ref.new(namespace: "jidoka/test/scripted", id: opts[:id], partition: opts[:partition])

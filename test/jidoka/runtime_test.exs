@@ -33,6 +33,22 @@ defmodule Jidoka.RuntimeTest do
     :ok
   end
 
+  test "provision creates and confirms one exact inactive durable Agent" do
+    disabled = disabled_agent("provisioned")
+
+    assert :ok = Runtime.provision(disabled, [])
+    assert :ok = Runtime.provision(disabled, [])
+    assert :ok = Runtime.confirm_provisioned(disabled, [])
+
+    assert {:ok, address} = Jido.agent_address(Jidoka.Jido, disabled.id)
+    assert {:error, :not_found} = Jido.resolve_agent(Jidoka.Jido, address)
+
+    assert {:ok, saved, 0, 0, nil} =
+             Jido.Persistence.load_agent_address(Jidoka.Jido, address, instance: Jidoka.Jido)
+
+    assert saved.id == disabled.id
+  end
+
   test "the pool has one unique registration for each live Agent ID" do
     alice = agent("alice", activation: :eager)
 

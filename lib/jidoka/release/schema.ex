@@ -8,6 +8,8 @@ defmodule Jidoka.Release.Schema do
     "jido_persistence_records" => ~w(key value write_token),
     "jidoka_agent_events" =>
       ~w(id subject_type subject_id subject_version event_type event_version data metadata inserted_at),
+    "jidoka_agent_provisioning" =>
+      ~w(agent_id definition_fingerprint status inserted_at updated_at),
     "jidoka_agents" =>
       ~w(id name description definition initial_state enabled activation stream_version definition_version definition_status inserted_at updated_at),
     "jidoka_agent_schedules" =>
@@ -62,6 +64,13 @@ defmodule Jidoka.Release.Schema do
         "data" => ["text"],
         "metadata" => ["text"],
         "inserted_at" => ["text"]
+      },
+      "jidoka_agent_provisioning" => %{
+        "agent_id" => ["varchar"],
+        "definition_fingerprint" => ["varchar"],
+        "status" => ["varchar"],
+        "inserted_at" => ["text"],
+        "updated_at" => ["text"]
       },
       "jidoka_agents" => %{
         "id" => ["varchar"],
@@ -265,6 +274,13 @@ defmodule Jidoka.Release.Schema do
         "metadata" => ["jsonb"],
         "inserted_at" => ["timestamp without time zone"]
       },
+      "jidoka_agent_provisioning" => %{
+        "agent_id" => ["character varying"],
+        "definition_fingerprint" => ["character varying"],
+        "status" => ["character varying"],
+        "inserted_at" => ["timestamp without time zone"],
+        "updated_at" => ["timestamp without time zone"]
+      },
       "jidoka_agents" => %{
         "id" => ["character varying"],
         "name" => ["character varying"],
@@ -449,6 +465,9 @@ defmodule Jidoka.Release.Schema do
       "event_version" => ["1"],
       "metadata" => ["{}"]
     },
+    "jidoka_agent_provisioning" => %{
+      "status" => ["pending"]
+    },
     "jidoka_agents" => %{
       "description" => ["''"],
       "initial_state" => ["{}"],
@@ -535,6 +554,7 @@ defmodule Jidoka.Release.Schema do
     "jidoka_auth_tokens" => ["jti"],
     "jido_persistence_records" => ["key"],
     "jidoka_agent_events" => ["id"],
+    "jidoka_agent_provisioning" => ["agent_id"],
     "jidoka_agents" => ["id"],
     "jidoka_agent_schedules" => ["id"],
     "jidoka_chat_agent_bindings" => ["id"],
@@ -652,6 +672,10 @@ defmodule Jidoka.Release.Schema do
   }
 
   @required_constraints %{
+    "jidoka_agent_provisioning_status" => %{
+      table: "jidoka_agent_provisioning",
+      tokens: ["status", "pending", "ready"]
+    },
     "jidoka_agent_schedules_attempt_count_nonnegative" => %{
       table: "jidoka_agent_schedules",
       tokens: ["attempt_count", ">= 0"]

@@ -8,7 +8,16 @@ defmodule Jidoka.Agents.Store do
 
   require Ash.Query
 
-  alias Jidoka.Agents.{Agent, AgentEvent, DerivedAgent, Domain, Replay, Schedule}
+  alias Jidoka.Agents.{
+    Agent,
+    AgentEvent,
+    AgentProvisioning,
+    DerivedAgent,
+    Domain,
+    Replay,
+    Schedule
+  }
+
   alias Jidoka.Agents.StoredAgent
   alias Jidoka.Agents.Store.EventCodec
 
@@ -17,7 +26,7 @@ defmodule Jidoka.Agents.Store do
              do: Jidoka.Agents.Store.Postgres,
              else: Jidoka.Agents.Store.Sqlite
            )
-  @resources [AgentEvent, Agent, Schedule]
+  @resources [AgentEvent, Agent, AgentProvisioning, Schedule]
   @subject_type AgentEvent.subject_type()
   @created AgentEvent.created_type()
   @revised AgentEvent.revised_type()
@@ -37,7 +46,7 @@ defmodule Jidoka.Agents.Store do
     if valid_id?(id) do
       case Ash.get(Agent, id, domain: Domain, authorize?: false, not_found_error?: false) do
         {:ok, nil} -> {:error, :agent_not_found}
-        {:ok, resource} -> {:ok, StoredAgent.from_record(resource)}
+        {:ok, resource} -> stored_agent(resource)
         {:error, _error} -> {:error, @storage_error}
       end
     else
@@ -58,10 +67,13 @@ defmodule Jidoka.Agents.Store do
   @doc "Lists enabled stored Agents in identity order."
   @spec enabled() :: {:ok, [StoredAgent.t()]} | {:error, :agent_storage_error}
   def enabled do
-    Agent
-    |> Ash.Query.filter(enabled: true)
-    |> Ash.Query.sort(:id)
-    |> read_agents()
+    with {:ok, agents} <-
+           Agent
+           |> Ash.Query.filter(enabled: true)
+           |> Ash.Query.sort(:id)
+           |> read_agents() do
+      {:ok, Enum.filter(agents, &(&1.provisioning_status == :ready))}
+    end
   end
 
   @doc "Returns the accepted definition history for one Agent."
@@ -119,11 +131,23 @@ defmodule Jidoka.Agents.Store do
 
   def with_definition_command(_id, _opts, _operation), do: {:error, @storage_error}
 
+  @doc false
+  @spec with_provisioning_command(String.t(), (-> result)) :: result when result: term()
+  def with_provisioning_command(id, operation) when is_binary(id) and is_function(operation, 0) do
+    if valid_id?(id) do
+      :global.trans({{__MODULE__, :provisioning_command, id}, self()}, operation)
+    else
+      {:error, :agent_not_found}
+    end
+  end
+
+  def with_provisioning_command(_id, _operation), do: {:error, @storage_error}
+
   defp read_agents(query) do
     query
     |> Ash.read(domain: Domain, authorize?: false)
     |> case do
-      {:ok, resources} -> {:ok, Enum.map(resources, &StoredAgent.from_record/1)}
+      {:ok, resources} -> stored_agents(resources)
       {:error, _error} -> {:error, @storage_error}
     end
   end
@@ -136,7 +160,7 @@ defmodule Jidoka.Agents.Store do
     with :ok <- valid_new_derived_agent(agent) do
       transact(fn ->
         with :ok <- @backend.lock_writer([agent.id]),
-             {:ok, stored} <- create_in_transaction(agent, opts) do
+             {:ok, stored} <- create_or_retry_in_transaction(agent, opts) do
           stored
         end
       end)
@@ -145,6 +169,25 @@ defmodule Jidoka.Agents.Store do
   end
 
   def create(_agent, _opts), do: {:error, {:invalid_derived_agent, :expected_derived_agent}}
+
+  @doc "Marks the exact durable Jido Agent provisioning operation ready."
+  @spec provisioned(DerivedAgent.t()) :: {:ok, StoredAgent.t()} | {:error, term()}
+  def provisioned(%DerivedAgent{} = agent) do
+    with :ok <- valid_new_derived_agent(agent) do
+      transact(fn ->
+        with :ok <- @backend.lock_writer([agent.id]),
+             {:ok, resource} <- read_for_update(agent.id),
+             {:ok, provisioning} <- read_provisioning_for_update(agent.id),
+             :ok <- matching_provisioning(resource, provisioning, agent),
+             {:ok, _provisioning} <- mark_provisioning_ready(provisioning) do
+          resource
+        end
+      end)
+      |> stored_result()
+    end
+  end
+
+  def provisioned(_agent), do: {:error, {:invalid_derived_agent, :expected_derived_agent}}
 
   @doc "Appends an Agent revised event and replaces one disabled Agent definition."
   @spec revise(DerivedAgent.t(), keyword()) :: {:ok, StoredAgent.t()} | {:error, term()}
@@ -155,6 +198,7 @@ defmodule Jidoka.Agents.Store do
       transact(fn ->
         with :ok <- @backend.lock_writer([agent.id]),
              {:ok, current} <- read_for_update(agent.id),
+             :ok <- provisioning_ready(agent.id),
              :ok <- expected_stream_version(current, opts),
              {:ok, revised} <- revise_in_transaction(current, agent, opts) do
           revised
@@ -179,6 +223,7 @@ defmodule Jidoka.Agents.Store do
       transact(fn ->
         with :ok <- @backend.lock_writer([id]),
              {:ok, current} <- read_for_update(id),
+             :ok <- provisioning_ready(id),
              :ok <- expected_stream_version(current, opts),
              {:ok, restored} <-
                restore_in_transaction(current, definition_version, agent, opts) do
@@ -203,6 +248,7 @@ defmodule Jidoka.Agents.Store do
     transact(fn ->
       with :ok <- @backend.lock_writer([id]),
            {:ok, current} <- read_for_update(id),
+           :ok <- provisioning_ready(id),
            :ok <- expected_stream_version(current, opts),
            {:ok, source} <- read_definition_event(id, definition_version) do
         {current, source.data["definition"]}
@@ -210,7 +256,7 @@ defmodule Jidoka.Agents.Store do
     end)
     |> case do
       {:ok, {%Agent{} = current, document}} when is_map(document) ->
-        {:ok, {StoredAgent.from_record(current), document}}
+        {:ok, {StoredAgent.from_record(current, :ready), document}}
 
       {:error, _reason} = error ->
         error
@@ -232,6 +278,7 @@ defmodule Jidoka.Agents.Store do
       transact(fn ->
         with :ok <- @backend.lock_writer([id]),
              {:ok, agent} <- read_for_update(id),
+             :ok <- provisioning_ready(id),
              :ok <- expected_stream_version(agent, opts),
              :ok <- definition_ready(agent) do
           if agent.enabled do
@@ -288,6 +335,7 @@ defmodule Jidoka.Agents.Store do
     transact(fn ->
       with :ok <- @backend.lock_writer([id]),
            {:ok, agent} <- read_for_update(id),
+           :ok <- provisioning_ready(id),
            :ok <- expected_stream_version(agent, opts),
            :ok <- definition_ready(agent),
            :ok <- agent_disabled(agent) do
@@ -314,6 +362,7 @@ defmodule Jidoka.Agents.Store do
     transact(fn ->
       with :ok <- @backend.lock_writer([id]),
            {:ok, agent} <- read_for_update(id),
+           :ok <- provisioning_ready(id),
            :ok <- expected_stream_version(agent, opts),
            :ok <- pending_definition(agent, definition_version) do
         definition_prepared_in_transaction(agent, opts)
@@ -342,6 +391,7 @@ defmodule Jidoka.Agents.Store do
 
           {:ok, agent} ->
             with :ok <- expected_stream_version(agent, opts),
+                 :ok <- provisioning_ready(id),
                  :ok <- definition_ready(agent),
                  do: archive_in_transaction(agent, opts)
 
@@ -428,14 +478,31 @@ defmodule Jidoka.Agents.Store do
     end)
   end
 
+  defp create_or_retry_in_transaction(agent, opts) do
+    case read_for_update_optional(agent.id) do
+      {:ok, nil} -> create_in_transaction(agent, opts)
+      {:ok, resource} -> exact_create_retry(resource, agent)
+      {:error, _reason} = error -> error
+    end
+  end
+
   defp create_in_transaction(agent, opts) do
     attrs = agent_attributes(agent)
 
     with {:ok, _event} <- create_event(EventCodec.created(agent)),
          :ok <- run_step(opts, :after_event),
          {:ok, stored} <- create_agent(attrs),
-         :ok <- run_step(opts, :after_projection) do
+         :ok <- run_step(opts, :after_projection),
+         {:ok, _provisioning} <- create_provisioning(agent),
+         :ok <- run_step(opts, :after_provisioning) do
       {:ok, stored}
+    end
+  end
+
+  defp exact_create_retry(resource, agent) do
+    with {:ok, provisioning} <- read_provisioning_for_update(agent.id),
+         :ok <- matching_provisioning(resource, provisioning, agent) do
+      {:ok, resource}
     end
   end
 
@@ -647,6 +714,7 @@ defmodule Jidoka.Agents.Store do
          :ok <- run_step(opts, :after_event),
          :ok <- Ash.destroy(agent, domain: Domain, authorize?: false),
          :ok <- run_step(opts, :after_projection),
+         :ok <- destroy_agent_provisioning(agent.id),
          :ok <- destroy_agent_schedules(agent.id),
          :ok <- run_step(opts, :after_schedules) do
       :ok
@@ -677,6 +745,27 @@ defmodule Jidoka.Agents.Store do
     end
   end
 
+  defp destroy_agent_provisioning(agent_id) do
+    case Ash.get(AgentProvisioning, agent_id,
+           domain: Domain,
+           authorize?: false,
+           not_found_error?: false
+         ) do
+      {:ok, nil} ->
+        :ok
+
+      {:ok, provisioning} ->
+        case Ash.destroy(provisioning, domain: Domain, authorize?: false) do
+          :ok -> :ok
+          {:ok, _provisioning} -> :ok
+          {:error, _error} -> halt(@storage_error)
+        end
+
+      {:error, _error} ->
+        halt(@storage_error)
+    end
+  end
+
   defp agent_attributes(agent) do
     StoredAgent.attributes_from_document(agent.document, agent.activation)
   end
@@ -691,6 +780,25 @@ defmodule Jidoka.Agents.Store do
     Agent
     |> Ash.Changeset.for_create(:create, attrs)
     |> Ash.create(domain: Domain, authorize?: false)
+  end
+
+  defp create_provisioning(agent) do
+    AgentProvisioning
+    |> Ash.Changeset.for_create(:create, %{
+      agent_id: agent.id,
+      definition_fingerprint: definition_fingerprint(agent),
+      status: :pending
+    })
+    |> Ash.create(domain: Domain, authorize?: false)
+  end
+
+  defp mark_provisioning_ready(%AgentProvisioning{status: :ready} = provisioning),
+    do: {:ok, provisioning}
+
+  defp mark_provisioning_ready(%AgentProvisioning{} = provisioning) do
+    provisioning
+    |> Ash.Changeset.for_update(:update, %{status: :ready})
+    |> Ash.update(domain: Domain, authorize?: false)
   end
 
   defp create_replayed_agent(%StoredAgent{} = agent) do
@@ -739,6 +847,80 @@ defmodule Jidoka.Agents.Store do
       [domain: Domain, authorize?: false, not_found_error?: false] ++
         @backend.read_lock_options()
     )
+  end
+
+  defp read_provisioning_for_update(id) do
+    case Ash.get(
+           AgentProvisioning,
+           id,
+           [domain: Domain, authorize?: false, not_found_error?: false] ++
+             @backend.read_lock_options()
+         ) do
+      {:ok, nil} -> halt(:agent_provisioning_missing)
+      {:ok, provisioning} -> {:ok, provisioning}
+      {:error, _error} -> halt(@storage_error)
+    end
+  end
+
+  defp read_provisioning(id) do
+    case Ash.get(AgentProvisioning, id,
+           domain: Domain,
+           authorize?: false,
+           not_found_error?: false
+         ) do
+      {:ok, nil} -> {:error, :agent_provisioning_missing}
+      {:ok, provisioning} -> {:ok, provisioning}
+      {:error, _error} -> {:error, @storage_error}
+    end
+  end
+
+  defp stored_agent(resource) do
+    with {:ok, provisioning} <- read_provisioning(resource.id) do
+      {:ok, StoredAgent.from_record(resource, provisioning.status)}
+    end
+  end
+
+  defp stored_agents([]), do: {:ok, []}
+
+  defp stored_agents(resources) do
+    ids = Enum.map(resources, & &1.id)
+
+    AgentProvisioning
+    |> Ash.Query.filter(agent_id in ^ids)
+    |> Ash.read(domain: Domain, authorize?: false)
+    |> case do
+      {:ok, provisionings} when length(provisionings) == length(resources) ->
+        by_id = Map.new(provisionings, &{&1.agent_id, &1.status})
+
+        {:ok,
+         Enum.map(resources, fn resource ->
+           StoredAgent.from_record(resource, Map.fetch!(by_id, resource.id))
+         end)}
+
+      {:ok, _provisionings} ->
+        {:error, :agent_provisioning_missing}
+
+      {:error, _error} ->
+        {:error, @storage_error}
+    end
+  end
+
+  defp matching_provisioning(resource, provisioning, agent) do
+    stored = StoredAgent.from_record(resource, provisioning.status)
+
+    if StoredAgent.document(stored) == agent.document and
+         stored.activation == agent.activation and
+         provisioning.definition_fingerprint == definition_fingerprint(agent) do
+      :ok
+    else
+      halt({:agent_provisioning_conflict, agent.id})
+    end
+  end
+
+  defp definition_fingerprint(agent) do
+    :sha256
+    |> :crypto.hash(:erlang.term_to_binary({agent.document, agent.activation}))
+    |> Base.encode16(case: :lower)
   end
 
   defp already_archived(id, opts) do
@@ -989,6 +1171,12 @@ defmodule Jidoka.Agents.Store do
   defp definition_ready(%{definition_status: :ready}), do: :ok
   defp definition_ready(_agent), do: halt(:agent_definition_pending)
 
+  defp provisioning_ready(id) do
+    with {:ok, provisioning} <- read_provisioning_for_update(id) do
+      if provisioning.status == :ready, do: :ok, else: halt(:agent_provisioning_pending)
+    end
+  end
+
   defp agent_disabled(%{enabled: false}), do: :ok
   defp agent_disabled(_agent), do: halt(:agent_must_be_disabled)
 
@@ -1024,8 +1212,7 @@ defmodule Jidoka.Agents.Store do
   defp matching_restored_document(_event, _document),
     do: halt(:agent_definition_restore_conflict)
 
-  defp stored_result({:ok, %Agent{} = resource}),
-    do: {:ok, StoredAgent.from_record(resource)}
+  defp stored_result({:ok, %Agent{} = resource}), do: stored_agent(resource)
 
   defp stored_result({:error, _reason} = error), do: error
 

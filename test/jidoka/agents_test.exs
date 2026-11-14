@@ -1,12 +1,13 @@
 defmodule Jidoka.AgentsTest do
   use Jidoka.StorageCase, async: false
 
+  alias Jido.Persistence
   alias Jidoka.Agents
   alias Jidoka.Runtime
   alias Jidoka.Agents.{Agent, AgentEvent, DerivedAgent, Lowerer, Store, StoredAgent}
   alias JidokaTest.{AgentDocuments, AshData}
 
-  test "create returns the final nested view and does not change Runtime" do
+  test "create provisions one inactive durable Agent and returns the final nested view" do
     {_pool, opts} = start_runtime("create")
     document = AgentDocuments.greeter("alice", "Alice")
 
@@ -24,6 +25,7 @@ defmodule Jidoka.AgentsTest do
                stream_version: 1,
                definition_version: 1,
                definition_status: :ready,
+               provisioning_status: :ready,
                enabled: false,
                activation: :lazy
              },
@@ -54,30 +56,82 @@ defmodule Jidoka.AgentsTest do
     assert %AgentEvent{event_type: "agent.created", subject_version: 1} =
              AshData.events() |> List.first()
 
+    assert {:ok, address} = Jido.agent_address(Jidoka.Jido, "alice")
+
+    assert {:ok, saved, 0, 0, nil} =
+             Persistence.load_agent_address(Jidoka.Jido, address, instance: Jidoka.Jido)
+
+    assert saved.id == "alice"
+
     assert %{"agents" => 0} = Runtime.status(opts)
     assert :ok = Agents.reconcile(opts)
     assert %{"agents" => 0} = Runtime.status(opts)
   end
 
-  test "create stays successful when Runtime observation is unavailable" do
+  test "create leaves a recoverable pending operation when Runtime is unavailable" do
     id = "saved-without-runtime"
     opts = [jido: :missing_agent_pool, timeout: 10]
 
-    assert {:ok,
-            %{
-              id: ^id,
-              status: :unavailable,
-              stored: %{enabled: false},
-              runtime: %{
-                materialized: false,
-                running: false,
-                state: nil,
-                error: %{"code" => "runtime_unavailable"}
-              }
-            }} = Agents.create(AgentDocuments.greeter(id, "Saved"), opts)
+    assert {:error,
+            {:agent_provisioning_pending,
+             %{
+               agent: %{
+                 id: ^id,
+                 status: :pending,
+                 stored: %{enabled: false, provisioning_status: :pending}
+               },
+               reason: {:runtime_unavailable, :pool_not_running},
+               stream_version: 1
+             }}} = Agents.create(AgentDocuments.greeter(id, "Saved"), opts)
 
     assert %Agent{id: ^id, enabled: false, stream_version: 1, definition_version: 1} =
              AshData.agent(id)
+  end
+
+  test "an exact create retry completes a crash window without a second Agent event" do
+    id = "provision-retry"
+    {_pool, opts} = start_runtime("provision-retry")
+    document = AgentDocuments.greeter(id, "Provision retry")
+
+    failed_opts =
+      Keyword.put(opts, :on_step, fn
+        :before_agent_provision, ^id -> {:error, :injected_before_agent_provision}
+        _step, _agent_id -> :ok
+      end)
+
+    assert {:error,
+            {:agent_provisioning_pending,
+             %{
+               agent: %{stored: %{provisioning_status: :pending}},
+               reason: :injected_before_agent_provision
+             }}} = Agents.create(document, failed_opts)
+
+    assert {:ok, address} = Jido.agent_address(Jidoka.Jido, id)
+    assert {:error, :not_found} = Persistence.load_agent_address(Jidoka.Jido, address)
+
+    assert {:ok, %{stored: %{provisioning_status: :ready, stream_version: 1}}} =
+             Agents.create(document, opts)
+
+    assert {:ok, %{stored: %{provisioning_status: :ready, stream_version: 1}}} =
+             Agents.create(document, opts)
+
+    assert [%AgentEvent{event_type: "agent.created", subject_version: 1}] = AshData.events()
+  end
+
+  test "a ready Agent with missing durable state is not silently recreated" do
+    id = "lost-durable-state"
+    {_pool, opts} = start_runtime("lost-durable-state")
+    document = AgentDocuments.greeter(id, "Lost durable state")
+
+    assert {:ok, %{stored: %{provisioning_status: :ready}}} = Agents.create(document, opts)
+    assert {:ok, address} = Jido.agent_address(Jidoka.Jido, id)
+    assert :ok = Jido.delete_agent(Jidoka.Jido, address)
+
+    assert {:error, {:agent_durable_state_lost, ^id, {:runtime_unavailable, :deleted}}} =
+             Agents.create(document, opts)
+
+    assert {:error, :deleted} = Persistence.load_agent_address(Jidoka.Jido, address)
+    assert [%AgentEvent{event_type: "agent.created", subject_version: 1}] = AshData.events()
   end
 
   test "revise replaces one disabled definition and rejects an enabled Agent" do
@@ -107,7 +161,7 @@ defmodule Jidoka.AgentsTest do
              %AgentEvent{event_type: "agent.revised", subject_version: 2}
            ] = AshData.events()
 
-    assert {:ok, %{status: :dormant, stored: %{stream_version: 3, definition_version: 2}}} =
+    assert {:ok, %{status: :hibernated, stored: %{stream_version: 3, definition_version: 2}}} =
              Agents.enable(id, opts)
 
     assert {:error, :agent_must_be_disabled} = Agents.revise(id, original, opts)
@@ -404,7 +458,7 @@ defmodule Jidoka.AgentsTest do
     unavailable_original = AgentDocuments.greeter(unavailable_id, "Original")
     unavailable_candidate = Map.put(unavailable_original, "name", "Candidate")
 
-    assert {:ok, _agent} = Agents.create(unavailable_original, unavailable_opts)
+    assert {:ok, _agent} = Agents.create(unavailable_original, opts)
 
     assert {:error, {:runtime_unavailable, :pool_not_running}} =
              Agents.revise(
@@ -549,7 +603,7 @@ defmodule Jidoka.AgentsTest do
     {_pool, opts} = start_runtime("disable-enable")
     document = AgentDocuments.counter(id, "Counter", %{"count" => 4})
 
-    assert {:ok, %{status: :dormant}} = Agents.create_and_enable(document, opts)
+    assert {:ok, %{status: :hibernated}} = Agents.create_and_enable(document, opts)
 
     assert {:ok, %{"count" => 6}} =
              Agents.call(id, "counter.increment", %{}, opts)
@@ -643,7 +697,7 @@ defmodule Jidoka.AgentsTest do
     assert {:ok,
             %{
               id: ^id,
-              status: :dormant,
+              status: :hibernated,
               stored: %{enabled: true, stream_version: 2, definition_version: 1},
               runtime: %{materialized: true, running: false, state: nil, error: nil}
             }} = Agents.get(id, opts)
@@ -713,7 +767,7 @@ defmodule Jidoka.AgentsTest do
     {_pool, opts} = start_runtime("serialized-call-disable")
     test_process = self()
 
-    assert {:ok, %{status: :dormant}} =
+    assert {:ok, %{status: :hibernated}} =
              Agents.create_and_enable(AgentDocuments.counter(id, "Counter"), opts)
 
     call =
@@ -756,24 +810,24 @@ defmodule Jidoka.AgentsTest do
     assert [] = Jido.list_agents(Jidoka.Jido)
   end
 
-  test "create and enable does not double-wrap a partial Runtime failure" do
+  test "create and enable stops at a recoverable provisioning failure" do
     id = "saved-not-materialized"
     opts = [jido: :missing_agent_pool, timeout: 10]
 
     assert {:error,
-            {:agent_enabled_but_not_materialized, ^id, {:runtime_unavailable, :pool_not_running}}} =
+            {:agent_provisioning_pending, %{reason: {:runtime_unavailable, :pool_not_running}}}} =
              Agents.create_and_enable(AgentDocuments.greeter(id, "Saved"), opts)
 
-    assert %Agent{id: ^id, enabled: true, stream_version: 2, definition_version: 1} =
+    assert %Agent{id: ^id, enabled: false, stream_version: 1, definition_version: 1} =
              AshData.agent(id)
 
-    assert AshData.count(AgentEvent) == 2
+    assert AshData.count(AgentEvent) == 1
   end
 
   test "dormant and running statuses use fresh Runtime observations" do
     {_pool, opts} = start_runtime("statuses")
 
-    assert {:ok, %{id: "lazy", status: :dormant, runtime: %{running: false}}} =
+    assert {:ok, %{id: "lazy", status: :hibernated, runtime: %{running: false}}} =
              Agents.create_and_enable(AgentDocuments.greeter("lazy", "Lazy"), opts)
 
     eager_opts = Keyword.put(opts, :activation, :eager)
@@ -787,7 +841,7 @@ defmodule Jidoka.AgentsTest do
             }} = Agents.create_and_enable(AgentDocuments.greeter("eager", "Eager"), eager_opts)
 
     assert {:ok, agents} = Agents.list(opts)
-    assert Enum.map(agents, &{&1.id, &1.status}) == [{"eager", :running}, {"lazy", :dormant}]
+    assert Enum.map(agents, &{&1.id, &1.status}) == [{"eager", :running}, {"lazy", :hibernated}]
   end
 
   test "a disabled Agent with a live pool registration is unavailable" do
@@ -807,7 +861,7 @@ defmodule Jidoka.AgentsTest do
             }} = Agents.create(document, opts)
   end
 
-  test "definition conflicts are normalized in the joined view" do
+  test "a nonmatching durable record keeps provisioning pending" do
     id = "conflict"
     {_pool, opts} = start_runtime("conflict")
     current = AgentDocuments.greeter(id, "Current")
@@ -819,31 +873,36 @@ defmodule Jidoka.AgentsTest do
 
     assert :ok = Runtime.reconcile([enabled_agent(stale, :eager)], opts)
 
-    assert {:ok, %{status: :unavailable, stored: %{enabled: false}}} =
-             Agents.create(current, opts)
+    assert {:error,
+            {:agent_provisioning_pending,
+             %{
+               agent: %{
+                 status: :pending,
+                 stored: %{enabled: false, provisioning_status: :pending}
+               },
+               reason: {:agent_definition_conflict, ^id}
+             }}} = Agents.create(current, opts)
 
-    assert {:error, {:agent_enabled_but_not_materialized, ^id, {:agent_definition_conflict, ^id}}} =
-             Agents.enable(id, opts)
+    assert {:error, :agent_provisioning_pending} = Agents.enable(id, opts)
 
     assert {:ok,
             %{
-              status: :unavailable,
-              stored: %{enabled: true},
+              status: :pending,
+              stored: %{enabled: false, provisioning_status: :pending},
               runtime: %{error: %{"code" => "agent_definition_conflict"}}
             }} = Agents.get(id, opts)
   end
 
   test "a call starts an enabled Agent after an earlier pool failure" do
     id = "pending-call"
+    {_pool, opts} = start_runtime("pending-call")
 
     missing_opts = [jido: :missing_agent_pool, timeout: 10]
 
-    assert {:ok, _agent} = Agents.create(AgentDocuments.greeter(id, "Pending"), missing_opts)
+    assert {:ok, _agent} = Agents.create(AgentDocuments.greeter(id, "Pending"), opts)
 
     assert {:error, {:agent_enabled_but_not_materialized, ^id, _reason}} =
              Agents.enable(id, missing_opts)
-
-    {_pool, opts} = start_runtime("pending-call")
 
     assert {:ok, %{"greetings" => 1}} =
              Agents.call(id, "agent.greet", %{"message" => "Hello"}, opts)
@@ -873,7 +932,7 @@ defmodule Jidoka.AgentsTest do
     {_pool, opts} = start_runtime("checkpoint")
     document = AgentDocuments.counter("counter", "Counter", %{"count" => 4})
 
-    assert {:ok, %{status: :dormant}} = Agents.create_and_enable(document, opts)
+    assert {:ok, %{status: :hibernated}} = Agents.create_and_enable(document, opts)
 
     assert {:ok, %{"count" => 6}} =
              Agents.call("counter", "counter.increment", %{}, opts)
@@ -1018,6 +1077,7 @@ defmodule Jidoka.AgentsTest do
              :definition_version,
              :document,
              :enabled,
+             :provisioning_status,
              :stream_version
            ]
 

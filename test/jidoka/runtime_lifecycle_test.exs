@@ -19,7 +19,7 @@ defmodule Jidoka.RuntimeLifecycleTest do
     id = "counter"
     document = AgentDocuments.counter(id, "Counter", %{"count" => 4})
 
-    assert {:ok, %{status: :dormant, stored: %{stream_version: 2}}} =
+    assert {:ok, %{status: :hibernated, stored: %{stream_version: 2}}} =
              Agents.create_and_enable(document)
 
     assert {:ok, %{"count" => 6}} =

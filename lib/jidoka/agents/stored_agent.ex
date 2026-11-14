@@ -17,6 +17,7 @@ defmodule Jidoka.Agents.StoredAgent do
     :stream_version,
     :definition_version,
     :definition_status,
+    :provisioning_status,
     :inserted_at,
     :updated_at
   ]
@@ -33,6 +34,7 @@ defmodule Jidoka.Agents.StoredAgent do
           stream_version: pos_integer(),
           definition_version: pos_integer(),
           definition_status: :ready | :reset_pending,
+          provisioning_status: :pending | :ready,
           inserted_at: DateTime.t(),
           updated_at: DateTime.t()
         }
@@ -40,7 +42,20 @@ defmodule Jidoka.Agents.StoredAgent do
   @doc false
   @spec from_record(map()) :: t()
   def from_record(record) when is_map(record) do
-    struct!(__MODULE__, Map.take(record, @enforce_keys))
+    record
+    |> Map.take(@enforce_keys)
+    |> Map.put_new(:provisioning_status, :ready)
+    |> then(&struct!(__MODULE__, &1))
+  end
+
+  @doc false
+  @spec from_record(map(), :pending | :ready) :: t()
+  def from_record(record, provisioning_status)
+      when is_map(record) and provisioning_status in [:pending, :ready] do
+    record
+    |> Map.take(@enforce_keys)
+    |> Map.put(:provisioning_status, provisioning_status)
+    |> then(&struct!(__MODULE__, &1))
   end
 
   @doc false
@@ -64,7 +79,15 @@ defmodule Jidoka.Agents.StoredAgent do
   @spec from_document(map(), :eager | :lazy, DateTime.t()) :: t()
   def from_document(document, activation, timestamp) do
     attributes = attributes_from_document(document, activation)
-    struct!(__MODULE__, Map.merge(attributes, %{inserted_at: timestamp, updated_at: timestamp}))
+
+    struct!(
+      __MODULE__,
+      Map.merge(attributes, %{
+        provisioning_status: :ready,
+        inserted_at: timestamp,
+        updated_at: timestamp
+      })
+    )
   end
 
   @doc "Returns the canonical Agent document."
@@ -82,7 +105,7 @@ defmodule Jidoka.Agents.StoredAgent do
   def canonical(%__MODULE__{} = agent) do
     agent
     |> Map.from_struct()
-    |> Map.drop([:inserted_at, :updated_at])
+    |> Map.drop([:provisioning_status, :inserted_at, :updated_at])
   end
 
   @doc false
