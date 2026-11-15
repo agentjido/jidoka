@@ -431,7 +431,7 @@ defmodule Jidoka.Sessions.Store do
   defp update_request_record(request, attrs) do
     request
     |> Ash.Changeset.for_update(:update, attrs)
-    |> Ash.update(domain: Domain, authorize?: false)
+    |> Ash.update(domain: Domain, authorize?: false, atomic_upgrade?: false)
     |> case do
       {:ok, updated} -> {:ok, updated}
       {:error, _error} -> halt(@storage_error)

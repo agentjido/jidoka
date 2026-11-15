@@ -1,0 +1,4898 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Jidoka canonical chat mockup</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #18191b;
+        --panel: #151618;
+        --raised: #202126;
+        --raised-strong: #25262c;
+        --line: #303137;
+        --line-strong: #414249;
+        --text: #f4f4f5;
+        --text-soft: #d5d5da;
+        --muted: #a5a6af;
+        --accent: #b04fa6;
+        --accent-strong: #c45bb8;
+        --accent-deep: #74356f;
+        --accent-soft: #392438;
+        --success: #73c69e;
+        --warning: #d5aa62;
+        --danger: #df7b86;
+        --focus: #d76dcc;
+        --column: 760px;
+        --meta-size: 13px;
+        font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        width: 100%;
+        min-width: 320px;
+        height: 100%;
+        margin: 0;
+        background: var(--bg);
+        color: var(--text);
+      }
+
+      body {
+        overflow: hidden;
+        font-size: 15px;
+        line-height: 1.5;
+      }
+
+      button,
+      textarea {
+        font: inherit;
+      }
+
+      button {
+        -webkit-tap-highlight-color: transparent;
+      }
+
+      button:focus-visible,
+      textarea:focus-visible {
+        outline: 2px solid var(--focus);
+        outline-offset: 2px;
+      }
+
+      ::selection {
+        background: #71386c;
+        color: #fff;
+      }
+
+      .icon {
+        width: 18px;
+        height: 18px;
+        flex: 0 0 auto;
+        fill: none;
+        stroke: currentColor;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        stroke-width: 1.8;
+      }
+
+      .chat-shell {
+        display: grid;
+        height: 100dvh;
+        min-height: 0;
+        grid-template-rows: 66px minmax(0, 1fr) auto;
+        background: var(--bg);
+      }
+
+      .room-header {
+        position: relative;
+        z-index: 10;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 20px;
+        border-bottom: 1px solid var(--line);
+        background: var(--panel);
+        padding: 0 22px;
+      }
+
+      .room-identity {
+        display: flex;
+        min-width: 0;
+        align-items: center;
+        gap: 11px;
+      }
+
+      .agent-mark,
+      .avatar {
+        display: grid;
+        flex: 0 0 auto;
+        place-items: center;
+        border: 1px solid var(--line-strong);
+        border-radius: 50%;
+        background: var(--raised);
+      }
+
+      .agent-mark {
+        width: 38px;
+        height: 38px;
+        border-radius: 11px;
+        color: var(--accent-strong);
+      }
+
+      .agent-mark svg {
+        width: 27px;
+        height: 27px;
+        fill: currentColor;
+      }
+
+      .room-title {
+        min-width: 0;
+      }
+
+      .room-title h1 {
+        overflow: hidden;
+        margin: 0;
+        font-size: 15px;
+        font-weight: 650;
+        line-height: 1.25;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .room-title p {
+        overflow: hidden;
+        margin: 3px 0 0;
+        color: var(--muted);
+        font-size: 13px;
+        line-height: 1.25;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .room-actions,
+      .participant-stack {
+        display: flex;
+        align-items: center;
+      }
+
+      .room-actions {
+        gap: 8px;
+      }
+
+      .participant-stack {
+        padding-right: 4px;
+      }
+
+      .participant-stack .avatar {
+        width: 27px;
+        height: 27px;
+        margin-right: -6px;
+        border: 2px solid var(--panel);
+        font-size: 11px;
+        font-weight: 700;
+      }
+
+      .participant-stack .avatar:nth-child(-n + 3) {
+        border-radius: 8px;
+      }
+
+      .participant-stack .avatar:nth-child(1) {
+        background: var(--accent-soft);
+        color: #efb8e8;
+      }
+
+      .participant-stack .avatar:nth-child(2) {
+        background: #263843;
+        color: #b5dbe9;
+      }
+
+      .participant-stack .avatar:nth-child(3) {
+        background: #40352a;
+        color: #efd3ae;
+      }
+
+      .participant-stack .avatar:nth-child(4) {
+        background: #30354a;
+        color: #cdd4f2;
+      }
+
+      .participant-stack .avatar:nth-child(5) {
+        background: #353137;
+        color: #c9c6cb;
+      }
+
+      .icon-button {
+        display: grid;
+        width: 36px;
+        height: 36px;
+        cursor: pointer;
+        place-items: center;
+        border: 1px solid transparent;
+        border-radius: 50%;
+        background: transparent;
+        color: var(--muted);
+      }
+
+      .icon-button:hover,
+      .icon-button[aria-expanded="true"] {
+        border-color: var(--line-strong);
+        background: var(--raised);
+        color: var(--text);
+      }
+
+      .participant-popover {
+        position: absolute;
+        top: 56px;
+        right: 20px;
+        display: none;
+        width: 270px;
+        max-height: calc(100dvh - 72px);
+        overflow-y: auto;
+        border: 0;
+        border-radius: 8px;
+        background: var(--raised);
+        box-shadow: 0 18px 40px rgb(0 0 0 / 38%);
+        padding: 8px;
+      }
+
+      .participant-popover.open {
+        display: grid;
+        gap: 2px;
+      }
+
+      .participant-popover h2 {
+        margin: 4px 7px 6px;
+        font-size: 13px;
+        font-weight: 650;
+      }
+
+      .mobile-room-actions,
+      .mobile-more-icon {
+        display: none;
+      }
+
+      .mobile-room-actions {
+        gap: 4px;
+        border-bottom: 1px solid var(--line);
+        margin-bottom: 5px;
+        padding: 2px 0 7px;
+      }
+
+      .mobile-room-actions button {
+        display: flex;
+        min-height: 42px;
+        cursor: pointer;
+        align-items: center;
+        gap: 10px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--text-soft);
+        padding: 7px 9px;
+        text-align: left;
+      }
+
+      .mobile-room-actions button:hover,
+      .mobile-room-actions button:focus-visible {
+        background: var(--raised-strong);
+        color: var(--text);
+      }
+
+      .participant-row {
+        display: grid;
+        grid-template-columns: 30px minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 9px;
+        border-radius: 5px;
+        padding: 7px;
+      }
+
+      .participant-row:hover {
+        background: var(--raised-strong);
+      }
+
+      .participant-row .avatar {
+        width: 30px;
+        height: 30px;
+        color: var(--text-soft);
+        font-size: 11px;
+        font-weight: 700;
+      }
+
+      .participant-row.agent-participant .avatar {
+        border-radius: 8px;
+      }
+
+      .participant-row strong,
+      .participant-row span {
+        display: block;
+        line-height: 1.25;
+      }
+
+      .participant-row strong {
+        font-size: 13px;
+      }
+
+      .participant-row span {
+        margin-top: 2px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .presence {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--success);
+      }
+
+      .conversation-scroll {
+        min-height: 0;
+        overflow-x: hidden;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        scrollbar-color: var(--line-strong) transparent;
+        scrollbar-width: thin;
+      }
+
+      .conversation-scroll::-webkit-scrollbar {
+        width: 10px;
+      }
+
+      .conversation-scroll::-webkit-scrollbar-thumb {
+        border: 3px solid transparent;
+        border-radius: 999px;
+        background: var(--line-strong);
+        background-clip: padding-box;
+      }
+
+      .conversation {
+        width: min(100%, var(--column));
+        margin: 0 auto;
+        padding: 30px 22px 40px;
+      }
+
+      .date-separator {
+        display: flex;
+        align-items: center;
+        gap: 13px;
+        margin: 3px 0 30px;
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      .date-separator::before,
+      .date-separator::after {
+        height: 1px;
+        flex: 1;
+        background: var(--line);
+        content: "";
+      }
+
+      .message {
+        display: grid;
+        grid-template-columns: 34px minmax(0, 1fr);
+        align-items: start;
+        gap: 11px;
+        margin-bottom: 25px;
+      }
+
+      .message .avatar {
+        width: 32px;
+        height: 32px;
+        color: var(--text-soft);
+        font-size: 11px;
+        font-weight: 700;
+      }
+
+      .message.agent .avatar {
+        border-radius: 9px;
+        color: var(--accent-strong);
+      }
+
+      .message.agent:not(.scout):not(.relay) .avatar svg {
+        width: 24px;
+        height: 24px;
+        fill: currentColor;
+      }
+
+      .message.agent.scout .avatar svg,
+      .message.agent.relay .avatar svg {
+        width: 18px;
+        height: 18px;
+        fill: none;
+        stroke: currentColor;
+        stroke-linecap: round;
+        stroke-linejoin: round;
+        stroke-width: 1.8;
+      }
+
+      .message.agent.scout .avatar {
+        border-color: #3c5261;
+        background: #23333d;
+        color: #b9d9e8;
+      }
+
+      .message.agent.relay .avatar {
+        border-color: #58472d;
+        background: #382f22;
+        color: #e8c98e;
+      }
+
+      .message.human .avatar {
+        border-color: #3d4e58;
+        background: #263843;
+        color: #c6e6f1;
+      }
+
+      .message.human.devon .avatar {
+        border-color: #4d4559;
+        background: #342e3e;
+        color: #d7cae7;
+      }
+
+      .message-body {
+        position: relative;
+        min-width: 0;
+        max-width: 640px;
+      }
+
+      .message-meta {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        gap: 8px;
+        margin: 0 0 6px;
+      }
+
+      .message-meta strong {
+        font-size: 13px;
+        font-weight: 650;
+      }
+
+      .message-meta span {
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .role-label {
+        color: var(--muted) !important;
+        font-size: 12px !important;
+      }
+
+      .bubble {
+        position: relative;
+        width: fit-content;
+        max-width: 100%;
+        border: 1px solid var(--line);
+        border-radius: 4px 14px 14px 14px;
+        background: var(--raised);
+        color: var(--text-soft);
+        padding: 11px 13px;
+      }
+
+      .bubble p {
+        margin: 0;
+      }
+
+      .bubble p + p {
+        margin-top: 9px;
+      }
+
+      .reply-reference {
+        margin: -2px 0 8px;
+        border-left: 1px solid currentColor;
+        color: #e3b7df;
+        padding-left: 8px;
+        font-size: 13px;
+        opacity: 0.86;
+      }
+
+      .message.owner {
+        display: flex;
+        justify-content: flex-end;
+        margin: 4px 0 27px 46px;
+      }
+
+      .message.owner .message-body {
+        display: grid;
+        justify-items: end;
+        max-width: 78%;
+      }
+
+      .message.owner .message-meta {
+        justify-content: flex-end;
+        margin-right: 2px;
+      }
+
+      .message.owner .bubble {
+        border-color: #8c4385;
+        border-radius: 14px 4px 14px 14px;
+        background: var(--accent-deep);
+        color: #fff;
+      }
+
+      .message-data {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 40px;
+        margin-top: 7px;
+      }
+
+      .message-data button {
+        display: inline-flex;
+        min-height: 40px;
+        cursor: pointer;
+        align-items: center;
+        gap: 5px;
+        border: 1px solid transparent;
+        border-radius: 5px;
+        background: transparent;
+        color: var(--muted);
+        padding: 3px 7px;
+        font-size: 13px;
+      }
+
+      .message-data button:hover,
+      .message-data button.active {
+        border-color: var(--line);
+        background: var(--raised);
+        color: var(--text-soft);
+      }
+
+      .message-data .icon {
+        width: 15px;
+        height: 15px;
+      }
+
+      .message-controls {
+        position: absolute;
+        z-index: 6;
+        top: -1px;
+        right: -39px;
+      }
+
+      .message.owner .message-controls {
+        right: auto;
+        left: -39px;
+      }
+
+      .message-more {
+        display: grid;
+        width: 36px;
+        height: 36px;
+        cursor: pointer;
+        place-items: center;
+        border: 1px solid transparent;
+        border-radius: 7px;
+        background: transparent;
+        color: var(--muted);
+        opacity: 0;
+        pointer-events: none;
+        transform: translateY(-3px);
+        transition: opacity 120ms ease, transform 160ms cubic-bezier(0.16, 1, 0.3, 1),
+          border-color 120ms ease, background 120ms ease, color 120ms ease;
+      }
+
+      .message-more .icon {
+        width: 17px;
+        height: 17px;
+      }
+
+      .message:hover .message-more,
+      .message:focus-within .message-more,
+      .message-controls.open .message-more {
+        opacity: 1;
+        pointer-events: auto;
+        transform: translateY(0);
+      }
+
+      .message-more:hover,
+      .message-controls.open .message-more {
+        border-color: var(--line-strong);
+        background: var(--raised-strong);
+        color: var(--text);
+      }
+
+      .action-menu {
+        position: absolute;
+        top: 35px;
+        right: 0;
+        display: grid;
+        width: 166px;
+        overflow: hidden;
+        border-radius: 8px;
+        background: var(--raised-strong);
+        box-shadow: 0 14px 32px rgb(0 0 0 / 36%);
+        padding: 5px;
+        opacity: 0;
+        pointer-events: none;
+        transform: translateY(-5px) scale(0.98);
+        transform-origin: top right;
+        transition: opacity 120ms ease, transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      .action-menu[aria-hidden="true"] {
+        visibility: hidden;
+      }
+
+      .message.owner .action-menu {
+        right: auto;
+        left: 0;
+        transform-origin: top left;
+      }
+
+      .message-controls.open .action-menu {
+        opacity: 1;
+        pointer-events: auto;
+        transform: translateY(0) scale(1);
+      }
+
+      .action-menu button {
+        display: flex;
+        min-height: 40px;
+        cursor: pointer;
+        align-items: center;
+        gap: 9px;
+        border: 0;
+        border-radius: 5px;
+        background: transparent;
+        color: var(--text-soft);
+        padding: 6px 8px;
+        text-align: left;
+        font-size: 13px;
+      }
+
+      .action-menu button:hover,
+      .action-menu button:focus-visible {
+        background: #303138;
+        color: var(--text);
+      }
+
+      .action-menu button.danger {
+        color: #f0a6ad;
+      }
+
+      .action-menu .icon {
+        width: 16px;
+        height: 16px;
+      }
+
+      .receipt {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+
+      .receipt .icon {
+        width: 13px;
+        height: 13px;
+      }
+
+      .activity-event {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        margin: -3px 0 24px 45px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .activity-event > .icon {
+        width: 16px;
+        height: 16px;
+        color: var(--success);
+      }
+
+      .activity-event.info > .icon {
+        color: #7cb6d0;
+      }
+
+      .activity-event strong {
+        color: var(--text-soft);
+        font-weight: 600;
+      }
+
+      .activity-disclosure {
+        max-width: 560px;
+        margin: 10px 0 0 2px;
+        border-left: 2px solid var(--line-strong);
+        padding-left: 8px;
+      }
+
+      .activity-disclosure summary {
+        display: flex;
+        min-height: 40px;
+        cursor: pointer;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        border-radius: 8px;
+        color: var(--text-soft);
+        padding: 7px 8px;
+        font-size: 13px;
+        list-style: none;
+        user-select: none;
+      }
+
+      .activity-disclosure summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .activity-disclosure summary:hover {
+        background: rgb(255 255 255 / 3%);
+      }
+
+      .activity-disclosure summary:focus-visible {
+        outline: 2px solid var(--focus);
+        outline-offset: 2px;
+      }
+
+      .activity-summary,
+      .activity-summary-meta {
+        display: inline-flex;
+        align-items: center;
+      }
+
+      .activity-summary {
+        min-width: 0;
+        gap: 8px;
+      }
+
+      .activity-summary > .icon {
+        width: 16px;
+        height: 16px;
+        color: var(--muted);
+      }
+
+      .activity-summary strong {
+        overflow: hidden;
+        font-weight: 550;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .activity-summary-meta {
+        flex: 0 0 auto;
+        gap: 5px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .activity-summary-meta .icon {
+        width: 15px;
+        height: 15px;
+        transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      .activity-disclosure[open] .activity-summary-meta .icon {
+        transform: rotate(90deg);
+      }
+
+      .activity-cluster {
+        margin: 0 8px 4px;
+        border-top: 1px solid var(--line);
+        animation: activity-reveal 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+      }
+
+      @keyframes activity-reveal {
+        from {
+          opacity: 0;
+          transform: translateY(-4px);
+        }
+      }
+
+      .activity-step {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 0;
+      }
+
+      .activity-step + .activity-step {
+        border-top: 1px solid var(--line);
+      }
+
+      .activity-step > div {
+        min-width: 0;
+      }
+
+      .activity-step strong,
+      .activity-step span {
+        display: block;
+      }
+
+      .activity-step strong {
+        color: var(--text-soft);
+        font-size: 13px;
+        font-weight: 650;
+      }
+
+      .activity-step span {
+        overflow: hidden;
+        margin-top: 1px;
+        color: var(--muted);
+        font-size: 13px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .activity-state {
+        display: inline-flex !important;
+        align-items: center;
+        gap: 5px;
+        margin: 0 !important;
+        color: var(--success) !important;
+        font-size: 12px !important;
+        font-weight: 600;
+      }
+
+      .activity-state.working {
+        color: var(--warning) !important;
+      }
+
+      .activity-state.blocked {
+        color: var(--danger) !important;
+      }
+
+      .activity-state.failed {
+        color: var(--danger) !important;
+      }
+
+      .activity-state.canceled {
+        color: var(--muted) !important;
+      }
+
+      .activity-state .spinner {
+        width: 12px;
+        height: 12px;
+        border: 1px solid currentColor;
+        border-top-color: transparent;
+        border-radius: 50%;
+        animation: activity-spin 850ms linear infinite;
+      }
+
+      @keyframes activity-spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      .result-block {
+        margin-top: 12px;
+        border-top: 1px solid var(--line-strong);
+        padding-top: 10px;
+      }
+
+      .result-heading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 15px;
+        margin-bottom: 7px;
+      }
+
+      .result-heading strong {
+        color: var(--text);
+        font-size: 13px;
+        font-weight: 650;
+      }
+
+      .result-heading span {
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .result-list {
+        display: grid;
+      }
+
+      .result-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 18px;
+        border-top: 1px solid var(--line);
+        padding: 8px 0;
+      }
+
+      .result-row:first-child {
+        border-top: 0;
+      }
+
+      .result-row div {
+        min-width: 0;
+      }
+
+      .result-row strong,
+      .result-row span {
+        display: block;
+      }
+
+      .result-row strong {
+        overflow: hidden;
+        color: var(--text-soft);
+        font-size: 13px;
+        font-weight: 550;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .result-row span {
+        margin-top: 2px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .count {
+        min-width: 26px;
+        border-radius: 4px;
+        background: #382a23;
+        color: #edc389;
+        padding: 2px 7px;
+        text-align: center;
+        font-size: 12px;
+        font-weight: 700;
+      }
+
+      .thread-link {
+        color: #d890d1 !important;
+      }
+
+      .reaction-chip {
+        color: #c9cad0 !important;
+      }
+
+      .card-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 7px;
+        border-top: 1px solid var(--line);
+        margin-top: 2px;
+        padding-top: 10px;
+      }
+
+      .card-actions button {
+        min-height: 40px;
+        cursor: pointer;
+        border: 1px solid var(--line-strong);
+        border-radius: 5px;
+        background: transparent;
+        color: var(--text-soft);
+        padding: 5px 9px;
+        font-size: 13px;
+        font-weight: 600;
+        transition: border-color 120ms ease, background 120ms ease, color 120ms ease;
+      }
+
+      .card-actions button:first-child {
+        border-color: #884681;
+        background: #3b2639;
+        color: #f0cfed;
+      }
+
+      .card-actions button:hover {
+        border-color: #765371;
+        background: #322631;
+        color: var(--text);
+      }
+
+      .card-actions button:disabled {
+        cursor: default;
+        border-color: var(--line);
+        background: transparent;
+        color: var(--success);
+      }
+
+      .message.continuation {
+        margin-top: -15px;
+      }
+
+      .message.continuation .message-spacer {
+        width: 32px;
+      }
+
+      .message.continuation .message-meta {
+        display: none;
+      }
+
+      .message.continuation .bubble {
+        border-radius: 12px;
+      }
+
+      .decision-message .bubble {
+        width: min(100%, 560px);
+      }
+
+      .decision-message .activity-disclosure {
+        margin-top: 11px;
+      }
+
+      .request-message .bubble {
+        width: min(100%, 560px);
+        overflow: hidden;
+        padding: 0;
+      }
+
+      .request-disclosure > summary {
+        display: flex;
+        min-height: 58px;
+        cursor: pointer;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        padding: 10px 13px;
+        list-style: none;
+      }
+
+      .request-disclosure > summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .request-disclosure > summary:hover {
+        background: rgb(255 255 255 / 3%);
+      }
+
+      .request-disclosure[open] > summary {
+        border-bottom: 1px solid var(--line);
+      }
+
+      .request-title {
+        min-width: 0;
+      }
+
+      .request-title strong,
+      .request-title span {
+        display: block;
+      }
+
+      .request-title strong {
+        color: var(--text);
+        font-size: 13px;
+      }
+
+      .request-title span {
+        overflow: hidden;
+        margin-top: 2px;
+        color: var(--muted);
+        font-size: var(--meta-size);
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .request-state {
+        flex: 0 0 auto;
+        border-radius: 999px;
+        background: #3a2e20;
+        color: #e8c487;
+        padding: 4px 8px;
+        font-size: var(--meta-size);
+        font-weight: 650;
+      }
+
+      .decision-message .request-state {
+        background: var(--accent-soft);
+        color: #e9b6e4;
+      }
+
+      .request-content {
+        padding: 11px 13px 13px;
+      }
+
+      .request-content > p {
+        margin: 0 0 11px;
+      }
+
+      .request-content .permission-card {
+        margin-top: 0;
+        border: 0;
+        border-radius: 0;
+        background: transparent;
+      }
+
+      .request-content .permission-details {
+        padding: 0;
+      }
+
+      .request-content .permission-actions {
+        padding: 10px 0 0;
+      }
+
+      .request-content .permission-feedback {
+        padding: 8px 0 0;
+      }
+
+      .decision-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        border-top: 1px solid var(--line);
+        margin-top: 7px;
+        padding-top: 11px;
+      }
+
+      .decision-actions button {
+        min-height: 40px;
+        cursor: pointer;
+        border: 1px solid var(--line-strong);
+        border-radius: 7px;
+        background: transparent;
+        color: var(--text-soft);
+        padding: 7px 11px;
+        font-size: 13px;
+        font-weight: 600;
+      }
+
+      .decision-actions button:first-child {
+        border-color: #884681;
+        background: #3b2639;
+        color: #f0cfed;
+      }
+
+      .decision-actions button:hover {
+        background: #322631;
+        color: var(--text);
+      }
+
+      .decision-actions button:disabled {
+        cursor: default;
+        opacity: 0.56;
+      }
+
+      .decision-actions[hidden] {
+        display: none;
+      }
+
+      .decision-feedback {
+        min-height: 0;
+        color: var(--success);
+        font-size: 13px;
+      }
+
+      .decision-feedback:not(:empty) {
+        margin-top: 8px;
+      }
+
+      .analysis-disclosure {
+        max-width: 620px;
+        margin-top: 10px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: rgb(255 255 255 / 1.5%);
+        overflow: hidden;
+      }
+
+      .analysis-disclosure summary {
+        display: flex;
+        min-height: 44px;
+        cursor: pointer;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        color: var(--text-soft);
+        padding: 9px 11px;
+        font-size: 13px;
+        list-style: none;
+      }
+
+      .analysis-disclosure summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .analysis-disclosure summary:hover {
+        background: rgb(255 255 255 / 3%);
+      }
+
+      .analysis-disclosure summary:focus-visible {
+        outline: 2px solid var(--focus);
+        outline-offset: -2px;
+      }
+
+      .analysis-title,
+      .analysis-meta {
+        display: inline-flex;
+        align-items: center;
+      }
+
+      .analysis-title {
+        min-width: 0;
+        gap: 8px;
+      }
+
+      .analysis-title strong {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .analysis-meta {
+        flex: 0 0 auto;
+        gap: 5px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .analysis-meta .icon {
+        width: 15px;
+        height: 15px;
+        transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      .analysis-disclosure[open] .analysis-meta .icon {
+        transform: rotate(90deg);
+      }
+
+      .analysis-content {
+        border-top: 1px solid var(--line);
+        color: var(--text-soft);
+        padding: 12px;
+        animation: activity-reveal 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+      }
+
+      .analysis-content h3 {
+        margin: 0 0 6px;
+        font-size: 13px;
+      }
+
+      .analysis-content p,
+      .analysis-content ul {
+        margin: 0;
+      }
+
+      .analysis-content ul {
+        display: grid;
+        gap: 5px;
+        margin: 7px 0 12px;
+        padding-left: 19px;
+      }
+
+      .analysis-content code {
+        border-radius: 4px;
+        background: #2a2b31;
+        color: #eed8ec;
+        padding: 1px 4px;
+        font-size: 0.92em;
+      }
+
+      .markdown-content > :first-child {
+        margin-top: 0;
+      }
+
+      .markdown-content > :last-child {
+        margin-bottom: 0;
+      }
+
+      .markdown-content h1,
+      .markdown-content h2,
+      .markdown-content h3,
+      .markdown-content h4 {
+        color: var(--text);
+        line-height: 1.3;
+      }
+
+      .markdown-content h2 {
+        margin: 0 0 9px;
+        font-size: 17px;
+      }
+
+      .markdown-content h3 {
+        margin: 17px 0 7px;
+        font-size: 14px;
+      }
+
+      .markdown-content h4 {
+        margin: 15px 0 6px;
+        font-size: 13px;
+      }
+
+      .markdown-content p,
+      .markdown-content ul,
+      .markdown-content ol,
+      .markdown-content blockquote,
+      .markdown-content table,
+      .markdown-content figure,
+      .markdown-content .code-block,
+      .markdown-content .link-unfurl {
+        margin: 0 0 13px;
+      }
+
+      .markdown-content ol {
+        display: grid;
+        gap: 5px;
+        padding-left: 21px;
+      }
+
+      .markdown-content a:not(.link-unfurl) {
+        color: #d890d1;
+        text-decoration-color: rgb(216 144 209 / 45%);
+        text-underline-offset: 3px;
+      }
+
+      .markdown-content blockquote {
+        border-left: 2px solid #765371;
+        color: var(--muted);
+        padding: 3px 0 3px 11px;
+      }
+
+      .markdown-content table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 13px;
+      }
+
+      .markdown-content th,
+      .markdown-content td {
+        border-bottom: 1px solid var(--line);
+        padding: 7px 8px;
+        text-align: left;
+      }
+
+      .markdown-content th {
+        color: var(--text);
+        font-weight: 650;
+      }
+
+      .markdown-content del {
+        color: var(--muted);
+      }
+
+      .code-block {
+        overflow: hidden;
+        border: 1px solid var(--line-strong);
+        border-radius: 10px;
+        background: #0d1117;
+      }
+
+      .code-toolbar {
+        display: flex;
+        min-height: 40px;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        border-bottom: 1px solid #2f343d;
+        background: #15191f;
+        color: #9da7b3;
+        padding: 6px 8px 6px 12px;
+        font-size: 12px;
+      }
+
+      .code-toolbar > span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .code-toolbar button {
+        min-height: 30px;
+        cursor: pointer;
+        border: 1px solid #383f49;
+        border-radius: 6px;
+        background: transparent;
+        color: #c8d1dc;
+        padding: 4px 8px;
+        font-size: 12px;
+      }
+
+      .code-toolbar button:hover {
+        background: #22272e;
+        color: #fff;
+      }
+
+      .code-block pre {
+        overflow-x: auto;
+        margin: 0;
+        background: #0d1117;
+        padding: 12px 0;
+      }
+
+      .code-block pre code {
+        display: block;
+        min-width: max-content;
+        background: transparent;
+        color: #e6edf3;
+        padding: 0;
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        font-size: 13px;
+        line-height: 1.65;
+        tab-size: 2;
+      }
+
+      .code-block .l-line {
+        display: block;
+        min-height: 1.65em;
+        padding: 0 14px 0 0;
+      }
+
+      .code-block .l-line::before {
+        display: inline-block;
+        width: 38px;
+        margin-right: 12px;
+        color: #58616d;
+        content: attr(data-line);
+        text-align: right;
+        user-select: none;
+      }
+
+      .inline-image {
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: #111419;
+      }
+
+      .inline-image svg {
+        display: block;
+        width: 100%;
+        height: auto;
+        aspect-ratio: 16 / 7;
+      }
+
+      .inline-image figcaption {
+        border-top: 1px solid var(--line);
+        color: var(--muted);
+        padding: 7px 10px;
+        font-size: 12px;
+      }
+
+      .link-unfurl {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 78px;
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--raised);
+        color: inherit;
+        text-decoration: none;
+      }
+
+      .link-unfurl:hover {
+        border-color: var(--line-strong);
+        background: var(--raised-strong);
+      }
+
+      .unfurl-copy {
+        min-width: 0;
+        padding: 10px 11px;
+      }
+
+      .unfurl-domain,
+      .unfurl-copy strong,
+      .unfurl-copy p {
+        display: block;
+      }
+
+      .unfurl-domain {
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .unfurl-copy strong {
+        overflow: hidden;
+        margin-top: 3px;
+        color: var(--text);
+        font-size: 13px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .unfurl-copy p {
+        display: -webkit-box;
+        overflow: hidden;
+        margin: 4px 0 0;
+        color: var(--muted);
+        font-size: 12px;
+        -webkit-box-orient: vertical;
+        -webkit-line-clamp: 2;
+      }
+
+      .unfurl-mark {
+        display: grid;
+        place-items: center;
+        background: linear-gradient(145deg, #2d2132, #213642);
+        color: #edc5e9;
+        font-size: 16px;
+        font-weight: 750;
+        letter-spacing: -0.04em;
+      }
+
+      .attachment-grid {
+        display: grid;
+        max-width: 620px;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 8px;
+        margin-top: 9px;
+      }
+
+      .attachment-card {
+        display: grid;
+        min-width: 0;
+        min-height: 64px;
+        cursor: pointer;
+        grid-template-columns: 42px minmax(0, 1fr);
+        align-items: center;
+        gap: 10px;
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        background: var(--raised);
+        color: var(--text-soft);
+        padding: 8px;
+        text-align: left;
+      }
+
+      .attachment-card:hover {
+        border-color: var(--line-strong);
+        background: var(--raised-strong);
+      }
+
+      .attachment-card strong,
+      .attachment-card small {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .attachment-card strong {
+        font-size: 13px;
+      }
+
+      .attachment-card small {
+        margin-top: 3px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .file-preview,
+      .image-preview {
+        display: grid;
+        width: 42px;
+        height: 42px;
+        place-items: center;
+        border-radius: 7px;
+      }
+
+      .file-preview {
+        background: #34263a;
+        color: #e3b7df;
+      }
+
+      .image-preview {
+        position: relative;
+        overflow: hidden;
+        background: linear-gradient(145deg, #243e4a 0 46%, #9d5a8f 47% 59%, #302a43 60% 100%);
+      }
+
+      .image-preview::before,
+      .image-preview::after {
+        position: absolute;
+        content: "";
+      }
+
+      .image-preview::before {
+        top: 8px;
+        right: 8px;
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        background: #f2c884;
+      }
+
+      .image-preview::after {
+        right: 5px;
+        bottom: 6px;
+        left: 5px;
+        height: 9px;
+        border-radius: 3px 3px 1px 1px;
+        background: rgb(16 18 23 / 68%);
+      }
+
+      .workspace-link {
+        color: #d890d1 !important;
+      }
+
+      .issue-disclosure {
+        margin-top: 9px;
+        border-left-color: #6e3f48;
+      }
+
+      .thread-backdrop {
+        position: fixed;
+        z-index: 30;
+        inset: 0;
+        background: rgb(0 0 0 / 46%);
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 180ms ease;
+      }
+
+      .thread-backdrop.open {
+        opacity: 1;
+        pointer-events: auto;
+      }
+
+      .thread-panel {
+        position: fixed;
+        z-index: 31;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        display: grid;
+        width: min(420px, 100vw);
+        grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+        border-left: 1px solid var(--line-strong);
+        background: var(--panel);
+        box-shadow: -20px 0 50px rgb(0 0 0 / 38%);
+        opacity: 0;
+        transform: translateX(24px);
+        visibility: hidden;
+        transition: opacity 160ms ease, transform 220ms cubic-bezier(0.16, 1, 0.3, 1), visibility 0s linear 220ms;
+      }
+
+      .thread-panel.open {
+        opacity: 1;
+        transform: translateX(0);
+        visibility: visible;
+        transition-delay: 0s;
+      }
+
+      .workspace-panel {
+        grid-template-rows: auto minmax(0, 1fr);
+      }
+
+      .workspace-panel-body {
+        display: grid;
+        min-height: 0;
+        place-items: center;
+        padding: 28px;
+        text-align: center;
+      }
+
+      .workspace-panel-body > div {
+        max-width: 280px;
+      }
+
+      .workspace-mark {
+        display: grid;
+        width: 46px;
+        height: 46px;
+        place-items: center;
+        margin: 0 auto 13px;
+        border: 1px solid var(--line-strong);
+        border-radius: 12px;
+        background: var(--raised);
+        color: var(--accent-strong);
+      }
+
+      .workspace-panel-body h3,
+      .workspace-panel-body p {
+        margin: 0;
+      }
+
+      .workspace-panel-body h3 {
+        font-size: 15px;
+      }
+
+      .workspace-panel-body p {
+        margin-top: 7px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .thread-header {
+        display: flex;
+        min-height: 66px;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        border-bottom: 1px solid var(--line);
+        padding: 12px 16px;
+      }
+
+      .thread-header h2,
+      .thread-header p {
+        margin: 0;
+      }
+
+      .thread-header h2 {
+        margin-top: 2px;
+        font-size: 15px;
+      }
+
+      .thread-header p {
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .thread-parent {
+        border-bottom: 1px solid var(--line);
+        background: var(--bg);
+        padding: 14px 16px;
+      }
+
+      .thread-parent strong,
+      .thread-parent span {
+        font-size: 13px;
+      }
+
+      .thread-parent span {
+        margin-left: 7px;
+        color: var(--muted);
+      }
+
+      .thread-parent p {
+        margin: 6px 0 0;
+        color: var(--text-soft);
+      }
+
+      .thread-scroll {
+        min-height: 0;
+        overflow-y: auto;
+        padding: 18px 16px;
+      }
+
+      .thread-count {
+        display: flex;
+        align-items: center;
+        gap: 9px;
+        margin-bottom: 18px;
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 600;
+      }
+
+      .thread-count::after {
+        height: 1px;
+        flex: 1;
+        background: var(--line);
+        content: "";
+      }
+
+      .thread-message {
+        display: grid;
+        grid-template-columns: 32px minmax(0, 1fr);
+        gap: 10px;
+        margin-bottom: 20px;
+      }
+
+      .thread-message .avatar {
+        width: 32px;
+        height: 32px;
+        color: var(--text-soft);
+        font-size: 11px;
+        font-weight: 700;
+      }
+
+      .thread-message.agent .avatar {
+        border-radius: 9px;
+        color: var(--accent-strong);
+      }
+
+      .thread-message.agent .avatar svg {
+        width: 23px;
+        height: 23px;
+        fill: currentColor;
+      }
+
+      .thread-message header {
+        display: flex;
+        align-items: baseline;
+        gap: 7px;
+      }
+
+      .thread-message header strong {
+        font-size: 13px;
+      }
+
+      .thread-message header span {
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .thread-message p {
+        margin: 4px 0 0;
+        color: var(--text-soft);
+      }
+
+      .thread-composer {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 40px;
+        align-items: end;
+        gap: 7px;
+        border-top: 1px solid var(--line);
+        padding: 12px 14px max(14px, env(safe-area-inset-bottom));
+      }
+
+      .thread-composer textarea {
+        min-height: 42px;
+        max-height: 120px;
+        resize: none;
+        border: 1px solid var(--line-strong);
+        border-radius: 10px;
+        outline: 0;
+        background: var(--raised);
+        color: var(--text);
+        padding: 10px 11px;
+      }
+
+      .thread-composer textarea:focus {
+        border-color: #755071;
+        box-shadow: 0 0 0 1px #755071;
+      }
+
+      .thread-composer button {
+        display: grid;
+        width: 40px;
+        height: 40px;
+        cursor: pointer;
+        place-items: center;
+        border: 0;
+        border-radius: 9px;
+        background: var(--accent);
+        color: #fff;
+      }
+
+      .typing {
+        display: none;
+      }
+
+      .typing.visible {
+        display: grid;
+        animation: message-arrive 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+      }
+
+      .typing-dots {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        height: 20px;
+      }
+
+      .typing-dots span {
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        animation: pulse 950ms ease-in-out infinite;
+        background: var(--accent-strong);
+      }
+
+      .typing-dots span:nth-child(2) {
+        animation-delay: 120ms;
+      }
+
+      .typing-dots span:nth-child(3) {
+        animation-delay: 240ms;
+      }
+
+      .streaming-caret {
+        display: inline-block;
+        width: 2px;
+        height: 1.05em;
+        margin-left: 2px;
+        background: var(--accent-strong);
+        vertical-align: -0.12em;
+        animation: caret-blink 780ms steps(1, end) infinite;
+      }
+
+      @keyframes message-arrive {
+        from {
+          opacity: 0;
+          transform: translateY(7px);
+        }
+      }
+
+      @keyframes pulse {
+        0%,
+        65%,
+        100% {
+          opacity: 0.28;
+          transform: translateY(0);
+        }
+        35% {
+          opacity: 1;
+          transform: translateY(-2px);
+        }
+      }
+
+      @keyframes caret-blink {
+        0%,
+        48% {
+          opacity: 1;
+        }
+        49%,
+        100% {
+          opacity: 0;
+        }
+      }
+
+      .reply-context {
+        display: none;
+        width: min(100%, calc(var(--column) - 44px));
+        grid-template-columns: minmax(0, 1fr) 30px;
+        align-items: center;
+        gap: 10px;
+        margin: 0 auto 8px;
+        border-left: 1px solid var(--accent);
+        color: var(--muted);
+        padding: 3px 4px 3px 10px;
+        font-size: 13px;
+      }
+
+      .reply-context.visible {
+        display: grid;
+      }
+
+      .reply-context strong {
+        color: var(--text-soft);
+        font-weight: 600;
+      }
+
+      .reply-context button {
+        display: grid;
+        width: 40px;
+        height: 40px;
+        cursor: pointer;
+        place-items: center;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--muted);
+      }
+
+      .reply-context button:hover {
+        background: var(--raised);
+        color: var(--text);
+      }
+
+      .composer-region {
+        position: relative;
+        z-index: 8;
+        border-top: 1px solid var(--line);
+        background: var(--panel);
+        padding: 13px 22px 16px;
+      }
+
+      .composer {
+        position: relative;
+        display: grid;
+        width: min(100%, calc(var(--column) - 44px));
+        min-height: 52px;
+        grid-template-columns: 36px minmax(0, 1fr) 36px;
+        align-items: end;
+        gap: 8px;
+        margin: 0 auto;
+        border: 1px solid var(--line-strong);
+        border-radius: 14px;
+        background: var(--raised);
+        padding: 7px;
+      }
+
+      .composer:has(textarea:focus) {
+        border-color: #755071;
+        box-shadow: 0 0 0 1px #755071;
+      }
+
+      .composer textarea {
+        width: 100%;
+        min-height: 36px;
+        max-height: 126px;
+        resize: none;
+        border: 0;
+        outline: 0;
+        background: transparent;
+        color: var(--text);
+        padding: 7px 2px 5px;
+        line-height: 1.4;
+      }
+
+      .composer textarea::placeholder {
+        color: var(--muted);
+        opacity: 1;
+      }
+
+      .composer-button {
+        display: grid;
+        width: 36px;
+        height: 36px;
+        cursor: pointer;
+        place-items: center;
+        border: 0;
+        border-radius: 8px;
+      }
+
+      .attach-button {
+        border: 1px solid var(--line);
+        border-radius: 50%;
+        background: var(--raised-strong);
+        color: var(--muted);
+        transition: border-color 140ms ease, background 140ms ease, color 140ms ease;
+      }
+
+      .attach-button:hover {
+        border-color: #765371;
+        background: #322631;
+        color: var(--text);
+      }
+
+      .attach-button .icon {
+        transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      .attach-button[aria-expanded="true"] {
+        border-color: #884681;
+        background: #3b2639;
+        color: #f0cfed;
+      }
+
+      .attach-button[aria-expanded="true"] .icon {
+        transform: rotate(45deg);
+      }
+
+      .add-menu {
+        position: absolute;
+        z-index: 20;
+        bottom: 51px;
+        left: 0;
+        width: 246px;
+        overflow: hidden;
+        border-radius: 9px;
+        background: var(--raised-strong);
+        box-shadow: 0 16px 36px rgb(0 0 0 / 40%);
+        padding: 6px;
+        opacity: 0;
+        pointer-events: none;
+        transform: translateY(7px) scale(0.98);
+        transform-origin: bottom left;
+        transition: opacity 130ms ease, transform 190ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      .add-menu[aria-hidden="true"] {
+        visibility: hidden;
+      }
+
+      .add-menu.open {
+        opacity: 1;
+        pointer-events: auto;
+        transform: translateY(0) scale(1);
+      }
+
+      .add-panel {
+        display: grid;
+        gap: 2px;
+      }
+
+      .add-panel[hidden] {
+        display: none;
+      }
+
+      .add-menu button {
+        display: grid;
+        min-height: 44px;
+        cursor: pointer;
+        grid-template-columns: 24px minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 9px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--text-soft);
+        padding: 7px 8px;
+        text-align: left;
+        font-size: 13px;
+      }
+
+      .add-menu button:hover,
+      .add-menu button:focus-visible {
+        background: #303138;
+        color: var(--text);
+      }
+
+      .add-menu button > span {
+        min-width: 0;
+      }
+
+      .add-menu button strong,
+      .add-menu button small {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .add-menu button strong {
+        font-size: 13px;
+        font-weight: 600;
+      }
+
+      .add-menu button small {
+        margin-top: 1px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .add-menu .menu-avatar {
+        display: grid;
+        width: 24px;
+        height: 24px;
+        place-items: center;
+        border: 1px solid var(--line-strong);
+        border-radius: 50%;
+        background: var(--accent-soft);
+        color: #efb8e8;
+        font-size: 10px;
+        font-weight: 700;
+      }
+
+      .add-menu-heading {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        border-bottom: 1px solid var(--line);
+        margin-bottom: 4px;
+        padding: 2px 2px 6px;
+      }
+
+      .add-menu-heading button {
+        display: grid;
+        width: 32px;
+        min-height: 32px;
+        grid-template-columns: 1fr;
+        place-items: center;
+        padding: 0;
+      }
+
+      .add-menu-heading strong {
+        font-size: 12px;
+        font-weight: 650;
+      }
+
+      .attachment-tray {
+        display: flex;
+        min-width: 0;
+        flex-wrap: wrap;
+        grid-column: 1 / -1;
+        gap: 6px;
+        padding: 1px 1px 0;
+      }
+
+      .attachment-tray:empty {
+        display: none;
+      }
+
+      .attachment-chip {
+        display: inline-grid;
+        max-width: 240px;
+        grid-template-columns: 17px minmax(0, 1fr) 22px;
+        align-items: center;
+        gap: 6px;
+        border: 1px solid var(--line);
+        border-radius: 7px;
+        background: #27282d;
+        color: var(--text-soft);
+        padding: 5px 5px 5px 8px;
+        font-size: 13px;
+      }
+
+      .attachment-chip > span {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .attachment-chip button {
+        display: grid;
+        width: 32px;
+        height: 32px;
+        cursor: pointer;
+        place-items: center;
+        border: 0;
+        border-radius: 5px;
+        background: transparent;
+        color: var(--muted);
+        padding: 0;
+      }
+
+      .attachment-chip button:hover {
+        background: #36373d;
+        color: var(--text);
+      }
+
+      .attachment-chip .icon,
+      .add-menu .icon {
+        width: 17px;
+        height: 17px;
+      }
+
+      .sent-attachments {
+        display: grid;
+        gap: 5px;
+        margin-top: 9px;
+      }
+
+      .sent-attachment {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        border-top: 1px solid rgb(255 255 255 / 15%);
+        padding-top: 7px;
+        color: #f3dff1;
+        font-size: 13px;
+      }
+
+      .sent-attachment .icon {
+        width: 15px;
+        height: 15px;
+      }
+
+      .send-button {
+        background: var(--accent);
+        color: #fff;
+      }
+
+      .send-button:hover {
+        background: var(--accent-strong);
+      }
+
+      .send-button:disabled {
+        cursor: default;
+        background: #3c3540;
+        color: #77727b;
+      }
+
+      .new-messages {
+        position: sticky;
+        z-index: 7;
+        bottom: 12px;
+        display: flex;
+        width: max-content;
+        min-height: 40px;
+        cursor: pointer;
+        align-items: center;
+        gap: 7px;
+        margin: -52px auto 12px;
+        border: 1px solid #765371;
+        border-radius: 999px;
+        background: #30242f;
+        box-shadow: 0 10px 28px rgb(0 0 0 / 34%);
+        color: #f0cfed;
+        padding: 7px 13px;
+        font-size: 13px;
+        font-weight: 650;
+      }
+
+      .new-messages[hidden] {
+        display: none;
+      }
+
+      .new-messages .icon {
+        width: 16px;
+        height: 16px;
+      }
+
+      .history-loader {
+        display: flex;
+        min-height: 40px;
+        align-items: center;
+        justify-content: center;
+        margin: -12px 0 18px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .history-loader button {
+        display: inline-flex;
+        min-height: 36px;
+        cursor: pointer;
+        align-items: center;
+        gap: 7px;
+        border: 1px solid transparent;
+        border-radius: 8px;
+        background: transparent;
+        color: var(--muted);
+        padding: 5px 10px;
+      }
+
+      .history-loader button:hover,
+      .history-loader button:focus-visible {
+        border-color: var(--line);
+        background: var(--raised);
+        color: var(--text-soft);
+      }
+
+      .history-loader .icon {
+        width: 15px;
+        height: 15px;
+      }
+
+      .unread-separator {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin: 0 0 26px;
+        color: #d890d1;
+        font-size: 12px;
+        font-weight: 650;
+      }
+
+      .unread-separator::before,
+      .unread-separator::after {
+        height: 1px;
+        flex: 1;
+        background: #65405f;
+        content: "";
+      }
+
+      .delivery-actions {
+        display: flex;
+        min-height: 38px;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+        color: #e1979f;
+        font-size: 12px;
+      }
+
+      .delivery-actions button {
+        min-height: 34px;
+        cursor: pointer;
+        border: 1px solid #75434b;
+        border-radius: 7px;
+        background: transparent;
+        color: #f0a6ad;
+        padding: 5px 10px;
+        font-size: 12px;
+        font-weight: 650;
+      }
+
+      .delivery-actions button:hover {
+        background: #3a2429;
+      }
+
+      .receipt.failed {
+        color: #e1979f;
+      }
+
+      .sources-disclosure {
+        max-width: 560px;
+        margin-top: 7px;
+        border-top: 1px solid var(--line);
+      }
+
+      .sources-disclosure summary {
+        display: flex;
+        min-height: 40px;
+        cursor: pointer;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        border-radius: 7px;
+        color: var(--muted);
+        padding: 7px 4px;
+        font-size: 12px;
+        list-style: none;
+      }
+
+      .sources-disclosure summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .sources-disclosure summary:hover {
+        color: var(--text-soft);
+      }
+
+      .source-summary {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+      }
+
+      .source-summary .icon,
+      .source-chevron {
+        width: 15px;
+        height: 15px;
+      }
+
+      .source-chevron {
+        transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      .sources-disclosure[open] .source-chevron {
+        transform: rotate(90deg);
+      }
+
+      .source-list {
+        display: grid;
+        gap: 6px;
+        padding: 3px 0 8px;
+        animation: activity-reveal 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
+      }
+
+      .source-item {
+        display: grid;
+        width: 100%;
+        min-height: 44px;
+        cursor: pointer;
+        grid-template-columns: 24px minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 8px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: var(--raised);
+        color: inherit;
+        padding: 7px 9px;
+        font: inherit;
+        text-align: left;
+        text-decoration: none;
+      }
+
+      .source-item:hover {
+        border-color: var(--line-strong);
+        background: var(--raised-strong);
+      }
+
+      .source-index {
+        display: grid;
+        width: 22px;
+        height: 22px;
+        place-items: center;
+        border-radius: 6px;
+        background: #342735;
+        color: #e2a9dc;
+        font-size: 11px;
+        font-weight: 700;
+      }
+
+      .source-item strong,
+      .source-item small {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .source-item strong {
+        color: var(--text-soft);
+        font-size: 12px;
+      }
+
+      .source-item small,
+      .source-item > small {
+        color: var(--muted);
+        font-size: 11px;
+      }
+
+      .permission-card {
+        margin-top: 12px;
+        overflow: hidden;
+        border: 1px solid #6c563d;
+        border-radius: 10px;
+        background: #211d19;
+      }
+
+      .permission-heading {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        border-bottom: 1px solid #4b4033;
+        padding: 10px 11px;
+      }
+
+      .permission-heading strong {
+        color: var(--text);
+        font-size: 13px;
+      }
+
+      .permission-heading span {
+        flex: 0 0 auto;
+        border-radius: 999px;
+        background: #463722;
+        color: #e9c387;
+        padding: 3px 7px;
+        font-size: 11px;
+      }
+
+      .permission-details {
+        display: grid;
+        padding: 7px 11px;
+      }
+
+      .permission-row {
+        display: grid;
+        grid-template-columns: 86px minmax(0, 1fr);
+        gap: 9px;
+        border-bottom: 1px solid rgb(255 255 255 / 5%);
+        padding: 6px 0;
+        font-size: 12px;
+      }
+
+      .permission-row:last-child {
+        border-bottom: 0;
+      }
+
+      .permission-row span {
+        color: var(--muted);
+      }
+
+      .permission-row strong {
+        color: var(--text-soft);
+        font-weight: 550;
+      }
+
+      .permission-actions,
+      .thread-outcome-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 7px;
+      }
+
+      .permission-actions {
+        border-top: 1px solid #4b4033;
+        padding: 9px 11px;
+      }
+
+      .permission-actions button,
+      .thread-outcome-actions button {
+        min-height: 36px;
+        cursor: pointer;
+        border: 1px solid var(--line-strong);
+        border-radius: 7px;
+        background: transparent;
+        color: var(--text-soft);
+        padding: 6px 10px;
+        font-size: 12px;
+        font-weight: 650;
+      }
+
+      .permission-actions button:first-child {
+        border-color: #7a653f;
+        background: #4a3b25;
+        color: #f2d39d;
+      }
+
+      .permission-actions button:hover,
+      .thread-outcome-actions button:hover {
+        filter: brightness(1.14);
+      }
+
+      .permission-feedback {
+        color: var(--muted);
+        padding: 0 11px 9px;
+        font-size: 12px;
+      }
+
+      .permission-feedback:empty {
+        display: none;
+      }
+
+      .permission-card.approved {
+        border-color: #3f6852;
+        background: #18231d;
+      }
+
+      .room-activity,
+      .queue-tray,
+      .reply-context {
+        width: min(100%, calc(var(--column) - 44px));
+        margin-right: auto;
+        margin-left: auto;
+      }
+
+      .room-activity {
+        display: flex;
+        min-height: 28px;
+        align-items: center;
+        gap: 7px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .room-activity strong {
+        color: var(--text-soft);
+        font-weight: 600;
+      }
+
+      .activity-orbit {
+        position: relative;
+        width: 15px;
+        height: 15px;
+        flex: 0 0 auto;
+        border: 1px solid #6b4a67;
+        border-radius: 50%;
+      }
+
+      .activity-orbit::after {
+        position: absolute;
+        top: 4px;
+        left: 4px;
+        width: 5px;
+        height: 5px;
+        border-radius: 50%;
+        background: #c05ab6;
+        content: "";
+        animation: pulse 1.25s ease-in-out infinite;
+      }
+
+      .queue-tray {
+        display: flex;
+        min-height: 48px;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        border: 1px solid var(--line);
+        border-bottom: 0;
+        border-radius: 10px 10px 0 0;
+        background: #202126;
+        padding: 7px 8px 7px 11px;
+      }
+
+      .queue-tray[hidden] {
+        display: none;
+      }
+
+      .queue-copy {
+        min-width: 0;
+      }
+
+      .queue-copy span,
+      .queue-copy strong {
+        display: block;
+      }
+
+      .queue-copy span {
+        color: #d890d1;
+        font-size: 11px;
+        font-weight: 650;
+      }
+
+      .queue-copy strong {
+        overflow: hidden;
+        margin-top: 2px;
+        color: var(--text-soft);
+        font-size: 12px;
+        font-weight: 550;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .queue-actions {
+        display: flex;
+        flex: 0 0 auto;
+        gap: 3px;
+      }
+
+      .queue-actions button {
+        min-height: 32px;
+        cursor: pointer;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--muted);
+        padding: 4px 7px;
+        font-size: 11px;
+      }
+
+      .queue-actions button:hover {
+        background: var(--raised-strong);
+        color: var(--text);
+      }
+
+      .queue-tray + .reply-context,
+      .queue-tray + .reply-context + .composer,
+      .queue-tray + .composer {
+        margin-top: 0;
+      }
+
+      .composer-region:has(.queue-tray:not([hidden])) .composer {
+        border-radius: 0 0 14px 14px;
+      }
+
+      .send-button.is-stop {
+        border: 1px solid #795071;
+        background: #352532;
+        color: #f0cfed;
+      }
+
+      .send-button.is-stop .icon {
+        width: 14px;
+        height: 14px;
+        fill: currentColor;
+        stroke: none;
+      }
+
+      .message-action-feedback {
+        display: inline-flex;
+        min-height: 34px;
+        align-items: center;
+        gap: 6px;
+        color: var(--muted);
+        padding: 4px 7px;
+        font-size: 12px;
+      }
+
+      .message-action-feedback .spinner {
+        width: 13px;
+        height: 13px;
+      }
+
+      .stopped-label {
+        color: #d9a3d4;
+      }
+
+      .thread-outcome {
+        border-top: 1px solid var(--line);
+        background: #191a1e;
+        padding: 10px 14px;
+      }
+
+      .thread-outcome-actions button:first-child {
+        border-color: #765371;
+        background: #322631;
+        color: #efc7eb;
+      }
+
+      .thread-outcome-status {
+        min-height: 0;
+        color: var(--muted);
+        font-size: 11px;
+      }
+
+      .thread-outcome-status:not(:empty) {
+        margin-top: 7px;
+      }
+
+      .message.scout .message-body {
+        display: flex;
+        flex-direction: column;
+      }
+
+      .message.scout .message-meta {
+        order: 0;
+      }
+
+      .message.scout .bubble {
+        order: 1;
+      }
+
+      .message.scout .issue-disclosure {
+        order: 2;
+      }
+
+      .message.scout .message-data {
+        order: 3;
+      }
+
+      .message.scout .attachment-grid {
+        order: 4;
+      }
+
+      .message.scout .sources-disclosure {
+        order: 5;
+      }
+
+      .message.scout .analysis-disclosure {
+        order: 6;
+      }
+
+      .date-separator,
+      .message-meta span,
+      .role-label,
+      .activity-summary-meta,
+      .activity-state,
+      .result-heading span,
+      .count,
+      .analysis-meta,
+      .code-toolbar,
+      .code-toolbar button,
+      .inline-image figcaption,
+      .unfurl-domain,
+      .unfurl-copy p,
+      .attachment-card small,
+      .thread-header p,
+      .thread-count,
+      .thread-message header span,
+      .add-menu-heading strong,
+      .history-loader,
+      .unread-separator,
+      .delivery-actions,
+      .delivery-actions button,
+      .sources-disclosure summary,
+      .source-index,
+      .source-item strong,
+      .source-item small,
+      .permission-heading span,
+      .permission-row,
+      .permission-actions button,
+      .thread-outcome-actions button,
+      .permission-feedback,
+      .room-activity,
+      .queue-copy span,
+      .queue-copy strong,
+      .queue-actions button,
+      .message-action-feedback,
+      .thread-outcome-status {
+        font-size: var(--meta-size) !important;
+      }
+
+      @media (max-width: 680px) {
+        :root {
+          --meta-size: 14px;
+        }
+
+        .chat-shell {
+          grid-template-rows: 60px minmax(0, 1fr) auto;
+        }
+
+        .room-header {
+          padding: 0 13px;
+        }
+
+        .agent-mark {
+          width: 34px;
+          height: 34px;
+        }
+
+        .agent-mark svg {
+          width: 24px;
+          height: 24px;
+        }
+
+        .participant-stack,
+        .search-button {
+          display: none;
+        }
+
+        .desktop-participants-icon {
+          display: none;
+        }
+
+        .mobile-more-icon,
+        .mobile-room-actions {
+          display: grid;
+        }
+
+        .participant-popover {
+          top: 52px;
+          right: 10px;
+          width: min(270px, calc(100vw - 20px));
+        }
+
+        .conversation {
+          padding: 23px 13px 32px;
+        }
+
+        .message {
+          grid-template-columns: 32px minmax(0, 1fr);
+          gap: 9px;
+          margin-bottom: 22px;
+        }
+
+        .message .avatar {
+          width: 32px;
+          height: 32px;
+        }
+
+        .message.owner {
+          margin-left: 39px;
+        }
+
+        .message.owner .message-body {
+          max-width: 94%;
+        }
+
+        .message-controls {
+          top: -44px;
+          right: 0;
+        }
+
+        .message.owner .message-controls {
+          right: auto;
+          left: 0;
+        }
+
+        .bubble {
+          padding: 10px 12px;
+        }
+
+        .activity-cluster {
+          margin-inline: 6px;
+        }
+
+        .activity-disclosure {
+          margin-top: 8px;
+        }
+
+        .activity-event {
+          margin-left: 39px;
+        }
+
+        .composer-region {
+          padding: 9px 10px max(10px, env(safe-area-inset-bottom));
+        }
+
+        .composer,
+        .reply-context,
+        .room-activity,
+        .queue-tray {
+          width: 100%;
+        }
+
+        .composer {
+          min-height: 56px;
+          grid-template-columns: 42px minmax(0, 1fr) 42px;
+          gap: 6px;
+          padding: 6px;
+        }
+
+        .composer-button {
+          width: 42px;
+          height: 42px;
+        }
+
+        .add-menu {
+          bottom: 56px;
+          width: min(300px, calc(100vw - 32px));
+        }
+
+        .new-messages {
+          min-height: 44px;
+          margin-bottom: 10px;
+        }
+
+        .thread-panel {
+          width: 100vw;
+          border-left: 0;
+        }
+
+        .thread-header {
+          min-height: 60px;
+          padding-inline: 12px;
+        }
+
+        .thread-scroll {
+          padding-inline: 13px;
+        }
+
+        .queue-tray {
+          align-items: flex-start;
+          gap: 7px;
+        }
+
+        .permission-row {
+          grid-template-columns: 72px minmax(0, 1fr);
+        }
+      }
+
+      @media (max-width: 420px) {
+        .conversation {
+          padding-inline: 11px;
+        }
+
+        .message-meta {
+          gap: 5px 7px;
+        }
+
+        .message.owner {
+          margin-left: 24px;
+        }
+
+        .activity-step {
+          grid-template-columns: minmax(0, 1fr) auto;
+        }
+
+        .activity-state {
+          grid-column: 1;
+          justify-self: start;
+        }
+
+        .result-row {
+          gap: 10px;
+        }
+
+        .result-row strong {
+          white-space: normal;
+        }
+
+        .card-actions button {
+          width: 100%;
+        }
+
+        .decision-actions button {
+          width: 100%;
+          min-height: 44px;
+        }
+
+        .attachment-grid {
+          grid-template-columns: 1fr;
+        }
+
+        .code-block pre code {
+          font-size: 13px;
+        }
+
+        .link-unfurl {
+          grid-template-columns: minmax(0, 1fr) 64px;
+        }
+
+        .permission-actions button,
+        .thread-outcome-actions button {
+          flex: 1 1 auto;
+          min-height: 42px;
+        }
+
+        .queue-actions button {
+          min-height: 36px;
+        }
+      }
+
+      @media (hover: none) {
+        .message-more {
+          width: 44px;
+          height: 44px;
+          opacity: 0.58;
+          pointer-events: auto;
+          transform: translateY(0);
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          scroll-behavior: auto !important;
+          animation-duration: 0.01ms !important;
+          animation-iteration-count: 1 !important;
+          transition-duration: 0.01ms !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="chat-shell" aria-label="Jidoka chat component mockup">
+      <header class="room-header">
+        <div class="room-identity">
+          <span class="agent-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32">
+              <path d="M10.2 19.5c-2.8-3.1-1.1-6.1 1.6-8.5 1.9-1.8 3.5-3.8 3.2-6.8 4.2 3.2 5 7.1 2.5 10.4-1.4 1.9-3.8 2.9-4.8 5.4-.6 1.6-.3 3.1.6 4.4-2.1-1.2-3.1-2.8-3.1-4.9Z" />
+              <path d="M17 23.8c-1.2-2.4-.1-4.4 1.7-6.1 1.7-1.6 2.6-3.2 2.5-5.2 3.4 3.2 3.9 6.4 1.9 9-1.4 1.8-3.6 2.7-4.5 5.1-.8-.8-1.3-1.7-1.6-2.8Z" />
+            </svg>
+          </span>
+          <div class="room-title">
+            <h1>Operations room</h1>
+            <p>3 Agents, 3 people</p>
+          </div>
+        </div>
+
+        <div class="room-actions">
+          <div class="participant-stack" aria-label="Three Agents and three people are in this room">
+            <span class="avatar">J</span>
+            <span class="avatar">S</span>
+            <span class="avatar">R</span>
+            <span class="avatar">M</span>
+            <span class="avatar">+2</span>
+          </div>
+          <button class="icon-button search-button" type="button" aria-label="Search this room">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="11" cy="11" r="7"></circle>
+              <path d="m20 20-4-4"></path>
+            </svg>
+          </button>
+          <button
+            id="participants-button"
+            class="icon-button"
+            type="button"
+            aria-label="Open room menu"
+            aria-controls="participant-popover"
+            aria-expanded="false"
+          >
+            <svg class="icon desktop-participants-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 13.5a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z"></path>
+              <path d="M4.8 20a7.5 7.5 0 0 1 14.4 0"></path>
+            </svg>
+            <svg class="icon mobile-more-icon" viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="5" cy="12" r="1"></circle>
+              <circle cx="12" cy="12" r="1"></circle>
+              <circle cx="19" cy="12" r="1"></circle>
+            </svg>
+          </button>
+        </div>
+
+        <section id="participant-popover" class="participant-popover" aria-label="Room menu">
+          <div class="mobile-room-actions" aria-label="Room actions">
+            <button type="button" data-room-action="search">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
+              <span>Search messages</span>
+            </button>
+            <button type="button" data-room-action="details">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></svg>
+              <span>Room details</span>
+            </button>
+          </div>
+          <h2>In this room</h2>
+          <div class="participant-row agent-participant">
+            <span class="avatar">J</span>
+            <div><strong>Jido</strong><span>Lead Agent</span></div>
+            <i class="presence" aria-label="Available"></i>
+          </div>
+          <div class="participant-row agent-participant">
+            <span class="avatar">S</span>
+            <div><strong>Scout</strong><span>Analysis Agent</span></div>
+            <i class="presence" aria-label="Available"></i>
+          </div>
+          <div class="participant-row agent-participant">
+            <span class="avatar">R</span>
+            <div><strong>Relay</strong><span>Operations Agent</span></div>
+            <i class="presence" aria-label="Available"></i>
+          </div>
+          <div class="participant-row">
+            <span class="avatar">YO</span>
+            <div><strong>You</strong><span>Owner</span></div>
+            <i class="presence" aria-label="Available"></i>
+          </div>
+          <div class="participant-row">
+            <span class="avatar">M</span>
+            <div><strong>Maya Chen</strong><span>Operator</span></div>
+            <i class="presence" aria-label="Available"></i>
+          </div>
+          <div class="participant-row">
+            <span class="avatar">DL</span>
+            <div><strong>Devon Lee</strong><span>Engineer</span></div>
+            <i class="presence" aria-label="Available"></i>
+          </div>
+        </section>
+      </header>
+
+      <div id="conversation-scroll" class="conversation-scroll">
+        <section id="conversation" class="conversation" aria-label="Operations room messages">
+          <div id="history-loader" class="history-loader" role="status" aria-live="polite">
+            <button id="load-history" type="button">
+              <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 15 6-6 6 6"></path></svg>
+              <span>Load earlier messages</span>
+            </button>
+          </div>
+          <div class="date-separator"><span>Today</span></div>
+
+          <article
+            class="message agent"
+            data-author="Jido"
+            data-message-role="assistant"
+            data-actions="reply,reaction,thread"
+          >
+            <span class="avatar" aria-label="Jido">
+              <svg viewBox="0 0 32 32" aria-hidden="true">
+                <path d="M10.2 19.5c-2.8-3.1-1.1-6.1 1.6-8.5 1.9-1.8 3.5-3.8 3.2-6.8 4.2 3.2 5 7.1 2.5 10.4-1.4 1.9-3.8 2.9-4.8 5.4-.6 1.6-.3 3.1.6 4.4-2.1-1.2-3.1-2.8-3.1-4.9Z" />
+                <path d="M17 23.8c-1.2-2.4-.1-4.4 1.7-6.1 1.7-1.6 2.6-3.2 2.5-5.2 3.4 3.2 3.9 6.4 1.9 9-1.4 1.8-3.6 2.7-4.5 5.1-.8-.8-1.3-1.7-1.6-2.8Z" />
+              </svg>
+            </span>
+            <div class="message-body">
+              <div class="message-meta">
+                <strong>Jido</strong><span class="role-label">Lead Agent</span><span>10:42</span>
+              </div>
+              <div class="bubble">
+                <p>I found three failed ingress items. I split the review between Scout and Relay.</p>
+              </div>
+              <details class="activity-disclosure">
+                <summary>
+                  <span class="activity-summary">
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                      <circle cx="12" cy="12" r="9"></circle>
+                      <path d="M12 7v5l3 2"></path>
+                    </svg>
+                    <strong>Worked for 56s</strong>
+                  </span>
+                  <span class="activity-summary-meta">
+                    2 Agents
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+                  </span>
+                </summary>
+                <div class="activity-cluster" aria-label="Agent work details">
+                  <div class="activity-step">
+                    <div><strong>Scout</strong><span>Classified three failures</span></div>
+                    <span class="activity-state">
+                      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"></path></svg>
+                      Done
+                    </span>
+                  </div>
+                  <div class="activity-step">
+                    <div><strong>Relay</strong><span>Checked retry safety</span></div>
+                    <span class="activity-state">
+                      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"></path></svg>
+                      Done
+                    </span>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </article>
+
+          <article
+            class="message agent scout"
+            data-author="Scout"
+            data-message-role="assistant"
+            data-actions="reply,reaction,thread,retry,continue"
+          >
+            <span class="avatar" aria-label="Scout">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="7"></circle>
+                <circle cx="12" cy="12" r="2"></circle>
+                <path d="M12 2v3M12 19v3M2 12h3M19 12h3"></path>
+              </svg>
+            </span>
+            <div class="message-body">
+              <div class="message-meta">
+                <strong>Scout</strong><span class="role-label">Analysis Agent</span><span>10:43</span>
+              </div>
+              <div class="bubble">
+                <p>Two failures are model timeouts. Both requests are safe to retry. The third item is a schema mismatch.</p>
+              </div>
+              <details class="analysis-disclosure">
+                <summary>
+                  <span class="analysis-title">
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16M4 12h16M4 19h10"></path></svg>
+                    <strong>View full analysis</strong>
+                  </span>
+                  <span class="analysis-meta">
+                    3 findings
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+                  </span>
+                </summary>
+                <div class="analysis-content markdown-content">
+                  <h2>Schema replay plan</h2>
+                  <p>The sender is <strong>compatible</strong> after normalization. The adapter must supply <code>sender_id</code> and move the version to the envelope.</p>
+                  <h3>What changed</h3>
+                  <ul>
+                    <li><code>sender_id</code> is required in v2.</li>
+                    <li><code>payload.version</code> moved to the envelope.</li>
+                    <li>Unknown fields now fail validation.</li>
+                  </ul>
+                  <blockquote><p>Keep the compatibility adapter for 24 hours. Remove it after the sender deploys.</p></blockquote>
+
+                  <h3>Suggested Elixir</h3>
+                  <div class="code-block">
+                    <div class="code-toolbar">
+                      <span>lib/jidoka/ingress/normalizer.ex · Elixir</span>
+                      <button type="button" data-copy-code>Copy</button>
+                    </div>
+                    <pre class="lumis lumis-themes dark light" style="color: #e6edf3; background-color: #0d1117;"><code class="language-elixir" translate="no" tabindex="0"><span class="l-line" data-line="1"><span style="color:#ff7b72">def</span> <span style="color:#d2a8ff">normalize</span>(%{<span style="color:#a5d6ff">"version"</span> =&gt; <span style="color:#79c0ff">1</span>} = signal) <span style="color:#ff7b72">do</span></span><span class="l-line" data-line="2">  signal</span><span class="l-line" data-line="3">  |&gt; Map.<span style="color:#d2a8ff">put</span>(<span style="color:#a5d6ff">"version"</span>, <span style="color:#79c0ff">2</span>)</span><span class="l-line" data-line="4">  |&gt; Map.<span style="color:#d2a8ff">put_new</span>(<span style="color:#a5d6ff">"sender_id"</span>, <span style="color:#a5d6ff">"legacy"</span>)</span><span class="l-line" data-line="5"><span style="color:#ff7b72">end</span></span></code></pre>
+                  </div>
+
+                  <h3>Replay result</h3>
+                  <table>
+                    <thead><tr><th>Check</th><th>Result</th></tr></thead>
+                    <tbody>
+                      <tr><td>Current events</td><td>12 valid</td></tr>
+                      <tr><td>Archived v1 event</td><td>Failed</td></tr>
+                    </tbody>
+                  </table>
+
+                  <figure class="inline-image">
+                    <svg viewBox="0 0 640 280" role="img" aria-label="Mailbox replay flow from v1 sender through the compatibility adapter to the v2 mailbox">
+                      <defs>
+                        <linearGradient id="flow-bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#17242c"/><stop offset="1" stop-color="#241b29"/></linearGradient>
+                      </defs>
+                      <rect width="640" height="280" fill="url(#flow-bg)"/>
+                      <g fill="#202b33" stroke="#47606d" stroke-width="2">
+                        <rect x="48" y="91" width="142" height="98" rx="14"/>
+                        <rect x="249" y="72" width="142" height="136" rx="14" stroke="#8b4f85"/>
+                        <rect x="450" y="91" width="142" height="98" rx="14"/>
+                      </g>
+                      <g fill="none" stroke="#a86a9f" stroke-width="3"><path d="M190 140h59"/><path d="m239 131 10 9-10 9"/><path d="M391 140h59"/><path d="m440 131 10 9-10 9"/></g>
+                      <g fill="#f0f1f3" font-family="ui-sans-serif, system-ui" text-anchor="middle">
+                        <text x="119" y="132" font-size="17" font-weight="650">v1 sender</text><text x="119" y="158" fill="#a5a6af" font-size="14">legacy envelope</text>
+                        <text x="320" y="120" font-size="17" font-weight="650">Adapter</text><text x="320" y="147" fill="#dba1d5" font-size="14">normalize fields</text><text x="320" y="172" fill="#a5a6af" font-size="14">validate output</text>
+                        <text x="521" y="132" font-size="17" font-weight="650">v2 mailbox</text><text x="521" y="158" fill="#a5a6af" font-size="14">canonical event</text>
+                      </g>
+                    </svg>
+                    <figcaption>mailbox-replay-flow.png · Inline image preview</figcaption>
+                  </figure>
+
+                  <p>Implementation notes are available in the <a href="https://hexdocs.pm/mdex/MDEx.html" target="_blank" rel="noreferrer">MDEx documentation</a>.</p>
+                  <a class="link-unfurl" href="https://hexdocs.pm/mdex/MDEx.html" target="_blank" rel="noreferrer">
+                    <span class="unfurl-copy">
+                      <span class="unfurl-domain">hexdocs.pm</span>
+                      <strong>MDEx — CommonMark for Elixir</strong>
+                      <p>Fast Markdown rendering with extensions, Phoenix integration, and Lumis syntax highlighting.</p>
+                    </span>
+                    <span class="unfurl-mark" aria-hidden="true">MD</span>
+                  </a>
+                </div>
+              </details>
+              <div class="attachment-grid" aria-label="Scout attachments">
+                <button class="attachment-card" type="button" data-attachment-preview="file">
+                  <span class="file-preview" aria-hidden="true">
+                    <svg class="icon" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"></path><path d="M14 2v6h6"></path></svg>
+                  </span>
+                  <span><strong>schema-diff.md</strong><small>Markdown · 4 KB</small></span>
+                </button>
+                <button class="attachment-card" type="button" data-attachment-preview="image">
+                  <span class="image-preview" aria-hidden="true"></span>
+                  <span><strong>mailbox-snapshot.png</strong><small>PNG · 1440 × 900</small></span>
+                </button>
+              </div>
+              <div class="message-data" aria-label="Analysis actions">
+                <button class="workspace-link" type="button" data-open-workspace>
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v16H4zM14 4h6v16h-6z"></path></svg>
+                  Open workspace
+                </button>
+              </div>
+              <details class="sources-disclosure">
+                <summary>
+                  <span class="source-summary">
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l2-2a5 5 0 0 0-7-7l-1.1 1"></path><path d="M14 11a5 5 0 0 0-7.5-.5l-2 2a5 5 0 0 0 7 7l1.1-1"></path></svg>
+                    <strong>3 sources</strong>
+                  </span>
+                  <svg class="source-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+                </summary>
+                <div class="source-list" aria-label="Evidence used by Scout">
+                  <a class="source-item" href="https://hexdocs.pm/mdex/MDEx.html" target="_blank" rel="noreferrer">
+                    <span class="source-index">1</span>
+                    <span><strong>MDEx rendering reference</strong><small>hexdocs.pm</small></span>
+                    <small>Web</small>
+                  </a>
+                  <button class="source-item" type="button" data-attachment-preview="file">
+                    <span class="source-index">2</span>
+                    <span><strong>Ingress event sample</strong><small>ingress-events.json</small></span>
+                    <small>File</small>
+                  </button>
+                  <button class="source-item" type="button" data-attachment-preview="file">
+                    <span class="source-index">3</span>
+                    <span><strong>Relay retry trace</strong><small>retry-trace.log</small></span>
+                    <small>Log</small>
+                  </button>
+                </div>
+              </details>
+              <details class="activity-disclosure issue-disclosure">
+                <summary>
+                  <span class="activity-summary">
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="m9 9 6 6M15 9l-6 6"></path></svg>
+                    <strong>2 checks did not finish</strong>
+                  </span>
+                  <span class="activity-summary-meta">
+                    Details
+                    <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+                  </span>
+                </summary>
+                <div class="activity-cluster" aria-label="Incomplete Agent checks">
+                  <div class="activity-step">
+                    <div><strong>Validator</strong><span>Replay archived v1 payload</span></div>
+                    <span class="activity-state failed">
+                      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="m9 9 6 6M15 9l-6 6"></path></svg>
+                      Failed
+                    </span>
+                  </div>
+                  <div class="activity-step">
+                    <div><strong>Backfill</strong><span>Scan older mailbox events</span></div>
+                    <span class="activity-state canceled">
+                      <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M9 12h6"></path></svg>
+                      Canceled
+                    </span>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </article>
+
+          <div class="activity-event" role="status">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 6h16M4 12h10M4 18h7"></path>
+              <path d="m16 16 2 2 4-5"></path>
+            </svg>
+            <span><strong>Scout</strong> inspected 12 mailbox events and attached the evidence</span>
+          </div>
+
+          <article
+            class="message owner"
+            data-author="You"
+            data-message-role="user"
+            data-actions="reply,edit,delete"
+            data-receipt="read"
+          >
+            <div class="message-body">
+              <div class="message-meta">
+                <strong>You</strong><span>10:44</span>
+                <span class="receipt">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"></path></svg>
+                  Read
+                </span>
+              </div>
+              <div class="bubble">
+                <p>Relay, retry the timeouts. Maya, take the schema mismatch. Devon, help her check the sender.</p>
+              </div>
+            </div>
+          </article>
+
+          <article
+            id="failed-message"
+            class="message owner"
+            data-author="You"
+            data-message-role="user"
+            data-actions="reply,edit,delete"
+            data-receipt="failed"
+          >
+            <div class="message-body">
+              <div class="message-meta">
+                <strong>You</strong><span>10:45</span>
+                <span id="failed-receipt" class="receipt failed">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v5M12 16h.01"></path></svg>
+                  Not sent
+                </span>
+              </div>
+              <div class="bubble">
+                <p>I will check the archived sender logs too.</p>
+              </div>
+              <div class="delivery-actions">
+                <span id="connection-state">Connection lost</span>
+                <button id="retry-failed-message" type="button">Retry</button>
+              </div>
+            </div>
+          </article>
+
+          <div class="unread-separator" role="separator" aria-label="Two new messages"><span>2 new messages</span></div>
+
+          <article
+            class="message agent relay"
+            data-author="Relay"
+            data-message-role="assistant"
+            data-actions="reply,reaction,thread"
+          >
+            <span class="avatar" aria-label="Relay">
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 6h8a4 4 0 0 1 4 4v8"></path>
+                <path d="m13 14 4 4 4-4"></path>
+              </svg>
+            </span>
+            <div class="message-body">
+              <div class="message-meta">
+                <strong>Relay</strong><span class="role-label">Operations Agent</span><span>10:44</span>
+              </div>
+              <div class="bubble">
+                <p>Retry safety is confirmed. I queued both requests with their original idempotency keys.</p>
+              </div>
+            </div>
+          </article>
+
+          <article
+            class="message human"
+            data-author="Maya Chen"
+            data-message-role="user"
+            data-thread-id="thread-8"
+            data-actions="reply,reaction,thread"
+          >
+            <span class="avatar" aria-label="Maya Chen">MC</span>
+            <div class="message-body">
+              <div class="message-meta"><strong>Maya Chen</strong><span class="role-label">Operator</span><span>10:46</span></div>
+              <div class="bubble">
+                <p>I found the mismatch. The sender still uses schema v1. Devon is checking the current deploy.</p>
+              </div>
+              <div class="message-data" aria-label="Message activity">
+                <button type="button" class="thread-link">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4Z"></path>
+                  </svg>
+                  2 replies
+                </button>
+                <button type="button" class="reaction-chip active" aria-label="One acknowledgement reaction">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d="m5 12 4 4L19 6"></path>
+                  </svg>
+                  1
+                </button>
+              </div>
+            </div>
+          </article>
+
+          <article
+            class="message human devon"
+            data-author="Devon Lee"
+            data-message-role="user"
+            data-actions="reply,reaction,thread"
+          >
+            <span class="avatar" aria-label="Devon Lee">DL</span>
+            <div class="message-body">
+              <div class="message-meta"><strong>Devon Lee</strong><span class="role-label">Engineer</span><span>10:47</span></div>
+              <div class="bubble">
+                <p>Confirmed. I can ship v2 validation and keep v1 compatible for today.</p>
+              </div>
+            </div>
+          </article>
+
+          <div class="activity-event info" role="status">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m4 12 4 4L18 6"></path>
+              <path d="m11 16 2 2 7-8"></path>
+            </svg>
+            <span><strong>Relay</strong> received two delivery receipts</span>
+          </div>
+
+          <article
+            class="message agent"
+            data-author="Jido"
+            data-message-role="assistant"
+            data-actions="reply,reaction,thread"
+          >
+            <span class="avatar" aria-label="Jido">
+              <svg viewBox="0 0 32 32" aria-hidden="true">
+                <path d="M10.2 19.5c-2.8-3.1-1.1-6.1 1.6-8.5 1.9-1.8 3.5-3.8 3.2-6.8 4.2 3.2 5 7.1 2.5 10.4-1.4 1.9-3.8 2.9-4.8 5.4-.6 1.6-.3 3.1.6 4.4-2.1-1.2-3.1-2.8-3.1-4.9Z" />
+                <path d="M17 23.8c-1.2-2.4-.1-4.4 1.7-6.1 1.7-1.6 2.6-3.2 2.5-5.2 3.4 3.2 3.9 6.4 1.9 9-1.4 1.8-3.6 2.7-4.5 5.1-.8-.8-1.3-1.7-1.6-2.8Z" />
+              </svg>
+            </span>
+            <div class="message-body">
+              <div class="message-meta"><strong>Jido</strong><span>10:48</span></div>
+              <div class="bubble">
+                <p>All three items now have an owner. The two retries completed, and the schema fix is in progress.</p>
+                <div class="result-block" aria-label="Mailbox collaboration summary">
+                  <div class="result-heading">
+                    <strong>Mailbox status</strong><span>Live</span>
+                  </div>
+                  <div class="result-list">
+                    <div class="result-row">
+                      <div><strong>Model timeouts</strong><span>Relay completed both retries</span></div>
+                      <span class="count">2</span>
+                    </div>
+                    <div class="result-row">
+                      <div><strong>Schema mismatch</strong><span>Maya and Devon are working</span></div>
+                      <span class="count">1</span>
+                    </div>
+                  </div>
+                  <div class="card-actions" aria-label="Mailbox status actions">
+                    <button type="button" data-card-action="open">Open mailbox</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </article>
+
+          <article
+            class="message agent continuation permission-message request-message"
+            data-author="Jido"
+            data-message-role="assistant"
+            data-actions="reply,thread"
+            aria-label="Jido permission request at 10:49"
+          >
+            <span class="message-spacer" aria-hidden="true"></span>
+            <div class="message-body">
+              <div class="bubble">
+                <details class="request-disclosure" name="pending-request" open>
+                  <summary>
+                    <span class="request-title">
+                      <strong>Permission required</strong>
+                      <span>Post retry summary to #ops-incidents</span>
+                    </span>
+                    <span id="permission-request-state" class="request-state">Action needed</span>
+                  </summary>
+                  <div class="request-content">
+                    <p>Relay needs permission before it sends the retry report outside this room.</p>
+                    <div id="permission-card" class="permission-card">
+                      <div class="permission-details">
+                        <div class="permission-row"><span>Agent</span><strong>Relay</strong></div>
+                        <div class="permission-row"><span>Action</span><strong>Post retry summary</strong></div>
+                        <div class="permission-row"><span>Destination</span><strong>#ops-incidents</strong></div>
+                        <div class="permission-row"><span>Data</span><strong>Event IDs and retry results</strong></div>
+                      </div>
+                      <div id="permission-actions" class="permission-actions">
+                        <button id="allow-external-action" type="button">Allow once</button>
+                        <button id="deny-external-action" type="button">Deny</button>
+                      </div>
+                      <div id="permission-feedback" class="permission-feedback" role="status" aria-live="polite"></div>
+                    </div>
+                  </div>
+                </details>
+              </div>
+            </div>
+          </article>
+
+          <article
+            class="message agent continuation decision-message request-message"
+            data-author="Jido"
+            data-message-role="assistant"
+            data-actions="reply,reaction,thread"
+            aria-label="Jido at 10:49"
+          >
+            <span class="message-spacer" aria-hidden="true"></span>
+            <div class="message-body">
+              <div class="bubble">
+                <details class="request-disclosure" name="pending-request">
+                  <summary>
+                    <span class="request-title">
+                      <strong>1 pending decision</strong>
+                      <span>24-hour compatibility window</span>
+                    </span>
+                    <span id="decision-request-state" class="request-state">Review</span>
+                  </summary>
+                  <div class="request-content">
+                    <p id="decision-prompt">One choice is blocking Relay. Approve a 24-hour v1 compatibility window?</p>
+                    <details id="decision-activity" class="activity-disclosure" open>
+                      <summary>
+                        <span class="activity-summary">
+                          <svg id="decision-icon" class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                            <path d="M12 3 2.8 19h18.4L12 3Z"></path>
+                            <path d="M12 9v4M12 16h.01"></path>
+                          </svg>
+                          <strong id="decision-summary">Waiting for your decision</strong>
+                        </span>
+                        <span class="activity-summary-meta">
+                          <span id="decision-summary-meta">Relay</span>
+                          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+                        </span>
+                      </summary>
+                      <div class="activity-cluster" aria-label="Blocked Agent work">
+                        <div class="activity-step">
+                          <div><strong>Relay</strong><span>Compatibility window required</span></div>
+                          <span id="decision-state" class="activity-state blocked">
+                            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 8v5M12 16h.01"></path><circle cx="12" cy="12" r="9"></circle></svg>
+                            Blocked
+                          </span>
+                        </div>
+                      </div>
+                    </details>
+                    <div id="decision-actions" class="decision-actions">
+                      <button id="approve-window" type="button">Approve 24 hours</button>
+                      <button id="keep-paused" type="button">Keep paused</button>
+                    </div>
+                    <div id="decision-feedback" class="decision-feedback" role="status" aria-live="polite"></div>
+                  </div>
+                </details>
+              </div>
+            </div>
+          </article>
+
+          <article id="typing-message" class="message agent typing" aria-live="polite">
+            <span class="avatar" aria-label="Jido">
+              <svg viewBox="0 0 32 32" aria-hidden="true">
+                <path d="M10.2 19.5c-2.8-3.1-1.1-6.1 1.6-8.5 1.9-1.8 3.5-3.8 3.2-6.8 4.2 3.2 5 7.1 2.5 10.4-1.4 1.9-3.8 2.9-4.8 5.4-.6 1.6-.3 3.1.6 4.4-2.1-1.2-3.1-2.8-3.1-4.9Z" />
+                <path d="M17 23.8c-1.2-2.4-.1-4.4 1.7-6.1 1.7-1.6 2.6-3.2 2.5-5.2 3.4 3.2 3.9 6.4 1.9 9-1.4 1.8-3.6 2.7-4.5 5.1-.8-.8-1.3-1.7-1.6-2.8Z" />
+              </svg>
+            </span>
+            <div class="message-body">
+              <div class="message-meta"><strong>Jido</strong><span>coordinating</span></div>
+              <div class="bubble"><div class="typing-dots"><span></span><span></span><span></span></div></div>
+            </div>
+          </article>
+        </section>
+        <button id="new-messages" class="new-messages" type="button" hidden>
+          <span>New messages</span>
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+        </button>
+      </div>
+
+      <footer class="composer-region">
+        <div id="room-activity" class="room-activity" role="status" aria-live="polite">
+          <span class="activity-orbit" aria-hidden="true"></span>
+          <span id="room-activity-text"><strong>Maya</strong> is typing</span>
+        </div>
+        <div id="queue-tray" class="queue-tray" role="status" aria-live="polite" hidden>
+          <div class="queue-copy">
+            <span id="queue-status">Queued after the current response</span>
+            <strong id="queue-preview"></strong>
+          </div>
+          <div class="queue-actions" aria-label="Queued message actions">
+            <button id="edit-queued-message" type="button">Edit</button>
+            <button id="send-queued-message" type="button">Send now</button>
+            <button id="remove-queued-message" type="button" aria-label="Remove queued message">Remove</button>
+          </div>
+        </div>
+        <div id="reply-context" class="reply-context" role="status">
+          <span><strong id="reply-context-label">Replying to Jido</strong></span>
+          <button id="cancel-reply" type="button" aria-label="Cancel reply">
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m6 6 12 12M18 6 6 18"></path>
+            </svg>
+          </button>
+        </div>
+        <form id="composer" class="composer">
+          <div id="attachment-tray" class="attachment-tray" aria-live="polite"></div>
+          <button
+            id="add-to-message"
+            class="composer-button attach-button"
+            type="button"
+            aria-label="Add to message"
+            aria-controls="add-menu"
+            aria-expanded="false"
+          >
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M12 5v14M5 12h14"></path>
+            </svg>
+          </button>
+          <textarea id="message-input" rows="1" aria-label="Message Operations room" placeholder="Message Operations room"></textarea>
+          <button id="send-button" class="composer-button send-button" type="submit" aria-label="Send message" disabled>
+            <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="m22 2-7 20-4-9-9-4Z"></path>
+              <path d="M22 2 11 13"></path>
+            </svg>
+          </button>
+          <div id="add-menu" class="add-menu" role="menu" aria-label="Add to message" aria-hidden="true" inert>
+            <div id="add-main-panel" class="add-panel">
+              <button type="button" role="menuitem" data-add-kind="file">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"></path>
+                  <path d="M14 2v6h6"></path>
+                </svg>
+                <span><strong>Add file</strong><small>Attach a document or log</small></span>
+              </button>
+              <button type="button" role="menuitem" data-add-kind="image">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="3" y="3" width="18" height="18" rx="2"></rect>
+                  <circle cx="8.5" cy="8.5" r="1.5"></circle>
+                  <path d="m21 15-5-5L5 21"></path>
+                </svg>
+                <span><strong>Add image</strong><small>Share a screenshot</small></span>
+              </button>
+              <button type="button" role="menuitem" data-add-kind="agent">
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="8" r="4"></circle>
+                  <path d="M5 21a7 7 0 0 1 14 0"></path>
+                </svg>
+                <span><strong>Mention Agent</strong><small>Mention in this message</small></span>
+                <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"></path></svg>
+              </button>
+            </div>
+            <div id="agent-panel" class="add-panel" hidden>
+              <div class="add-menu-heading">
+                <button id="back-to-add-menu" type="button" aria-label="Back to add menu">
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
+                </button>
+                <strong>Mention Agent</strong>
+              </div>
+              <button type="button" role="menuitem" data-agent-name="Jido">
+                <span class="menu-avatar">J</span>
+                <span><strong>Jido</strong><small>Lead Agent</small></span>
+              </button>
+              <button type="button" role="menuitem" data-agent-name="Scout">
+                <span class="menu-avatar">S</span>
+                <span><strong>Scout</strong><small>Analysis Agent</small></span>
+              </button>
+              <button type="button" role="menuitem" data-agent-name="Relay">
+                <span class="menu-avatar">R</span>
+                <span><strong>Relay</strong><small>Operations Agent</small></span>
+              </button>
+            </div>
+          </div>
+        </form>
+      </footer>
+    </main>
+
+    <div id="thread-backdrop" class="thread-backdrop" aria-hidden="true"></div>
+    <aside id="thread-panel" class="thread-panel" role="dialog" aria-modal="true" aria-labelledby="thread-title" aria-hidden="true" inert>
+      <header class="thread-header">
+        <div>
+          <p>Thread</p>
+          <h2 id="thread-title">Schema mismatch</h2>
+        </div>
+        <button id="close-thread" class="icon-button" type="button" aria-label="Close thread">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg>
+        </button>
+      </header>
+      <div class="thread-parent">
+        <strong id="thread-parent-author">Maya Chen</strong><span id="thread-parent-time">10:46</span>
+        <p id="thread-parent-text">I found the mismatch. The sender still uses schema v1. Devon is checking the current deploy.</p>
+      </div>
+      <div id="thread-scroll" class="thread-scroll">
+        <div class="thread-count">2 replies</div>
+        <div id="thread-messages">
+          <article class="thread-message">
+            <span class="avatar" aria-label="Devon Lee">DL</span>
+            <div>
+              <header><strong>Devon Lee</strong><span>10:47</span></header>
+              <p>The current deploy accepts v2 only. I can keep v1 compatible for 24 hours.</p>
+            </div>
+          </article>
+          <article class="thread-message agent">
+            <span class="avatar" aria-label="Jido">
+              <svg viewBox="0 0 32 32" aria-hidden="true">
+                <path d="M10.2 19.5c-2.8-3.1-1.1-6.1 1.6-8.5 1.9-1.8 3.5-3.8 3.2-6.8 4.2 3.2 5 7.1 2.5 10.4-1.4 1.9-3.8 2.9-4.8 5.4-.6 1.6-.3 3.1.6 4.4-2.1-1.2-3.1-2.8-3.1-4.9Z" />
+                <path d="M17 23.8c-1.2-2.4-.1-4.4 1.7-6.1 1.7-1.6 2.6-3.2 2.5-5.2 3.4 3.2 3.9 6.4 1.9 9-1.4 1.8-3.6 2.7-4.5 5.1-.8-.8-1.3-1.7-1.6-2.8Z" />
+              </svg>
+            </span>
+            <div>
+              <header><strong>Jido</strong><span>10:48</span></header>
+              <p>I paused Relay until the compatibility window is approved.</p>
+            </div>
+          </article>
+        </div>
+      </div>
+      <div class="thread-outcome">
+        <div class="thread-outcome-actions" aria-label="Thread outcome actions">
+          <button id="post-thread-summary" type="button">Post summary to room</button>
+          <button id="resolve-thread" type="button">Resolve thread</button>
+        </div>
+        <div id="thread-outcome-status" class="thread-outcome-status" role="status" aria-live="polite"></div>
+      </div>
+      <form id="thread-composer" class="thread-composer">
+        <textarea id="thread-input" rows="1" aria-label="Reply in thread" placeholder="Reply in thread"></textarea>
+        <button type="submit" aria-label="Send thread reply">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"></path><path d="M22 2 11 13"></path></svg>
+        </button>
+      </form>
+    </aside>
+
+    <aside id="workspace-panel" class="thread-panel workspace-panel" role="dialog" aria-modal="true" aria-labelledby="workspace-title" aria-hidden="true" inert>
+      <header class="thread-header">
+        <div>
+          <p>Room panel</p>
+          <h2 id="workspace-title">Workspace</h2>
+        </div>
+        <button id="close-workspace" class="icon-button" type="button" aria-label="Close workspace">
+          <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg>
+        </button>
+      </header>
+      <div class="workspace-panel-body">
+        <div>
+          <span class="workspace-mark" aria-hidden="true">
+            <svg class="icon" viewBox="0 0 24 24"><path d="M4 4h6v16H4zM14 4h6v16h-6z"></path></svg>
+          </span>
+          <h3>Workspace panel</h3>
+          <p>Generated artifacts from this room will open here. The artifact layout is intentionally not part of this chat mockup.</p>
+        </div>
+      </div>
+    </aside>
+
+    <script>
+      const participantsButton = document.querySelector("#participants-button");
+      const participantsPopover = document.querySelector("#participant-popover");
+      const composer = document.querySelector("#composer");
+      const input = document.querySelector("#message-input");
+      const sendButton = document.querySelector("#send-button");
+      const conversation = document.querySelector("#conversation");
+      const scrollArea = document.querySelector("#conversation-scroll");
+      const typingMessage = document.querySelector("#typing-message");
+      const replyContext = document.querySelector("#reply-context");
+      const replyContextLabel = document.querySelector("#reply-context-label");
+      const cancelReply = document.querySelector("#cancel-reply");
+      const addButton = document.querySelector("#add-to-message");
+      const addMenu = document.querySelector("#add-menu");
+      const addMainPanel = document.querySelector("#add-main-panel");
+      const agentPanel = document.querySelector("#agent-panel");
+      const backToAddMenu = document.querySelector("#back-to-add-menu");
+      const attachmentTray = document.querySelector("#attachment-tray");
+      const newMessagesButton = document.querySelector("#new-messages");
+      const chatShell = document.querySelector(".chat-shell");
+      const threadBackdrop = document.querySelector("#thread-backdrop");
+      const threadPanel = document.querySelector("#thread-panel");
+      const closeThreadButton = document.querySelector("#close-thread");
+      const threadTitle = document.querySelector("#thread-title");
+      const threadParentAuthor = document.querySelector("#thread-parent-author");
+      const threadParentTime = document.querySelector("#thread-parent-time");
+      const threadParentText = document.querySelector("#thread-parent-text");
+      const threadMessages = document.querySelector("#thread-messages");
+      const threadScroll = document.querySelector("#thread-scroll");
+      const threadComposer = document.querySelector("#thread-composer");
+      const threadInput = document.querySelector("#thread-input");
+      const workspacePanel = document.querySelector("#workspace-panel");
+      const closeWorkspaceButton = document.querySelector("#close-workspace");
+      const decisionActivity = document.querySelector("#decision-activity");
+      const decisionIcon = document.querySelector("#decision-icon");
+      const decisionPrompt = document.querySelector("#decision-prompt");
+      const decisionSummary = document.querySelector("#decision-summary");
+      const decisionSummaryMeta = document.querySelector("#decision-summary-meta");
+      const decisionState = document.querySelector("#decision-state");
+      const decisionActions = document.querySelector("#decision-actions");
+      const decisionFeedback = document.querySelector("#decision-feedback");
+      const approveWindowButton = document.querySelector("#approve-window");
+      const keepPausedButton = document.querySelector("#keep-paused");
+      const loadHistoryButton = document.querySelector("#load-history");
+      const historyLoader = document.querySelector("#history-loader");
+      const failedReceipt = document.querySelector("#failed-receipt");
+      const connectionState = document.querySelector("#connection-state");
+      const retryFailedMessage = document.querySelector("#retry-failed-message");
+      const permissionCard = document.querySelector("#permission-card");
+      const permissionActions = document.querySelector("#permission-actions");
+      const permissionFeedback = document.querySelector("#permission-feedback");
+      const allowExternalAction = document.querySelector("#allow-external-action");
+      const denyExternalAction = document.querySelector("#deny-external-action");
+      const permissionRequestState = document.querySelector("#permission-request-state");
+      const decisionRequestState = document.querySelector("#decision-request-state");
+      const roomActivityText = document.querySelector("#room-activity-text");
+      const queueTray = document.querySelector("#queue-tray");
+      const queueStatus = document.querySelector("#queue-status");
+      const queuePreview = document.querySelector("#queue-preview");
+      const editQueuedMessage = document.querySelector("#edit-queued-message");
+      const sendQueuedMessage = document.querySelector("#send-queued-message");
+      const removeQueuedMessage = document.querySelector("#remove-queued-message");
+      const postThreadSummary = document.querySelector("#post-thread-summary");
+      const resolveThread = document.querySelector("#resolve-thread");
+      const threadOutcomeStatus = document.querySelector("#thread-outcome-status");
+      const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+      let responseInFlight = false;
+      let activeGenerationId = 0;
+      let activeReply = null;
+      let queuedMessage = null;
+      let mentionTriggerStart = null;
+      let addMenuReturnFocus = addButton;
+      let threadReturnFocus = null;
+      let workspaceReturnFocus = null;
+      let messageMenuSequence = 0;
+      let composerState = { mode: "new", target: null, replyTo: null };
+
+      const icons = {
+        more: `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1"></circle><circle cx="12" cy="12" r="1"></circle><circle cx="19" cy="12" r="1"></circle></svg>`,
+        reply: `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 17-5-5 5-5"></path><path d="M4 12h10a6 6 0 0 1 6 6"></path></svg>`,
+        reaction: `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M8.5 14.5c.9 1.2 2 1.8 3.5 1.8s2.6-.6 3.5-1.8M9 9.5h.01M15 9.5h.01"></path></svg>`,
+        thread: `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a4 4 0 0 1-4 4H8l-5 3V7a4 4 0 0 1 4-4h10a4 4 0 0 1 4 4Z"></path></svg>`,
+        edit: `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"></path><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4Z"></path></svg>`,
+        delete: `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13"></path></svg>`,
+        check: `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6"></path></svg>`,
+        retry: `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 7v5h-5"></path><path d="M19 12a7 7 0 1 1-2-5"></path></svg>`,
+        continue: `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m9 18 6-6-6-6"></path><path d="M4 12h11"></path></svg>`,
+        stop: `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="7" width="10" height="10" rx="1"></rect></svg>`,
+        file: `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"></path><path d="M14 2v6h6"></path></svg>`,
+        image: `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"></rect><circle cx="8.5" cy="8.5" r="1.5"></circle><path d="m21 15-5-5L5 21"></path></svg>`,
+        close: `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"></path></svg>`
+      };
+
+      const actionLabels = {
+        reply: "Reply",
+        reaction: "Add reaction",
+        thread: "Start thread",
+        retry: "Retry response",
+        continue: "Continue from here",
+        edit: "Edit message",
+        delete: "Delete message"
+      };
+
+      const sleep = (duration) => new Promise((resolve) => window.setTimeout(resolve, duration));
+
+      const showAddPanel = (panel) => {
+        const showAgents = panel === "agents";
+        addMainPanel.hidden = showAgents;
+        agentPanel.hidden = !showAgents;
+      };
+
+      const visibleMenuItems = (menu) =>
+        Array.from(menu.querySelectorAll("[role='menuitem']")).filter((item) => !item.closest("[hidden]"));
+
+      const enableMenuKeyboard = (menu) => {
+        menu.addEventListener("keydown", (event) => {
+          const items = visibleMenuItems(menu);
+          const currentIndex = items.indexOf(document.activeElement);
+          let nextIndex = null;
+
+          if (event.key === "ArrowDown") nextIndex = currentIndex < items.length - 1 ? currentIndex + 1 : 0;
+          if (event.key === "ArrowUp") nextIndex = currentIndex > 0 ? currentIndex - 1 : items.length - 1;
+          if (event.key === "Home") nextIndex = 0;
+          if (event.key === "End") nextIndex = items.length - 1;
+
+          if (nextIndex !== null && items[nextIndex]) {
+            event.preventDefault();
+            items[nextIndex].focus();
+          }
+        });
+      };
+
+      const closeAddMenu = ({ restoreFocus = false } = {}) => {
+        const wasOpen = addButton.getAttribute("aria-expanded") === "true";
+        addButton.setAttribute("aria-expanded", "false");
+        addButton.setAttribute("aria-label", "Add to message");
+        addMenu.classList.remove("open");
+        addMenu.setAttribute("aria-hidden", "true");
+        addMenu.inert = true;
+        showAddPanel("main");
+        mentionTriggerStart = null;
+        if (restoreFocus && wasOpen) addMenuReturnFocus.focus();
+      };
+
+      const openAddMenu = ({ panel = "main", returnFocus = addButton } = {}) => {
+        addMenuReturnFocus = returnFocus;
+        showAddPanel(panel);
+        addButton.setAttribute("aria-expanded", "true");
+        addButton.setAttribute("aria-label", "Close add menu");
+        addMenu.setAttribute("aria-hidden", "false");
+        addMenu.inert = false;
+        addMenu.classList.add("open");
+        visibleMenuItems(addMenu)[0]?.focus();
+      };
+
+      const addAttachment = (kind, label) => {
+        if (attachmentTray.querySelector(`[data-attachment-label="${label}"]`)) return;
+
+        const chip = document.createElement("div");
+        chip.className = "attachment-chip";
+        chip.dataset.attachmentKind = kind;
+        chip.dataset.attachmentLabel = label;
+        chip.innerHTML = `${icons[kind]}<span>${label}</span><button type="button" aria-label="Remove ${label}">${icons.close}</button>`;
+        chip.querySelector("button").addEventListener("click", () => {
+          chip.remove();
+          syncComposer();
+          input.focus();
+        });
+        attachmentTray.append(chip);
+        animateArrival(chip);
+        syncComposer();
+        closeAddMenu();
+        input.focus();
+      };
+
+      const insertAgentMention = (agentName) => {
+        const mention = `@${agentName} `;
+        const start = mentionTriggerStart ?? input.selectionStart ?? input.value.length;
+        const end = input.selectionEnd ?? input.value.length;
+        input.setRangeText(mention, start, end, "end");
+        syncComposer();
+        closeAddMenu();
+        input.focus();
+      };
+
+      const isNearLatest = () => scrollArea.scrollHeight - scrollArea.scrollTop - scrollArea.clientHeight < 120;
+
+      const setNewMessagesVisible = (visible) => {
+        newMessagesButton.hidden = !visible;
+      };
+
+      const scrollToLatest = ({ force = false } = {}) => {
+        if (!force && !isNearLatest()) {
+          setNewMessagesVisible(true);
+          return false;
+        }
+
+        scrollArea.scrollTo({
+          top: scrollArea.scrollHeight,
+          behavior: reducedMotion.matches ? "auto" : "smooth"
+        });
+        setNewMessagesVisible(false);
+        return true;
+      };
+
+      const animateArrival = (element) => {
+        if (reducedMotion.matches || !element.animate) return;
+
+        element.animate(
+          [
+            { opacity: 0.01, transform: "translateY(9px)", filter: "blur(3px)" },
+            { opacity: 1, transform: "translateY(0)", filter: "blur(0)" }
+          ],
+          { duration: 280, easing: "cubic-bezier(0.16, 1, 0.3, 1)" }
+        );
+      };
+
+      const animateFeedback = (element) => {
+        if (reducedMotion.matches || !element.animate) return;
+
+        element.animate(
+          [
+            { backgroundColor: "rgba(176, 79, 166, 0.2)" },
+            { backgroundColor: "rgba(176, 79, 166, 0)" }
+          ],
+          { duration: 360, easing: "ease-out" }
+        );
+      };
+
+      const closeWorkspace = ({ restoreFocus = true } = {}) => {
+        const wasOpen = workspacePanel.classList.contains("open");
+        workspacePanel.classList.remove("open");
+        workspacePanel.setAttribute("aria-hidden", "true");
+        workspacePanel.inert = true;
+        threadBackdrop.classList.remove("open");
+        threadBackdrop.setAttribute("aria-hidden", "true");
+        chatShell.inert = false;
+        if (restoreFocus && wasOpen) workspaceReturnFocus?.focus();
+      };
+
+      const closeThread = ({ restoreFocus = true } = {}) => {
+        const wasOpen = threadPanel.classList.contains("open");
+        threadPanel.classList.remove("open");
+        threadPanel.setAttribute("aria-hidden", "true");
+        threadPanel.inert = true;
+        threadBackdrop.classList.remove("open");
+        threadBackdrop.setAttribute("aria-hidden", "true");
+        chatShell.inert = false;
+        if (restoreFocus && wasOpen) threadReturnFocus?.focus();
+      };
+
+      const openThread = (message, returnFocus) => {
+        closeWorkspace({ restoreFocus: false });
+        const author = message.dataset.author || "Message";
+        const time = message.querySelector(".message-meta span:last-child")?.textContent || "now";
+        const text = message.querySelector(".bubble p")?.textContent || "";
+
+        threadReturnFocus = returnFocus || message.querySelector(".thread-link, .message-more");
+        threadTitle.textContent = author === "Maya Chen" ? "Schema mismatch" : `Thread with ${author}`;
+        threadParentAuthor.textContent = author;
+        threadParentTime.textContent = time;
+        threadParentText.textContent = text;
+        chatShell.inert = true;
+        threadBackdrop.classList.add("open");
+        threadBackdrop.setAttribute("aria-hidden", "false");
+        threadPanel.classList.add("open");
+        threadPanel.setAttribute("aria-hidden", "false");
+        threadPanel.inert = false;
+        closeThreadButton.focus();
+      };
+
+      const openWorkspace = (returnFocus) => {
+        closeThread({ restoreFocus: false });
+        workspaceReturnFocus = returnFocus;
+        chatShell.inert = true;
+        threadBackdrop.classList.add("open");
+        threadBackdrop.setAttribute("aria-hidden", "false");
+        workspacePanel.classList.add("open");
+        workspacePanel.setAttribute("aria-hidden", "false");
+        workspacePanel.inert = false;
+        closeWorkspaceButton.focus();
+      };
+
+      const bindThreadLink = (button, message) => {
+        if (button.dataset.threadBound === "true") return;
+        button.dataset.threadBound = "true";
+        button.addEventListener("click", () => openThread(message, button));
+      };
+
+      const closeMessageMenus = (except = null, restoreFocus = false) => {
+        document.querySelectorAll(".message-controls.open").forEach((controls) => {
+          if (controls === except) return;
+          controls.classList.remove("open");
+          const trigger = controls.querySelector(".message-more");
+          const menu = controls.querySelector(".action-menu");
+          trigger.setAttribute("aria-expanded", "false");
+          menu.setAttribute("aria-hidden", "true");
+          menu.inert = true;
+          if (restoreFocus) trigger.focus();
+        });
+      };
+
+      const ensureMessageData = (message) => {
+        let data = message.querySelector(".message-data");
+        if (data) return data;
+
+        data = document.createElement("div");
+        data.className = "message-data";
+        data.setAttribute("aria-label", "Message activity");
+        message.querySelector(".message-body").append(data);
+        return data;
+      };
+
+      const showComposerContext = (mode, message) => {
+        const author = message.dataset.author || "this message";
+        composerState = {
+          mode,
+          target: mode === "edit" ? message : null,
+          replyTo: mode === "reply" ? message : null
+        };
+        replyContextLabel.textContent = mode === "edit" ? "Editing your message" : `Replying to ${author}`;
+        replyContext.classList.add("visible");
+
+        if (!reducedMotion.matches && replyContext.animate) {
+          replyContext.animate(
+            [
+              { opacity: 0, clipPath: "inset(0 0 100% 0)" },
+              { opacity: 1, clipPath: "inset(0 0 0 0)" }
+            ],
+            { duration: 180, easing: "cubic-bezier(0.16, 1, 0.3, 1)" }
+          );
+        }
+
+        if (mode === "edit") {
+          input.value = message.querySelector(".bubble p")?.textContent || "";
+          syncComposer();
+        }
+
+        input.focus();
+      };
+
+      const clearComposerContext = () => {
+        composerState = { mode: "new", target: null, replyTo: null };
+        replyContext.classList.remove("visible");
+      };
+
+      const addReaction = (message) => {
+        const data = ensureMessageData(message);
+        let chip = data.querySelector(".reaction-chip");
+
+        if (chip) {
+          chip.classList.toggle("active");
+          animateFeedback(chip);
+          return;
+        }
+
+        chip = document.createElement("button");
+        chip.type = "button";
+        chip.className = "reaction-chip active";
+        chip.setAttribute("aria-label", "One acknowledgement reaction");
+        chip.innerHTML = `${icons.check}<span>1</span>`;
+        data.append(chip);
+        animateArrival(chip);
+      };
+
+      const startThread = (message) => {
+        const data = ensureMessageData(message);
+        let thread = data.querySelector(".thread-link");
+
+        if (!thread) {
+          thread = document.createElement("button");
+          thread.type = "button";
+          thread.className = "thread-link";
+          thread.innerHTML = `${icons.thread}<span>1 reply</span>`;
+          data.prepend(thread);
+          message.dataset.threadId = `thread-${Date.now()}`;
+          animateArrival(thread);
+        } else {
+          animateFeedback(thread);
+        }
+
+        bindThreadLink(thread, message);
+        openThread(message, thread);
+      };
+
+      const deleteMessage = (message) => {
+        const height = message.getBoundingClientRect().height;
+        const deleted = document.createElement("div");
+        deleted.className = "activity-event info";
+        deleted.setAttribute("role", "status");
+        deleted.innerHTML = `${icons.close}<span><strong>You</strong> deleted a message</span>`;
+
+        const finish = () => {
+          message.replaceWith(deleted);
+          animateArrival(deleted);
+        };
+
+        if (reducedMotion.matches || !message.animate) {
+          finish();
+          return;
+        }
+
+        const animation = message.animate(
+          [
+            { height: `${height}px`, opacity: 1, transform: "scale(1)" },
+            { height: "0px", opacity: 0, transform: "scale(0.985)" }
+          ],
+          { duration: 210, easing: "cubic-bezier(0.4, 0, 1, 1)" }
+        );
+        animation.addEventListener("finish", finish, { once: true });
+      };
+
+      const retryAgentMessage = async (message) => {
+        const data = ensureMessageData(message);
+        let feedback = data.querySelector(".message-action-feedback");
+        if (!feedback) {
+          feedback = document.createElement("span");
+          feedback.className = "message-action-feedback";
+          data.append(feedback);
+        }
+
+        feedback.innerHTML = '<i class="spinner" aria-hidden="true"></i>Retrying response';
+        animateArrival(feedback);
+        await sleep(reducedMotion.matches ? 40 : 850);
+        feedback.innerHTML = `${icons.check}<span>Retry complete</span>`;
+        animateFeedback(feedback);
+      };
+
+      const continueFromMessage = (message) => {
+        const author = message.dataset.author || "this Agent";
+        input.value = `@${author} Continue from this result and show the next step.`;
+        input.setSelectionRange(input.value.length, input.value.length);
+        syncComposer();
+        input.focus();
+      };
+
+      const handleMessageAction = (action, message) => {
+        if (action === "reply") showComposerContext("reply", message);
+        if (action === "reaction") addReaction(message);
+        if (action === "thread") startThread(message);
+        if (action === "retry") retryAgentMessage(message);
+        if (action === "continue") continueFromMessage(message);
+        if (action === "edit") showComposerContext("edit", message);
+        if (action === "delete") deleteMessage(message);
+      };
+
+      const setupMessageControls = (message) => {
+        const bubble = message.querySelector(".bubble");
+        const actions = (message.dataset.actions || "").split(",").filter(Boolean);
+        if (!bubble || actions.length === 0 || bubble.querySelector(".message-controls")) return;
+
+        const controls = document.createElement("div");
+        const menuId = `message-actions-${messageMenuSequence += 1}`;
+        controls.className = "message-controls";
+        controls.innerHTML = `
+          <button class="message-more" type="button" aria-label="More actions for ${message.dataset.author || "this"} message" aria-controls="${menuId}" aria-expanded="false">
+            ${icons.more}
+          </button>
+          <div id="${menuId}" class="action-menu" role="menu" aria-hidden="true" inert>
+            ${actions
+              .map(
+                (action) => `
+                  <button type="button" role="menuitem" data-message-action="${action}" class="${action === "delete" ? "danger" : ""}">
+                    ${icons[action]}<span>${actionLabels[action]}</span>
+                  </button>
+                `
+              )
+              .join("")}
+          </div>
+        `;
+        bubble.append(controls);
+
+        const moreButton = controls.querySelector(".message-more");
+        const actionMenu = controls.querySelector(".action-menu");
+        enableMenuKeyboard(actionMenu);
+        moreButton.addEventListener("click", (event) => {
+          event.stopPropagation();
+          const open = !controls.classList.contains("open");
+          closeMessageMenus(controls);
+          controls.classList.toggle("open", open);
+          moreButton.setAttribute("aria-expanded", String(open));
+          actionMenu.setAttribute("aria-hidden", String(!open));
+          actionMenu.inert = !open;
+          if (open) actionMenu.querySelector("[role='menuitem']")?.focus();
+        });
+
+        controls.querySelectorAll("[data-message-action]").forEach((button) => {
+          button.addEventListener("click", () => {
+            handleMessageAction(button.dataset.messageAction, message);
+            closeMessageMenus();
+          });
+        });
+      };
+
+      const setRoomActivity = (content) => {
+        roomActivityText.innerHTML = content;
+      };
+
+      const syncComposer = () => {
+        input.style.height = "auto";
+        input.style.height = `${Math.min(input.scrollHeight, 126)}px`;
+        const hasContent = input.value.trim().length > 0 || attachmentTray.children.length > 0;
+
+        if (responseInFlight) {
+          sendButton.disabled = false;
+          sendButton.classList.add("is-stop");
+          sendButton.setAttribute("aria-label", "Stop Agent response");
+          sendButton.innerHTML = icons.stop;
+          return;
+        }
+
+        sendButton.disabled = !hasContent;
+        sendButton.classList.remove("is-stop");
+        sendButton.setAttribute("aria-label", "Send message");
+        sendButton.innerHTML = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4Z"></path><path d="M22 2 11 13"></path></svg>';
+      };
+
+      const clearQueuedMessage = () => {
+        queuedMessage = null;
+        queueTray.hidden = true;
+        queuePreview.textContent = "";
+        queueStatus.textContent = "Queued after the current response";
+      };
+
+      const queueComposerMessage = (content, attachments, replyTo) => {
+        queuedMessage = { content, attachments, replyTo };
+        queuePreview.textContent = content || `${attachments.length} attachment${attachments.length === 1 ? "" : "s"}`;
+        queueStatus.textContent = "Queued after the current response";
+        queueTray.hidden = false;
+        input.value = "";
+        attachmentTray.replaceChildren();
+        clearComposerContext();
+        animateArrival(queueTray);
+        syncComposer();
+      };
+
+      const restoreQueuedMessage = () => {
+        if (!queuedMessage) return false;
+        const message = queuedMessage;
+        clearQueuedMessage();
+        input.value = message.content;
+        message.attachments.forEach((attachment) => addAttachment(attachment.kind, attachment.label));
+        if (message.replyTo) showComposerContext("reply", message.replyTo);
+        syncComposer();
+        input.focus();
+        return true;
+      };
+
+      const stopAgentReply = () => {
+        if (!responseInFlight) return;
+        activeGenerationId += 1;
+        responseInFlight = false;
+        typingMessage.classList.remove("visible");
+
+        if (activeReply) {
+          activeReply.querySelector(".streaming-caret")?.remove();
+          const meta = activeReply.querySelector(".message-meta");
+          const stopped = document.createElement("span");
+          stopped.className = "stopped-label";
+          stopped.textContent = "Stopped";
+          meta.append(stopped);
+          setupMessageControls(activeReply);
+          activeReply = null;
+        }
+
+        if (queuedMessage) queueStatus.textContent = "Ready to send";
+        setRoomActivity("<strong>Jido</strong> stopped · You can edit or send the queued message");
+        syncComposer();
+      };
+
+      const streamAgentReply = async () => {
+        const generationId = activeGenerationId += 1;
+        responseInFlight = true;
+        setRoomActivity("<strong>Jido</strong> is responding");
+        syncComposer();
+        typingMessage.classList.add("visible");
+        scrollToLatest();
+        await sleep(reducedMotion.matches ? 80 : 720);
+        if (generationId !== activeGenerationId) return;
+        typingMessage.classList.remove("visible");
+
+        const reply = document.createElement("article");
+        reply.className = "message agent";
+        reply.dataset.author = "Jido";
+        reply.dataset.messageRole = "assistant";
+        reply.dataset.actions = "reply,reaction,thread,retry,continue";
+        reply.innerHTML = `
+          <span class="avatar" aria-label="Jido">
+            <svg viewBox="0 0 32 32" aria-hidden="true">
+              <path d="M10.2 19.5c-2.8-3.1-1.1-6.1 1.6-8.5 1.9-1.8 3.5-3.8 3.2-6.8 4.2 3.2 5 7.1 2.5 10.4-1.4 1.9-3.8 2.9-4.8 5.4-.6 1.6-.3 3.1.6 4.4-2.1-1.2-3.1-2.8-3.1-4.9Z" />
+              <path d="M17 23.8c-1.2-2.4-.1-4.4 1.7-6.1 1.7-1.6 2.6-3.2 2.5-5.2 3.4 3.2 3.9 6.4 1.9 9-1.4 1.8-3.6 2.7-4.5 5.1-.8-.8-1.3-1.7-1.6-2.8Z" />
+            </svg>
+          </span>
+          <div class="message-body">
+            <div class="message-meta"><strong>Jido</strong><span>now</span></div>
+            <div class="bubble"><p><span class="stream-text"></span><span class="streaming-caret" aria-hidden="true"></span></p></div>
+          </div>
+        `;
+        conversation.insertBefore(reply, typingMessage);
+        activeReply = reply;
+        animateArrival(reply);
+
+        const text = "I have it. I will coordinate the room, check the current evidence, and post each Agent result here.";
+        const stream = reply.querySelector(".stream-text");
+        const words = text.split(" ");
+
+        if (reducedMotion.matches) {
+          stream.textContent = text;
+        } else {
+          for (let index = 0; index < words.length; index += 1) {
+            if (generationId !== activeGenerationId) return;
+            stream.textContent += `${index === 0 ? "" : " "}${words[index]}`;
+            if (index % 4 === 0) scrollToLatest();
+            await sleep(/[.!?]$/.test(words[index]) ? 150 : 78);
+          }
+        }
+
+        if (generationId !== activeGenerationId) return;
+        reply.querySelector(".streaming-caret")?.remove();
+        setupMessageControls(reply);
+        activeReply = null;
+        responseInFlight = false;
+        if (queuedMessage) queueStatus.textContent = "Ready to send";
+        setRoomActivity("<strong>Maya</strong> is typing");
+        syncComposer();
+        scrollToLatest();
+      };
+
+      participantsButton.addEventListener("click", () => {
+        const open = participantsButton.getAttribute("aria-expanded") !== "true";
+        participantsButton.setAttribute("aria-expanded", String(open));
+        participantsPopover.classList.toggle("open", open);
+      });
+
+      document.querySelectorAll('[name="pending-request"]').forEach((request) => {
+        request.addEventListener("toggle", () => {
+          if (!request.open) return;
+          document.querySelectorAll('[name="pending-request"]').forEach((otherRequest) => {
+            if (otherRequest !== request) otherRequest.open = false;
+          });
+        });
+      });
+
+      document.querySelectorAll("[data-room-action]").forEach((button) => {
+        button.addEventListener("click", () => {
+          animateFeedback(button);
+          participantsButton.setAttribute("aria-expanded", "false");
+          participantsPopover.classList.remove("open");
+        });
+      });
+
+      addButton.addEventListener("click", (event) => {
+        event.stopPropagation();
+        const open = addButton.getAttribute("aria-expanded") !== "true";
+        if (open) openAddMenu({ returnFocus: addButton });
+        else closeAddMenu();
+      });
+
+      enableMenuKeyboard(addMenu);
+      addMenu.addEventListener("click", (event) => event.stopPropagation());
+      addMenu.addEventListener("keydown", (event) => {
+        if (event.key === "ArrowLeft" && !agentPanel.hidden) {
+          event.preventDefault();
+          showAddPanel("main");
+          addMainPanel.querySelector("[role='menuitem']")?.focus();
+        }
+      });
+
+      addMainPanel.querySelector('[data-add-kind="file"]').addEventListener("click", () => {
+        addAttachment("file", "ingress-events.json");
+      });
+
+      addMainPanel.querySelector('[data-add-kind="image"]').addEventListener("click", () => {
+        addAttachment("image", "mailbox-snapshot.png");
+      });
+
+      addMainPanel.querySelector('[data-add-kind="agent"]').addEventListener("click", () => {
+        mentionTriggerStart = null;
+        showAddPanel("agents");
+        agentPanel.querySelector("[data-agent-name]")?.focus();
+      });
+
+      backToAddMenu.addEventListener("click", () => {
+        showAddPanel("main");
+        addMainPanel.querySelector("[role='menuitem']")?.focus();
+      });
+
+      agentPanel.querySelectorAll("[data-agent-name]").forEach((button) => {
+        button.addEventListener("click", () => insertAgentMention(button.dataset.agentName));
+      });
+
+      sendButton.addEventListener("click", (event) => {
+        if (!responseInFlight) return;
+        event.preventDefault();
+        stopAgentReply();
+      });
+
+      editQueuedMessage.addEventListener("click", () => {
+        restoreQueuedMessage();
+      });
+
+      sendQueuedMessage.addEventListener("click", () => {
+        if (responseInFlight) stopAgentReply();
+        if (!restoreQueuedMessage()) return;
+        window.requestAnimationFrame(() => composer.requestSubmit());
+      });
+
+      removeQueuedMessage.addEventListener("click", () => {
+        clearQueuedMessage();
+        setRoomActivity("<strong>Maya</strong> is typing");
+        input.focus();
+      });
+
+      loadHistoryButton.addEventListener("click", async () => {
+        loadHistoryButton.disabled = true;
+        loadHistoryButton.innerHTML = '<i class="spinner" aria-hidden="true"></i><span>Loading earlier messages</span>';
+        await sleep(reducedMotion.matches ? 40 : 700);
+        historyLoader.innerHTML = '<span>Start of room · October 27</span>';
+        animateFeedback(historyLoader);
+      });
+
+      retryFailedMessage.addEventListener("click", async () => {
+        retryFailedMessage.disabled = true;
+        retryFailedMessage.textContent = "Sending";
+        connectionState.textContent = "Reconnecting";
+        failedReceipt.classList.remove("failed");
+        failedReceipt.textContent = "Sending";
+        await sleep(reducedMotion.matches ? 40 : 850);
+        failedReceipt.innerHTML = `${icons.check}<span>Read</span>`;
+        connectionState.textContent = "Connection restored";
+        retryFailedMessage.textContent = "Sent";
+        animateFeedback(document.querySelector("#failed-message .bubble"));
+      });
+
+      const finishPermission = (allowed) => {
+        permissionActions.querySelectorAll("button").forEach((button) => (button.disabled = true));
+        permissionCard.classList.toggle("approved", allowed);
+        permissionRequestState.textContent = allowed ? "Allowed once" : "Denied";
+        permissionFeedback.textContent = allowed
+          ? "Allowed once. Relay can post this summary."
+          : "Denied. Relay will keep the report in this room.";
+        animateFeedback(permissionCard);
+      };
+
+      allowExternalAction.addEventListener("click", () => finishPermission(true));
+      denyExternalAction.addEventListener("click", () => finishPermission(false));
+
+      postThreadSummary.addEventListener("click", () => {
+        postThreadSummary.disabled = true;
+        postThreadSummary.textContent = "Summary posted";
+        threadOutcomeStatus.textContent = "Jido posted the decision and owner to the room.";
+        const event = document.createElement("div");
+        event.className = "activity-event info";
+        event.setAttribute("role", "status");
+        event.innerHTML = `${icons.check}<span><strong>Jido</strong> posted a thread summary to the room</span>`;
+        conversation.insertBefore(event, typingMessage);
+        animateArrival(event);
+      });
+
+      resolveThread.addEventListener("click", () => {
+        resolveThread.disabled = true;
+        resolveThread.textContent = "Resolved";
+        threadOutcomeStatus.textContent = "Thread resolved by you.";
+        threadTitle.textContent = "Schema mismatch · Resolved";
+        animateFeedback(document.querySelector(".thread-outcome"));
+      });
+
+      closeThreadButton.addEventListener("click", () => closeThread());
+      closeWorkspaceButton.addEventListener("click", () => closeWorkspace());
+      threadBackdrop.addEventListener("click", () => {
+        if (workspacePanel.classList.contains("open")) closeWorkspace();
+        else closeThread();
+      });
+      threadPanel.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          closeThread();
+          return;
+        }
+
+        if (event.key !== "Tab") return;
+        const focusable = Array.from(
+          threadPanel.querySelectorAll("button:not(:disabled), textarea:not(:disabled), [href], [tabindex]:not([tabindex='-1'])")
+        ).filter((element) => !element.hidden);
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last?.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first?.focus();
+        }
+      });
+
+      workspacePanel.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          event.preventDefault();
+          event.stopPropagation();
+          closeWorkspace();
+          return;
+        }
+
+        if (event.key !== "Tab") return;
+        const focusable = Array.from(
+          workspacePanel.querySelectorAll("button:not(:disabled), [href], [tabindex]:not([tabindex='-1'])")
+        ).filter((element) => !element.hidden);
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last?.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first?.focus();
+        }
+      });
+
+      document.querySelectorAll("[data-open-workspace]").forEach((button) => {
+        button.addEventListener("click", () => openWorkspace(button));
+      });
+
+      document.querySelectorAll("[data-copy-code]").forEach((button) => {
+        button.addEventListener("click", async () => {
+          const code = button.closest(".code-block")?.querySelector("code")?.innerText;
+          if (!code) return;
+
+          try {
+            await navigator.clipboard.writeText(code);
+            button.textContent = "Copied";
+          } catch {
+            button.textContent = "Copy unavailable";
+          }
+
+          window.setTimeout(() => {
+            button.textContent = "Copy";
+          }, 1600);
+        });
+      });
+
+      document.querySelectorAll("[data-attachment-preview]").forEach((button) => {
+        button.addEventListener("click", () => animateFeedback(button));
+      });
+
+      threadComposer.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const content = threadInput.value.trim();
+        if (!content) return;
+
+        const reply = document.createElement("article");
+        reply.className = "thread-message";
+        reply.innerHTML = `
+          <span class="avatar" aria-label="You">YO</span>
+          <div><header><strong>You</strong><span>now</span></header><p></p></div>
+        `;
+        reply.querySelector("p").textContent = content;
+        threadMessages.append(reply);
+        threadInput.value = "";
+        const count = threadMessages.children.length;
+        threadPanel.querySelector(".thread-count").textContent = `${count} replies`;
+        animateArrival(reply);
+        threadScroll.scrollTo({ top: threadScroll.scrollHeight, behavior: reducedMotion.matches ? "auto" : "smooth" });
+      });
+
+      threadInput.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && !event.shiftKey) {
+          event.preventDefault();
+          threadComposer.requestSubmit();
+        }
+      });
+
+      keepPausedButton.addEventListener("click", () => {
+        decisionRequestState.textContent = "Paused";
+        decisionFeedback.textContent = "Relay remains paused. You can approve the window later.";
+        animateFeedback(keepPausedButton);
+      });
+
+      approveWindowButton.addEventListener("click", async () => {
+        decisionActions.querySelectorAll("button").forEach((button) => (button.disabled = true));
+        decisionRequestState.textContent = "Working";
+        decisionPrompt.textContent = "Relay is applying the 24-hour compatibility window.";
+        decisionIcon.innerHTML = '<path d="M21 12a9 9 0 1 1-2.6-6.4"></path><path d="M21 3v6h-6"></path>';
+        decisionSummary.textContent = "Relay is working";
+        decisionSummaryMeta.textContent = "Running";
+        decisionState.className = "activity-state working";
+        decisionState.innerHTML = '<i class="spinner" aria-hidden="true"></i>Working';
+        decisionFeedback.textContent = "Compatibility window approved. Relay resumed.";
+        animateFeedback(decisionActivity);
+
+        await sleep(reducedMotion.matches ? 80 : 1400);
+
+        decisionSummary.textContent = "Worked for 8s";
+        decisionSummaryMeta.textContent = "1 Agent";
+        decisionPrompt.textContent = "Relay completed the 24-hour compatibility update.";
+        decisionIcon.innerHTML = '<circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path>';
+        decisionState.className = "activity-state";
+        decisionState.innerHTML = `${icons.check}Done`;
+        decisionRequestState.textContent = "Approved";
+        decisionFeedback.textContent = "Approved by you.";
+        decisionActions.hidden = true;
+        decisionActivity.open = false;
+        animateFeedback(decisionActivity);
+      });
+
+      document.addEventListener("click", (event) => {
+        if (!participantsPopover.contains(event.target) && !participantsButton.contains(event.target)) {
+          participantsButton.setAttribute("aria-expanded", "false");
+          participantsPopover.classList.remove("open");
+        }
+        if (!event.target.closest(".message-controls")) closeMessageMenus();
+        if (!event.target.closest(".add-menu") && !event.target.closest("#add-to-message")) closeAddMenu();
+      });
+
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          if (threadPanel.classList.contains("open")) {
+            closeThread();
+            return;
+          }
+          if (workspacePanel.classList.contains("open")) {
+            closeWorkspace();
+            return;
+          }
+          const messageMenuOpen = document.querySelector(".message-controls.open");
+          const addMenuOpen = addButton.getAttribute("aria-expanded") === "true";
+
+          if (messageMenuOpen) closeMessageMenus(null, true);
+          else if (addMenuOpen) closeAddMenu({ restoreFocus: true });
+          else if (replyContext.classList.contains("visible")) clearComposerContext();
+        }
+      });
+
+      document.querySelectorAll(".message[data-actions]").forEach(setupMessageControls);
+      document.querySelectorAll(".thread-link").forEach((button) => bindThreadLink(button, button.closest(".message")));
+
+      document.querySelectorAll("[data-card-action]").forEach((button) => {
+        button.addEventListener("click", () => {
+          if (button.dataset.cardAction === "retry") {
+            button.disabled = true;
+            button.textContent = "Queued 2 retries";
+          } else {
+            button.textContent = "Mailbox opened";
+          }
+          animateFeedback(button);
+        });
+      });
+
+      cancelReply.addEventListener("click", () => {
+        clearComposerContext();
+        input.focus();
+      });
+
+      input.addEventListener("input", () => {
+        syncComposer();
+        const cursor = input.selectionStart ?? 0;
+        const typedMention = input.value[cursor - 1] === "@" && (cursor === 1 || /\s/.test(input.value[cursor - 2]));
+
+        if (typedMention) {
+          mentionTriggerStart = cursor - 1;
+          openAddMenu({ panel: "agents", returnFocus: input });
+        }
+      });
+      input.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" && !event.shiftKey) {
+          event.preventDefault();
+          composer.requestSubmit();
+        }
+      });
+
+      composer.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        const content = input.value.trim();
+        const attachments = Array.from(attachmentTray.querySelectorAll(".attachment-chip")).map((chip) => ({
+          kind: chip.dataset.attachmentKind,
+          label: chip.dataset.attachmentLabel
+        }));
+        if (!content && attachments.length === 0) return;
+
+        if (responseInFlight) {
+          queueComposerMessage(content, attachments, composerState.replyTo);
+          return;
+        }
+
+        if (composerState.mode === "edit" && composerState.target) {
+          const target = composerState.target;
+          target.querySelector(".bubble p").textContent = content;
+          const meta = target.querySelector(".message-meta");
+          if (!meta.querySelector(".edited-state")) {
+            const edited = document.createElement("span");
+            edited.className = "edited-state";
+            edited.textContent = "Edited";
+            meta.append(edited);
+          }
+          animateFeedback(target.querySelector(".bubble"));
+          input.value = "";
+          clearComposerContext();
+          syncComposer();
+          return;
+        }
+
+        const replyingTo = composerState.replyTo?.dataset.author;
+        const message = document.createElement("article");
+        message.className = "message owner";
+        message.dataset.author = "You";
+        message.dataset.messageRole = "user";
+        message.dataset.actions = "reply,edit,delete";
+        if (replyingTo) message.dataset.replyTo = replyingTo;
+        const attachmentMarkup = attachments.length
+          ? `<div class="sent-attachments">${attachments
+              .map(
+                (attachment) =>
+                  `<div class="sent-attachment">${icons[attachment.kind]}<span>${attachment.label}</span></div>`
+              )
+              .join("")}</div>`
+          : "";
+        message.innerHTML = `
+          <div class="message-body">
+            <div class="message-meta"><strong>You</strong><span>now</span><span class="receipt">Sending</span></div>
+            <div class="bubble">
+              ${replyingTo ? `<div class="reply-reference">Replying to ${replyingTo}</div>` : ""}
+              <p></p>
+              ${attachmentMarkup}
+            </div>
+          </div>
+        `;
+        if (content) message.querySelector("p").textContent = content;
+        else message.querySelector("p").remove();
+        conversation.insertBefore(message, typingMessage);
+        setupMessageControls(message);
+        animateArrival(message);
+
+        input.value = "";
+        attachmentTray.replaceChildren();
+        clearComposerContext();
+        syncComposer();
+        scrollToLatest({ force: true });
+
+        await sleep(reducedMotion.matches ? 40 : 420);
+        const receipt = message.querySelector(".receipt");
+        receipt.innerHTML = `${icons.check}<span>Read</span>`;
+        animateFeedback(receipt);
+        await streamAgentReply();
+      });
+
+      scrollArea.addEventListener("scroll", () => {
+        if (isNearLatest()) setNewMessagesVisible(false);
+      });
+
+      newMessagesButton.addEventListener("click", () => {
+        scrollToLatest({ force: true });
+      });
+
+      syncComposer();
+      window.requestAnimationFrame(() => {
+        scrollArea.scrollTop = scrollArea.scrollHeight;
+      });
+    </script>
+  </body>
+</html>

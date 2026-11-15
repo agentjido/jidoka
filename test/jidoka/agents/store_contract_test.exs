@@ -114,6 +114,36 @@ defmodule Jidoka.Agents.StoreContractTest do
     assert {:ok, ^acknowledged} = Store.acknowledge_operation(operation.id)
   end
 
+  test "Agent operations store a large nested Jido result" do
+    signal = %{"type" => "jido.ai.request", "data" => %{"input" => "Large result"}}
+    assert {:ok, operation} = Store.put_operation("operation", "large-result", signal)
+    assert {:ok, %{state: :submitted}} = Store.operation_submitted(operation.id)
+
+    entries =
+      for index <- 1..250 do
+        %{
+          "id" => "entry-#{index}",
+          "kind" => "ai_message",
+          "payload" => %{
+            "role" => "assistant",
+            "content" => String.duplicate("browser verification ", 20)
+          },
+          "refs" => %{"request_id" => "request-#{index}", "run_id" => "run-#{index}"}
+        }
+      end
+
+    result = %{
+      "turn_id" => operation.id,
+      "status" => "committed",
+      "completed_at_ms" => 42,
+      "reply" => %{"session_entries" => entries}
+    }
+
+    assert {:ok, terminal} = Store.complete_operation(operation.id, result)
+    assert terminal.state == :terminal
+    assert terminal.result == result
+  end
+
   test "create rejects a raw Agent document before storage effects" do
     assert {:error, {:invalid_derived_agent, :expected_derived_agent}} =
              Store.create(AgentDocuments.greeter("raw", "Raw"))

@@ -305,6 +305,15 @@ defmodule Jidoka.Sessions.RecoveryTest do
     assert {:ok, _request} = Store.attach_operation(request.id, operation.id)
     assert {:ok, response, entries} = operation_response(operation)
 
+    response =
+      Map.put(
+        response,
+        "large_result",
+        for index <- 1..250, into: %{} do
+          {"entry_#{index}", %{"content" => String.duplicate("browser verification ", 20)}}
+        end
+      )
+
     assert {:ok, %{state: :published, acknowledged_at: nil}} =
              Store.publish_request(request.id, response, entries)
 

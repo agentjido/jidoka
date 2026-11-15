@@ -124,6 +124,7 @@ defmodule Jidoka.Sessions.SessionRequest do
     update :update do
       primary? true
       public? false
+      require_atomic? false
 
       accept [
         :state,

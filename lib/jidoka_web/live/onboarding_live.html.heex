@@ -295,7 +295,8 @@
 
           <article
             :if={
-              !@chat_ready? && !@owner? && @presentation_stage >= 3 &&
+              !@chat_ready? && !@owner? && !@snapshot.owner_registered? &&
+                @presentation_stage >= 3 &&
                 (match?(%DateTime{}, @snapshot.connection_confirmed_at) ||
                    no_model_found?(@scan_result, @snapshot, @guide))
             }
@@ -333,6 +334,30 @@
                 </button>
               </.form>
               <small>No email will be sent. Jidoka does not contact a managed service.</small>
+            </div>
+          </article>
+
+          <article
+            :if={
+              !@chat_ready? && !@owner? && @snapshot.owner_registered? &&
+                @presentation_stage >= 3 &&
+                (match?(%DateTime{}, @snapshot.connection_confirmed_at) ||
+                   no_model_found?(@scan_result, @snapshot, @guide))
+            }
+            id="owner-auth-action"
+            class="jidoka-guide-message"
+          >
+            <.agent_mark label="Setup guide" />
+            <div class="jidoka-owner-registration">
+              <strong>Setup guide</strong>
+              <p>An owner account already exists. Sign in on this device to continue.</p>
+              <.link
+                id="owner-sign-in"
+                href={Jidoka.Authentication.sign_in_path()}
+                class="jidoka-button primary"
+              >
+                Sign in
+              </.link>
             </div>
           </article>
 

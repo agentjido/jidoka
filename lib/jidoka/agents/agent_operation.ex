@@ -70,6 +70,7 @@ defmodule Jidoka.Agents.AgentOperation do
     update :update do
       primary? true
       public? false
+      require_atomic? false
 
       accept [:state, :result_status, :result, :completed_at_ms, :acknowledged_at]
     end

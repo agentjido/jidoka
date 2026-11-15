@@ -1649,7 +1649,7 @@ defmodule Jidoka.Agents.Store do
   defp update_operation_record(operation, attrs) do
     operation
     |> Ash.Changeset.for_update(:update, attrs)
-    |> Ash.update(domain: Domain, authorize?: false)
+    |> Ash.update(domain: Domain, authorize?: false, atomic_upgrade?: false)
   end
 
   defp operation_result({:ok, %AgentOperation{} = operation}),

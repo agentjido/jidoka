@@ -331,6 +331,23 @@ defmodule JidokaWeb.OnboardingLiveTest do
     assert Ash.read!(Jidoka.Chat.Room, authorize?: false) == []
   end
 
+  test "directs an existing local owner to sign in", %{conn: conn} do
+    assert {:ok, _owner} = JidokaWeb.ConnCase.register_incomplete_user()
+    set_scan_models([@model])
+
+    {:ok, view, _html} = live(conn, ~p"/")
+    start_agent(view)
+    render_async(view)
+
+    view
+    |> form("#model-choice-form", model: @model)
+    |> render_submit()
+
+    assert has_element?(view, "#owner-auth-action", "An owner account already exists")
+    assert has_element?(view, "#owner-sign-in[href='/sign-in']", "Sign in")
+    refute has_element?(view, "#owner-registration-card")
+  end
+
   test "does not verify an ownerless provisioning state before the local claim", %{conn: conn} do
     assert {:ok, _snapshot} = Onboarding.start("Jido")
     assert {:ok, snapshot} = Onboarding.record_scan(connection(@model))
