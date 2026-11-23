@@ -2,7 +2,7 @@
 title: Refactor Jidoka into a Chat-first Agent organization
 type: implementation-plan
 date: 2026-11-14
-last_reviewed: 2026-11-14
+last_reviewed: 2026-11-20
 artifact_contract: kata-plan/v1
 artifact_readiness: planning-blocked
 domain: software
@@ -17,7 +17,7 @@ product_contract_source: direct-request
 - **Objective:** Make Jidoka a simple Chat product that runs a durable hierarchy of Jido Agents behind each user-facing Workspace.
 - **Means:** Keep one permanent main Agent, derive primary UI visibility from Workspace ownership, delegate durable Work Contracts through one default Jido Signal Bus, and use Jido packages for runtime, Chat, files, tools, web work, and optional coordination.
 - **Authority:** This plan authorizes no code change, commit, push, package release, data reset, or deployment. It defines work in Jidoka and names package prerequisites that need separate authority in their owning repositories.
-- **Stop conditions:** Stop a unit before it changes root reset retention, child archive behavior, Chat-to-Workspace cardinality, multi-Agent Chat participation, or VSM role identity until the owner resolves OQ1, OQ2, OQ3, OQ4, or OQ5. Stop if a required Jido package contract differs from the grounded contract in this plan. Preserve unrelated worktree changes.
+- **Stop conditions:** Stop a unit before it changes root reset retention, child archive behavior, Chat-to-Workspace cardinality, multi-Agent Chat participation, or VSM role identity until the owner resolves OQ1, OQ2, OQ3, OQ4, or OQ5. U1-U6 and U17 depend on none of OQ1-OQ5 and form the executable frontier (see Work Graph); U7 also needs P1 and P2. Stop if a required Jido package contract differs from the grounded contract in this plan. Preserve unrelated worktree changes.
 - **Next executor:** A principal Elixir and OTP engineer who can change Jidoka and coordinate separate package work.
 
 ## Product Contract
@@ -59,8 +59,8 @@ Chat is the normal user surface. A Workspace is the durable boundary for Chat co
 - **R4. Workspace-derived visibility:** Jidoka must not store a second `visible` flag. An active dedicated Workspace makes an Agent visible in the primary UI. An Agent without one is a hidden Worker. Only the main Agent can grant or archive a Workspace. Each non-root Workspace owner must be a direct child of the main Agent.
 - **R5. Durable isolated Workspaces:** Every Workspace-owning Agent must have one isolated, durable Jido Workspace. Desktop uses durable local files. Server uses the selected durable object-backed file storage. In-memory storage is test-only.
 - **R6. Scoped Worker file access:** A Worker must receive only scoped access to the nearest Workspace-owning ancestor. Cross-Workspace work must not grant silent access to another Workspace.
-- **R7. Durable Work Contract:** Every delegated work item must have one durable Work Contract with a goal, scope, authority grant, required result, done check, evidence rules, and reporting destination.
-- **R8. Separate execution attempts:** A Work Contract is not an Agent Operation. A Work Contract can use zero or more Agent Operations as execution attempts. Each Agent Operation remains one durable request to one Agent and one Jido Turn.
+- **R7. Durable Work Contract:** Every work item, delegated or direct, must have one durable Work Contract with a goal, scope, authority grant, required result, done check, evidence rules, limits, and reporting destination. A direct request, such as an operator's Chat message, gets a default contract that the system fills in. The contract follows the Jidoka Work System (JWS) Work Contract v1 (see Planning Sources).
+- **R8. Separate execution attempts:** A Work Contract is not an Agent Operation. A Work Contract can use zero or more Agent Operations as execution attempts. Attempts run one at a time, or as a set of candidate attempts that run together, after which the delegator selects one. Each Agent Operation remains one durable request to one Agent and one Jido Turn, and belongs to exactly one Work Contract.
 - **R9. Simple default Bus:** Jidoka must supervise one default Jido Signal Bus at startup. Every Agent can resolve it through trusted runtime context, but publish and subscribe actions still follow its grants. The Bus carries Work Contract references, status, result notices, grants, and artifact references. It must not carry file bytes. The durable Work Contract store is the restart authority.
 - **R10. Agent creation:** The main Agent and an authorized child can instantiate a child from a reusable Agent definition or from a new LLM-generated definition. A live child always has one parent. A reusable definition is not a shared live Agent.
 - **R11. Promotion:** The main Agent can promote an existing Worker. Promotion keeps the Agent ID and history, reparents it directly under the main Agent, gives it a Workspace, and makes it visible.
@@ -75,6 +75,8 @@ Chat is the normal user surface. A Workspace is the durable boundary for Chat co
 - **R20. Durable restart and scale:** Desktop and Server must restore the hierarchy, Workspaces, open Work Contracts, Chat handoffs, and optional VSM intent after restart. A bounded test must prove at least 100 durable Agents without duplicate identity, lost parent links, or an unbounded primary UI list.
 - **R21. Deferred ecosystem parts:** Jido HTN is out of scope. Tune is a future package dependency after its current reorganization. Jido Memory is required in the product vision, but its Jido v3 package does not exist yet. Jidoka must not build a second generic memory framework in the interim.
 - **R22. Consolidation:** The refactor must remove the prototype Workspace surface, converge the capability and machine-operation catalogs, use one internal recovery loop after the new recovery contracts stabilize, simplify public vocabulary, correct active documentation, and finish the approved capability-retention review. General large-module splitting remains on hold.
+- **R23. Limits profiles:** Every Agent definition must carry a default limits profile for time, model calls, tokens, and cost. The authenticated owner owns these profiles. A stricter owner-owned profile applies to every Work Contract whose authority level is `external-write`, whatever the Agent's own profile says. A contract never runs with unlimited limits.
+- **R24. Andon board:** The owner can see, in one bounded view outside the Chat surface, every open andon call and stop, every Work Contract waiting in `returned` or `blocked` with its queue age, and the class of service of each. The owner can resolve a stop from the board, and each resolution records a `warranted` verdict and when the owner first opened the item and when they acted on it.
 
 ### Key Flows
 
@@ -87,15 +89,23 @@ Chat is the normal user surface. A Workspace is the durable boundary for Chat co
 5. Jidoka starts the default Bus before delegated work can run.
 6. The product opens the main Agent Chat.
 
+#### Direct work
+
+1. The operator sends a request to an Agent in Chat.
+2. Jidoka saves a default Work Contract in `accepted` state. The operator is the requester and delegator, the Agent is the assignee, the outcome is the request as written, and the done check is the operator's acceptance of the answer. The contract uses the Agent's effective grant and default limits profile, and reports to the source Chat.
+3. Agent Operations execute the contract as its attempts.
+4. The answer moves the contract to `returned`. It becomes `completed` when the operator accepts it.
+5. If the Agent delegates part of the work, it creates child contracts under the delegated-work flow.
+
 #### Delegated work
 
 1. The operator prompts a Workspace-owning Agent in Chat.
 2. The Agent decides whether it can do the work or must delegate it.
 3. A parent creates a durable Work Contract before it sends a Bus notice.
 4. The assigned Worker validates the authority grant and accepts or rejects the contract.
-5. Agent Operations execute the accepted work.
-6. The Worker saves its result and evidence, then publishes a result notice.
-7. The parent records the result in the source Chat and exposes Level 2 detail.
+5. Agent Operations execute the accepted work, one at a time or as a candidate set.
+6. The Worker saves its result and evidence, moves the contract to `returned`, then publishes a result notice.
+7. The parent checks the return, selects a candidate when there is a set, accepts or returns the work for repair, and records the result in the source Chat with Level 2 detail.
 
 #### Cross-Workspace work
 
@@ -132,7 +142,9 @@ Chat is the normal user surface. A Workspace is the durable boundary for Chat co
 - Chat is the completed-setup landing surface.
 - Workspace ownership is the only primary visibility rule.
 - Every non-root Agent has one valid parent and one effective authority grant.
-- Every delegated task has one durable Work Contract before execution.
+- Every task, direct or delegated, has one durable Work Contract before execution.
+- Every Work Contract has limits from its request or from a limits profile.
+- The owner can see and resolve every open stop from the andon board without opening a Chat.
 - Work Contracts and Agent Operations have separate types, stores, status, and tests.
 - The default Bus can restart without losing the durable work authority.
 - Desktop and Server pass focused schema, recovery, and lifecycle tests.
@@ -176,7 +188,7 @@ Out of scope:
 - The authenticated owner controls the main Agent's maximum grant through the root Agent event stream. Owner changes are durable and audited. The main Agent cannot change this grant.
 - A Worker is a normal Agent without a dedicated Workspace. It is not a second entity type.
 - Hidden Workers are durable and inspectable.
-- A Work Contract is the parent-to-child work record. An Agent Operation is one execution attempt.
+- A Work Contract is the record for every piece of work: parent-to-child for delegated work, operator-to-Agent for direct work. An Agent Operation is one execution attempt and always belongs to one contract.
 - The default Bus is a supervised Jido Signal Bus with a bounded in-memory record store. Durable Work Contracts, results, and evidence provide restart recovery.
 - Jido can still host additional Buses for later advanced use. This refactor adds no user surface or second default Bus.
 - Bus messages contain references and coordination data. Workspaces contain files.
@@ -235,6 +247,24 @@ Out of scope:
 ### Product Contract Preservation
 
 The plan restructures the approved vision into R1-R22 without a scope change. It corrects one earlier plan: the durable Work Contract is not Agent Operation. The five unanswered product choices remain visible as OQ1-OQ5. No technical default in this plan closes those choices.
+
+**Revision 2026-11-20 (owner-approved scope change):** The owner settled the Jidoka Work System Work Contract v1 decisions WC1–WC9. This plan now applies them:
+
+- a contract for all work, including a default contract for direct work (R7, KTD4, KTD5);
+- candidate-set attempts (R8, KTD5, U4);
+- the `returned` state, class of service, and andon events with `warranted` (U4);
+- required limits from Agent-definition profiles, with a stricter `external-write` profile (R23, U4).
+
+KTD5's earlier consequence, "Direct non-delegated work can still have no Work Contract", is reversed. OQ1–OQ5 are unchanged, and `artifact_readiness` stays `planning-blocked`.
+
+**Revision 2026-11-20, re-cut (owner-approved scope change):** The owner settled the JWS product strategy (S1–S6) and working positions (P0–P6). This plan now:
+
+- names U1–U6 and the new U17 as the executable frontier, because none of them depends on OQ1–OQ5; U7 follows when P1 and P2 are met;
+- adds R24 and U17, an owner-only andon board outside the Chat shell, so the board does not wait on OQ3 or OQ4 through U11;
+- records attention timestamps on andon events and reviews, for the JWS north-star measure (S6);
+- applies JWS call vs stop and containment to U4 andon events (P1, P2.2).
+
+Units U8–U16 stay in scope; each open question is answered when its first blocked unit comes up. The plan as a whole stays `planning-blocked`, because OQ1–OQ5 still control product behavior in U8–U16.
 
 ### Current System
 
@@ -305,19 +335,20 @@ The main Agent remains the tree root. An Agent becomes visible only when it owns
 
 #### KTD4 - Add `Jidoka.Work` as the durable delegation boundary
 
-- **Decision:** Add a `Jidoka.Work` context that owns Work Contract validation, persistence, state transitions, evidence rules, reporting destinations, and recovery queries. It depends on public Agent and Workspace APIs, but it does not depend on Chat or JidokaOps. It accepts Agent and Workspace IDs as strings and returns process-neutral public values. An assigned contract always has a delegator and assignee in a direct parent-child relationship. A proposed cross-Workspace contract can have a separate requester until the main Agent accepts delegation. Chat can depend on Work and owns transcript publication from a typed reporting reference.
-- **Reason:** Delegated work has different identity, retention, and completion rules from one runtime attempt.
+- **Decision:** Add a `Jidoka.Work` context that owns Work Contract validation, persistence, state transitions, evidence rules, reporting destinations, and recovery queries. It depends on public Agent and Workspace APIs, but it does not depend on Chat or JidokaOps. It accepts Agent and Workspace IDs as strings and returns process-neutral public values. An assigned delegated contract always has a delegator and assignee in a direct parent-child relationship. A direct contract has the requesting operator as requester and delegator and the asked Agent as assignee. It needs no parent-child check because nothing is delegated. A proposed cross-Workspace contract can have a separate requester until the main Agent accepts delegation. Chat can depend on Work and owns transcript publication from a typed reporting reference.
+- **Reason:** Work has different identity, retention, and completion rules from one runtime attempt. Under JWS, every piece of work, direct or delegated, is measured in the same flow data.
 - **Rejected alternative:** Rename Agent Operation to Work Contract. That loses parent intent, done checks, evidence requirements, and multi-attempt recovery.
 - **Consequences:** The new context needs resources for both PostgreSQL and SQLite, public APIs, audit fields, handoff state, and boundary tests. This dependency direction prevents a Chat and Work cycle.
 - **Governs:** R7-R9, R13, R19, R20; U4, U5, U6, U8, U11, U15.
 
 #### KTD5 - Keep Agent Operation as one execution attempt
 
-- **Decision:** A Work Contract can link to zero or more Agent Operations. The current Agent Operation ID stays equal to the Jido Turn ID. Retry creates a new attempt under the same Work Contract and a new idempotency key.
+- **Decision:** A Work Contract can link to zero or more Agent Operations. Every Agent Operation links to exactly one Work Contract. The current Agent Operation ID stays equal to the Jido Turn ID. Retry creates a new attempt under the same Work Contract and a new idempotency key. Each retry records what changed since the last attempt. A contract in candidate-set mode can run several attempts at once. Each candidate records how it differs from the others, and they all share the contract's limits.
 - **Reason:** This keeps Jido execution recovery separate from business-level delegation and result acceptance.
 - **Rejected alternative:** Reuse one Agent Operation across retries. That would change the current Jido Turn contract and hide attempt history.
-- **Consequences:** Existing Operation callers need an optional Work Contract correlation. Direct non-delegated work can still have no Work Contract.
-- **Governs:** R7, R8, R20; U4, U6, U8, U11, U15.
+- **Rejected alternative (revised 2026-11-20):** Let direct work run without a Work Contract. JWS decision WC5 requires a contract for all work so that direct and delegated work produce the same flow and andon data.
+- **Consequences:** Existing Operation callers need a required Work Contract reference. Direct requests get the default contract described in the Direct work flow. Attempt links must allow more than one open attempt per contract.
+- **Governs:** R7, R8, R20, R23; U4, U6, U8, U11, U15.
 
 #### KTD6 - Use the default Bus as a coordination channel, not durable authority
 
@@ -397,7 +428,7 @@ The main Agent remains the tree root. An Agent becomes visible only when it owns
 - **Reason:** The work changes durable data, public APIs, OTP startup, and the main UI. A one-step replacement would make recovery and review unsafe.
 - **Rejected alternative:** Rewrite the Agent workbench in place before the domain model exists.
 - **Consequences:** Intermediate units must keep tests valid. The final contract unit removes old paths and updates documents.
-- **Governs:** R1-R22; U1-U16.
+- **Governs:** R1-R24; U1-U17.
 
 #### KTD16 - Route cross-Workspace requests through the main Agent
 
@@ -449,7 +480,7 @@ The main Agent remains the tree root. An Agent becomes visible only when it owns
 - **Affected surfaces:** Root `Jidoka` exports, router, application children, durable resources, `Jidoka.Inference`, `Jidoka.Ingress`, `Jidoka.Runs`, Sessions, Action workbench, System, Admin, and the eight earlier plan files.
 - **Implementation direction:** Execute the approved retention review. Treat Chat, Agent, Workspace, Work, Approval, and Settings as product capabilities. Treat Sessions, Runtime, Agent Operations, schedules, and recovery as internal. Put Worker hierarchy and raw runtime state in Debug. Mark direct Session UI, prototype Workspace state, and permanent deletion UI for removal. Decide the remaining readiness and manual Inbox surfaces from real callers and package obligations.
 - **Test scenarios:** Each public route and root delegate has one selected class. Each Remove item names data and caller impact. No settled vision item is reopened.
-- **Verification:** Run the searches in [the retention review plan](./2026-11-14-1625-capability-retention-review-plan.md), inspect `mix xref` output, and review the matrix against R1-R22.
+- **Verification:** Run the searches in [the retention review plan](./2026-11-14-1625-capability-retention-review-plan.md), inspect `mix xref` output, and review the matrix against R1-R24.
 - **Completion signal:** No current capability lacks a class, owner, and follow-up unit.
 
 #### U2 - Add the root hierarchy and authority invariant
@@ -476,14 +507,14 @@ The main Agent remains the tree root. An Agent becomes visible only when it owns
 
 #### U4 - Add the durable Work Contract
 
-- **Outcome:** `Jidoka.Work` can create, accept, run, complete, fail, cancel, and inspect one durable Work Contract. It keeps goal, scope, grant, result contract, done check, evidence rules, reporting destination, and attempt links.
-- **Requirements:** R7, R8, R13, R19, R20.
+- **Outcome:** `Jidoka.Work` can create, accept, run, return, complete, fail, cancel, and inspect one durable Work Contract for direct or delegated work. It keeps goal, scope, grant, result contract, done check, evidence rules, limits, class of service, reporting destination, attempt links, and andon events.
+- **Requirements:** R7, R8, R13, R19, R20, R23.
 - **Dependencies:** U2, U3.
-- **Affected surfaces:** New Work boundary and Ash resources, public Jidoka API, Agent Operation correlation, approval and evidence values, migrations, schema snapshots, and focused contract tests.
-- **Implementation direction:** Use a versioned state machine such as proposed, accepted, active, blocked, completed, failed, and canceled. Save requester Agent, delegator Agent, assignee Agent, source Workspace, a typed but opaque reporting reference, authority grant, root authority version, expected result, done check, evidence policy, idempotency key, handoff state, and timestamps. A normal parent can propose and assign in one command. A sibling request stays proposed until `jido` accepts delegation and assigns its direct child. Validate the assigned parent-child relationship and calculate the grant intersection from requester, root, target, and human approval through public Agent and Workspace APIs. Revalidate the root version and effective grant before protected execution. Link attempts by Agent Operation ID. Save result and artifact references before terminal completion. Let Chat publish the durable transcript result and then mark the Work handoff complete. Use optimistic concurrency and idempotent commands.
-- **Test scenarios:** Duplicate create; invalid assignee; sibling direct delegation rejection; root-routed sibling proposal; proxy escalation rejection; authority intersection; root grant revocation; stale root version before execution; accepted twice; completion without done evidence; retry with a new Operation; cancel during active attempt; concurrent terminal writes; artifact reference outside grant; restart listing.
+- **Affected surfaces:** New Work boundary and Ash resources, public Jidoka API, a required Agent Operation reference to its Work Contract, approval and evidence values, limits profiles on Agent definitions, migrations, schema snapshots, and focused contract tests.
+- **Implementation direction:** Use the JWS Work Contract v1 state machine: proposed, accepted, active, blocked, returned, completed, failed, and canceled. `returned` holds a claimed result until the delegator accepts it, so review queue age can be measured. Save requester, delegator, and assignee principals, source Workspace, a typed but opaque reporting reference, authority grant, root authority version, expected result, done check, evidence policy, standard-work reference, class of service (`expedite`, `fixed-date`, `standard`, `intangible`), optional cost of delay and needed-by date, required limits, attempt mode (`single` or `set`) with set size, variation, and selection, idempotency key, handoff state, and timestamps for every transition. Fill missing limits from the assignee's Agent-definition profile, and apply the stricter owner profile when the authority level is `external-write`. Create direct contracts in `accepted` with the defaults in the Direct work flow. Save an andon event for every anomaly: every move to `blocked` or `failed`, every failed check, and every automatic recovery. Each event has an action (`call`, which signals and continues and is allowed only for reversible work inside limits, or `stop`, which blocks), a reason (including `recovery` for automatic containment such as a supervised restart), detail, standard-work reference, timing, resolution, the time the owner first opened it and the time they acted on it, and a `warranted` value that the delegator sets at resolution (default `unknown`). A repeat of the same recovery cause within the limits profile's window becomes a `stop` and opens a root-cause Work Contract linked to those events. For a candidate set, allow several open attempts, close the set when every candidate has returned or the shared limits run out, then let the delegator select one candidate before acceptance. A normal parent can propose and assign in one command. A sibling request stays proposed until `jido` accepts delegation and assigns its direct child. Validate the assigned parent-child relationship and calculate the grant intersection from requester, root, target, and human approval through public Agent and Workspace APIs. Revalidate the root version and effective grant before protected execution. Link attempts by Agent Operation ID. Save result and artifact references before terminal completion. Let Chat publish the durable transcript result and then mark the Work handoff complete. Use optimistic concurrency and idempotent commands.
+- **Test scenarios:** Duplicate create; invalid assignee; sibling direct delegation rejection; root-routed sibling proposal; proxy escalation rejection; authority intersection; root grant revocation; stale root version before execution; accepted twice; completion without done evidence; retry with a new Operation; cancel during active attempt; concurrent terminal writes; artifact reference outside grant; restart listing; direct Chat request creates one accepted default contract; Agent Operation without a contract rejected; missing limits filled from profile; `external-write` contract uses the stricter profile; completion without passing through `returned` rejected; retry without a recorded change rejected; candidate set closes after all candidates return; candidate set closes when shared limits run out and records a `limit` andon event; selection required before set acceptance; andon event written on block, failure, and failed check; `warranted` set at resolution; automatic recovery writes a `call` with reason `recovery`; repeated same-cause recovery becomes a `stop` and opens one linked root-cause contract; a `call` on irreversible work rejected.
 - **Verification:** Run new Work contract tests, existing Agent Operation tests, both schema targets, boundary checks, and public API tests.
-- **Completion signal:** Delegated work can survive restart without any Bus record or live Agent process.
+- **Completion signal:** Direct and delegated work can survive restart without any Bus record or live Agent process, and every Agent Operation traces to one Work Contract.
 
 #### U5 - Start the default Bus and recover open Work
 
@@ -499,7 +530,7 @@ The main Agent remains the tree root. An Agent becomes visible only when it owns
 #### U6 - Create and delegate to child Agents
 
 - **Outcome:** The main Agent and an authorized child can create one child Agent from a packaged or generated definition, assign narrow authority, and delegate Work to it.
-- **Requirements:** R3, R6-R10, R14, R19.
+- **Requirements:** R3, R6-R10, R14, R19, R23.
 - **Dependencies:** U2, U4, U5.
 - **Affected surfaces:** Agent document validation, `Jidoka.Capabilities.AgentDocuments`, BotBuilder replacement or narrowing, root Agent tools, Work acceptance, Runtime derivation, audit, and Agent creation tests.
 - **Implementation direction:** Add one trusted creation command. Accept either an exact library reference or a validated portable Agent document. Never create atoms from generated input. Copy the selected definition into the child Agent. Save parent and grant with creation. Default to no Workspace. Give each Worker only the nearest Workspace scope, Work Contract, and selected specialist ToolSources. Use the default Bus for delegation. Do not save a generated definition into the reusable library in this unit.
@@ -609,13 +640,24 @@ The main Agent remains the tree root. An Agent becomes visible only when it owns
 #### U16 - Contract old surfaces, update vocabulary, and prove the refactor
 
 - **Outcome:** Old UI and API paths are removed after migration. Active documentation matches the final system. Both storage targets and the 100-Agent scenario pass.
-- **Requirements:** R1-R22.
-- **Dependencies:** U1-U15.
+- **Requirements:** R1-R24.
+- **Dependencies:** U1-U15, U17.
 - **Affected surfaces:** Agent workbench, prototype Workspace state, direct Session UI, old root delegates, permanent deletion surfaces, duplicate catalog code, routes, navigation, `CONCEPTS.md`, README, architecture and operations docs, AGENTS instructions, migrations, generated snapshots, and all affected tests.
 - **Implementation direction:** Remove the prototype Workspace work from [the earlier plan](./2026-11-14-1618-remove-prototype-workspace-surface-plan.md) as part of the Chat shell removal, not as polish on the old workbench. Apply the vocabulary plan with the smaller final word set. Remove old paths only after searches prove no supported caller. Update the current architecture rule that bans a Bus child. Correct documentation after code contracts settle. Do not split large modules only for size.
 - **Test scenarios:** No direct Session navigation; no public permanent delete; no visibility flag; no duplicate executable catalog; no corporate terms in Level 1 or Level 2; migration from current fixtures; 100 Agents; restart; Desktop and Server parity.
 - **Verification:** Run focused suites, migration drift checks, both target compiles and tests, browser checks, recovery gate, and `mix precommit`.
 - **Completion signal:** The Definition of Done is true and repository searches find no supported old path.
+
+#### U17 - Add the andon board
+
+- **Outcome:** The owner sees every open call and stop, every contract waiting in `returned` or `blocked` with its queue age, and can resolve a stop with a `warranted` verdict in one action.
+- **Requirements:** R13, R20, R24.
+- **Dependencies:** U4, U5.
+- **Affected surfaces:** Work and andon event query projections, a new owner-only LiveView route, router, authorization, approvals, redaction, and tests.
+- **Implementation direction:** Add bounded Work queries for open andon events grouped by action and reason, and for contracts in `returned` and `blocked` ordered by queue age, with class of service and cost of delay when present. Serve them from one owner-only route outside the Chat shell, so the board depends on neither OQ3 nor OQ4. Record when the owner first opens an item and when they resolve or accept it; these timestamps feed the JWS north-star measure of accepted contracts per attention-hour. Resolving a stop records the resolution and the `warranted` verdict through the public Work API. Page or stream large lists and apply the U11 redaction rules. Do not add Chat participant attribution here; U11 links Work details to the board after OQ4 is answered.
+- **Test scenarios:** No open events; a stop waiting on authority; a call that continued; repeated recovery that became a stop; a returned contract waiting for review; queue-age ordering; `warranted` set to yes, no, and unknown; open and act timestamps recorded once; non-owner access denied; redacted secret; 1,000 events render bounded; restart restores open stops.
+- **Verification:** Run Work projection, authorization, redaction, LiveView stream, and recovery tests on both storage targets.
+- **Completion signal:** The owner can resolve any open stop from the board, and every resolution records a verdict and both attention timestamps.
 
 ### Work Graph
 
@@ -624,6 +666,8 @@ Initial frontier:
 - U1 capability retention review
 - U2 root hierarchy and authority
 - P1 and P2 package planning in their owning repositories
+
+**Executable frontier (re-cut 2026-11-20):** U1-U6 and U17 depend on none of OQ1-OQ5 and can start under separate implementation authority. U7 follows when P1 and P2 are met. U8-U16 stay in the plan; each open question is answered when its first blocked unit comes up, not before.
 
 Parallel work after U2:
 
@@ -636,6 +680,7 @@ Primary integration paths:
 
 ```text
 U2 -> U3 -> U4 -> U5 -> U6 -> U7
+U4 + U5 ------------------> U17
 U3 + U4 + U5 -------------> U8
 U6 + U7 + U8 -------------> U9 -> U11 -> U13 -> U15 -> U16
 U9 + OQ2 -----------------> U10 -> U14 -> U15
@@ -655,7 +700,7 @@ U13 -----> U15 <----- U14
 
 Final integration:
 
-- U16 depends on every implementation unit. It is the only unit that removes all old contracts and declares repository-wide completion.
+- U16 depends on every implementation unit, including U17. It is the only unit that removes all old contracts and declares repository-wide completion.
 
 ### Verification Contract
 
@@ -665,10 +710,10 @@ All commands run from `/Users/mhostetler/Source/Jido/jidoka` unless a gate names
 | --- | --- | --- | --- |
 | Agent hierarchy contracts | U2, U6, U9, U10, U14 | Focused Agent, replay, Store, deletion, and onboarding tests | Root, parent, cycle, grant, and archive rules pass |
 | Workspace durability | U3, U8-U10, U14 | Workspace, storage, backup, and target lifecycle tests | Files and ownership survive restart on both targets |
-| Work and Bus recovery | U4-U6, U8, U11, U15 | Work state tests, Agent Operation tests, Bus restart tests, recovery gate | Saved work resumes with no duplicate contract |
+| Work and Bus recovery | U4-U6, U8, U11, U15, U17 | Work state tests, Agent Operation tests, Bus restart tests, recovery gate | Saved work resumes with no duplicate contract |
 | Chat product flow | U8-U11, U14 | Chat, Session handoff, onboarding, router, and LiveView tests | Level 1 work completes only through Chat |
 | Package use | U7, U12, U13 | Jido Core CI, skill package validator, Connect, Browser, and VSM package gates | Jidoka consumes full supported package contracts |
-| Authorization and privacy | U2, U4, U6, U11-U13 | Grant subset, credential lease, redaction, traversal, and denial tests | No child or UI obtains wider access |
+| Authorization and privacy | U2, U4, U6, U11-U13, U17 | Grant subset, credential lease, redaction, traversal, and denial tests | No child or UI obtains wider access |
 | Capacity and UX | U11, U16 | 100-Agent hierarchy scenario and browser inspection | Primary UI stays bounded; Debug remains usable |
 | Recovery | U5, U8, U13-U15 | `mix jido_v3.recovery` for Desktop and Server | Required restart scenarios pass |
 | Repository | U16 | Both target compile and test gates plus `mix precommit` | No relevant warning, test failure, or format drift |
@@ -698,22 +743,24 @@ Requirement traceability:
 | R4 | U3, U8, U9 | Joined visibility and LiveView tests |
 | R5 | U3 | Desktop and Server Workspace restart tests |
 | R6 | U3, U6 | Prefix and nearest-ancestor access tests |
-| R7 | U4-U6 | Work state and idempotency tests |
-| R8 | U4, U11 | Contract-to-attempt history tests |
+| R7 | U4-U6 | Work state, idempotency, and direct-work default contract tests |
+| R8 | U4, U11 | Contract-to-attempt history and candidate-set tests |
 | R9 | U5 | Bus ordering, restart, and recovery tests |
 | R10 | U6, U12 | Definition and child creation tests |
 | R11 | U9 | Identity-preserving promotion tests |
 | R12 | U10 | Archive retention and surface-removal tests |
-| R13 | U8, U11, U13 | Level 1-3 navigation and bounded query tests |
+| R13 | U8, U11, U13, U17 | Level 1-3 navigation and bounded query tests |
 | R14 | U7 | Complete skill resource tests |
 | R15 | U5, U7, U12, U13 | Package contract tests |
 | R16 | U13 | Cell intent and restart tests |
 | R17 | U8, U11, U16 | Copy and forbidden-term review |
 | R18 | U3, U8, U14 | Onboarding and reset tests |
 | R19 | U4-U6, U8 | Cross-Workspace Work flow test |
-| R20 | U2-U5, U11, U13-U16 | Recovery, dual-target, and 100-Agent tests |
+| R20 | U2-U5, U11, U13-U17 | Recovery, dual-target, and 100-Agent tests |
 | R21 | U7, U16 | Dependency and documentation review |
 | R22 | U1, U12, U15, U16 | Retention matrix, catalog, recovery, and cleanup gates |
+| R23 | U4, U6 | Limits-profile defaulting and `external-write` profile tests |
+| R24 | U4, U17 | Andon board projection, resolution, and attention-timestamp tests |
 
 ### Rollout and Recovery
 
@@ -753,8 +800,8 @@ Before each schema contract step, back up Desktop data and use the normal Server
 
 ### Definition of Done
 
-- OQ1-OQ5 have explicit owner answers and the plan is updated to `implementation-ready` before their blocked units start.
-- U1-U16 are complete in dependency order.
+- OQ1-OQ5 have explicit owner answers and the plan is updated to `implementation-ready` before their blocked units start. U1-U6 and U17 do not wait for them.
+- U1-U17 are complete in dependency order.
 - Root, hierarchy, authority, Workspace, Work, Bus, Chat, promotion, archive, and reset invariants pass on PostgreSQL and SQLite.
 - The full Jido skill package is consumed through a safe Jido Core contract.
 - Browser work uses Jido Browser. MCP and third-party work use Jido Connect. Optional Cells use Jido VSM.
@@ -781,6 +828,10 @@ Before each schema contract step, back up Desktop data and use the normal Server
 - Local Jido Workspace and Jido VSM package documentation and source
 - The `agentjido/skills` package layout and Jido method references
 - The product comparison sources for Paperclip and Grok Bot, used only to frame the requested product direction
+- [JWS Work Contract v1 choices](../../../../JidokaWorkSystem/docs/decisions/2026-11-20-work-contract-v1-choices.md) (WC1–WC9, accepted 2026-11-20)
+- [JWS Work Contract specification](../../../../JidokaWorkSystem/docs/plans/2026-11-20-work-contract.md) (draft 4)
+- [JWS working positions](../../../../JidokaWorkSystem/docs/decisions/2026-11-20-working-positions.md) (P0–P6, accepted 2026-11-20)
+- [JWS product strategy choices](../../../../JidokaWorkSystem/docs/decisions/2026-11-20-product-strategy-choices.md) (S1–S6, accepted 2026-11-20)
 
 ## Adapter Results
 
