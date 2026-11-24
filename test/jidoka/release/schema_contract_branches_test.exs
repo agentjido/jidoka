@@ -79,7 +79,7 @@ defmodule Jidoka.Release.SchemaContractBranchesTest do
 
   test "validates the server migration ledger" do
     minimal = %{
-      tables: ["jido_persistence_records", "jidoka_agent_events", "jidoka_agents"],
+      tables: ["jidoka_users", "jidoka_settings"],
       migration_versions: []
     }
 

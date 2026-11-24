@@ -1,5 +1,8 @@
+Mimic.copy(Ash)
+Mimic.copy(Jido)
+Mimic.copy(Jido.AgentServer)
+Mimic.copy(Jidoka.Agents.Catalog)
 Mimic.copy(ReqLLM)
-Mimic.copy(Jidoka.Agents.Schedules)
 Mimic.copy(Jidoka.Chat.Store)
 ExUnit.start()
 

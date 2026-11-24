@@ -1,64 +1,71 @@
 defmodule Jidoka.Inference.ConfigurationTest do
   use Jidoka.StorageCase, async: false
 
-  alias Jidoka.Inference.{Configuration, Selection}
+  alias Jidoka.Inference
 
-  test "saves an installed tool-capable Ollama tag outside the catalog" do
-    model = "ollama:installation-specific:latest"
+  @model "ollama:installation-specific:latest"
+
+  test "stores multiple aliases for canonical models in Settings" do
+    assert {:ok, %{}} = Inference.list_model_aliases()
+    assert :ok = Inference.configure_model("quick-chat", @model)
+    assert :ok = Inference.configure_model("search", "text-embedding-3-small@openai")
+
+    assert {:ok, @model} = Jidoka.Settings.get("models.quick-chat")
+
+    assert {:ok, %{"quick-chat" => @model, "search" => "openai:text-embedding-3-small"}} =
+             Inference.list_model_aliases()
+
+    assert {:error, :invalid_model} = Inference.configure_model("search", :invalid)
+
+    assert {:error, :invalid_model} =
+             Inference.configure_model("search", "unknown_provider:model")
+
+    assert :ok = Inference.delete_model_alias("quick-chat")
+    assert {:ok, %{"search" => "openai:text-embedding-3-small"}} = Inference.list_model_aliases()
+  end
+
+  test "scans prefer valid Settings aliases and ignore malformed values" do
+    assert :ok = Jidoka.Settings.put("models.fast", "invalid-model")
+    assert :ok = Inference.configure_model("team-chat", "anthropic:claude-haiku-4-5")
 
     opts = [
-      available_models: fn _ -> [] end,
-      ollama_show: fn "installation-specific:latest" ->
-        {:ok, %{"capabilities" => ["completion", "tools"]}}
+      refresh?: false,
+      provider_sources: %{},
+      available_models: fn _opts -> ["openai:gpt-5-mini", "anthropic:claude-haiku-4-5"] end
+    ]
+
+    assert %{model: "anthropic:claude-haiku-4-5", reason: :configured_alias} =
+             Inference.scan(opts).recommendation
+
+    assert :ok = Inference.delete_model_alias("team-chat")
+
+    assert %{model: "openai:gpt-5-mini", reason: :catalog_order} =
+             Inference.scan(opts).recommendation
+  end
+
+  test "scoped aliases override system aliases in reads and scan recommendations" do
+    user_opts = [scope: {:user, "user-1"}]
+    assert :ok = Inference.configure_model("quick-chat", "openai:gpt-5-mini")
+    assert :ok = Inference.configure_model("quick-chat", "gpt-6-luna@openai", user_opts)
+
+    assert {:ok, %{"quick-chat" => "openai:gpt-5-mini"}} = Inference.list_model_aliases()
+    assert {:ok, %{"quick-chat" => "openai:gpt-6-luna"}} = Inference.list_model_aliases(user_opts)
+
+    opts = [
+      refresh?: false,
+      provider_sources: %{},
+      available_models: fn _opts ->
+        ["anthropic:claude-haiku-4-5", "openai:gpt-5-mini", "openai:gpt-6-luna"]
       end
     ]
 
-    assert :ok = Selection.put(:fast, model, opts)
-    assert {:ok, ^model} = Configuration.fetch(:fast)
+    assert %{model: "openai:gpt-6-luna", reason: :configured_alias} =
+             Inference.scan(user_opts ++ opts).recommendation
 
-    assert {:error, :model_unavailable} =
-             Selection.put(
-               :fast,
-               model,
-               Keyword.put(opts, :ollama_show, fn _ ->
-                 {:ok, %{"capabilities" => ["completion"]}}
-               end)
-             )
-  end
+    assert %{model: "openai:gpt-5-mini", reason: :configured_alias} =
+             Inference.scan([scope: {:user, "user-2"}] ++ opts).recommendation
 
-  test "default APIs combine configured aliases and persistent settings" do
-    original_config = Application.get_env(:jidoka, Jidoka.Inference, [])
-
-    on_exit(fn ->
-      Application.put_env(:jidoka, Jidoka.Inference, original_config)
-    end)
-
-    Application.put_env(
-      :jidoka,
-      Jidoka.Inference,
-      Keyword.put(original_config, :aliases, %{
-        123 => "openai:ignored",
-        default: "openai:gpt-6-luna",
-        invalid: :not_a_model
-      })
-    )
-
-    assert Configuration.models()["default"] == "openai:gpt-6-luna"
-    assert {:ok, "openai:gpt-6-luna"} = Configuration.fetch(:default)
-    assert :ok = Configuration.put(:capable, "openai:gpt-6.1-terra")
-    assert {:error, :invalid_model} = Configuration.put(:capable, :invalid)
-
-    assert {:error, :invalid_model} =
-             Selection.put(:default, "provider-that-does-not-exist:model")
-  end
-
-  test "scoped Settings values override system aliases and use canonical LLMDB references" do
-    assert :ok = Configuration.put(:fast, "openai:gpt-5-mini")
-    assert :ok = Configuration.put(:fast, "gpt-6-luna@openai", scope: {:user, "user-1"})
-
-    assert {:ok, "openai:gpt-5-mini"} = Configuration.fetch(:fast)
-
-    assert {:ok, "openai:gpt-6-luna"} =
-             Configuration.fetch(:fast, scope: {:user, "user-1"})
+    assert :ok = Inference.delete_model_alias("quick-chat", user_opts)
+    assert {:ok, %{"quick-chat" => "openai:gpt-5-mini"}} = Inference.list_model_aliases(user_opts)
   end
 end

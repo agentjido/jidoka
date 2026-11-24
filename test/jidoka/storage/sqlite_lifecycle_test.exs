@@ -3,23 +3,20 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
 
   if Application.compile_env!(:jidoka, :storage).target == :desktop do
     alias Jidoka.Release.Backup
-    alias JidokaTest.AgentFixture
-    alias JidokaTest.AgentFixture.Agent
     alias JidokaTest.SqliteLifecycleRepo, as: LifecycleRepo
 
+    alias JidokaTest.StoredDefinitionRevision, as: Revision
+
+    @remove_runs_migration 20_261_124_024_705
     @migration_versions [
       20_261_031_143_257,
-      20_261_031_221_925,
-      20_261_031_233_524,
-      20_261_114_174_810,
-      20_261_114_185_814,
       20_261_114_193_714,
       20_261_114_194_217,
       20_261_114_194_518,
-      20_261_114_202_801,
-      20_261_114_204_244,
-      20_261_114_205_921,
-      20_261_114_211_326
+      20_261_123_200_000,
+      20_261_124_014_753,
+      20_261_124_021_933,
+      @remove_runs_migration
     ]
 
     setup do
@@ -48,8 +45,10 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
       assert @migration_versions = migrate!()
 
       assert [] = migrate!()
+      assert run_tables() == []
 
-      AgentFixture.seed!(LifecycleRepo)
+      insert_revision("first", "First")
+      insert_revision("second", "Second")
       checkpoint_key = <<0, 10, 0, 11>>
       first_checkpoint = <<255, 0, 1, 0>>
       assert :ok = put_checkpoint(checkpoint_key, first_checkpoint)
@@ -57,7 +56,7 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
       stop_repo()
       start_repo!(context.database)
 
-      assert LifecycleRepo.aggregate(Agent, :count) == 2
+      assert LifecycleRepo.aggregate(Revision, :count) == 2
       assert {:ok, ^first_checkpoint} = get_checkpoint(checkpoint_key)
 
       second_checkpoint = <<255, 0, 2, 0>>
@@ -79,20 +78,7 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
                  database: context.database
                )
 
-      LifecycleRepo.insert!(%Agent{
-        id: "after-backup",
-        name: "After Backup",
-        description: "must not survive restore",
-        definition: %{"schema" => %{}, "routes" => []},
-        initial_state: %{},
-        enabled: false,
-        activation: :lazy,
-        stream_version: 1,
-        definition_version: 1,
-        definition_status: :ready,
-        inserted_at: DateTime.utc_now(),
-        updated_at: DateTime.utc_now()
-      })
+      insert_revision("after-backup", "After Backup")
 
       stop_repo()
       Process.sleep(50)
@@ -115,10 +101,48 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
 
       start_repo!(context.database)
 
-      assert LifecycleRepo.aggregate(Agent, :count) == 2
-      refute LifecycleRepo.get(Agent, "after-backup")
+      assert LifecycleRepo.aggregate(Revision, :count) == 2
+      refute LifecycleRepo.get_by(Revision, agent_id: "after-backup", version: 1)
       assert {:ok, ^second_checkpoint} = get_checkpoint(checkpoint_key)
       assert :ok = Backup.validate(context.database)
+    end
+
+    test "Runtime migration preserves legacy keys and leaves work unbound", context do
+      start_repo!(context.database)
+      unload_packaged_migration()
+      assert 20_261_124_014_753 in migrate_to!(20_261_124_014_753)
+
+      query!("""
+      INSERT INTO jidoka_ingress_inboxes (agent_id, inserted_at, updated_at)
+      VALUES ('old-agent', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+      """)
+
+      query!("""
+      INSERT INTO jidoka_ingress_items
+      (id, agent_id, signal_id, signal_source, signal_type, envelope, state,
+       claim_id, available_at, received_at, inserted_at, updated_at)
+      VALUES ('old-item', 'old-agent', 'old-signal', '/old', 'old.request', '{}', 'claimed',
+              'old-claim', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+      """)
+
+      query!("""
+      INSERT INTO jidoka_sessions
+      (id, agent_id, agent_stream_version, agent_definition_version, inserted_at, updated_at)
+      VALUES ('session_old', 'old-agent', 2, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+      """)
+
+      assert [20_261_124_021_933] = migrate_to!(20_261_124_021_933)
+
+      assert %{rows: [["old-item", "old-claim", nil, 0]]} =
+               query!("SELECT id, claim_id, sequence, ack_pending FROM jidoka_ingress_items")
+
+      assert %{rows: [["old-agent", nil, 1]]} =
+               query!(
+                 "SELECT agent_id, definition_version, next_sequence FROM jidoka_ingress_inboxes"
+               )
+
+      assert %{rows: [["session_old", nil, nil]]} =
+               query!("SELECT id, document, revision FROM jidoka_sessions")
     end
 
     test "live Turso backup includes committed Agent and checkpoint values", context do
@@ -131,20 +155,7 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
       checkpoint_value = <<255, 10, 0, 11>>
       agent_id = "live-wal-agent"
 
-      LifecycleRepo.insert!(%Agent{
-        id: agent_id,
-        name: "Live WAL Agent",
-        description: "committed while the Repo remains open",
-        definition: %{"schema" => %{}, "routes" => []},
-        initial_state: %{"source" => "wal"},
-        enabled: false,
-        activation: :lazy,
-        stream_version: 1,
-        definition_version: 1,
-        definition_status: :ready,
-        inserted_at: DateTime.utc_now(),
-        updated_at: DateTime.utc_now()
-      })
+      insert_revision(agent_id, "Live WAL Agent")
 
       assert :ok = put_checkpoint(checkpoint_key, checkpoint_value)
       assert Process.whereis(LifecycleRepo)
@@ -157,9 +168,13 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
                )
 
       assert "Live WAL Agent" ==
-               sqlite_scalar(context.backup, "SELECT name FROM jidoka_agents WHERE id = ?", [
-                 agent_id
-               ])
+               sqlite_scalar(
+                 context.backup,
+                 "SELECT json_extract(document, '$.name') FROM jidoka_agent_revision WHERE agent_id = ?",
+                 [
+                   agent_id
+                 ]
+               )
 
       assert checkpoint_value ==
                sqlite_scalar(
@@ -210,50 +225,34 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
       assert [[2]] = query!("SELECT count(*) FROM jidoka_users WHERE node_owner = 0").rows
     end
 
-    test "Timer run migration preserves saved approval rows", context do
+    test "an upgrade removes the retired Runs tables", context do
       start_repo!(context.database)
       unload_packaged_migration()
 
       prior_versions = Enum.drop(@migration_versions, -1)
       assert migrate_to!(List.last(prior_versions)) == prior_versions
 
-      run_id = "11111111-1111-4111-8111-111111111111"
+      query!("CREATE TABLE jidoka_background_runs (id TEXT PRIMARY KEY)")
 
-      query!(
-        """
-        INSERT INTO jidoka_background_runs
-          (id, agent_id, idempotency_key, workflow_kind, input, state, jido_run_id,
-           inserted_at, updated_at)
-        VALUES
-          (?, 'approval-agent', 'approval-key', 'agent_approval', '{}', 'waiting', ?,
-           CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-        """,
-        [run_id, run_id]
+      query!("""
+      CREATE TABLE jidoka_run_approvals (
+        run_id TEXT PRIMARY KEY REFERENCES jidoka_background_runs (id)
       )
+      """)
 
-      query!(
-        """
-        INSERT INTO jidoka_run_approvals
-          (run_id, prompt, details, state, inserted_at, updated_at)
-        VALUES
-          (?, 'Keep this decision', '{}', 'pending', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-        """,
-        [run_id]
-      )
+      query!("INSERT INTO jidoka_background_runs (id) VALUES ('old-run')")
+      query!("INSERT INTO jidoka_run_approvals (run_id) VALUES ('old-run')")
 
-      latest_version = List.last(@migration_versions)
-      assert [^latest_version] = migrate!()
-      assert [["Keep this decision"]] = query!("SELECT prompt FROM jidoka_run_approvals").rows
+      query!("""
+      INSERT INTO schema_migrations (version, inserted_at)
+      VALUES (20261114202801, CURRENT_TIMESTAMP),
+             (20261114204244, CURRENT_TIMESTAMP),
+             (20261114205921, CURRENT_TIMESTAMP)
+      """)
 
-      assert [["agent_approval"]] =
-               query!("SELECT workflow_kind FROM jidoka_background_runs").rows
-
-      assert [[background_run_sql]] =
-               query!(
-                 "SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'jidoka_background_runs'"
-               ).rows
-
-      assert background_run_sql =~ "timer_delivery"
+      assert run_tables() == ["jidoka_background_runs", "jidoka_run_approvals"]
+      assert [@remove_runs_migration] = migrate!()
+      assert run_tables() == []
       assert query!("PRAGMA foreign_key_check").rows == []
     end
 
@@ -271,6 +270,24 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
                WHERE type = 'table'
                  AND (name LIKE 'jidoka_%' OR name LIKE 'jido_%')
                """)
+    end
+
+    defp run_tables do
+      query!("""
+      SELECT name FROM sqlite_master
+      WHERE type = 'table' AND name IN ('jidoka_background_runs', 'jidoka_run_approvals')
+      ORDER BY name
+      """).rows
+      |> List.flatten()
+    end
+
+    defp insert_revision(id, name) do
+      LifecycleRepo.insert!(%Revision{
+        agent_id: id,
+        version: 1,
+        document: JidokaTest.DefinitionFixtures.document(id, name),
+        inserted_at: DateTime.utc_now()
+      })
     end
 
     defp start_repo!(database) do

@@ -88,6 +88,13 @@ if System.get_env("PHX_SERVER") do
   config :jidoka, JidokaWeb.Endpoint, server: true
 end
 
+case System.get_env("JIDOKA_RUNTIME_ENABLED") do
+  "true" -> config :jidoka, Jidoka.Runtime, enabled?: true
+  "false" -> config :jidoka, Jidoka.Runtime, enabled?: false
+  nil -> :ok
+  _ -> raise "JIDOKA_RUNTIME_ENABLED must be true or false"
+end
+
 http_port = String.to_integer(System.get_env("PORT", "4000"))
 
 config :jidoka, JidokaWeb.Endpoint,

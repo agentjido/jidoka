@@ -17,11 +17,12 @@ defmodule Jidoka.MixProject do
   end
 
   # The Ash data layer and release dependency set are build-time choices.
-  # Mix uses :host when MIX_TARGET is not set. Local development defaults to
-  # the Desktop target so a new checkout does not need PostgreSQL.
+  # Mix uses :host when MIX_TARGET is not set. Development uses PostgreSQL
+  # and tests use SQLite unless a target is specified.
   defp build_target do
     case {Mix.env(), Mix.target()} do
-      {env, :host} when env in [:dev, :test] -> :desktop
+      {:dev, :host} -> :server
+      {:test, :host} -> :desktop
       {_env, target} -> target
     end
   end
@@ -47,7 +48,7 @@ defmodule Jidoka.MixProject do
 
   def cli do
     [
-      preferred_envs: [precommit: :test, "jido_v3.recovery": :test]
+      preferred_envs: [precommit: :test]
     ]
   end
 
@@ -61,10 +62,11 @@ defmodule Jidoka.MixProject do
   defp deps do
     [
       # Jido packages
-      {:jido, path: "../jido_core/jido", override: true},
+      {:jido,
+       github: "agentjido/jido", ref: "61b88366147e2e5007346ee0d4b13e25fadaa717", override: true},
       {:jido_vfs,
        github: "agentjido/jido_vfs",
-       ref: "eba18f591b66a88efab4aacfd7cd50ab2475efee",
+       ref: "d8e473ca68c6e230f9aac2e63b9da47cc5382c0d",
        override: true},
       {:jido_workspace,
        github: "agentjido/jido_workspace",
@@ -72,7 +74,7 @@ defmodule Jidoka.MixProject do
        override: true},
       {:jido_shell,
        github: "agentjido/jido_shell",
-       ref: "f2addc04ca620078f74885cb71f10a7cd29f763e",
+       ref: "d2666d11cd082345b7c2b11328cfc5f6c89c88d5",
        override: true},
       {:jido_chat,
        github: "agentjido/jido_chat",
@@ -91,6 +93,11 @@ defmodule Jidoka.MixProject do
        github: "agentjido/jido_harness",
        ref: "20fe00f7e954b8634b5ca73fc8cb7ee55230de24",
        override: true},
+      {:jido_realm,
+       github: "agentjido/jido_realm", ref: "6240931034ee4f68b72bd27f2007d14989e6aeb7"},
+      {:jido_ui, github: "agentjido/jido_ui", ref: "6cce8e7f6c852e03366a8c7cd39dcdd346e3126b"},
+      {:jido_memory,
+       github: "agentjido/jido_memory", ref: "83927cdd0f34b3569843e99848fa40b20dab498b"},
       {:arbor_mcp, "== 2.0.0-rc.7"},
       {:jsv, "~> 0.26.2", override: true},
       {:req_llm, "~> 1.30"},
@@ -185,10 +192,7 @@ defmodule Jidoka.MixProject do
         "esbuild jidoka --minify",
         "phx.digest"
       ],
-      precommit: ["compile --warnings-as-errors", "deps.unlock --unused", "format", "test"],
-      "jido_v3.recovery": [
-        "test --seed 0 --max-cases 1 test/jidoka/agents_test.exs test/jidoka/runtime_lifecycle_test.exs test/jidoka/agents/operations_test.exs test/jidoka/ingress/delivery_coordinator_test.exs test/jidoka/sessions/recovery_test.exs test/jidoka/runs_test.exs test/jidoka/agents/schedules_test.exs test/jidoka/agents/deletion_test.exs"
-      ]
+      precommit: ["compile --warnings-as-errors", "deps.unlock --unused", "format", "test"]
     ]
   end
 end

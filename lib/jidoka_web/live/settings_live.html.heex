@@ -34,7 +34,7 @@
       <div class="jidoka-settings-section-body">
         <div class="jidoka-model-list">
           <article
-            :for={model <- local_models(@scan)}
+            :for={model <- @local_model_servers}
             id={"local-model-#{model.id}"}
             class="jidoka-model-row"
           >
@@ -59,9 +59,67 @@
       </div>
     </section>
 
+    <section id="model-aliases" class="jidoka-settings-section">
+      <header>
+        <div class="jidoka-section-title">
+          <h2>Model aliases</h2>
+          <p>Connection scans prefer available chat models that have an alias.</p>
+        </div>
+      </header>
+
+      <div class="jidoka-settings-section-body">
+        <p :if={@alias_list_error} class="jidoka-empty-state">
+          Jidoka could not load the aliases.
+        </p>
+        <div id="model-alias-list" phx-update="stream" class="jidoka-model-list">
+          <p
+            :if={!@alias_list_error}
+            id="no-model-aliases"
+            class="jidoka-empty-state hidden only:block"
+          >
+            No model aliases are configured.
+          </p>
+          <article
+            :for={{dom_id, row} <- @streams.model_aliases}
+            id={dom_id}
+            class="jidoka-model-row"
+          >
+            <header>
+              <div>
+                <h3>{row.id}</h3>
+                <p class="font-mono break-all">{row.model}</p>
+              </div>
+              <button
+                type="button"
+                phx-click="remove-model-alias"
+                phx-value-name={row.id}
+                aria-label={"Remove alias #{row.id}"}
+                class="jidoka-button"
+              >
+                Remove
+              </button>
+            </header>
+          </article>
+        </div>
+
+        <.form for={@alias_form} id="model-alias-form" phx-submit="save-model-alias" class="mt-4">
+          <div class="grid gap-3 sm:grid-cols-2">
+            <.input field={@alias_form[:name]} label="Alias" placeholder="quick-chat" required />
+            <.input
+              field={@alias_form[:model]}
+              label="Model ID"
+              placeholder="ollama:qwen3:8b"
+              required
+            />
+          </div>
+          <button type="submit" class="jidoka-button primary">Save alias</button>
+        </.form>
+      </div>
+    </section>
+
     <div class="jidoka-settings-subhead">
       <div>
-        <h2>Remote providers</h2>
+        <h2>Provider keys and tokens</h2>
         <p>Saved keys are encrypted and are not shown again.</p>
       </div>
     </div>
@@ -69,7 +127,7 @@
     <div id="configured-providers" class="jidoka-settings-grid">
       <.provider_card :for={provider <- configured_providers(@providers)} provider={provider} />
       <p :if={configured_providers(@providers) == []} class="jidoka-empty-state">
-        No remote provider is configured.
+        No provider keys or tokens are configured.
       </p>
     </div>
 

@@ -1,80 +1,84 @@
-# Capability Library
+# Agent capability catalog
 
-`Jidoka.Capabilities` owns the system capability library. The library is the
-complete inventory of trusted definitions that Jidoka can resolve. It is not
-the capability list of one Agent.
+`Jidoka.Agents` owns the catalog. Use `Jidoka` to find a capability and add
+its exact reference to an Agent definition. The catalog returns data that a
+client can encode as JSON.
 
-Library entries have a stable ID, a positive version, and a kind. Current
-kinds include Agents, Actions, Flows, Plugins, Skills, profiles, schemas, and
-atoms. Actions, Flows, Plugins, Skills, and profiles can be assigned to an
-Agent. Other kinds are available to authoring and runtime resolution.
-
-`Jidoka.Capabilities.Catalog` is the typed executable registry behind the
-library. It maps each ID and version to its trusted target. The Catalog is
-immutable after application startup. Packaged entries and compile-selected
-configuration entries form the complete registry. This rule makes every
-durable reference available again after a Catalog restart. The public library
-projection does not expose executable targets.
-
-## Agent selection
-
-An Agent definition can select library entries when it is instantiated:
+## Search and inspect
 
 ```elixir
-Jidoka.instantiate_agent("jidoka/agents/react", %{
-  id: "researcher",
-  capabilities: ["profiles/web-browsing"]
-})
+query = %{"kind" => "plugin", "query" => "chat", "available" => true, "limit" => 5}
+
+{:ok, page} = Jidoka.agent_authoring_options(query)
+[item | _] = page.items
+
+{:ok, capability} = Jidoka.capability(item["key"])
+{:ok, readiness} = Jidoka.capability_readiness(item["key"])
+
+if page.next_offset do
+  Jidoka.agent_authoring_options(Map.put(query, "offset", page.next_offset))
+end
 ```
 
-Strings select the latest configured version. A stored or external reference
-can select an exact version:
+Search accepts `query`, `kind`, `available`, `assignable_to_agent`, `limit`,
+and `offset`. The default page size is 20 and the maximum is 100. Every word
+in `query` must match the ID, label, description, or tags. Search ignores
+case. Catalog entries have an exact key. Model entries have a model ID.
+Availability reports whether the build has the dependency.
+
+`capabilities/0` lists catalog entries. `actions/0` lists Actions.
+`test_action/3` runs an Action only when a trusted catalog entry permits
+workbench testing. This check uses in-memory input and state.
+
+## Author from a prompt
+
+Use these public operations as authoring tools.
+
+| Operation | Input |
+| --- | --- |
+| Find choices | Search filters and page offset |
+| Inspect a choice | Exact catalog key |
+| Draft | String-keyed fields, including the Agent ID |
+| Validate a document | A complete `jidoka.agent` document |
+| Save | The canonical document from preview |
+| Revise | The Agent ID, canonical document, and expected version |
 
 ```elixir
-%{"id" => "profiles/web-browsing", "vsn" => 1}
+{:ok, draft} =
+  Jidoka.preview_agent_definition({:new, %{
+    "id" => "notes",
+    "prompt" => "Summarize the notes supplied by the user.",
+    "model" => "openai:gpt-5-mini",
+    "plugins" => [
+      %{
+        "ref" => %{"id" => "jido.ai/agent", "vsn" => 1},
+        "config" => %{
+          "reasoning" => %{"id" => "jido.ai/reasoning/react", "vsn" => 1},
+          "config" => %{},
+          "tools" => []
+        }
+      }
+    ]
+  }})
+
+{:ok, revision} = Jidoka.create_agent(draft.document)
 ```
 
-Resolution produces the effective Agent definition:
+A blank definition needs only an ID. A trusted package can supply an optional
+template. Search with `%{"kind" => "agent"}` to find installed templates.
+`plugins` accepts each provider's native Jido authoring data. For example,
+Chat uses Jido's portable values for its adapter, connection name, rooms, and
+commands. AI tools use exact Action or Flow references. Trusted Connect
+integrations publish their generated Actions through the catalog. A definition
+can reference a Connect Action in a direct route, an AI tool list, or a
+Memory binding.
 
-- Actions and Flows become AI tools.
-- Plugins add state, routes, and runtime behavior.
-- Skills select trusted `SKILL.md` instructions for the Jido AI `load_skill`
-  tool. They do not grant Actions or Plugins.
-- Profiles expand into other versioned library references.
-- Duplicate resolved targets are removed in selection order.
+Register extensions through compile-time application configuration for
+`Jidoka.Agents`. The `entries` list takes maps with `id`, `vsn`, `kind`,
+`target`, `label`, and `description`. The `connect` list takes
+`{connector_id, provider_module}` pairs. Only trusted build configuration can
+register executable targets. Authors use the resulting string references.
 
-The canonical Jido Agent definition stores the resolved Plugin and tool
-references. Its metadata stores the selected Skill references. It remains the
-durable runtime record. The Agent execution boundary reads this metadata and
-supplies the selected Skills through the trusted Jido AI tool-source context.
-`Jidoka.instantiate_agent/2` returns a document that passed the public Agent
-validation boundary.
-
-## Action workbench
-
-Action discovery keeps the exact Catalog version. An ID-only lookup selects
-the latest version. An exact ID and version lookup does not change versions.
-
-The workbench lists and runs only Actions that explicitly declare local test
-support and provide a complete state contract. Each test has a finite timeout
-and runs under a bounded Task Supervisor. The workbench rejects Actions that
-can return effects. Imported integration Actions are not testable unless they
-declare this contract.
-
-## Web browsing
-
-Jido Browser owns browser Action implementations, Plugin profiles, and their
-contracts. Jidoka imports these definitions into the capability library.
-
-The `skills/web-browsing` entry is the packaged
-`priv/skills/web-browsing/SKILL.md` file. It gives the model browsing
-instructions through Jido AI. It does not add browser tools.
-
-The `profiles/web-browsing` profile selects that Skill, the core Jido Browser
-Plugin, and the core Browser Actions. Use the profile for a complete browsing
-Agent. Select the Skill by itself only when another capability already supplies
-the required tools.
-
-Installed, configured, and selected are separate states. A capability can be
-in the library but still need a browser binary, credential, or other runtime
-configuration before it can run.
+The pinned Jido value codec supports portable Chat configuration. It
+cannot encode credential tuples such as `{:env, "KEY"}` at this pin.
+Use the Jido package contract when you add a portable credential format.

@@ -48,3 +48,6 @@ npm-debug.log
 
 # Build Deps
 .impeccable
+
+bkp/
+backups/

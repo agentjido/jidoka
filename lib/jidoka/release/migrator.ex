@@ -6,14 +6,12 @@ defmodule Jidoka.Release.Migrator do
   before it changes an existing schema.
   """
 
-  alias Jidoka.Agents
   alias Jidoka.Release.{Backup, Schema}
 
-  @agent_query "SELECT id, name, description, definition, initial_state, enabled, activation, stream_version, definition_version, definition_status, inserted_at, updated_at FROM jidoka_agents WHERE 1 = 0"
+  @agent_query "SELECT agent_id, version, document, restored_from, inserted_at FROM jidoka_agent_revision WHERE 1 = 0"
   @required_queries [
     @agent_query,
     "SELECT jti, subject, expires_at, purpose, extra_data, created_at, updated_at FROM jidoka_auth_tokens WHERE 1 = 0",
-    "SELECT id, subject_type, subject_id, subject_version, event_type, event_version, data, metadata, inserted_at FROM jidoka_agent_events WHERE 1 = 0",
     "SELECT id, agent_id, token_hash, token_prefix, last_used_at, revoked_at, inserted_at, updated_at FROM jidoka_ingress_credentials WHERE 1 = 0",
     "SELECT id, agent_id, signal_id, signal_source, signal_type, signal_subject, envelope, state, attempt_count, available_at, claim_id, claimed_until, failure_code, failure_details, received_at, completed_at, inserted_at, updated_at FROM jidoka_ingress_items WHERE 1 = 0",
     "SELECT id, item_id, transition, from_state, to_state, reason, metadata, inserted_at FROM jidoka_ingress_lifecycle_entries WHERE 1 = 0",
@@ -24,7 +22,7 @@ defmodule Jidoka.Release.Migrator do
     "SELECT id, node_owner, email, name, hashed_password, inserted_at, updated_at FROM jidoka_users WHERE 1 = 0",
     "SELECT key, value, write_token FROM jido_persistence_records WHERE 1 = 0"
   ]
-  @legacy_agent_query "SELECT id, version FROM jidoka_agents WHERE 1 = 0"
+  @legacy_agent_query "SELECT id FROM jidoka_agents WHERE 1 = 0"
 
   defmodule Error do
     @moduledoc false
@@ -74,9 +72,9 @@ defmodule Jidoka.Release.Migrator do
 
     query = Keyword.get(opts, :query, &Ecto.Adapters.SQL.query/3)
 
-    with :ok <- Agents.storage_contract(),
-         :ok <- check_migrations(migrations.()),
+    with :ok <- check_migrations(migrations.()),
          :ok <- check_queries(repo, query),
+         :ok <- reject_legacy_agent_schema(repo, query),
          :ok <- Schema.check(repo, query, Jidoka.Storage.target()),
          :ok <- check_integrity(repo, query) do
       :ok
@@ -116,8 +114,10 @@ defmodule Jidoka.Release.Migrator do
     migrations = Ecto.Migrator.migrations(repo, path)
     pending = pending_versions(migrations)
 
-    case prepare_backup(repo, pending, opts) do
-      {:ok, backup} -> migrate_prepared(repo, path, pending, backup, opts)
+    with :ok <- reject_legacy_agent_schema(repo, &Ecto.Adapters.SQL.query/3),
+         {:ok, backup} <- prepare_backup(repo, pending, opts) do
+      migrate_prepared(repo, path, pending, backup, opts)
+    else
       {:error, reason} -> {:error, reason, nil}
     end
   rescue
@@ -188,7 +188,7 @@ defmodule Jidoka.Release.Migrator do
   defp existing_desktop_schema?(repo) do
     case Ecto.Adapters.SQL.query(
            repo,
-           "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'jidoka_agents'",
+           "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'jidoka_users'",
            []
          ) do
       {:ok, %{rows: [[1]]}} -> true
@@ -247,6 +247,13 @@ defmodule Jidoka.Release.Migrator do
           {:halt, {:error, {:schema_check_failed, :required_tables}}}
       end
     end)
+  end
+
+  defp reject_legacy_agent_schema(repo, query) do
+    case query.(repo, @legacy_agent_query, []) do
+      {:ok, _result} -> {:error, {:schema_check_failed, :reset_required}}
+      {:error, _reason} -> :ok
+    end
   end
 
   defp missing_agent_schema(repo, query) do

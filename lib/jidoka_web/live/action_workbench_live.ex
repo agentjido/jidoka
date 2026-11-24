@@ -72,7 +72,7 @@ defmodule JidokaWeb.ActionWorkbenchLive do
   end
 
   defp agents do
-    case Jidoka.list_agents() do
+    case Jidoka.list_agent_definitions() do
       {:ok, agents} -> agents
       {:error, _reason} -> []
     end
@@ -87,17 +87,17 @@ defmodule JidokaWeb.ActionWorkbenchLive do
   defp action_usage(nil, _agents), do: []
 
   defp action_usage(action, agents) do
-    agents
-    |> Enum.filter(fn agent ->
-      Enum.any?(agent.derived.operations, &operation_uses_action?(&1, action))
-    end)
-    |> Enum.map(fn agent ->
-      routes =
-        agent.derived.operations
-        |> Enum.filter(&operation_uses_action?(&1, action))
-        |> Enum.map(& &1["signal_type"])
+    ref = action["key"]
 
-      %{id: agent.id, name: agent.name, status: agent.status, routes: routes}
+    Enum.flat_map(agents, fn agent ->
+      routes =
+        agent.document["definition"]["definition"]["routes"]
+        |> Enum.filter(&(&1["handler"]["target"] == ref))
+        |> Enum.map(& &1["path"])
+
+      if routes == [],
+        do: [],
+        else: [%{id: agent.id, name: agent.document["name"], status: :saved, routes: routes}]
     end)
   end
 
@@ -194,8 +194,4 @@ defmodule JidokaWeb.ActionWorkbenchLive do
   defp action_path(action), do: ~p"/actions/#{action_slug(action)}"
   defp action_dom_id(action), do: "action-#{action_slug(action)}"
   defp usage_dom_id(agent), do: "action-usage-#{agent.id}"
-
-  defp operation_uses_action?(operation, action) do
-    operation["target_id"] == action["id"] and operation["target_version"] == action["vsn"]
-  end
 end

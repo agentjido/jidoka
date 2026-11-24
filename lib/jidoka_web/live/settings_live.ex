@@ -1,17 +1,18 @@
 defmodule JidokaWeb.SettingsLive do
   use JidokaWeb, :live_view
 
-  alias Jidoka.Inference
-
-  @empty_scan %{harnesses: [], local_llms: []}
-
   @impl true
   def mount(_params, _session, socket) do
     socket =
       socket
       |> assign(:page_title, "Models")
-      |> assign(:scan, @empty_scan)
+      |> assign(
+        :local_model_servers,
+        Jidoka.scan_inference(mode: :local, refresh?: false).local_servers
+      )
       |> assign(:scanning, connected?(socket))
+      |> assign(:alias_form, alias_form())
+      |> load_aliases()
       |> load_credentials()
 
     socket = if connected?(socket), do: start_scan(socket), else: socket
@@ -26,7 +27,7 @@ defmodule JidokaWeb.SettingsLive do
       <header>
         <div>
           <h2>{@provider.name}</h2>
-          <p class="font-mono">{@provider.env_var}</p>
+          <p :if={@provider.env_var} class="font-mono">{@provider.env_var}</p>
         </div>
         <span class={["jidoka-status", status_class(@provider.source)]}>
           {status_label(@provider.source)}
@@ -41,7 +42,7 @@ defmodule JidokaWeb.SettingsLive do
       >
         <input type="hidden" name="provider" value={@provider.id} />
         <label>
-          <span>{if @provider.source == :stored, do: "Replacement key", else: "API key"}</span>
+          <span>{if @provider.source == :stored, do: "Replacement key", else: "API key or token"}</span>
           <input
             type="password"
             name="api_key"
@@ -74,13 +75,13 @@ defmodule JidokaWeb.SettingsLive do
 
   @impl true
   def handle_event("save-credential", %{"api_key" => api_key, "provider" => provider}, socket) do
-    with {:ok, provider} <- parse_provider(provider),
-         :ok <- Inference.put_provider_credential(provider, api_key) do
-      {:noreply,
-       socket
-       |> load_credentials()
-       |> put_flash(:info, "Provider key saved.")}
-    else
+    case Jidoka.put_inference_provider_credential(provider, api_key) do
+      :ok ->
+        {:noreply,
+         socket
+         |> load_credentials()
+         |> put_flash(:info, "Provider key saved.")}
+
       {:error, :empty_api_key} ->
         {:noreply, put_flash(socket, :error, "Enter a provider key.")}
 
@@ -90,15 +91,46 @@ defmodule JidokaWeb.SettingsLive do
   end
 
   def handle_event("remove-credential", %{"provider" => provider}, socket) do
-    with {:ok, provider} <- parse_provider(provider),
-         :ok <- Inference.delete_provider_credential(provider) do
-      {:noreply,
-       socket
-       |> load_credentials()
-       |> put_flash(:info, "Provider key removed.")}
-    else
+    case Jidoka.delete_inference_provider_credential(provider) do
+      :ok ->
+        {:noreply,
+         socket
+         |> load_credentials()
+         |> put_flash(:info, "Provider key removed.")}
+
       {:error, _reason} ->
         {:noreply, put_flash(socket, :error, "Jidoka could not remove the provider key.")}
+    end
+  end
+
+  def handle_event(
+        "save-model-alias",
+        %{"model_alias" => %{"name" => name, "model" => model} = params},
+        socket
+      ) do
+    case Jidoka.put_inference_model_alias(name, model) do
+      :ok ->
+        {:noreply,
+         socket
+         |> assign(:alias_form, alias_form())
+         |> load_aliases()
+         |> put_flash(:info, "Model alias saved.")}
+
+      {:error, reason} ->
+        {:noreply,
+         socket
+         |> assign(:alias_form, alias_form(params))
+         |> put_flash(:error, alias_error(reason))}
+    end
+  end
+
+  def handle_event("remove-model-alias", %{"name" => name}, socket) do
+    case Jidoka.delete_inference_model_alias(name) do
+      :ok ->
+        {:noreply, socket |> load_aliases() |> put_flash(:info, "Model alias removed.")}
+
+      {:error, _reason} ->
+        {:noreply, put_flash(socket, :error, "Jidoka could not remove the model alias.")}
     end
   end
 
@@ -107,19 +139,41 @@ defmodule JidokaWeb.SettingsLive do
   end
 
   @impl true
-  def handle_async(:scan_ai_connections, {:ok, scan}, socket) do
+  def handle_async(:scan_local_models, {:ok, servers}, socket) do
     {:noreply,
      socket
-     |> assign(:scan, scan)
+     |> assign(:local_model_servers, servers)
      |> assign(:scanning, false)}
   end
 
-  def handle_async(:scan_ai_connections, {:exit, _reason}, socket) do
+  def handle_async(:scan_local_models, {:exit, _reason}, socket) do
     {:noreply, assign(socket, :scanning, false)}
   end
 
+  defp alias_form(params \\ %{}), do: to_form(params, as: :model_alias)
+
+  defp alias_error(:invalid_model_role), do: "Enter a name such as quick-chat."
+  defp alias_error(:invalid_model), do: "Enter a model ID with its provider."
+  defp alias_error(_reason), do: "Jidoka could not save the model alias."
+
+  defp load_aliases(socket) do
+    case Jidoka.inference_model_aliases() do
+      {:ok, aliases} ->
+        rows = for {name, model} <- Enum.sort(aliases), do: %{id: name, model: model}
+
+        socket
+        |> assign(:alias_list_error, false)
+        |> stream(:model_aliases, rows, reset: true)
+
+      {:error, _reason} ->
+        socket
+        |> assign(:alias_list_error, true)
+        |> stream(:model_aliases, [], reset: true)
+    end
+  end
+
   defp load_credentials(socket) do
-    assign(socket, :providers, Inference.provider_statuses())
+    assign(socket, :providers, Jidoka.inference_provider_statuses())
   end
 
   defp configured_providers(providers),
@@ -130,16 +184,8 @@ defmodule JidokaWeb.SettingsLive do
   defp start_scan(socket) do
     socket
     |> assign(:scanning, true)
-    |> start_async(:scan_ai_connections, &Inference.scan/0)
-  end
-
-  defp local_models(scan) do
-    detected = Map.new(scan.local_llms, &{&1.id, &1})
-
-    Enum.map(Inference.local_model_servers(), fn server ->
-      server
-      |> Map.merge(%{ready: false, models: []})
-      |> Map.merge(Map.get(detected, server.id, %{}))
+    |> start_async(:scan_local_models, fn ->
+      Jidoka.scan_inference(mode: :local).local_servers
     end)
   end
 
@@ -165,13 +211,6 @@ defmodule JidokaWeb.SettingsLive do
     do: "Start the vLLM local server to make models available."
 
   defp local_model_summary(_model), do: "Start the local server to make models available."
-
-  defp parse_provider(value) do
-    case Enum.find(Inference.providers(), &(Atom.to_string(&1.id) == value)) do
-      nil -> {:error, :unsupported_provider}
-      provider -> {:ok, provider.id}
-    end
-  end
 
   defp status_label(:environment), do: "Environment override"
   defp status_label(:stored), do: "Configured"

@@ -1,7 +1,7 @@
 defmodule Jidoka.OnboardingTest do
   use Jidoka.StorageCase, async: false
 
-  alias Jidoka.{Onboarding, Settings}
+  alias Jidoka.{Inference, Onboarding, Settings}
   alias Jidoka.Accounts.User
   alias Jidoka.Onboarding.{Access, Snapshot}
 
@@ -11,12 +11,6 @@ defmodule Jidoka.OnboardingTest do
     provider: "openai",
     model: @model
   }
-
-  setup do
-    stop_runtime_agent("jido")
-    on_exit(fn -> stop_runtime_agent("jido") end)
-    :ok
-  end
 
   describe "transient Guide Agent" do
     test "starts without an onboarding database record" do
@@ -131,25 +125,44 @@ defmodule Jidoka.OnboardingTest do
                Onboarding.select_connection(@connection)
     end
 
-    test "verifies the selected model and provisions the permanent Agent once" do
+    test "probes the configured model before completing setup" do
       assert :ok = prepare_selected_onboarding("Ada")
+      caller = self()
 
       assert {:ok, %Snapshot{connection_verified_at: %DateTime{}}} =
+               Onboarding.verify_connection(
+                 available_models: fn _opts -> [@model] end,
+                 probe: fn @model ->
+                   send(caller, :probed)
+                   :ok
+                 end
+               )
+
+      assert_received :probed
+      assert {:ok, %{}} = Inference.list_model_aliases()
+      assert {:ok, %Snapshot{phase: :complete}} = Onboarding.finish_setup()
+      assert {:ok, []} = Jidoka.list_agent_definitions()
+    end
+
+    test "reuses verification and preserves model aliases on retry" do
+      assert :ok = prepare_selected_onboarding("Ada")
+
+      assert {:ok, %Snapshot{connection_verified_at: %DateTime{} = verified_at}} =
                Onboarding.verify_connection(
                  available_models: fn _opts -> [@model] end,
                  probe: fn @model -> :ok end
                )
 
-      assert {:ok, @model} = Jidoka.Inference.configured_model(:fast)
-      assert {:ok, first} = Onboarding.provision_agent()
-      assert {:ok, second} = Onboarding.provision_agent()
-      assert first.stored.document["id"] == "jido"
-      assert second.stored.document["id"] == "jido"
-      assert second.name == "Ada"
-      assert second.stored.enabled
+      assert :ok = Inference.configure_model("quick-chat", "anthropic:claude-haiku-4-5")
 
-      assert {:ok, events} = Jidoka.agent_event_history("jido")
-      assert Enum.map(events, & &1.event_type) == ["agent.created", "agent.enabled"]
+      assert {:ok, %Snapshot{connection_verified_at: ^verified_at}} =
+               Onboarding.verify_connection(
+                 available_models: fn _opts -> [@model] end,
+                 probe: fn _model -> flunk("verified model was probed again") end
+               )
+
+      assert {:ok, %{"quick-chat" => "anthropic:claude-haiku-4-5"}} =
+               Inference.list_model_aliases()
     end
 
     test "does not keep secrets or raw scan fields" do
@@ -189,12 +202,4 @@ defmodule Jidoka.OnboardingTest do
   end
 
   defp register_owner, do: JidokaWeb.ConnCase.register_incomplete_user()
-
-  defp stop_runtime_agent(id) do
-    case Jido.stop_agent(Jidoka.Jido, id) do
-      :ok -> :ok
-      {:error, :not_found} -> :ok
-      {:error, _reason} -> :ok
-    end
-  end
 end

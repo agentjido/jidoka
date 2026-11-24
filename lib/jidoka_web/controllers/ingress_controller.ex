@@ -1,15 +1,15 @@
 defmodule JidokaWeb.IngressController do
   use JidokaWeb, :controller
 
-  alias Jidoka.{Ingress, Onboarding}
+  alias Jidoka.Onboarding
 
   @doc false
   def create(conn, %{"agent_id" => agent_id} = params) do
     with :allow <- Onboarding.access(:protected),
          {:ok, token} <- bearer_token(conn),
-         :ok <- Ingress.authenticate(agent_id, token),
-         {:ok, {result, item}} <- Ingress.put(agent_id, signal_params(params)) do
-      status = if result == :created, do: :accepted, else: :ok
+         :ok <- Jidoka.authenticate_inbox(agent_id, token),
+         {:ok, item} <- Jidoka.put_inbox_signal(agent_id, signal_params(params)) do
+      {status, result} = if item.duplicate?, do: {:ok, :duplicate}, else: {:accepted, :created}
 
       conn
       |> put_status(status)
@@ -39,6 +39,9 @@ defmodule JidokaWeb.IngressController do
 
       {:error, :agent_not_found} ->
         error(conn, :not_found, "agent_not_found")
+
+      {:error, :idempotency_conflict} ->
+        error(conn, :conflict, "idempotency_conflict")
 
       {:error, :agent_storage_error} ->
         error(conn, :service_unavailable, "inbox_unavailable")

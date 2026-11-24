@@ -1,12 +1,12 @@
 defmodule Jidoka.Startup do
   use Boundary,
-    deps: [Jidoka.{Agents, Inference, Release, Storage}]
+    deps: [Jidoka.{Inference, Release, Storage}]
 
   @moduledoc """
   Runs the synchronous application startup gate.
 
   The endpoint starts only after schema validation, credential import, object
-  storage setup, and Agent reconciliation succeed in that order.
+  and storage setup succeed in that order.
   """
 
   @doc false
@@ -27,7 +27,7 @@ defmodule Jidoka.Startup do
     end
   end
 
-  @doc "Runs schema, storage, credential, and Agent checks in order."
+  @doc "Runs schema, storage, and credential checks in order."
   @spec run(keyword()) :: :ok | {:error, term()}
   def run(opts \\ []) do
     schema_check = Keyword.get(opts, :schema_check, &Jidoka.Release.check_schema/0)
@@ -38,24 +38,13 @@ defmodule Jidoka.Startup do
     object_storage = Keyword.get(opts, :object_storage, &Jidoka.Storage.ensure_object_storage/0)
     credential_sync = Keyword.get(opts, :credential_sync, &Jidoka.Inference.sync_credentials/0)
 
-    agent_reconcile = Keyword.get(opts, :runtime_reconcile, &Jidoka.Agents.reconcile/0)
-
     with :ok <- stage(:schema_check, schema_check),
          :ok <- stage(:storage_credentials, storage_credentials),
          :ok <- stage(:object_storage, object_storage),
-         :ok <- stage(:credential_sync, credential_sync),
-         :ok <-
-           maybe_stage(
-             Keyword.get(opts, :reconcile_runtime, true),
-             :runtime_reconcile,
-             agent_reconcile
-           ) do
+         :ok <- stage(:credential_sync, credential_sync) do
       :ok
     end
   end
-
-  defp maybe_stage(true, name, operation), do: stage(name, operation)
-  defp maybe_stage(false, _name, _operation), do: :ok
 
   defp stage(name, operation) do
     case operation.() do

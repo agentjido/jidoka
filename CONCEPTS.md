@@ -5,165 +5,69 @@ status concepts with project-specific meaning. Seeded with core domain
 vocabulary, then accretes as ce-compound and ce-compound-refresh process
 learnings; direct edits are fine. Glossary only, not a spec or catch-all.
 
-## Agent Identity
+## Agent authoring
 
 ### Agent Definition
 
-A reusable JSON or Catalog definition. It has behavior and defaults. It is not
-a running process and it is not a durable Agent.
+The canonical JSON document for a stable Agent ID. It contains product
+metadata and a portable Jido v3 definition.
 
-### Capability Manifest
+### Capability
 
-Typed operator metadata for one trusted Catalog key and version. It includes a
-label, schemas, current dependency readiness, and safe unavailable reasons.
-The manifest describes trusted code. It does not authorize an Agent to use the
-capability.
+A trusted catalog item for an exact string ID and integer version. Examples
+include a Plugin, Action, Flow, or schema.
 
-### Bot Builder
+### Agent Template
 
-A transport-neutral command that validates operator fields and exact Catalog
-selections, creates a normal Agent document, and saves the Agent with explicit
-activation and desired availability. The builder does not create a second Bot
-entity.
+A trusted catalog definition that can supply the first draft for a new Agent
+ID. An author can also start with a blank definition.
 
-### Agent
+### Definition Revision
 
-One durable and independent use of an Agent Definition. It has one permanent
-ID, its own copied definition, state, checkpoint, Scheduler plugin state, and
-Inbox. It does not keep an ownership link to the source definition.
+One accepted Agent document at one version. The latest revision is the
+current definition. `stream_version` is the concurrency token.
+`definition_version` is the history position. Both advance together in the
+definition-only store. A restore copies a historical document into a new
+revision and records the source version.
 
-Two Agents made from the same Agent Definition have different IDs and
-do not share state or work. The `jidoka.agent` document describes one Agent. It
-is not an Agent Definition record.
+## Agent Runtime
 
-### Agent Deletion Tombstone
+### Agent Instance
 
-A durable product record that saves permanent deletion progress. Its completed
-state reserves the deleted external Agent identity and prevents silent reuse.
-
-### Live Agent Process
-
-The current local Jido process for one Agent. Jidoka uses the stable
-`Jido.Agent.Address` made from the Jido namespace and Agent ID. The process
-can stop, hibernate, and start again. The Agent ID does not change.
-
-## Agent Domain
-
-### Stored View
-
-The durable Agent authority, including its canonical document, definition
-history position, event-stream position, readiness, and desired availability.
-
-### Derived View
-
-A rebuildable value made from the Stored View for validation and runtime use;
-it is not a second durable authority.
-
-### Runtime View
-
-A current observation of the Agent in Jido, including whether it is absent,
-dormant, hibernated, running, or unavailable.
-
-### Stream Version
-
-The ordered position of an Agent event and the concurrency token for durable
-Agent commands.
-
-Every accepted Agent event advances this value, including events that do not
-change the canonical definition.
-
-### Definition Version
-
-The ordered position of a canonical Agent document in its append-only
-definition history.
-
-Only a new accepted definition advances this value. A restore copies a
-historical definition into a new head instead of moving the value backward.
-
-### Definition Status
-
-The readiness of the current Agent definition for runtime availability.
-
-A definition remains unavailable while its reset preparation is incomplete.
-
-### State Policy
-
-The rule that says whether a definition change keeps compatible saved runtime
-state or replaces it with the new definition's initial state.
-
-### Agent Operation
-
-One durable, idempotent submission to one Agent. Jidoka stores the operation
-before Jido accepts work. The Agent Operation ID is also the Jido Turn ID.
-Jido retains the exact terminal Turn result until Jidoka acknowledges it.
-
-An Agent Operation is product work state. It is not a Jidoka Operation from
-the machine-operation catalog.
-
-## Runtime Lifecycle
-
-### Hibernate
-
-A runtime-only transition that checkpoints and stops an Agent in the pool
-without changing durable Agent intent or Agent versions.
-
-### Thaw
-
-A runtime-only transition that restores a hibernated Agent in the pool and
-waits for it to become ready without changing durable Agent intent or Agent
-versions.
-
-## AI Session History
-
-### Session
-
-A durable AI conversation that belongs to one Agent. Jidoka stores the Session
-identity, title, status, metadata, and activity time.
-
-### Message
-
-One ordered, durable model-history item in a Session. A Message stores its
-portable role and payload, request correlation, terminal request status, and
-original occurrence time.
-
-### Session Request
-
-One accepted AI request saved before Jido executes it. It stores the client
-idempotency key, exact Agent Operation identity, transcript publication state,
-and result handoff state. A Chat handoff remains incomplete until its shared
-room reply is durable.
-
-### Selected Session
-
-The portable `Jido.Session` value that Jidoka rebuilds from durable Messages
-for one AI request. Jido AI returns only the entries added by that request.
-Jidoka stores the message entries and rebuilds the selected Session again for
-the next request.
-
-## Agent Inbox
+One durable execution identity for an Agent ID. Runtime pins the instance to a
+saved Definition Revision. Jido owns the live activation, its checkpoint, and
+the state that a Turn changes. A caller can passivate the instance and later
+restore it at the same address.
 
 ### Inbox
 
-One durable Signal buffer for one Agent. The Agent ID is also
-the Inbox ID. The Inbox accepts work while its live process is hibernated,
-disabled, or stopped.
+One durable queue for Signals and Session messages for an Agent instance. The
+Inbox can accept work while its Agent is passivated or delivery is paused.
 
 ### Inbox Item
 
-A complete `Jido.Signal` envelope stored for later consumption. Its Signal
-source and Signal ID form the idempotency identity inside one Agent
-Inbox.
+One accepted input and its durable receipt. The Inbox assigns the item a
+position and pins it to the applied definition. Its item ID identifies the
+Jido Turn. A repeated input with the same key returns the same receipt.
 
-### Claim
+### Retained Turn Result
 
-A short database lease that gives one consumer the right to process one Inbox
-Item. One Agent can have only one current claim. An expired claim
-makes the item available again.
+The terminal result that Jido keeps until Runtime acknowledges it. Runtime
+saves the Inbox outcome and any Session changes before it acknowledges the
+result. An uncertain delivery holds its position until Runtime can confirm its
+state.
 
-### Dead Letter
+### Session
 
-An Inbox Item that cannot be delivered after its attempt limit, or that has a
-permanent input error. A user can retry or discard it.
+A private AI conversation bound to one instance and definition revision.
+Runtime saves a versioned `Jido.Session` with its Thread. Each request uses the
+latest saved Thread. The AI Plugin supplies the new entries for that request.
+
+### Legacy Session Request
+
+A retained record from the earlier execution path. Existing Session history
+remains readable. Managed work uses Inbox items for request identity and
+publication.
 
 ## Machine Operations
 
@@ -195,28 +99,3 @@ A short database lease for one due occurrence. The coordinator delivers the
 Signal directly to the stable Agent ID. It advances the schedule only after
 successful delivery. An expired lease makes the same occurrence available for
 retry.
-
-## Relationships
-
-The Stored View is the durable source for both the Derived View and the public
-Agent identity. The Derived View is input to runtime work. The Runtime View is
-an observation and never replaces the Stored View.
-
-Jidoka owns Agent events and copied definition history. Jido owns checkpoint
-data, process state, Hibernate, and Thaw. Jido Scheduler owns schedule rules and
-occurrence identity. Jidoka owns durable schedule rows and delivery leases. A
-state policy coordinates these authorities without transferring checkpoint
-ownership to Jidoka.
-
-Jidoka also owns durable AI Sessions, Session Requests, Messages, and Agent
-Operations. Jido owns the runtime Turn that executes one request. A runtime
-Turn is not a Jidoka Session record. A Session Request links transcript and
-Chat publication to one exact Agent Operation without storing Jido checkpoint
-data.
-
-Jidoka owns Inbox storage, leases, delivery attempts, and lifecycle history.
-The Inbox Delivery Coordinator claims work and submits each item through the
-public durable Agent Operation API. The Inbox Item ID is the operation
-idempotency identity. A restarted worker can resume a claim without applying
-the Signal twice. The coordinator acknowledges the retained Jido result before
-it completes or fails the Inbox Item.

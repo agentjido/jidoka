@@ -2,39 +2,29 @@ defmodule Jidoka.Release.Schema do
   @moduledoc false
 
   @desktop_migration 20_261_031_143_257
+  @definition_migration 20_261_123_200_000
+  @desktop_runtime_migration 20_261_124_021_933
+  @server_runtime_migration 20_261_124_021_934
 
   @required_columns %{
+    "jidoka_agent_revision" => ~w(agent_id version document restored_from inserted_at),
     "jidoka_auth_tokens" => ~w(jti subject expires_at purpose extra_data created_at updated_at),
     "jido_persistence_records" => ~w(key value write_token),
-    "jidoka_agent_events" =>
-      ~w(id subject_type subject_id subject_version event_type event_version data metadata inserted_at),
-    "jidoka_agent_deletions" =>
-      ~w(agent_id state definition_fingerprint last_stream_version last_definition_version runtime_deleted_at deleted_at inserted_at updated_at),
-    "jidoka_agent_operations" =>
-      ~w(id agent_id idempotency_key signal state result_status result completed_at_ms acknowledged_at inserted_at updated_at),
-    "jidoka_background_runs" =>
-      ~w(id agent_id idempotency_key workflow_kind input state jido_run_id next_wake_at_ms outcome failure published_at inserted_at updated_at),
-    "jidoka_run_approvals" =>
-      ~w(run_id prompt details state decision_key decision decision_data decided_at signalled_at inserted_at updated_at),
-    "jidoka_agent_provisioning" =>
-      ~w(agent_id definition_fingerprint status inserted_at updated_at),
-    "jidoka_agents" =>
-      ~w(id name description definition initial_state enabled activation stream_version definition_version definition_status inserted_at updated_at),
-    "jidoka_agent_schedules" =>
-      ~w(id agent_id kind job_key job_data scope_data cron_expression timezone generation signal misfire_policy next_occurrence_at lease_id lease_owner lease_expires_at attempt_count last_occurrence_id last_scheduled_at last_delivered_at inserted_at updated_at),
     "jidoka_chat_agent_bindings" =>
       ~w(id room_id agent_id session_id participant_ref response_policy status inserted_at updated_at),
     "jidoka_chat_messages" => ~w(id room_id sequence payload occurred_at_ms inserted_at),
     "jidoka_chat_rooms" =>
       ~w(id owner_user_id title status members metadata inserted_at updated_at),
+    "jidoka_inference_usage" =>
+      ~w(id operation provider model status duration_us input_tokens output_tokens total_tokens cache_read_tokens cache_write_tokens reasoning_tokens total_cost inserted_at),
     "jidoka_ingress_credentials" =>
       ~w(id agent_id token_hash token_prefix last_used_at revoked_at inserted_at updated_at),
     "jidoka_ingress_items" =>
-      ~w(id agent_id signal_id signal_source signal_type signal_subject envelope state attempt_count available_at claim_id claimed_until failure_code failure_details received_at completed_at inserted_at updated_at),
+      ~w(id agent_id signal_id signal_source signal_type signal_subject envelope state attempt_count available_at claim_id claimed_until failure_code failure_details received_at completed_at inserted_at updated_at definition_version sequence session_id delivery ack_pending),
     "jidoka_ingress_lifecycle_entries" =>
       ~w(id item_id transition from_state to_state reason metadata inserted_at),
     "jidoka_ingress_inboxes" =>
-      ~w(agent_id status current_item_id lease_expires_at last_received_at last_delivered_at inserted_at updated_at),
+      ~w(agent_id status current_item_id lease_expires_at last_received_at last_delivered_at inserted_at updated_at definition_version target_version checkpoint_ready next_sequence),
     "jidoka_messages" =>
       ~w(id session_id position role payload refs request_id run_id status occurred_at_ms inserted_at),
     "jidoka_session_requests" =>
@@ -45,12 +35,35 @@ defmodule Jidoka.Release.Schema do
     "jidoka_settings" =>
       ~w(id scope_type scope_id key value schema_version updated_by inserted_at updated_at),
     "jidoka_sessions" =>
-      ~w(id agent_id agent_stream_version agent_definition_version title status metadata last_message_at_ms closed_at inserted_at updated_at),
+      ~w(id agent_id agent_stream_version agent_definition_version title status metadata last_message_at_ms closed_at inserted_at updated_at document revision),
     "jidoka_users" => ~w(id node_owner email name hashed_password inserted_at updated_at)
   }
 
   @column_types %{
     desktop: %{
+      "jidoka_inference_usage" => %{
+        "id" => ["text"],
+        "operation" => ["text"],
+        "provider" => ["text"],
+        "model" => ["text"],
+        "status" => ["text"],
+        "duration_us" => ["integer"],
+        "input_tokens" => ["integer"],
+        "output_tokens" => ["integer"],
+        "total_tokens" => ["integer"],
+        "cache_read_tokens" => ["integer"],
+        "cache_write_tokens" => ["integer"],
+        "reasoning_tokens" => ["integer"],
+        "total_cost" => ["numeric"],
+        "inserted_at" => ["text"]
+      },
+      "jidoka_agent_revision" => %{
+        "agent_id" => ["text"],
+        "version" => ["integer"],
+        "document" => ["text"],
+        "restored_from" => ["integer"],
+        "inserted_at" => ["text"]
+      },
       "jidoka_auth_tokens" => %{
         "jti" => ["varchar"],
         "subject" => ["text"],
@@ -63,113 +76,6 @@ defmodule Jidoka.Release.Schema do
         "key" => ["blob"],
         "value" => ["blob"],
         "write_token" => ["blob"]
-      },
-      "jidoka_agent_events" => %{
-        "id" => ["integer"],
-        "subject_type" => ["varchar"],
-        "subject_id" => ["varchar"],
-        "subject_version" => ["integer"],
-        "event_type" => ["varchar"],
-        "event_version" => ["integer"],
-        "data" => ["text"],
-        "metadata" => ["text"],
-        "inserted_at" => ["text"]
-      },
-      "jidoka_agent_deletions" => %{
-        "agent_id" => ["varchar"],
-        "state" => ["varchar"],
-        "definition_fingerprint" => ["varchar"],
-        "last_stream_version" => ["integer"],
-        "last_definition_version" => ["integer"],
-        "runtime_deleted_at" => ["text"],
-        "deleted_at" => ["text"],
-        "inserted_at" => ["text"],
-        "updated_at" => ["text"]
-      },
-      "jidoka_agent_operations" => %{
-        "id" => ["varchar"],
-        "agent_id" => ["varchar"],
-        "idempotency_key" => ["varchar"],
-        "signal" => ["text"],
-        "state" => ["varchar"],
-        "result_status" => ["varchar"],
-        "result" => ["text"],
-        "completed_at_ms" => ["integer"],
-        "acknowledged_at" => ["text"],
-        "inserted_at" => ["text"],
-        "updated_at" => ["text"]
-      },
-      "jidoka_background_runs" => %{
-        "id" => ["varchar"],
-        "agent_id" => ["varchar"],
-        "idempotency_key" => ["varchar"],
-        "workflow_kind" => ["varchar"],
-        "input" => ["text"],
-        "state" => ["varchar"],
-        "jido_run_id" => ["varchar"],
-        "next_wake_at_ms" => ["integer"],
-        "outcome" => ["text"],
-        "failure" => ["text"],
-        "published_at" => ["text"],
-        "inserted_at" => ["text"],
-        "updated_at" => ["text"]
-      },
-      "jidoka_run_approvals" => %{
-        "run_id" => ["varchar"],
-        "prompt" => ["text"],
-        "details" => ["text"],
-        "state" => ["varchar"],
-        "decision_key" => ["varchar"],
-        "decision" => ["varchar"],
-        "decision_data" => ["text"],
-        "decided_at" => ["text"],
-        "signalled_at" => ["text"],
-        "inserted_at" => ["text"],
-        "updated_at" => ["text"]
-      },
-      "jidoka_agent_provisioning" => %{
-        "agent_id" => ["varchar"],
-        "definition_fingerprint" => ["varchar"],
-        "status" => ["varchar"],
-        "inserted_at" => ["text"],
-        "updated_at" => ["text"]
-      },
-      "jidoka_agents" => %{
-        "id" => ["varchar"],
-        "name" => ["varchar"],
-        "description" => ["text"],
-        "definition" => ["text"],
-        "initial_state" => ["text"],
-        "enabled" => ["integer"],
-        "activation" => ["varchar"],
-        "stream_version" => ["integer"],
-        "definition_version" => ["integer"],
-        "definition_status" => ["varchar"],
-        "inserted_at" => ["text"],
-        "updated_at" => ["text"]
-      },
-      "jidoka_agent_schedules" => %{
-        "id" => ["varchar"],
-        "agent_id" => ["varchar"],
-        "kind" => ["varchar"],
-        "job_key" => ["varchar"],
-        "job_data" => ["blob"],
-        "scope_data" => ["blob"],
-        "cron_expression" => ["text"],
-        "timezone" => ["varchar"],
-        "generation" => ["integer"],
-        "signal" => ["text"],
-        "misfire_policy" => ["varchar"],
-        "next_occurrence_at" => ["text"],
-        "lease_id" => ["varchar"],
-        "lease_owner" => ["varchar"],
-        "lease_expires_at" => ["text"],
-        "attempt_count" => ["integer"],
-        "last_occurrence_id" => ["varchar"],
-        "last_scheduled_at" => ["text"],
-        "last_delivered_at" => ["text"],
-        "inserted_at" => ["text"],
-        "updated_at" => ["text"]
       },
       "jidoka_chat_agent_bindings" => %{
         "id" => ["varchar"],
@@ -211,6 +117,11 @@ defmodule Jidoka.Release.Schema do
         "updated_at" => ["text"]
       },
       "jidoka_ingress_items" => %{
+        "definition_version" => ["integer"],
+        "sequence" => ["integer"],
+        "session_id" => ["text"],
+        "delivery" => ["text"],
+        "ack_pending" => ["integer"],
         "id" => ["varchar"],
         "agent_id" => ["varchar"],
         "signal_id" => ["varchar"],
@@ -241,6 +152,10 @@ defmodule Jidoka.Release.Schema do
         "inserted_at" => ["text"]
       },
       "jidoka_ingress_inboxes" => %{
+        "definition_version" => ["integer"],
+        "target_version" => ["integer"],
+        "checkpoint_ready" => ["integer"],
+        "next_sequence" => ["integer"],
         "agent_id" => ["varchar"],
         "status" => ["varchar"],
         "current_item_id" => ["varchar"],
@@ -309,6 +224,8 @@ defmodule Jidoka.Release.Schema do
         "handoff" => ["varchar"]
       },
       "jidoka_sessions" => %{
+        "document" => ["text"],
+        "revision" => ["integer"],
         "id" => ["varchar"],
         "agent_id" => ["varchar"],
         "agent_stream_version" => ["integer"],
@@ -332,6 +249,29 @@ defmodule Jidoka.Release.Schema do
       }
     },
     server: %{
+      "jidoka_inference_usage" => %{
+        "id" => ["uuid"],
+        "operation" => ["text"],
+        "provider" => ["text"],
+        "model" => ["text"],
+        "status" => ["text"],
+        "duration_us" => ["bigint"],
+        "input_tokens" => ["bigint"],
+        "output_tokens" => ["bigint"],
+        "total_tokens" => ["bigint"],
+        "cache_read_tokens" => ["bigint"],
+        "cache_write_tokens" => ["bigint"],
+        "reasoning_tokens" => ["bigint"],
+        "total_cost" => ["double precision"],
+        "inserted_at" => ["timestamp without time zone"]
+      },
+      "jidoka_agent_revision" => %{
+        "agent_id" => ["character varying"],
+        "version" => ["integer"],
+        "document" => ["jsonb"],
+        "restored_from" => ["integer"],
+        "inserted_at" => ["timestamp without time zone"]
+      },
       "jidoka_auth_tokens" => %{
         "jti" => ["character varying"],
         "subject" => ["text"],
@@ -344,113 +284,6 @@ defmodule Jidoka.Release.Schema do
         "key" => ["bytea"],
         "value" => ["bytea"],
         "write_token" => ["bytea"]
-      },
-      "jidoka_agent_events" => %{
-        "id" => ["bigint"],
-        "subject_type" => ["character varying"],
-        "subject_id" => ["character varying"],
-        "subject_version" => ["integer"],
-        "event_type" => ["character varying"],
-        "event_version" => ["integer"],
-        "data" => ["jsonb"],
-        "metadata" => ["jsonb"],
-        "inserted_at" => ["timestamp without time zone"]
-      },
-      "jidoka_agent_deletions" => %{
-        "agent_id" => ["character varying"],
-        "state" => ["character varying"],
-        "definition_fingerprint" => ["character varying"],
-        "last_stream_version" => ["integer"],
-        "last_definition_version" => ["integer"],
-        "runtime_deleted_at" => ["timestamp without time zone"],
-        "deleted_at" => ["timestamp without time zone"],
-        "inserted_at" => ["timestamp without time zone"],
-        "updated_at" => ["timestamp without time zone"]
-      },
-      "jidoka_agent_operations" => %{
-        "id" => ["character varying"],
-        "agent_id" => ["character varying"],
-        "idempotency_key" => ["character varying"],
-        "signal" => ["jsonb"],
-        "state" => ["character varying"],
-        "result_status" => ["character varying"],
-        "result" => ["jsonb"],
-        "completed_at_ms" => ["bigint"],
-        "acknowledged_at" => ["timestamp without time zone"],
-        "inserted_at" => ["timestamp without time zone"],
-        "updated_at" => ["timestamp without time zone"]
-      },
-      "jidoka_background_runs" => %{
-        "id" => ["character varying"],
-        "agent_id" => ["character varying"],
-        "idempotency_key" => ["character varying"],
-        "workflow_kind" => ["character varying"],
-        "input" => ["jsonb"],
-        "state" => ["character varying"],
-        "jido_run_id" => ["character varying"],
-        "next_wake_at_ms" => ["bigint"],
-        "outcome" => ["jsonb"],
-        "failure" => ["jsonb"],
-        "published_at" => ["timestamp without time zone"],
-        "inserted_at" => ["timestamp without time zone"],
-        "updated_at" => ["timestamp without time zone"]
-      },
-      "jidoka_run_approvals" => %{
-        "run_id" => ["character varying"],
-        "prompt" => ["text"],
-        "details" => ["jsonb"],
-        "state" => ["character varying"],
-        "decision_key" => ["character varying"],
-        "decision" => ["character varying"],
-        "decision_data" => ["jsonb"],
-        "decided_at" => ["timestamp without time zone"],
-        "signalled_at" => ["timestamp without time zone"],
-        "inserted_at" => ["timestamp without time zone"],
-        "updated_at" => ["timestamp without time zone"]
-      },
-      "jidoka_agent_provisioning" => %{
-        "agent_id" => ["character varying"],
-        "definition_fingerprint" => ["character varying"],
-        "status" => ["character varying"],
-        "inserted_at" => ["timestamp without time zone"],
-        "updated_at" => ["timestamp without time zone"]
-      },
-      "jidoka_agents" => %{
-        "id" => ["character varying"],
-        "name" => ["character varying"],
-        "description" => ["text"],
-        "definition" => ["jsonb"],
-        "initial_state" => ["jsonb"],
-        "enabled" => ["boolean"],
-        "activation" => ["character varying"],
-        "stream_version" => ["integer"],
-        "definition_version" => ["integer"],
-        "definition_status" => ["character varying"],
-        "inserted_at" => ["timestamp without time zone"],
-        "updated_at" => ["timestamp without time zone"]
-      },
-      "jidoka_agent_schedules" => %{
-        "id" => ["character varying"],
-        "agent_id" => ["character varying"],
-        "kind" => ["character varying"],
-        "job_key" => ["character varying"],
-        "job_data" => ["bytea"],
-        "scope_data" => ["bytea"],
-        "cron_expression" => ["text"],
-        "timezone" => ["character varying"],
-        "generation" => ["integer"],
-        "signal" => ["jsonb"],
-        "misfire_policy" => ["character varying"],
-        "next_occurrence_at" => ["timestamp without time zone"],
-        "lease_id" => ["character varying"],
-        "lease_owner" => ["character varying"],
-        "lease_expires_at" => ["timestamp without time zone"],
-        "attempt_count" => ["integer"],
-        "last_occurrence_id" => ["character varying"],
-        "last_scheduled_at" => ["timestamp without time zone"],
-        "last_delivered_at" => ["timestamp without time zone"],
-        "inserted_at" => ["timestamp without time zone"],
-        "updated_at" => ["timestamp without time zone"]
       },
       "jidoka_chat_agent_bindings" => %{
         "id" => ["character varying"],
@@ -492,6 +325,11 @@ defmodule Jidoka.Release.Schema do
         "updated_at" => ["timestamp without time zone"]
       },
       "jidoka_ingress_items" => %{
+        "definition_version" => ["integer"],
+        "sequence" => ["bigint"],
+        "session_id" => ["character varying"],
+        "delivery" => ["jsonb"],
+        "ack_pending" => ["boolean"],
         "id" => ["character varying"],
         "agent_id" => ["character varying"],
         "signal_id" => ["character varying"],
@@ -522,6 +360,10 @@ defmodule Jidoka.Release.Schema do
         "inserted_at" => ["timestamp without time zone"]
       },
       "jidoka_ingress_inboxes" => %{
+        "definition_version" => ["integer"],
+        "target_version" => ["integer"],
+        "checkpoint_ready" => ["boolean"],
+        "next_sequence" => ["bigint"],
         "agent_id" => ["character varying"],
         "status" => ["character varying"],
         "current_item_id" => ["character varying"],
@@ -590,6 +432,8 @@ defmodule Jidoka.Release.Schema do
         "handoff" => ["character varying"]
       },
       "jidoka_sessions" => %{
+        "document" => ["jsonb"],
+        "revision" => ["integer"],
         "id" => ["character varying"],
         "agent_id" => ["character varying"],
         "agent_stream_version" => ["integer"],
@@ -615,38 +459,6 @@ defmodule Jidoka.Release.Schema do
   }
 
   @required_defaults %{
-    "jidoka_agent_deletions" => %{
-      "state" => ["blocking"]
-    },
-    "jidoka_agent_events" => %{
-      "event_version" => ["1"],
-      "metadata" => ["{}"]
-    },
-    "jidoka_agent_operations" => %{
-      "state" => ["pending"]
-    },
-    "jidoka_background_runs" => %{
-      "state" => ["pending"]
-    },
-    "jidoka_run_approvals" => %{
-      "state" => ["pending"]
-    },
-    "jidoka_agent_provisioning" => %{
-      "status" => ["pending"]
-    },
-    "jidoka_agents" => %{
-      "description" => ["''"],
-      "initial_state" => ["{}"],
-      "enabled" => ["false", "0"],
-      "activation" => ["lazy"],
-      "stream_version" => ["1"],
-      "definition_version" => ["1"],
-      "definition_status" => ["ready"]
-    },
-    "jidoka_agent_schedules" => %{
-      "misfire_policy" => ["fire_once"],
-      "attempt_count" => ["0"]
-    },
     "jidoka_chat_agent_bindings" => %{
       "participant_ref" => ["{}"],
       "response_policy" => ["mentioned"],
@@ -659,6 +471,7 @@ defmodule Jidoka.Release.Schema do
       "metadata" => ["{}"]
     },
     "jidoka_ingress_items" => %{
+      "ack_pending" => ["false", "0"],
       "state" => ["available"],
       "attempt_count" => ["0"],
       "failure_details" => ["{}"]
@@ -667,6 +480,8 @@ defmodule Jidoka.Release.Schema do
       "metadata" => ["{}"]
     },
     "jidoka_ingress_inboxes" => %{
+      "checkpoint_ready" => ["false", "0"],
+      "next_sequence" => ["1"],
       "status" => ["active"]
     },
     "jidoka_messages" => %{
@@ -693,33 +508,27 @@ defmodule Jidoka.Release.Schema do
   }
 
   @nullable_columns MapSet.new([
-                      {"jidoka_agent_deletions", "runtime_deleted_at"},
-                      {"jidoka_agent_deletions", "deleted_at"},
-                      {"jidoka_agent_operations", "result_status"},
-                      {"jidoka_agent_operations", "result"},
-                      {"jidoka_agent_operations", "completed_at_ms"},
-                      {"jidoka_agent_operations", "acknowledged_at"},
-                      {"jidoka_background_runs", "next_wake_at_ms"},
-                      {"jidoka_background_runs", "outcome"},
-                      {"jidoka_background_runs", "failure"},
-                      {"jidoka_background_runs", "published_at"},
-                      {"jidoka_run_approvals", "decision_key"},
-                      {"jidoka_run_approvals", "decision"},
-                      {"jidoka_run_approvals", "decision_data"},
-                      {"jidoka_run_approvals", "decided_at"},
-                      {"jidoka_run_approvals", "signalled_at"},
-                      {"jidoka_agent_schedules", "cron_expression"},
-                      {"jidoka_agent_schedules", "generation"},
-                      {"jidoka_agent_schedules", "next_occurrence_at"},
-                      {"jidoka_agent_schedules", "lease_id"},
-                      {"jidoka_agent_schedules", "lease_owner"},
-                      {"jidoka_agent_schedules", "lease_expires_at"},
-                      {"jidoka_agent_schedules", "last_occurrence_id"},
-                      {"jidoka_agent_schedules", "last_scheduled_at"},
-                      {"jidoka_agent_schedules", "last_delivered_at"},
+                      {"jidoka_agent_revision", "restored_from"},
+                      {"jidoka_inference_usage", "provider"},
+                      {"jidoka_inference_usage", "model"},
+                      {"jidoka_inference_usage", "input_tokens"},
+                      {"jidoka_inference_usage", "output_tokens"},
+                      {"jidoka_inference_usage", "total_tokens"},
+                      {"jidoka_inference_usage", "cache_read_tokens"},
+                      {"jidoka_inference_usage", "cache_write_tokens"},
+                      {"jidoka_inference_usage", "reasoning_tokens"},
+                      {"jidoka_inference_usage", "total_cost"},
                       {"jidoka_chat_agent_bindings", "session_id"},
                       {"jidoka_ingress_credentials", "last_used_at"},
                       {"jidoka_ingress_credentials", "revoked_at"},
+                      {"jidoka_ingress_items", "definition_version"},
+                      {"jidoka_ingress_items", "sequence"},
+                      {"jidoka_ingress_items", "session_id"},
+                      {"jidoka_ingress_items", "delivery"},
+                      {"jidoka_ingress_inboxes", "definition_version"},
+                      {"jidoka_ingress_inboxes", "target_version"},
+                      {"jidoka_sessions", "document"},
+                      {"jidoka_sessions", "revision"},
                       {"jidoka_ingress_items", "signal_subject"},
                       {"jidoka_ingress_items", "claim_id"},
                       {"jidoka_ingress_items", "claimed_until"},
@@ -743,19 +552,13 @@ defmodule Jidoka.Release.Schema do
                     ])
 
   @required_primary_keys %{
+    "jidoka_agent_revision" => ~w(agent_id version),
     "jidoka_auth_tokens" => ["jti"],
     "jido_persistence_records" => ["key"],
-    "jidoka_agent_events" => ["id"],
-    "jidoka_agent_deletions" => ["agent_id"],
-    "jidoka_agent_operations" => ["id"],
-    "jidoka_background_runs" => ["id"],
-    "jidoka_run_approvals" => ["run_id"],
-    "jidoka_agent_provisioning" => ["agent_id"],
-    "jidoka_agents" => ["id"],
-    "jidoka_agent_schedules" => ["id"],
     "jidoka_chat_agent_bindings" => ["id"],
     "jidoka_chat_messages" => ["id"],
     "jidoka_chat_rooms" => ["id"],
+    "jidoka_inference_usage" => ["id"],
     "jidoka_ingress_credentials" => ["id"],
     "jidoka_ingress_items" => ["id"],
     "jidoka_ingress_lifecycle_entries" => ["id"],
@@ -770,53 +573,9 @@ defmodule Jidoka.Release.Schema do
   }
 
   @required_indexes %{
-    "jidoka_agent_operations_agent_idempotency_index" => %{
-      table: "jidoka_agent_operations",
-      tokens: ["unique", "agent_id", "idempotency_key"]
-    },
-    "jidoka_agent_operations_agent_state_index" => %{
-      table: "jidoka_agent_operations",
-      tokens: ["agent_id", "state"]
-    },
-    "jidoka_background_runs_agent_idempotency_index" => %{
-      table: "jidoka_background_runs",
-      tokens: ["unique", "agent_id", "idempotency_key"]
-    },
-    "jidoka_background_runs_jido_run_id_index" => %{
-      table: "jidoka_background_runs",
-      tokens: ["unique", "jido_run_id"]
-    },
-    "jidoka_background_runs_recovery_index" => %{
-      table: "jidoka_background_runs",
-      tokens: ["state", "inserted_at"]
-    },
-    "jidoka_run_approvals_decision_key_index" => %{
-      table: "jidoka_run_approvals",
-      tokens: ["unique", "decision_key", "where"]
-    },
-    "jidoka_run_approvals_state_index" => %{
-      table: "jidoka_run_approvals",
-      tokens: ["state", "inserted_at"]
-    },
-    "jidoka_agent_schedules_agent_job_index" => %{
-      table: "jidoka_agent_schedules",
-      tokens: ["unique", "agent_id", "job_key"]
-    },
-    "jidoka_agent_schedules_due_index" => %{
-      table: "jidoka_agent_schedules",
-      tokens: ["next_occurrence_at", "lease_expires_at"]
-    },
-    "jidoka_agent_schedules_lease_index" => %{
-      table: "jidoka_agent_schedules",
-      tokens: ["unique", "lease_id", "is not null"]
-    },
-    "jidoka_agent_events_event_type_index" => %{
-      table: "jidoka_agent_events",
-      tokens: ["event_type"]
-    },
-    "jidoka_agent_events_subject_version_index" => %{
-      table: "jidoka_agent_events",
-      tokens: ["unique", "subject_type", "subject_id", "subject_version"]
+    "jidoka_inference_usage_inserted_at_id_index" => %{
+      table: "jidoka_inference_usage",
+      tokens: ["inserted_at", "id"]
     },
     "jidoka_chat_agent_bindings_room_agent_index" => %{
       table: "jidoka_chat_agent_bindings",
@@ -838,10 +597,6 @@ defmodule Jidoka.Release.Schema do
       table: "jidoka_chat_rooms",
       tokens: ["owner_user_id", "updated_at"]
     },
-    "jidoka_agents_enabled_activation_index" => %{
-      table: "jidoka_agents",
-      tokens: ["enabled", "activation"]
-    },
     "jidoka_ingress_credentials_agent_active_index" => %{
       table: "jidoka_ingress_credentials",
       tokens: ["agent_id", "revoked_at"]
@@ -849,6 +604,14 @@ defmodule Jidoka.Release.Schema do
     "jidoka_ingress_credentials_token_hash_index" => %{
       table: "jidoka_ingress_credentials",
       tokens: ["unique", "token_hash"]
+    },
+    "jidoka_ingress_items_agent_id_sequence_index" => %{
+      table: "jidoka_ingress_items",
+      tokens: ["unique", "agent_id", "sequence"]
+    },
+    "jidoka_ingress_items_session_id_state_index" => %{
+      table: "jidoka_ingress_items",
+      tokens: ["session_id", "state"]
     },
     "jidoka_ingress_items_claim_index" => %{
       table: "jidoka_ingress_items",
@@ -909,69 +672,13 @@ defmodule Jidoka.Release.Schema do
   }
 
   @required_constraints %{
-    "jidoka_agent_operations_result_status" => %{
-      table: "jidoka_agent_operations",
-      tokens: ["result_status", "committed", "failed", "cancelled", "timed_out"]
+    "jidoka_agent_revision_version_positive" => %{
+      table: "jidoka_agent_revision",
+      tokens: ["version > 0"]
     },
-    "jidoka_agent_operations_state" => %{
-      table: "jidoka_agent_operations",
-      tokens: ["state", "pending", "submitted", "terminal", "acknowledged"]
-    },
-    "jidoka_background_runs_state" => %{
-      table: "jidoka_background_runs",
-      tokens: ["state", "pending", "running", "waiting", "completed", "failed", "uncertain"]
-    },
-    "jidoka_background_runs_workflow_kind" => %{
-      table: "jidoka_background_runs",
-      tokens: ["workflow_kind", "agent_readiness", "agent_approval", "timer_delivery"]
-    },
-    "jidoka_run_approvals_state" => %{
-      table: "jidoka_run_approvals",
-      tokens: ["state", "pending", "decided"]
-    },
-    "jidoka_run_approvals_decision" => %{
-      table: "jidoka_run_approvals",
-      tokens: ["decision", "approved", "denied"]
-    },
-    "jidoka_run_approvals_decision_state" => %{
-      table: "jidoka_run_approvals",
-      tokens: ["state", "pending", "decided", "decision_key", "decision_data", "decided_at"]
-    },
-    "jidoka_agent_provisioning_status" => %{
-      table: "jidoka_agent_provisioning",
-      tokens: ["status", "pending", "ready"]
-    },
-    "jidoka_agent_schedules_attempt_count_nonnegative" => %{
-      table: "jidoka_agent_schedules",
-      tokens: ["attempt_count", ">= 0"]
-    },
-    "jidoka_agent_schedules_kind" => %{
-      table: "jidoka_agent_schedules",
-      tokens: ["kind", "cron", "once"]
-    },
-    "jidoka_agent_schedules_misfire_policy" => %{
-      table: "jidoka_agent_schedules",
-      tokens: ["misfire_policy", "fire_once", "skip"]
-    },
-    "jidoka_agents_activation" => %{
-      table: "jidoka_agents",
-      tokens: ["activation", "eager", "lazy"]
-    },
-    "jidoka_agents_definition_status" => %{
-      table: "jidoka_agents",
-      tokens: ["definition_status", "ready", "reset_pending"]
-    },
-    "jidoka_agents_definition_version_positive" => %{
-      table: "jidoka_agents",
-      tokens: ["definition_version", "> 0"]
-    },
-    "jidoka_agents_pending_disabled" => %{
-      table: "jidoka_agents",
-      tokens: ["definition_status", "reset_pending", "enabled", "false"]
-    },
-    "jidoka_agents_stream_version_positive" => %{
-      table: "jidoka_agents",
-      tokens: ["stream_version", "> 0"]
+    "jidoka_agent_revision_restore_source" => %{
+      table: "jidoka_agent_revision",
+      tokens: ["restored_from > 0", "restored_from < version"]
     },
     "jidoka_chat_agent_bindings_response_policy" => %{
       table: "jidoka_chat_agent_bindings",
@@ -1053,7 +760,7 @@ defmodule Jidoka.Release.Schema do
 
   @tables @required_columns |> Map.keys() |> Enum.sort()
   @tables_sql @tables |> Enum.map_join(", ", &"'#{&1}'")
-  @migration_source_tables ~w(jido_persistence_records jidoka_agent_events jidoka_agents)
+  @migration_source_tables ~w(jidoka_users jidoka_settings)
 
   @spec check(module(), function(), :desktop | :server) :: :ok | {:error, term()}
   def check(repo, query, target) do
@@ -1336,9 +1043,15 @@ defmodule Jidoka.Release.Schema do
   end
 
   defp current_migration?(catalog, :desktop),
-    do: @desktop_migration in catalog.migration_versions
+    do:
+      @desktop_migration in catalog.migration_versions and
+        @definition_migration in catalog.migration_versions and
+        @desktop_runtime_migration in catalog.migration_versions
 
-  defp current_migration?(catalog, :server), do: catalog.migration_versions != []
+  defp current_migration?(catalog, :server),
+    do:
+      @definition_migration in catalog.migration_versions and
+        @server_runtime_migration in catalog.migration_versions
 
   defp normalize_type(type), do: type |> to_string() |> String.downcase() |> String.trim()
 

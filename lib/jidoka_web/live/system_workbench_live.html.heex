@@ -1,209 +1,22 @@
 <Layouts.app flash={@flash} current_scope={@current_scope}>
-  <div id="system-workbench" class="space-y-4">
-    <header class="rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm">
-      <div class="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <p class="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-primary">
-            System workbench
-          </p>
-          <h1 class="text-2xl font-semibold tracking-tight">Agent pool and storage health</h1>
-          <p class="mt-1 max-w-2xl text-sm text-base-content/60">
-            Read-only evidence for Runtime readiness, durable storage, and Agent projection integrity.
-          </p>
-        </div>
-        <button
-          id="refresh-system-health"
-          type="button"
-          phx-click="refresh-health"
-          class="btn btn-neutral btn-sm"
-        >
-          <.icon name="hero-arrow-path" class="size-4" /> Refresh
-        </button>
-      </div>
+  <section class="mx-auto max-w-4xl space-y-5 p-6">
+    <header class="flex items-center justify-between gap-4">
+      <h1 class="text-2xl font-semibold">Definition storage</h1>
+      <.button phx-click="refresh-health">Refresh</.button>
     </header>
-
-    <div class="grid gap-4 lg:grid-cols-2">
-      <section
-        id="agent-pool-health"
-        class="rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm"
-      >
-        <header class="flex items-start justify-between gap-3">
-          <div>
-            <p class="text-xs font-semibold uppercase tracking-wide text-base-content/55">
-              Jido Runtime
-            </p>
-            <h2 class="mt-1 text-lg font-semibold">Agent pool</h2>
-          </div>
-          <span class={[
-            "rounded-full border px-3 py-1 text-xs font-semibold capitalize",
-            health_class(@health.pool.status)
-          ]}>
-            {health_label(@health.pool.status)}
-          </span>
-        </header>
-        <dl class="mt-5 grid gap-3 sm:grid-cols-2">
-          <div class="rounded-lg bg-base-200/60 p-3">
-            <dt class="text-xs text-base-content/55">Ready</dt>
-            <dd class="mt-1 font-mono text-lg font-semibold">
-              {value(@health.pool, :ready)}
-            </dd>
-          </div>
-          <div class="rounded-lg bg-base-200/60 p-3">
-            <dt class="text-xs text-base-content/55">Registered Agents</dt>
-            <dd class="mt-1 font-mono text-lg font-semibold">
-              {value(@health.pool, :agents)}
-            </dd>
-          </div>
-          <div class="rounded-lg bg-base-200/60 p-3">
-            <dt class="text-xs text-base-content/55">Running Agents</dt>
-            <dd class="mt-1 font-mono text-lg font-semibold">
-              {value(@health.pool, :running_agents)}
-            </dd>
-          </div>
-          <div class="rounded-lg bg-base-200/60 p-3">
-            <dt class="text-xs text-base-content/55">Registry</dt>
-            <dd class="mt-1 font-mono text-lg font-semibold">
-              unique IDs
-            </dd>
-          </div>
-        </dl>
-      </section>
-
-      <section
-        id="storage-health"
-        class="rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm"
-      >
-        <header class="flex items-start justify-between gap-3">
-          <div>
-            <p class="text-xs font-semibold uppercase tracking-wide text-base-content/55">
-              Durable authority
-            </p>
-            <h2 class="mt-1 text-lg font-semibold">Storage</h2>
-          </div>
-          <span class={[
-            "rounded-full border px-3 py-1 text-xs font-semibold capitalize",
-            health_class(@health.storage.status)
-          ]}>
-            {health_label(@health.storage.status)}
-          </span>
-        </header>
-        <dl class="mt-5 grid gap-3 sm:grid-cols-2">
-          <div class="rounded-lg bg-base-200/60 p-3">
-            <dt class="text-xs text-base-content/55">Compiled target</dt>
-            <dd class="mt-1 font-mono text-lg font-semibold">
-              {value(@health.storage, :target)}
-            </dd>
-          </div>
-          <div class="rounded-lg bg-base-200/60 p-3">
-            <dt class="text-xs text-base-content/55">Migrations</dt>
-            <dd class="mt-1 font-mono text-lg font-semibold">
-              {value(@health.storage, :migration_count)}
-            </dd>
-          </div>
-          <div class="rounded-lg bg-base-200/60 p-3">
-            <dt class="text-xs text-base-content/55">Agents</dt>
-            <dd class="mt-1 font-mono text-lg font-semibold">
-              {value(@health.storage, :agent_count)}
-            </dd>
-          </div>
-          <div class="rounded-lg bg-base-200/60 p-3">
-            <dt class="text-xs text-base-content/55">Checkpoints</dt>
-            <dd class="mt-1 font-mono text-lg font-semibold">
-              {value(@health.storage, :checkpoint_count)}
-            </dd>
-          </div>
-        </dl>
-        <p class="mt-4 text-xs text-base-content/50">
-          Schema fingerprint:
-          <span class="font-mono">{short_fingerprint(
-            value(@health.storage, :schema_fingerprint, nil)
-          )}</span>
-        </p>
-      </section>
-
-      <section
-        id="event-stream-health"
-        class="rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm"
-      >
-        <header class="flex items-start justify-between gap-3">
-          <div>
-            <p class="text-xs font-semibold uppercase tracking-wide text-base-content/55">
-              Stored history
-            </p>
-            <h2 class="mt-1 text-lg font-semibold">Agent event stream</h2>
-          </div>
-          <span class={[
-            "rounded-full border px-3 py-1 text-xs font-semibold capitalize",
-            health_class(@health.storage.event_stream.status)
-          ]}>
-            {health_label(@health.storage.event_stream.status)}
-          </span>
-        </header>
-        <dl class="mt-5 grid gap-3 sm:grid-cols-2">
-          <div class="rounded-lg bg-base-200/60 p-3">
-            <dt class="text-xs text-base-content/55">Events</dt>
-            <dd class="mt-1 font-mono text-lg font-semibold">
-              {value(@health.storage, :event_count)}
-            </dd>
-          </div>
-          <div class="rounded-lg bg-base-200/60 p-3">
-            <dt class="text-xs text-base-content/55">Continuous streams</dt>
-            <dd class="mt-1 font-mono text-lg font-semibold">
-              {value(@health.storage.event_stream, :continuous)}
-            </dd>
-          </div>
-        </dl>
-        <p class="mt-4 text-sm text-base-content/60">
-          This check verifies the ordered durable event sequence for every Agent.
-        </p>
-      </section>
-
-      <section
-        id="projection-health"
-        class="rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm"
-      >
-        <header class="flex items-start justify-between gap-3">
-          <div>
-            <p class="text-xs font-semibold uppercase tracking-wide text-base-content/55">
-              Rebuildable view
-            </p>
-            <h2 class="mt-1 text-lg font-semibold">Agent projection</h2>
-          </div>
-          <span class={[
-            "rounded-full border px-3 py-1 text-xs font-semibold capitalize",
-            health_class(@health.storage.projection.status)
-          ]}>
-            {health_label(@health.storage.projection.status)}
-          </span>
-        </header>
-        <div class="mt-5 rounded-lg bg-base-200/60 p-3">
-          <p class="text-xs text-base-content/55">Matches event replay</p>
-          <p class="mt-1 font-mono text-lg font-semibold">
-            {value(@health.storage.projection, :matches_replay)}
-          </p>
-        </div>
-        <p class="mt-4 text-sm text-base-content/60">
-          The current Agent projection is compared with a replay of the durable event stream.
-        </p>
-      </section>
-    </div>
-
-    <section
-      id="administrative-operations"
-      class="rounded-xl border border-warning/40 bg-warning/5 p-5 shadow-sm"
-    >
-      <div class="flex items-start gap-3">
-        <.icon name="hero-shield-exclamation" class="mt-0.5 size-5 text-warning" />
-        <div>
-          <p class="text-xs font-semibold uppercase tracking-wide text-warning">
-            Administrative boundary
-          </p>
-          <h2 class="mt-1 text-lg font-semibold">Risky operations stay separate</h2>
-          <p class="mt-2 max-w-3xl text-sm leading-6 text-base-content/65">
-            Projection rebuilds, storage backup, restore, and release migration are operator workflows. This read-only page does not run them. Use the release commands with a verified backup and maintenance window.
-          </p>
-        </div>
+    <p id="definition-storage-status" class={["rounded border p-3", health_class(@health.status)]}>
+      {health_label(@health.status)}
+    </p>
+    <dl :if={@health.status == :healthy} class="grid grid-cols-3 gap-3">
+      <div>
+        <dt>Target</dt><dd>{@health.target}</dd>
       </div>
-    </section>
-  </div>
+      <div>
+        <dt>Agents</dt><dd>{@health.agent_count}</dd>
+      </div>
+      <div>
+        <dt>Revisions</dt><dd>{@health.revision_count}</dd>
+      </div>
+    </dl>
+  </section>
 </Layouts.app>

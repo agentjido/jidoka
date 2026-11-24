@@ -138,16 +138,7 @@ defmodule Jidoka.AIPersistenceCompatibilityTest do
     assert {:ok, %Jido.AgentServer.TurnResult{status: :waiting, waits: [wait]}} =
              Server.await(pending)
 
-    assert {:ok, runtime_input} =
-             Jidoka.Runtime.AgentInput.new(id, Agent.definition(), true, :lazy)
-
-    assert {:error, reason} = Jidoka.Runtime.hibernate(runtime_input, jido: jido, timeout: 100)
-
-    assert reason in [
-             {:runtime_unavailable, :quiesce_timeout},
-             {:indeterminate, :hibernate_timeout},
-             {:indeterminate, :deactivation_timeout}
-           ]
+    assert {:error, :quiesce_timeout} = Server.stop(server, :shutdown, 100)
 
     assert waiting(server).id == wait.id
 

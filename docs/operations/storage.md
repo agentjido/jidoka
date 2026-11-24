@@ -78,193 +78,29 @@ current SQLite backup command does not include SeaweedFS object data. A full
 Desktop recovery set must keep the SQL backup, the SeaweedFS data, and the
 required Keychain keys together.
 
-Development and test use the Desktop target when `MIX_TARGET` is not set. This
-default supports a checkout that can run without PostgreSQL. Set
-`MIX_TARGET=server` to use PostgreSQL during local work. Production builds must
+Local development uses PostgreSQL by default. `mix setup` creates and
+migrates `jidoka_dev`. Standard Mix tests use SQLite. Production builds must
 set `MIX_TARGET` to `server` or `desktop`.
 
 The build target is fixed in the release. Release commands find the one
 packaged release executable. The default Desktop home is `~/.jido`. Agent
-definitions and events use Ash. Jido checkpoint bytes use the official AshJido
+definitions use Ash. Jido checkpoint bytes use the official AshJido
 persistence adapter against the same selected Repo.
-
-The consolidated Jido revision `05723b96c6ead47dec04fe69b1c34ad62f999c54`
-uses persistence record format 3 and `jido:agent:v3:` keys. It does not read
-format-1 records from the earlier Jidoka lock. The local upgrade does not
-convert, remove, or overwrite existing records. Test the upgrade with isolated
-data. Do not start this artifact on an existing installation until a supported
-upgrade or a separate fresh-data policy is approved.
-
-Explicit Hibernate checks the settled durable snapshot before it stops the
-activation. An open review wait cannot pass this public stop path in the
-selected core revision. The operation reports failure within its time budget;
-it does not cancel the wait or report a successful Hibernate. This is a runtime
-limit until core supplies a public wait-passivation contract.
-
-Jido owns checkpoint keys, bytes, formats, revisions, validation, replacement,
-and compare-and-swap writes. Jidoka owns Agent documents, Agent events, and the
-durable definition workflow status. Jidoka does not decode or change Jido
-checkpoint records. A storage operator must not use Agent rows to infer or
-replace checkpoint state.
 
 ## Schema authority
 
-The current schema is a clean break for an unreleased product. A valid database
-has these durable tables:
+`jidoka_agent_revision` stores one canonical Jidoka document per
+Agent and revision. The primary key is `(agent_id, version)`. The latest
+revision is the current definition. A restore can record an earlier revision
+as its source.
 
-- `jidoka_agents`
-- `jidoka_agent_events`
-- `jidoka_agent_operations`
-- `jidoka_background_runs`
-- `jidoka_run_approvals`
-- `jidoka_agent_schedules`
-- `jidoka_sessions`
-- `jidoka_session_requests`
-- `jidoka_messages`
-- `jidoka_ingress_inboxes`
-- `jidoka_ingress_items`
-- `jidoka_ingress_credentials`
-- `jidoka_ingress_lifecycle_entries`
-- `jido_persistence_records`
-- `jidoka_storage_credentials`
+Use a fresh database for this schema. Release startup rejects the previous
+Agent schema. The migration ledger and startup check verify the revision
+table, primary key, and constraints.
 
-The product does not support a prior table layout. Do not start this version
-with an old development database. Do not restore a backup that lacks
-`stream_version`, `definition_version`, or `definition_status`. Apply all
-packaged migrations before startup. Schema checks fail closed when a completed
-migration set does not match the current catalog.
-
-The data has three authorities:
-
-- Stored data is the canonical Agent document, stream version, definition
-  version, definition status, enabled intent, and activation intent in the
-  Agent tables.
-- Derived data is the rebuildable public contract, operations, Jido definition,
-  and initial runtime state. It has no table.
-- Runtime data is the observed Jido Agent pool membership, process state, user
-  state, errors, and checkpoints. Jido owns it.
-- Agent Operation data stores one idempotent request, its exact Jido Turn ID,
-  and the terminal result that Jidoka has accepted.
-- Background Run data stores product identity, workflow kind, product state,
-  the opaque Jido run ID, and one published product outcome. Jido stores the
-  Flow continuation and execution result in `jido_persistence_records`.
-- Approval data stores one named human request and one final decision for a
-  Background Run. Jidoka saves the decision before it signals the Jido run.
-  Jido owns the durable wait checkpoint and resumes the Flow exactly once.
-- Session data stores one Agent identity, the Agent stream version at Session
-  creation, the owning Agent definition version, the open or closed boundary,
-  and ordered Messages.
-- Inbox data stores complete Signal envelopes, per-Agent consumption leases,
-  hashed ingress credentials, and append-only item lifecycle entries.
-- Schedule data stores delayed and recurring occurrence times, generations,
-  delivery leases, and acknowledgement results for one Agent. Each accepted
-  occurrence also has one `timer_delivery` Background Run, keyed by the Timer
-  delivery identity.
-
-## Agent Operation boundary
-
-Jidoka stores an Agent Operation before it submits the Signal. The operation
-ID is also the caller-supplied Jido Turn ID. A retry uses the Agent ID and
-idempotency key to return the same operation. The same key with different
-Signal data fails.
-
-Jido keeps one exact terminal Turn result in its checkpoint record. Jidoka
-reads that result without activating a hibernated Agent, copies a portable
-result into the Agent Operation row, and then waits for explicit
-acknowledgement. A pending result blocks later mutable Turns. Acknowledgement
-clears the Jido result first and then marks the Jidoka operation as
-acknowledged. Both actions are safe to retry.
-
-Public operation APIs return only process-neutral data. They do not return a
-PID or a `Jido.AgentServer.Pending` value.
-
-## Agent Schedule boundary
-
-One schedule row belongs to one stable Agent ID. Jido Timer owns cron
-definitions, generations, and occurrence IDs. Jidoka stores the next UTC
-occurrence and leases due work. The Timer delivery adapter starts a durable
-Background Run. That run delivers the Signal through the public Agent API.
-The Timer delivery key is also the product run idempotency key. A callback
-retry returns the same completed run instead of delivering the Agent Signal a
-second time.
-
-A completed run advances a recurring schedule or removes a delayed schedule.
-A failed or incomplete run releases the lease without advancing the
-occurrence. An expired lease retries the same occurrence. The saved
-`Jido.Plugin.Timer.status/2` value describes only the stored Timer definition.
-An `:active` definition does not prove that an external delivery succeeded.
-
-Cron definitions and one-shot delays use the external delivery adapter. The
-adapter rejects fixed-delay interval definitions because external interval
-delivery does not yet have a stateful delivery contract. This is a clean
-runtime behavior change. Existing schedule rows keep their current schema and
-are delivered through Background Runs after this version starts.
-
-Hibernate and Thaw do not change schedule rows. A disabled or reset-pending
-Agent does not wake. Enable applies the configured `:fire_once` or `:skip`
-misfire policy. Definition reset reconciles recurring Timer state. Archive
-deletes all schedule rows for the Agent.
-
-## Agent Inbox boundary
-
-An Inbox row uses the Agent ID as its primary key. Inbox Item identity
-is unique for one Agent, Signal source, and Signal ID. The item keeps
-the complete structured CloudEvent map. Do not store an ingress token in an
-item, lifecycle entry, log, or audit result.
-
-The current item and lease fields on the Inbox row serialize consumption for
-one Agent. PostgreSQL uses row locks and `SKIP LOCKED`. Desktop uses
-its single database writer. An expired lease returns the item to `available`.
-A completed item remains available for operations and audit until a future
-retention policy removes it.
-
-The Inbox Delivery Coordinator polls active Inboxes and sleeps when no Inbox
-has pending work. A new item, resume, or retry wakes it. It resumes an unexpired
-claim after a process restart. Each claimed item uses
-`inbox-item:<inbox-item-id>` as the durable Agent Operation idempotency key.
-The operation is acknowledged before the Inbox claim is settled. If the
-coordinator stops between these writes, the next worker reads the acknowledged
-operation and settles the same claim without another Agent mutation.
-
-An item for a disabled or temporarily unavailable Agent returns to
-`available` with a retry time. A terminal failed Agent Operation moves the item
-to `dead_letter`. An operator can retry or discard that item.
-
-The Inbox does not have a database foreign key to `jidoka_agents`. That table
-is a rebuildable Agent projection. A projection rebuild must not
-delete buffered Signals. The Agent archive command explicitly deletes
-its Inbox and the Inbox child rows.
-
-The version fields are not interchangeable:
-
-- `stream_version` is the Agent event sequence and the value for
-  `expected_stream_version` checks.
-- `definition_version` is the canonical Agent document sequence.
-- The Agent document `"version"` selects its JSON format.
-- Agent event `event_version` selects the event payload format. Event
-  `subject_version` stores the stream position.
-- Jido Agent `vsn`, nested checkpoint `version`, outer persistence record
-  `format`, and persistence `revision` are Jido values. They are not Agent
-  versions.
-
-The audit reports Agent, event, and checkpoint counts and digests. It never
-reports Agent documents, credentials, or checkpoint bytes.
-
-## Session definition boundary
-
-Each new Session stores `agent_id`, `agent_stream_version`, and
-`agent_definition_version`. The stream version is the exact Agent head at
-Session creation. The definition version is the durable conversation boundary.
-Lifecycle events can increase the Agent stream version without invalidating the
-Session. A definition revision or restore changes the definition version and
-prevents a later message from using the old Session with the new Agent.
-
-`closed_at` is null only for an open Session. `close_session/1` records one
-terminal time and is idempotent. Messages keep their foreign key to the Session
-and are deleted only when the Session is deleted. Sessions do not use a foreign
-key to the active Agent projection because projection rebuild and Agent archive
-can remove and recreate that row. The Agent event history remains the durable
-source for the recorded versions.
+The release audit reports definition and revision counts and a digest of the
+current definitions. The database backup can also contain credential rows,
+stored chat records, and Jido checkpoint bytes.
 
 ## Server fresh install
 
@@ -306,34 +142,6 @@ version. Stop Jidoka and save any data that you need. Then remove the old
 Also remove any `-tshm` or `.db-log` file, or select a new `JIDO_HOME`. Start
 `bin/desktop` to create the final Agent schema.
 
-## Definition reset recovery
-
-A reset revision or restore first saves the new Agent definition with
-`definition_status: :reset_pending`. The Agent is disabled and unavailable in
-this state. Jido then replaces its own inactive checkpoint. Jidoka finally
-saves `agent.definition_prepared` and changes the definition status to
-`:ready`.
-
-If the command returns `agent_definition_reset_pending`, record the returned
-Agent ID, current `stream_version`, and reason. Keep Jidoka and the checkpoint
-store available. Retry the same definition command with `state_policy: :reset`
-and the returned value as `expected_stream_version`. A retry can safely repeat
-checkpoint replacement or only finish the Agent event. Do not enable, revise
-to a different document, change activation, archive, or edit checkpoint bytes
-while the definition is pending.
-
-## Runtime hibernation
-
-Hibernate checkpoints and stops an enabled Agent in the Agent pool. Thaw or an
-Agent call restores it. Hibernate and Thaw do not change Agent events,
-`stream_version`, or `definition_version`.
-
-There is no separate runtime target or hibernation marker. When an enabled
-Agent has a checkpoint but no live pool registration, Runtime reports it as
-hibernated. Reconciliation starts eager Agents and leaves lazy Agents inactive.
-Do not use a backup or audit result as proof that an Agent is currently
-hibernated.
-
 Create an additional backup while Jidoka is stopped:
 
 ```sh
@@ -367,11 +175,27 @@ Record these values for a qualified release:
 - Compiled target.
 - Backup identity, digest, and isolated restore result.
 - Migration versions and schema fingerprint.
-- Agent, event, and checkpoint counts.
-- Agent, event, replay, and exact checkpoint-field digests.
-- Runtime readiness and enabled-Agent count.
+- Agent definition, revision, and checkpoint counts.
+- Current definition and checkpoint digests.
 
 For Desktop, also record the canonical data root, source integrity, backup path,
 proof that the application and Repo were stopped for restore, the staged restore
 result, and the restart result.
 Do not put credentials, Agent documents, or checkpoint bytes in evidence.
+## Agent Runtime cutover
+
+The Runtime migrations add columns to the Inbox and Session tables on both
+storage targets. Back up the database and check the record counts, Inbox item
+IDs, Session transcripts, and ingress tokens on a stopped copy. An Inbox item
+with no sequence is a legacy item. Runtime holds legacy items that have no
+terminal result and keeps the existing receipts readable. Legacy Sessions stay
+readable and can close. A new message requires a managed Session.
+
+Runtime uses the `jidoka/runtime/v1` checkpoint namespace. The previous
+namespace and Session Request rows remain in storage. Keep legacy delivery
+paused until the maintainer decides the disposition of each item.
+
+Enable Runtime on one node per database. Set `JIDOKA_RUNTIME_ENABLED=false`
+on other nodes and during rollout checks. Those nodes can accept work and read
+durable receipts. The enabled node runs the Agent instances and delivers the
+queued work. Change the designated node only after the former node stops.

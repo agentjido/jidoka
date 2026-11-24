@@ -1,94 +1,102 @@
 defmodule Jidoka.Inference.Credentials do
   @moduledoc false
 
+  alias Jidoka.Inference.Catalog
   alias Jidoka.Inference.Credentials.Store
-
-  @preferred_providers [:openai, :anthropic, :google, :openrouter, :groq, :deepseek]
-  @non_key_providers [
-    :amazon_bedrock,
-    :azure,
-    :github_copilot,
-    :google_vertex,
-    :lmstudio,
-    :ollama,
-    :openai_codex,
-    :vllm
-  ]
 
   @type provider :: atom()
   @type source :: :environment | :stored | :missing | :unknown
 
-  @spec providers() :: [map()]
-  def providers do
-    supported = ReqLLM.Providers.list() |> MapSet.new()
+  defp providers do
+    keys =
+      for id <- ReqLLM.Providers.list(),
+          env_var = ReqLLM.Providers.get_env_key(id),
+          is_binary(env_var) and String.ends_with?(env_var, ["_API_KEY", "_TOKEN"]),
+          do: {id, env_var}
 
-    LLMDB.providers()
-    |> Enum.filter(fn provider ->
-      MapSet.member?(supported, provider.id) and
-        provider.catalog_only != true and
-        provider.id not in @non_key_providers
+    # A shared variable supplies one vault entry. Other adapters can use their own saved key.
+    owners =
+      keys
+      |> Enum.sort_by(fn {id, env_var} ->
+        {env_var != String.upcase(to_string(id)) <> "_API_KEY", id}
+      end)
+      |> Enum.uniq_by(&elem(&1, 1))
+      |> Map.new(fn {id, env_var} -> {env_var, id} end)
+
+    Enum.map(keys, fn {id, env_var} ->
+      %{id: id, name: Catalog.provider_name(id), env_var: if(owners[env_var] == id, do: env_var)}
     end)
-    |> Enum.map(fn provider ->
-      %{
-        id: provider.id,
-        name: provider.name || humanize(provider.id),
-        env_var: ReqLLM.Keys.env_var_name(provider.id),
-        model_count: provider.id |> LLMDB.models() |> length(),
-        preferred: provider.id in @preferred_providers
-      }
-    end)
-    |> Enum.sort_by(&provider_sort_key/1)
   end
 
-  @spec fetch_provider(String.t()) :: {:ok, map()} | {:error, :unsupported_provider}
-  def fetch_provider(value) when is_binary(value) do
-    case Enum.find(providers(), &(Atom.to_string(&1.id) == value)) do
-      nil -> {:error, :unsupported_provider}
-      provider -> {:ok, provider}
-    end
-  end
+  defp ordered_providers, do: Enum.sort_by(providers(), &{String.downcase(&1.name), &1.id})
 
   @spec statuses() :: [map()]
   def statuses do
-    case stored_providers() do
-      {:ok, stored} ->
-        Enum.map(providers(), &Map.put(&1, :source, source(&1, stored)))
+    stored = stored_providers()
 
-      {:error, _reason} ->
-        Enum.map(providers(), fn provider ->
-          source = if environment_key?(provider.id), do: :environment, else: :unknown
-          Map.put(provider, :source, source)
-        end)
+    Enum.map(ordered_providers(), fn %{id: id} = provider ->
+      Map.merge(provider, %{
+        model_count: id |> LLMDB.models() |> length(),
+        source: source(provider, stored)
+      })
+    end)
+  end
+
+  @spec configured_sources() :: %{optional(provider()) => :environment | :stored}
+  def configured_sources do
+    stored = stored_providers()
+
+    for %{id: id} = provider <- providers(),
+        source = source(provider, stored),
+        source in [:environment, :stored],
+        into: %{} do
+      {id, source}
     end
   end
 
-  @spec put(provider(), String.t()) :: :ok | {:error, term()}
-  def put(provider, api_key) when is_atom(provider) and is_binary(api_key) do
-    api_key = String.trim(api_key)
-
-    with :ok <- validate_provider(provider),
-         :ok <- validate_api_key(api_key),
-         {:ok, _credential} <- persist(provider, api_key) do
-      sync_provider(provider)
+  defp stored_providers do
+    case Store.list() do
+      {:ok, credentials} -> MapSet.new(credentials, & &1.provider)
+      {:error, _reason} -> nil
     end
   end
+
+  @spec put(String.t(), String.t()) :: :ok | {:error, term()}
+  def put(provider_id, api_key) do
+    with {:ok, provider} <- resolve_provider(provider_id) do
+      put_key(provider, api_key)
+    end
+  end
+
+  defp put_key(%{id: id} = provider, api_key) when is_binary(api_key) do
+    case String.trim(api_key) do
+      "" ->
+        {:error, :empty_api_key}
+
+      api_key ->
+        with {:ok, _credential} <- Store.put(id, api_key) do
+          sync_provider(provider)
+        end
+    end
+  end
+
+  defp put_key(_provider, _api_key), do: {:error, :invalid_api_key}
 
   @doc false
   @spec import_environment() ::
           {:ok, [provider()]} | {:error, {:import_failed, provider(), term(), [provider()]}}
   def import_environment do
-    statuses()
-    |> Enum.filter(&(&1.source == :environment))
-    |> Enum.reduce_while({:ok, []}, fn provider, {:ok, imported} ->
-      with {:ok, api_key, :system} <- ReqLLM.Keys.get(provider.id),
-           :ok <- put(provider.id, api_key) do
-        {:cont, {:ok, [provider.id | imported]}}
-      else
-        {:error, reason} ->
-          {:halt, {:error, {:import_failed, provider.id, reason, Enum.reverse(imported)}}}
+    keys =
+      for provider <- ordered_providers(), key = environment_key(provider), do: {provider, key}
 
-        unexpected ->
-          {:halt, {:error, {:import_failed, provider.id, unexpected, Enum.reverse(imported)}}}
+    keys
+    |> Enum.reduce_while({:ok, []}, fn {%{id: id} = provider, key}, {:ok, imported} ->
+      case put_key(provider, key) do
+        :ok ->
+          {:cont, {:ok, [id | imported]}}
+
+        {:error, reason} ->
+          {:halt, {:error, {:import_failed, id, reason, Enum.reverse(imported)}}}
       end
     end)
     |> case do
@@ -97,10 +105,10 @@ defmodule Jidoka.Inference.Credentials do
     end
   end
 
-  @spec delete(provider()) :: :ok | {:error, term()}
-  def delete(provider) when is_atom(provider) do
-    with :ok <- validate_provider(provider),
-         :ok <- delete_stored(provider) do
+  @spec delete(String.t()) :: :ok | {:error, term()}
+  def delete(provider_id) do
+    with {:ok, %{id: id} = provider} <- resolve_provider(provider_id),
+         :ok <- Store.delete(id) do
       sync_provider(provider)
     end
   end
@@ -110,9 +118,10 @@ defmodule Jidoka.Inference.Credentials do
   def sync do
     with {:ok, credentials} <- Store.list() do
       stored = Map.new(credentials, &{&1.provider, &1})
+      providers = Enum.filter(ordered_providers(), &Map.has_key?(stored, &1.id))
 
-      Enum.reduce_while(providers(), :ok, fn %{id: provider}, :ok ->
-        case sync_provider(provider, Map.get(stored, provider)) do
+      Enum.reduce_while(providers, :ok, fn %{id: id} = provider, :ok ->
+        case sync_provider(provider, Map.fetch!(stored, id)) do
           :ok -> {:cont, :ok}
           {:error, reason} -> {:halt, {:error, reason}}
         end
@@ -120,84 +129,51 @@ defmodule Jidoka.Inference.Credentials do
     end
   end
 
-  defp source(%{id: provider}, stored) do
+  defp source(%{id: id} = provider, stored) do
     cond do
-      environment_key?(provider) -> :environment
-      MapSet.member?(stored, provider) -> :stored
+      environment_key(provider) -> :environment
+      is_nil(stored) -> :unknown
+      MapSet.member?(stored, id) -> :stored
       true -> :missing
     end
   end
 
-  defp stored_providers do
-    case Store.list() do
-      {:ok, credentials} -> {:ok, MapSet.new(credentials, & &1.provider)}
-      {:error, reason} -> {:error, reason}
-    end
+  defp sync_provider(%{id: id} = provider) do
+    with {:ok, credential} <- Store.get(id), do: sync_provider(provider, credential)
   end
 
-  defp persist(provider, api_key), do: Store.put(provider, api_key)
-
-  defp delete_stored(provider), do: Store.delete(provider)
-
-  defp sync_provider(provider) do
-    config_key = ReqLLM.Keys.config_key(provider)
-
-    if environment_key?(provider) do
-      Application.delete_env(:req_llm, config_key)
-      :ok
-    else
-      with {:ok, credential} <- Store.get(provider) do
-        sync_stored_provider(credential, config_key)
-      end
-    end
+  defp sync_provider(%{id: id} = provider, credential) do
+    credential = if environment_key(provider), do: nil, else: credential
+    sync_stored_provider(credential, ReqLLM.Keys.config_key(id))
   end
 
-  defp sync_provider(provider, credential) do
-    config_key = ReqLLM.Keys.config_key(provider)
-
-    if environment_key?(provider) do
-      Application.delete_env(:req_llm, config_key)
-      :ok
-    else
-      sync_stored_provider(credential, config_key)
-    end
-  end
-
-  defp sync_stored_provider(nil, config_key) do
-    Application.delete_env(:req_llm, config_key)
-    :ok
-  end
+  defp sync_stored_provider(nil, config_key), do: Application.delete_env(:req_llm, config_key)
 
   defp sync_stored_provider(credential, config_key) do
     with {:ok, api_key} <- Store.api_key(credential) do
       Application.put_env(:req_llm, config_key, api_key, persistent: false)
-      :ok
     end
   end
 
-  defp validate_provider(provider) do
-    if Enum.any?(providers(), &(&1.id == provider)),
-      do: :ok,
-      else: {:error, :unsupported_provider}
+  defp resolve_provider(id) do
+    case Enum.find(providers(), &(Atom.to_string(&1.id) == id)) do
+      nil -> {:error, :unsupported_provider}
+      provider -> {:ok, provider}
+    end
   end
 
-  defp validate_api_key(""), do: {:error, :empty_api_key}
-  defp validate_api_key(_api_key), do: :ok
+  defp environment_key(%{env_var: nil}), do: nil
 
-  defp environment_key?(provider) do
-    match?({:ok, _key, :system}, ReqLLM.Keys.get(provider))
+  defp environment_key(%{env_var: env_var}) do
+    case System.get_env(env_var) do
+      key when is_binary(key) and key != "" -> key
+      _other -> nil
+    end
   end
 
-  defp provider_sort_key(provider) do
-    preferred_index = Enum.find_index(@preferred_providers, &(&1 == provider.id))
-    {is_nil(preferred_index), preferred_index || 0, String.downcase(provider.name)}
-  end
-
-  defp humanize(provider) do
-    provider
-    |> Atom.to_string()
-    |> String.replace("_", " ")
-    |> String.split()
-    |> Enum.map_join(" ", &String.capitalize/1)
+  def discovery_key(id) do
+    with %{} = provider <- Enum.find(providers(), &(&1.id == id)) do
+      environment_key(provider) || Application.get_env(:req_llm, ReqLLM.Keys.config_key(id))
+    end
   end
 end

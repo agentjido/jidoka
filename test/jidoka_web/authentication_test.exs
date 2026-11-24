@@ -134,9 +134,9 @@ defmodule JidokaWeb.AuthenticationTest do
   test "an authenticated session can open protected LiveViews", %{conn: conn} do
     conn = JidokaWeb.ConnCase.register_and_log_in_user(conn)
 
-    assert {:ok, _view, html} = live(conn, ~p"/agents")
-    assert html =~ ~s(id="agent-library")
-    assert html =~ ~s(id="new-agent-control")
+    assert {:ok, view, _html} = live(conn, ~p"/agents")
+    assert has_element?(view, "#agent-definitions")
+    assert has_element?(view, "#create-blank-definition")
   end
 
   test "the sign-in callback sends an incomplete desktop account to the first-run entry", %{

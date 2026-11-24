@@ -9,7 +9,10 @@ import Config
 
 build_target =
   case {config_env(), config_target()} do
-    {env, :host} when env in [:dev, :test] ->
+    {:dev, :host} ->
+      :server
+
+    {:test, :host} ->
       :desktop
 
     {:prod, :host} ->
@@ -23,9 +26,10 @@ build_target =
   end
 
 authentication_profile =
-  case build_target do
-    :desktop -> :desktop
-    :server -> :hosted
+  case {config_env(), config_target(), build_target} do
+    {:dev, :host, :server} -> :desktop
+    {_, _, :desktop} -> :desktop
+    {_, _, :server} -> :hosted
   end
 
 storage =
@@ -62,9 +66,9 @@ config :jidoka,
     Jidoka.Agents.Domain,
     Jidoka.Chat.Domain,
     Jidoka.Inference.Credentials.Domain,
-    Jidoka.Ingress.Domain,
-    Jidoka.Runs.Domain,
-    Jidoka.Sessions.Domain,
+    Jidoka.Inference.Usage.Domain,
+    Jidoka.Runtime.Ingress.Domain,
+    Jidoka.Runtime.Sessions.Domain,
     Jidoka.Settings.Domain,
     Jidoka.Storage.Credentials.Domain,
     Jidoka.Storage.Checkpoints.Domain
@@ -81,68 +85,14 @@ config :jidoka, Jidoka.Storage.S3, enabled: false
 
 config :jidoka, storage.repo, priv: Path.dirname(storage.migration_path)
 
-# Hibernate idle Agents after durable Timer state is saved.
-config :jidoka, Jidoka.Jido,
-  agent_server: [
-    persistence: :inherit,
-    idle_timeout: 60_000,
-    idle_policy: :hibernate,
-    plugin_runtime_options: [
-      {Jido.Plugin.Timer, [delivery_adapter: Jidoka.Agents.ScheduleDispatcher]}
-    ]
-  ]
-
-config :jidoka, Jidoka.Agents.Schedules,
-  misfire_policy: :fire_once,
-  retry_base_ms: 1_000,
-  retry_max_ms: 60_000,
-  max_attempts: 5
-
-config :jidoka, Jidoka.Agents.ScheduleCoordinator,
-  enabled: true,
-  poll_interval: 1_000,
-  lease_ms: 60_000,
-  batch_size: 100
-
-config :jidoka, Jidoka.Ingress.DeliveryCoordinator,
-  enabled: true,
-  poll_interval: 1_000,
-  lease_ms: 60_000,
-  batch_size: 100,
-  operation_timeout: 55_000,
-  operation_poll_interval: 25,
-  retry_delay_ms: 1_000
-
-config :jidoka, Jidoka.Sessions.RecoveryCoordinator,
-  enabled: true,
-  poll_interval: 1_000,
-  batch_size: 25,
-  timeout: 60_000
-
-config :jidoka, Jidoka.Chat.RecoveryCoordinator,
-  enabled: true,
-  poll_interval: 1_000,
-  batch_size: 25,
-  timeout: 60_000
-
-config :jidoka, Jidoka.Runs.RecoveryCoordinator,
-  enabled: true,
-  poll_interval: 1_000,
-  batch_size: 25,
-  timeout: 60_000
-
-config :jidoka, Jidoka.Capabilities.Actions,
-  test_timeout_ms: 5_000,
-  test_max_concurrency: 4
-
 config :ash, default_string_length_count: :codepoints
 
 # Local execution providers can return model IDs that are not in the packaged
 # catalog. Register the providers so LLMDB remains the model reference parser.
 config :llm_db,
   custom: %{
-    ollama: [name: "Ollama", base_url: "http://127.0.0.1:11434", models: %{}],
-    vllm: [name: "vLLM", base_url: "http://127.0.0.1:8000", models: %{}]
+    ollama: [name: "Ollama", base_url: "http://127.0.0.1:11434/v1", models: %{}],
+    vllm: [name: "vLLM", base_url: "http://127.0.0.1:8000/v1", models: %{}]
   }
 
 config :spark, :formatter,
@@ -161,20 +111,7 @@ config :spark, :formatter,
     ]
   ]
 
-# Jidoka owns model aliases and inference execution. Durable Settings values
-# override these defaults. Process environment credentials take priority.
-config :jidoka, Jidoka.Inference,
-  aliases: %{
-    fast: "anthropic:claude-haiku-4-5",
-    capable: "openai:gpt-6.1-sol",
-    thinking: "openai:gpt-6.1-sol",
-    reasoning: "openai:gpt-6.1-sol",
-    planning: "openai:gpt-6.1-sol",
-    image: "openai:gpt-image-1",
-    embedding: "openai:text-embedding-3-small"
-  }
-
-config :jido, ai_inference_client: Jidoka.Inference
+config :jido, ai_inference_client: Jidoka.Inference.Client
 
 # Configure the endpoint
 config :jidoka, JidokaWeb.Endpoint,

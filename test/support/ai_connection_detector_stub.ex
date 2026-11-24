@@ -4,7 +4,11 @@ defmodule Jidoka.InferenceScannerStub do
   @behaviour Jidoka.Inference.Scanner
 
   @impl true
-  def scan do
+  def scan(:connections) do
     Application.fetch_env!(:jidoka, :inference_scan)
+  end
+
+  def scan(:local) do
+    %{harnesses: [], local_llms: Application.fetch_env!(:jidoka, :inference_local_models)}
   end
 end

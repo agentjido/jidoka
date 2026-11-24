@@ -1,7 +1,7 @@
-defmodule Jidoka.Sessions.ThreadCodecTest do
+defmodule Jidoka.Runtime.Sessions.ThreadCodecTest do
   use ExUnit.Case, async: true
 
-  alias Jidoka.Sessions.ThreadCodec
+  alias Jidoka.Runtime.Sessions.ThreadCodec
 
   test "shows only text content parts from current and durable messages" do
     parts = [
@@ -11,13 +11,15 @@ defmodule Jidoka.Sessions.ThreadCodecTest do
       %{type: :text, text: "."}
     ]
 
-    assert Jidoka.Sessions.visible_text(%{content: parts}) == "Answer."
+    assert Jidoka.Runtime.Sessions.visible_text(%{content: parts}) == "Answer."
 
-    assert Jidoka.Sessions.visible_text(Jason.decode!(Jason.encode!(%{content: parts}))) ==
+    assert Jidoka.Runtime.Sessions.visible_text(Jason.decode!(Jason.encode!(%{content: parts}))) ==
              "Answer."
 
-    assert Jidoka.Sessions.visible_text(%{"content" => "Legacy text"}) == "Legacy text"
-    assert Jidoka.Sessions.visible_text(%{content: [%{type: :thinking, text: "private"}]}) == ""
+    assert Jidoka.Runtime.Sessions.visible_text(%{"content" => "Legacy text"}) == "Legacy text"
+
+    assert Jidoka.Runtime.Sessions.visible_text(%{content: [%{type: :thinking, text: "private"}]}) ==
+             ""
   end
 
   test "rebuilds one portable session and groups messages by run" do

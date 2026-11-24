@@ -2,9 +2,8 @@ defmodule Jidoka.Release.BackupTest do
   use Jidoka.StorageCase, async: false
 
   if Application.compile_env!(:jidoka, :storage).target == :desktop do
-    alias Jidoka.Agents
     alias Jidoka.Release.Backup
-    alias JidokaTest.AgentDocuments
+    alias JidokaTest.DefinitionFixtures
 
     defmodule EncryptedRepo do
       use Ecto.Repo,
@@ -26,7 +25,9 @@ defmodule Jidoka.Release.BackupTest do
     end
 
     test "a Turso checkpoint publishes a separately validated backup", %{root: root} do
-      assert {:ok, _agent} = Agents.create(AgentDocuments.greeter("backup-agent", "Backup"))
+      assert {:ok, _agent} =
+               Jidoka.create_agent(DefinitionFixtures.document("backup-agent", "Backup"))
+
       destination = Path.join(root, "backup.sqlite3")
 
       assert {:ok, manifest} =
@@ -135,13 +136,15 @@ defmodule Jidoka.Release.BackupTest do
       on_exit(fn -> Application.delete_env(:jidoka, EncryptedRepo) end)
       start_supervised!(EncryptedRepo)
 
-      assert [_ | _] =
-               Ecto.Migrator.run(
-                 EncryptedRepo,
-                 Jidoka.Repo.Sqlite.migrations_path(),
-                 :up,
-                 all: true
-               )
+      migrated_versions =
+        Ecto.Migrator.run(
+          EncryptedRepo,
+          Jidoka.Repo.Sqlite.migrations_path(),
+          :up,
+          all: true
+        )
+
+      assert [_ | _] = migrated_versions
 
       assert {:ok, manifest} =
                Backup.create(
@@ -175,10 +178,12 @@ defmodule Jidoka.Release.BackupTest do
 
       start_supervised!(EncryptedRepo)
 
-      assert %{rows: [[12]]} =
+      expected_versions = Enum.map(migrated_versions, &[&1])
+
+      assert %{rows: ^expected_versions} =
                Ecto.Adapters.SQL.query!(
                  EncryptedRepo,
-                 "SELECT count(*) FROM schema_migrations",
+                 "SELECT version FROM schema_migrations ORDER BY version",
                  []
                )
     end
@@ -228,7 +233,7 @@ defmodule Jidoka.Release.BackupTest do
       assert {:error, :invalid_backup} = Backup.validate(backup)
     end
 
-    test "validation rejects an old Agent schema with current table names", %{root: root} do
+    test "validation rejects a database with retired Agent tables", %{root: root} do
       backup = Path.join(root, "old-agent-schema.sqlite3")
       {:ok, connection} = Exqlite.Sqlite3.open(backup)
 
@@ -267,11 +272,11 @@ defmodule Jidoka.Release.BackupTest do
       end
 
       assert {:error, :invalid_backup} = Backup.validate(backup)
-      assert :ok = Backup.validate(backup, validation: :migration_source)
+      assert {:error, :invalid_backup} = Backup.validate(backup, validation: :migration_source)
     end
 
     test "restore validates staging and quarantines the replaced database", %{root: root} do
-      assert {:ok, _agent} = Agents.create(AgentDocuments.greeter("first", "First"))
+      assert {:ok, _agent} = Jidoka.create_agent(DefinitionFixtures.document("first", "First"))
       first = Path.join(root, "first.sqlite3")
 
       assert {:ok, _manifest} =
@@ -281,7 +286,7 @@ defmodule Jidoka.Release.BackupTest do
                  destination: first
                )
 
-      assert {:ok, _agent} = Agents.create(AgentDocuments.greeter("second", "Second"))
+      assert {:ok, _agent} = Jidoka.create_agent(DefinitionFixtures.document("second", "Second"))
       current = Path.join(root, "current.sqlite3")
 
       assert {:ok, _manifest} =
@@ -319,7 +324,13 @@ defmodule Jidoka.Release.BackupTest do
 
     defp agent_count(path) do
       {:ok, connection} = Exqlite.Sqlite3.open(path, mode: :readonly)
-      {:ok, statement} = Exqlite.Sqlite3.prepare(connection, "SELECT count(*) FROM jidoka_agents")
+
+      {:ok, statement} =
+        Exqlite.Sqlite3.prepare(
+          connection,
+          "SELECT count(*) FROM jidoka_agent_revision"
+        )
+
       {:row, [count]} = Exqlite.Sqlite3.step(connection, statement)
       :ok = Exqlite.Sqlite3.release(connection, statement)
       :ok = Exqlite.Sqlite3.close(connection)

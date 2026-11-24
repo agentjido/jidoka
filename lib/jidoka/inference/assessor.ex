@@ -1,139 +1,79 @@
 defmodule Jidoka.Inference.Assessor do
   @moduledoc false
 
-  alias Jidoka.Inference.{Assessment, Catalog, Configuration}
+  alias Jidoka.Inference.{Assessment, Catalog, Configuration, Credentials, Scanner}
 
-  @local_providers [:ollama, :lmstudio, :vllm]
-
-  @spec assess(Jidoka.Inference.Scanner.scan(), keyword()) :: Assessment.t()
-  def assess(scan, opts \\ []) do
-    available_models = Catalog.available_models(opts)
+  @spec assess(Scanner.scan(), keyword()) :: Assessment.t()
+  def assess(scan, opts) do
+    local_llms = Map.get(scan, :local_llms, [])
+    local_servers = Scanner.inventory(local_llms)
+    candidates = Catalog.candidates(local_servers, opts)
+    checked = MapSet.new(local_llms, & &1.id)
 
     provider_sources =
       opts
-      |> Keyword.get_lazy(:provider_sources, &provider_sources/0)
-      |> include_available_provider_sources(available_models)
+      |> Keyword.get_lazy(:provider_sources, &Credentials.configured_sources/0)
+      |> include_available_provider_sources(candidates)
 
-    eligible = eligible_models(scan, available_models, provider_sources)
-
-    choices =
-      eligible
-      |> Enum.map(&model_summary(&1, provider_sources))
-      |> Kernel.++(local_model_choices(scan))
-      |> Enum.uniq_by(& &1.id)
+    models = Enum.map(candidates, &model_summary(&1, provider_sources))
+    models = Enum.filter(models, Keyword.get(opts, :model_filter, fn _model -> true end))
 
     %Assessment{
-      findings: findings(scan, provider_sources),
-      models: choices,
-      recommendation: recommend(eligible, provider_sources, opts)
+      local_servers: local_servers,
+      findings:
+        provider_findings(provider_sources) ++
+          harness_findings(Map.get(scan, :harnesses, [])) ++
+          local_findings(local_servers, checked),
+      models: models,
+      recommendation: recommend(models, opts)
     }
   end
 
-  @spec usable?(Jidoka.Inference.Scanner.scan(), keyword()) :: boolean()
-  def usable?(scan, opts \\ []), do: not is_nil(assess(scan, opts).recommendation)
+  defp recommend([], _opts), do: nil
 
-  defp recommend(eligible, provider_sources, opts) do
-    fast = opts |> model_aliases() |> fetch_alias(:fast)
-    model = if fast in eligible, do: fast, else: List.first(eligible)
+  defp recommend([first | _rest] = models, opts) do
+    configured_models =
+      case Configuration.list(opts) do
+        {:ok, aliases} -> aliases |> Map.values() |> MapSet.new()
+        {:error, _reason} -> MapSet.new()
+      end
 
-    if model do
-      {:ok, {provider, _model_id}} = LLMDB.parse(model)
-
-      %{
-        source: recommendation_source(provider, provider_sources),
-        provider: Atom.to_string(provider),
-        model: model,
-        label: "Recommended",
-        reason: if(model == fast, do: :fast_alias, else: :provider_preference)
-      }
-    end
-  end
-
-  defp eligible_models(scan, models, provider_sources) do
-    Enum.filter(models, &eligible?(&1, scan, provider_sources))
-  end
-
-  defp model_summary(model, provider_sources) do
-    {:ok, {provider, _model_id}} = LLMDB.parse(model)
+    preferred = Enum.find(models, &MapSet.member?(configured_models, &1.id))
+    model = preferred || first
 
     %{
-      id: model,
-      provider: Atom.to_string(provider),
-      source: recommendation_source(provider, provider_sources)
+      source: model.source,
+      provider: model.provider,
+      model: model.id,
+      reason: if(preferred, do: :configured_alias, else: :catalog_order)
     }
   end
 
-  defp local_model_choices(scan) do
-    scan
-    |> Map.get(:local_llms, [])
-    |> Enum.flat_map(fn
-      %{id: provider, ready: true, models: models}
-      when provider in @local_providers and is_list(models) ->
-        Enum.flat_map(models, &local_model_choice(provider, &1))
-
-      _local ->
-        []
-    end)
+  defp model_summary({{provider, _model} = reference, metadata}, provider_sources) do
+    Map.merge(metadata, %{
+      id: LLMDB.format(reference),
+      provider: Atom.to_string(provider),
+      provider_name: Catalog.provider_name(provider),
+      source: recommendation_source(provider, provider_sources)
+    })
   end
 
-  defp local_model_choice(provider, model) when is_binary(model) do
-    model = String.trim(model)
-
-    if safe_local_model_id?(model) do
-      reference =
-        case LLMDB.parse(model) do
-          {:ok, {^provider, _model_id} = reference} -> reference
-          _unqualified_or_different_provider -> {provider, model}
-        end
-
-      [%{id: LLMDB.format(reference), provider: Atom.to_string(provider), source: :local}]
-    else
-      []
-    end
-  end
-
-  defp local_model_choice(_provider, _model), do: []
-
-  defp safe_local_model_id?(model) do
-    byte_size(model) in 1..255 and String.valid?(model) and
-      Regex.match?(~r/\A[[:alnum:]][[:alnum:]._:@\/+-]*\z/u, model)
-  end
-
-  defp eligible?(model, scan, _provider_sources) do
-    case LLMDB.parse(model) do
-      {:ok, {provider, model_id}} when provider in @local_providers ->
-        Enum.any?(Map.get(scan, :local_llms, []), fn local ->
-          local.id == provider and local.ready == true and model_id in local.models
-        end)
-
-      {:ok, {_provider, _model_id}} ->
-        true
-
-      {:error, _reason} ->
-        false
-    end
-  end
-
-  defp recommendation_source(provider, _provider_sources) when provider in @local_providers,
-    do: :local
-
-  defp recommendation_source(provider, provider_sources),
-    do: Map.get(provider_sources, provider, :environment)
-
-  defp findings(scan, provider_sources) do
-    provider_findings(provider_sources) ++
-      harness_findings(Map.get(scan, :harnesses, [])) ++
-      local_findings(Map.get(scan, :local_llms, []))
+  defp recommendation_source(provider, provider_sources) do
+    if Scanner.local_provider?(provider),
+      do: :local,
+      else: Map.get(provider_sources, provider, :environment)
   end
 
   defp provider_findings(provider_sources) do
     provider_sources
-    |> Enum.filter(fn {_provider, source} -> source in [:environment, :stored] end)
+    |> Enum.filter(fn {provider, source} ->
+      source in [:environment, :stored] and not Scanner.local_provider?(provider)
+    end)
     |> Enum.map(fn {provider, source} ->
       %{
         kind: :provider,
         id: provider,
-        name: provider_name(provider),
+        name: Catalog.provider_name(provider),
         status: :configured,
         source: source
       }
@@ -155,56 +95,28 @@ defmodule Jidoka.Inference.Assessor do
     |> Enum.sort_by(& &1.name)
   end
 
-  defp local_findings(local_llms) do
-    local_llms
-    |> Enum.filter(&is_atom(&1.id))
+  defp local_findings(local_servers, checked) do
+    local_servers
+    |> Enum.filter(&MapSet.member?(checked, &1.id))
     |> Enum.map(fn local ->
-      models = if is_list(local.models), do: local.models, else: []
-
       %{
         kind: :local_model_server,
         id: local.id,
-        name: local_server_name(local.id),
-        status: if(local.ready == true, do: :ready, else: :unavailable),
-        model_count: length(models)
+        name: local.name,
+        status: if(local.ready, do: :ready, else: :unavailable),
+        model_count: length(local.models)
       }
     end)
     |> Enum.sort_by(& &1.name)
   end
 
-  defp provider_sources, do: Map.new(Catalog.configured_providers(), &{&1.id, &1.source})
-
   defp include_available_provider_sources(provider_sources, models) do
-    Enum.reduce(models, provider_sources, fn model, sources ->
-      case LLMDB.parse(model) do
-        {:ok, {provider, _model_id}} when provider not in @local_providers ->
-          Map.put_new(sources, provider, :environment)
-
-        _local_or_invalid ->
-          sources
-      end
+    Enum.reduce(models, provider_sources, fn {{provider, _model}, _capabilities}, sources ->
+      if Scanner.local_provider?(provider),
+        do: sources,
+        else: Map.put_new(sources, provider, :environment)
     end)
   end
-
-  defp model_aliases(opts) do
-    Keyword.get_lazy(opts, :model_aliases, fn -> Configuration.models(opts) end)
-  end
-
-  defp fetch_alias(aliases, key) when is_map(aliases),
-    do: Map.get(aliases, key) || Map.get(aliases, Atom.to_string(key))
-
-  defp fetch_alias(aliases, key) when is_list(aliases), do: Keyword.get(aliases, key)
-  defp fetch_alias(_aliases, _key), do: nil
-
-  defp local_server_name(:ollama), do: "Ollama"
-  defp local_server_name(:lmstudio), do: "LM Studio"
-  defp local_server_name(:vllm), do: "vLLM"
-  defp local_server_name(id), do: humanize(id)
-
-  defp provider_name(:openai), do: "OpenAI"
-  defp provider_name(:openrouter), do: "OpenRouter"
-  defp provider_name(:xai), do: "xAI"
-  defp provider_name(provider), do: humanize(provider)
 
   defp humanize(id) do
     id

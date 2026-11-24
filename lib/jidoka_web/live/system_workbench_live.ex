@@ -30,11 +30,4 @@ defmodule JidokaWeb.SystemWorkbenchLive do
     do: "border-warning/30 bg-warning/5 text-warning"
 
   defp health_class(_value), do: "border-error/30 bg-error/5 text-error"
-
-  defp value(map, key, default \\ "Unavailable"), do: Map.get(map, key, default)
-
-  defp short_fingerprint(fingerprint) when is_binary(fingerprint),
-    do: String.slice(fingerprint, 0, 16)
-
-  defp short_fingerprint(_fingerprint), do: "Unavailable"
 end

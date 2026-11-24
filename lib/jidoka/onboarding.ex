@@ -1,6 +1,6 @@
 defmodule Jidoka.Onboarding do
   use Boundary,
-    deps: [Jidoka.{Accounts, Agents, Authentication, Capabilities, Chat, Inference, Settings}],
+    deps: [Jidoka.{Accounts, Authentication, Inference, Settings}],
     exports: [Access, GuideAgent, ScanResult, Snapshot]
 
   @moduledoc "Coordinates side effects for the transient onboarding Guide Agent."
@@ -10,9 +10,7 @@ defmodule Jidoka.Onboarding do
 
   alias Jidoka.Onboarding.{
     Access,
-    AgentProvisioner,
     Connection,
-    Conversation,
     GuideAgent,
     GuideSession,
     ScanResult,
@@ -98,8 +96,7 @@ defmodule Jidoka.Onboarding do
   @doc "Runs the transient system scan and gives its normalized result to the Guide Agent."
   @spec scan(keyword()) :: {:ok, ScanResult.t()} | {:error, error() | term()}
   def scan(opts \\ []) do
-    raw_scan = Keyword.get_lazy(opts, :scan, &Inference.scan/0)
-    assessment = Inference.assess(raw_scan, opts)
+    assessment = Inference.scan(Keyword.put(opts, :model_filter, &chat_candidate?/1))
 
     with {:ok, snapshot} <- record_scan(assessment.recommendation) do
       {:ok,
@@ -114,6 +111,13 @@ defmodule Jidoka.Onboarding do
     _exception -> fail_scan()
   catch
     _kind, _reason -> fail_scan()
+  end
+
+  defp chat_candidate?(%{execution: %{text: supported}}) when is_boolean(supported), do: supported
+
+  defp chat_candidate?(%{execution: execution, capabilities: capabilities}) do
+    Map.get(capabilities, :chat) != false and
+      not Enum.any?(execution, fn {_operation, supported} -> supported == true end)
   end
 
   @doc "Gives one normalized scan decision to the Guide Agent."
@@ -240,7 +244,7 @@ defmodule Jidoka.Onboarding do
     end
   end
 
-  @doc "Verifies the selected compatible model with one bounded live probe."
+  @doc "Verifies that the selected model can answer a short text request."
   @spec verify_connection(keyword()) :: {:ok, Snapshot.t()} | {:error, error() | term()}
   def verify_connection(opts \\ []) do
     :global.trans({{__MODULE__, @verification_lock}, self()}, fn ->
@@ -248,33 +252,16 @@ defmodule Jidoka.Onboarding do
     end)
   end
 
-  @doc "Provisions the permanent Jido Agent from the verified Guide Agent state."
-  @spec provision_agent() :: {:ok, Jidoka.Agents.agent_view()} | {:error, error() | term()}
-  def provision_agent do
+  @doc "Completes verified setup so the owner can author Agent definitions."
+  def finish_setup do
     with {:ok, _owner} <- require_owner(),
          {:ok, guide} <- sync_guide(),
-         true <- match?(%DateTime{}, guide.state.connection_verified_at) do
-      AgentProvisioner.provision(guide.state.agent_name)
-    else
-      false -> {:error, :invalid_transition}
-      {:error, _reason} = error -> error
-    end
-  end
-
-  @doc "Starts the permanent onboarding chat after model verification."
-  @spec start_agent_chat(keyword()) :: {:ok, map()} | {:error, error() | term()}
-  def start_agent_chat(opts \\ []) do
-    with {:ok, owner} <- require_owner(),
-         {:ok, guide} <- sync_guide(),
          true <- match?(%DateTime{}, guide.state.connection_verified_at),
-         {:ok, _agent} <- AgentProvisioner.provision(guide.state.agent_name),
-         snapshot = GuideAgent.snapshot(guide),
-         {:ok, chat} <- Conversation.handoff(owner, snapshot, opts),
          {:ok, _guide} <- complete_handoff(guide) do
-      {:ok, chat}
+      complete()
     else
       false -> {:error, :invalid_transition}
-      {:error, _reason} = error -> error
+      {:error, _} = error -> error
     end
   end
 
@@ -299,7 +286,6 @@ defmodule Jidoka.Onboarding do
          {:ok, guide} <- sync_guide(),
          true <- guide.state.fsm.current == :ready,
          true <- match?(%DateTime{}, guide.state.connection_verified_at),
-         {:ok, _agent} <- AgentProvisioner.provision(guide.state.agent_name),
          :ok <- Settings.put(@completion_key, true, updated_by: owner.id),
          {:ok, guide} <-
            GuideSession.transition(:completed, %{completed_at: DateTime.utc_now()}) do
@@ -316,14 +302,11 @@ defmodule Jidoka.Onboarding do
          true <- not is_nil(guide.state.connection),
          true <- match?(%DateTime{}, guide.state.connection_confirmed_at) do
       if guide.state.connection_verified_at do
-        with :ok <- align_fast_model(guide.state.connection.model) do
-          {:ok, GuideAgent.snapshot(guide)}
-        end
+        {:ok, GuideAgent.snapshot(guide)}
       else
         model = guide.state.connection.model
 
         with :ok <- Inference.verify(model, opts),
-             :ok <- align_fast_model(model),
              {:ok, guide} <-
                GuideSession.transition(:connection_verified, %{
                  connection_verified_at: DateTime.utc_now()
@@ -420,13 +403,6 @@ defmodule Jidoka.Onboarding do
   end
 
   defp selection_allowed(%User{}), do: :ok
-
-  defp align_fast_model(model) do
-    case Inference.configured_model(:fast) do
-      {:ok, ^model} -> :ok
-      _other -> Inference.configure_model(:fast, model, allow_unavailable?: true)
-    end
-  end
 
   defp owner_data(nil, attrs), do: Map.put(attrs, :owner_registered?, false)
 

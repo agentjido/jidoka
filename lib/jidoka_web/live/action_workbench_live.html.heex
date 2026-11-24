@@ -166,7 +166,7 @@
             <.link
               :for={{dom_id, agent} <- @streams.usage}
               id={dom_id}
-              navigate={~p"/agents/#{agent.id}/derived"}
+              navigate={~p"/agents/#{agent.id}"}
               class="flex items-center justify-between gap-3 p-4 transition hover:bg-base-200/60"
             >
               <div>
@@ -247,24 +247,8 @@
           id="action-run-result"
           class="space-y-3 rounded-xl border border-success/30 bg-success/5 p-4 shadow-sm"
         >
-          <header>
-            <p class="text-xs font-semibold uppercase tracking-wide text-success">Completed</p>
-            <h2 class="mt-1 font-semibold">State transition</h2>
-          </header>
-          <.json_panel
-            id="action-state-before"
-            title="State before"
-            description="Supplied in-memory state."
-            source="runtime"
-            json={encode_json(@run_result.state_before)}
-          />
-          <.json_panel
-            id="action-state-after"
-            title="State after"
-            description="State returned by the Action."
-            source="runtime"
-            json={encode_json(@run_result.state_after)}
-          />
+          <h2 class="font-semibold">Action output</h2>
+          <pre id="action-output" class="overflow-auto text-sm">{encode_json(@run_result["output"])}</pre>
         </section>
       </aside>
     </div>

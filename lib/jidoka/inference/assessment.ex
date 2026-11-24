@@ -1,8 +1,7 @@
 defmodule Jidoka.Inference.Assessment do
   @moduledoc "A display-safe summary of one transient inference scan."
 
-  @enforce_keys [:findings, :models, :recommendation]
-  defstruct [:findings, :models, :recommendation]
+  defstruct local_servers: [], findings: [], models: [], recommendation: nil
 
   @type finding :: %{
           required(:kind) => :provider | :harness | :local_model_server,
@@ -16,18 +15,21 @@ defmodule Jidoka.Inference.Assessment do
   @type model :: %{
           required(:id) => String.t(),
           required(:provider) => String.t(),
-          required(:source) => :environment | :stored | :local
+          required(:provider_name) => String.t(),
+          required(:source) => :environment | :stored | :local,
+          required(:capabilities) => map(),
+          required(:execution) => map()
         }
 
   @type recommendation :: %{
           required(:source) => :environment | :stored | :local,
           required(:provider) => String.t(),
           required(:model) => String.t(),
-          required(:label) => String.t(),
-          required(:reason) => :fast_alias | :provider_preference
+          required(:reason) => :configured_alias | :catalog_order
         }
 
   @type t :: %__MODULE__{
+          local_servers: [map()],
           findings: [finding()],
           models: [model()],
           recommendation: recommendation() | nil

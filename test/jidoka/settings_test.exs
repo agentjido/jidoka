@@ -100,13 +100,9 @@ defmodule Jidoka.SettingsTest do
     assert {:error, :setting_not_found} = Settings.resolve("models.default")
   end
 
-  test "Inference owns persistent model role selections" do
-    assert :ok =
-             Inference.configure_model(:default, "anthropic:claude-haiku-4-5",
-               available_models: fn _opts -> ["anthropic:claude-haiku-4-5"] end
-             )
-
-    assert {:ok, "anthropic:claude-haiku-4-5"} = Inference.configured_model(:default)
+  test "Inference owns persistent model aliases" do
+    assert :ok = Inference.configure_model(:default, "anthropic:claude-haiku-4-5")
+    assert {:ok, %{"default" => "anthropic:claude-haiku-4-5"}} = Inference.list_model_aliases()
     assert {:ok, "anthropic:claude-haiku-4-5"} = Settings.get("models.default")
   end
 

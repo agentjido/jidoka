@@ -64,16 +64,9 @@
         </div>
 
         <section class="jidoka-guide-lead" aria-labelledby="guide-lead-label">
-          <p id="guide-lead-label">Default agent</p>
+          <p id="guide-lead-label">Setup guide</p>
           <div id="guide-agent-jido" class="selected">
             <span>{@snapshot.agent_name}</span>
-            <span
-              class={[
-                "jidoka-agent-state",
-                if(@chat_ready?, do: "online", else: "starting")
-              ]}
-              aria-label={if(@chat_ready?, do: "online", else: "starting")}
-            ></span>
           </div>
         </section>
 
@@ -87,9 +80,9 @@
 
       <main id="onboarding-conversation-pane" class="jidoka-guide-chat">
         <header class="jidoka-guide-chat-header">
-          <.agent_mark label={if(@chat_ready?, do: @snapshot.agent_name, else: "Setup guide")} />
+          <.agent_mark label="Setup guide" />
           <div>
-            <strong>{if(@chat_ready?, do: @snapshot.agent_name, else: "Setup guide")}</strong>
+            <strong>Setup guide</strong>
             <span>{guide_status(@guide, @snapshot)}</span>
           </div>
         </header>
@@ -101,41 +94,7 @@
           aria-busy={@guide.activity in [:scanning, :finishing]}
         >
           <article
-            :for={message <- @chat_messages}
-            id={message.id}
-            class={[
-              "jidoka-guide-message",
-              message.role == :user && "human",
-              message.role == :assistant && "assistant"
-            ]}
-          >
-            <.agent_mark
-              :if={message.role != :user}
-              label={chat_actor_name(message)}
-            />
-            <div>
-              <strong>{chat_actor_name(message)}</strong>
-              <p>{chat_message_text(message)}</p>
-            </div>
-          </article>
-
-          <article
-            :if={@chat_sending?}
-            id="onboarding-agent-typing"
-            class="jidoka-guide-message"
-          >
-            <.agent_mark label={@snapshot.agent_name} />
-            <div>
-              <strong>{@snapshot.agent_name}</strong>
-              <div class="jidoka-guide-wait" role="status">
-                <span></span><span></span><span></span>
-                <span>Thinking</span>
-              </div>
-            </div>
-          </article>
-
-          <article
-            :if={!@chat_ready? && @presentation_stage < 2}
+            :if={@presentation_stage < 2}
             id="guide-intro"
             class="jidoka-guide-message"
           >
@@ -147,7 +106,7 @@
           </article>
 
           <article
-            :if={!@chat_ready? && @guide.activity == :scanning && @presentation_stage >= 1}
+            :if={@guide.activity == :scanning && @presentation_stage >= 1}
             id="system-scan-running"
             class="jidoka-guide-message"
           >
@@ -169,7 +128,7 @@
 
           <article
             :if={
-              !@chat_ready? && @presentation_stage >= 2 && @scan_result &&
+              @presentation_stage >= 2 && @scan_result &&
                 @scan_result.findings != []
             }
             id="system-scan-findings"
@@ -220,7 +179,7 @@
 
           <article
             :if={
-              !@chat_ready? && @presentation_stage >= 3 &&
+              @presentation_stage >= 3 &&
                 model_picker_available?(@scan_result, @snapshot)
             }
             id="model-recommendation"
@@ -265,7 +224,7 @@
                     )}
                   </span>
                   <span>
-                    <strong>{provider_label(chosen_model.provider)}</strong>
+                    <strong>{provider_label(chosen_model)}</strong>
                     <small>{model_source_label(chosen_model.source)}</small>
                   </span>
                   <span class="jidoka-model-choice-status">Ready</span>
@@ -295,7 +254,7 @@
 
           <article
             :if={
-              !@chat_ready? && !@owner? && !@snapshot.owner_registered? &&
+              !@owner? && !@snapshot.owner_registered? &&
                 @presentation_stage >= 3 &&
                 (match?(%DateTime{}, @snapshot.connection_confirmed_at) ||
                    no_model_found?(@scan_result, @snapshot, @guide))
@@ -339,7 +298,7 @@
 
           <article
             :if={
-              !@chat_ready? && !@owner? && @snapshot.owner_registered? &&
+              !@owner? && @snapshot.owner_registered? &&
                 @presentation_stage >= 3 &&
                 (match?(%DateTime{}, @snapshot.connection_confirmed_at) ||
                    no_model_found?(@scan_result, @snapshot, @guide))
@@ -363,7 +322,7 @@
 
           <article
             :if={
-              !@chat_ready? && @presentation_stage >= 3 &&
+              @presentation_stage >= 3 &&
                 no_model_found?(@scan_result, @snapshot, @guide)
             }
             id="no-model-found"
@@ -414,7 +373,7 @@
 
           <article
             :if={
-              !@chat_ready? && @presentation_stage >= 3 && @guide.fsm.current == :connection_setup &&
+              @presentation_stage >= 3 && @guide.fsm.current == :connection_setup &&
                 @owner?
             }
             id="model-connection-required"
@@ -439,7 +398,7 @@
                     field={@search_form[:query]}
                     type="search"
                     label="Find a provider"
-                    placeholder="OpenAI, Anthropic, Google…"
+                    placeholder="Provider name"
                     phx-debounce="150"
                     autocomplete="off"
                   />
@@ -488,7 +447,7 @@
                   <.input
                     field={@provider_form[:api_key]}
                     type="password"
-                    label="API key"
+                    label="API key or token"
                     placeholder="Paste key"
                     required
                     autocomplete="new-password"
@@ -503,59 +462,21 @@
           </article>
 
           <article
-            :if={!@chat_ready? && @guide.activity == :finishing}
+            :if={@guide.activity == :finishing}
             id="setup-finishing"
             class="jidoka-guide-message"
           >
             <.agent_mark label="Setup guide" />
             <div>
               <strong>Setup guide</strong>
-              <p>Testing the model and preparing your agent…</p>
+              <p>Testing the selected model…</p>
               <div class="jidoka-guide-wait" role="status">
                 <span></span><span></span><span></span>
-                <span>Starting {@snapshot.agent_name}</span>
+                <span>Verifying the connection</span>
               </div>
             </div>
           </article>
         </section>
-
-        <div :if={@chat_ready?} id="onboarding-chat-controls" class="jidoka-guide-chat-controls">
-          <.form
-            for={@chat_form}
-            id="onboarding-chat-form"
-            phx-submit="send-onboarding-message"
-            class="jidoka-composer"
-          >
-            <.input
-              field={@chat_form[:input]}
-              type="textarea"
-              rows="1"
-              placeholder={"Message #{@snapshot.agent_name}…"}
-              aria-label={"Message #{@snapshot.agent_name}"}
-              disabled={@chat_sending?}
-              class="jidoka-prompt-input"
-              error_class="jidoka-prompt-input"
-            />
-            <button
-              id="onboarding-send-button"
-              type="submit"
-              class="jidoka-send-button"
-              aria-label="Send message"
-              disabled={@chat_sending?}
-            >
-              <.icon name="hero-paper-airplane" class="size-4" />
-            </button>
-          </.form>
-          <button
-            id="complete-onboarding"
-            type="button"
-            phx-click="complete-onboarding"
-            class="jidoka-button"
-            disabled={@chat_sending?}
-          >
-            Finish setup
-          </button>
-        </div>
       </main>
     </div>
   </div>

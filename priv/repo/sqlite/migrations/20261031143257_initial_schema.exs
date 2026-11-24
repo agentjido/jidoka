@@ -271,13 +271,7 @@ defmodule Jidoka.Repo.Sqlite.Migrations.InitialSchema do
           expr: "status IN ('active', 'paused')"
         }
 
-      add :agent_id,
-          references(:jidoka_agents,
-            column: :id,
-            name: "jidoka_ingress_inboxes_agent_id_fkey",
-            type: :varchar,
-            on_delete: :delete_all
-          ), null: false, primary_key: true
+      add :agent_id, :varchar, primary_key: true, null: false
     end
 
     create index(:jidoka_ingress_items, ["claim_id"],
@@ -443,146 +437,6 @@ defmodule Jidoka.Repo.Sqlite.Migrations.InitialSchema do
       add :updated_at, :utc_datetime_usec, null: false
     end
 
-    create table(:jidoka_agents, primary_key: false) do
-      add :updated_at, :utc_datetime_usec, null: false
-      add :inserted_at, :utc_datetime_usec, null: false
-
-      add :definition_status, :varchar,
-        null: false,
-        default: "ready",
-        size: 255,
-        check: %{
-          name: "jidoka_agents_definition_status",
-          expr: "definition_status IN ('ready', 'reset_pending')"
-        }
-
-      add :definition_version, :integer,
-        null: false,
-        default: 1,
-        check: %{
-          name: "jidoka_agents_definition_version_positive",
-          expr: "definition_version > 0"
-        }
-
-      add :stream_version, :integer,
-        null: false,
-        default: 1,
-        check: %{
-          name: "jidoka_agents_stream_version_positive",
-          expr: "stream_version > 0"
-        }
-
-      add :activation, :varchar,
-        null: false,
-        default: "lazy",
-        size: 255,
-        check: %{
-          name: "jidoka_agents_activation",
-          expr: "activation IN ('eager', 'lazy')"
-        }
-
-      add :enabled, :boolean,
-        null: false,
-        default: false,
-        check: %{
-          name: "jidoka_agents_pending_disabled",
-          expr: "definition_status <> 'reset_pending' OR enabled = false"
-        }
-
-      add :initial_state, :map, null: false, default: %{}
-      add :definition, :map, null: false
-      add :description, :text, null: false, default: ""
-      add :name, :varchar, null: false, size: 255
-      add :id, :varchar, null: false, size: 255, primary_key: true
-    end
-
-    create index(:jidoka_agents, ["enabled", "activation"],
-             name: "jidoka_agents_enabled_activation_index"
-           )
-
-    create table(:jidoka_agent_schedules, primary_key: false) do
-      add :updated_at, :utc_datetime_usec, null: false
-      add :inserted_at, :utc_datetime_usec, null: false
-      add :last_delivered_at, :utc_datetime_usec
-      add :last_scheduled_at, :utc_datetime_usec
-      add :last_occurrence_id, :varchar, size: 255
-
-      add :attempt_count, :integer,
-        null: false,
-        default: 0,
-        check: %{
-          name: "jidoka_agent_schedules_attempt_count_nonnegative",
-          expr: "attempt_count >= 0"
-        }
-
-      add :lease_expires_at, :utc_datetime_usec
-      add :lease_owner, :varchar, size: 255
-      add :lease_id, :varchar, size: 255
-      add :next_occurrence_at, :utc_datetime_usec
-
-      add :misfire_policy, :varchar,
-        null: false,
-        default: "fire_once",
-        size: 255,
-        check: %{
-          name: "jidoka_agent_schedules_misfire_policy",
-          expr: "misfire_policy IN ('fire_once', 'skip')"
-        }
-
-      add :signal, :map, null: false
-      add :generation, :integer
-      add :timezone, :varchar, null: false, size: 255
-      add :cron_expression, :text
-      add :scope_data, :binary, null: false
-      add :job_data, :binary, null: false
-      add :job_key, :varchar, null: false, size: 255
-
-      add :kind, :varchar,
-        null: false,
-        size: 255,
-        check: %{
-          name: "jidoka_agent_schedules_kind",
-          expr: "kind IN ('cron', 'once')"
-        }
-
-      add :agent_id, :varchar, null: false, size: 255
-      add :id, :varchar, null: false, size: 255, primary_key: true
-    end
-
-    create index(:jidoka_agent_schedules, ["lease_id"],
-             name: "jidoka_agent_schedules_lease_index",
-             unique: true,
-             where: "lease_id IS NOT NULL"
-           )
-
-    create index(:jidoka_agent_schedules, ["next_occurrence_at", "lease_expires_at"],
-             name: "jidoka_agent_schedules_due_index"
-           )
-
-    create unique_index(:jidoka_agent_schedules, [:agent_id, :job_key],
-             name: "jidoka_agent_schedules_agent_job_index"
-           )
-
-    create table(:jidoka_agent_events, primary_key: false) do
-      add :inserted_at, :utc_datetime_usec, null: false
-      add :metadata, :map, null: false, default: %{}
-      add :data, :map, null: false
-      add :event_version, :integer, null: false, default: 1
-      add :event_type, :varchar, null: false, size: 255
-      add :subject_version, :integer, null: false
-      add :subject_id, :varchar, null: false, size: 255
-      add :subject_type, :varchar, null: false, size: 255
-      add :id, :bigserial, null: false, primary_key: true
-    end
-
-    create index(:jidoka_agent_events, ["event_type"],
-             name: "jidoka_agent_events_event_type_index"
-           )
-
-    create unique_index(:jidoka_agent_events, [:subject_type, :subject_id, :subject_version],
-             name: "jidoka_agent_events_subject_version_index"
-           )
-
     create table(:jido_persistence_records, primary_key: false) do
       add :write_token, :binary, null: false
       add :value, :binary, null: false
@@ -605,9 +459,6 @@ defmodule Jidoka.Repo.Sqlite.Migrations.InitialSchema do
     drop table(:jidoka_settings)
     drop table(:jidoka_provider_credentials)
     drop table(:jidoka_auth_tokens)
-    drop table(:jidoka_agent_schedules)
-    drop table(:jidoka_agent_events)
-    drop table(:jidoka_agents)
     drop table(:jido_persistence_records)
   end
 end

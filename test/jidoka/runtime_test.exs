@@ -1,270 +1,422 @@
 defmodule Jidoka.RuntimeTest do
   use Jidoka.StorageCase, async: false
 
-  alias Jido.Signal
-  alias Jidoka.Agents.{DerivedAgent, Lowerer, StoredAgent}
-  alias Jidoka.Runtime
-  alias JidokaTest.AgentDocuments
+  import Mimic
 
-  defmodule ListingFailureJido do
-    def list_agents, do: {:error, :registry_unavailable}
-  end
-
-  defmodule SlowJido do
-    alias Jido.Agent.Address, as: Ref
-
-    def agent_address(id), do: Ref.new(namespace: "jidoka/test/slow", id: id)
-    def resolve_agent(_ref), do: {:ok, Process.whereis(__MODULE__)}
-    def agent(_ref, _timeout), do: Elixir.Agent.get(__MODULE__, & &1)
-
-    def call(_ref, _signal, _opts) do
-      Process.sleep(200)
-      {:error, :unexpected_completion}
-    end
-  end
+  @runtime Jidoka.Runtime.Supervisor
 
   setup do
-    :ok = Runtime.reconcile([])
-
-    on_exit(fn ->
-      if Process.whereis(Jidoka.Jido), do: Runtime.reconcile([])
-    end)
-
+    Mimic.set_mimic_global()
+    register_counter_schema()
+    start_supervised!(@runtime)
     :ok
   end
 
-  test "provision creates and confirms one exact inactive durable Agent" do
-    disabled = disabled_agent("provisioned")
+  setup :verify_on_exit!
 
-    assert :ok = Runtime.provision(disabled, [])
-    assert :ok = Runtime.provision(disabled, [])
-    assert :ok = Runtime.confirm_provisioned(disabled, [])
+  test "binds the saved revision and applies a newer revision explicitly" do
+    id = "runtime-revisions"
+    assert {:ok, saved} = save_agent(id)
+    assert {:error, :agent_instance_not_found} = Jidoka.get_agent_instance(id)
 
-    assert {:ok, address} = Jido.agent_address(Jidoka.Jido, disabled.id)
-    assert {:error, :not_found} = Jido.resolve_agent(Jidoka.Jido, address)
+    assert {:ok, %{definition_version: 1, residency: :active}} =
+             Jidoka.activate_agent(id, definition_version: 1)
 
-    assert {:ok, saved, 0, 0, nil} =
-             Jido.Persistence.load_agent_address(Jidoka.Jido, address, instance: Jidoka.Jido)
+    assert {:ok, %{definition_version: 2}} =
+             Jidoka.revise_agent(id, %{saved.document | "name" => "Revised"},
+               expected_stream_version: 1
+             )
 
-    assert saved.id == disabled.id
+    assert {:ok, %{definition_version: 1}} = Jidoka.get_agent_instance(id)
+
+    assert {:error, :instance_revision_conflict} =
+             Jidoka.activate_agent(id, definition_version: 2)
+
+    assert :ok = Jidoka.hibernate_agent(id)
+    assert {:ok, %{definition_version: 1, residency: :passivated}} = Jidoka.get_agent_instance(id)
+
+    assert {:ok, %{definition_version: 2}} =
+             Jidoka.apply_agent_revision(id, 2, expected_definition_version: 1)
+
+    assert :ok = stop_supervised(@runtime)
+    start_supervised!(@runtime)
+    assert {:ok, %{definition_version: 2}} = Jidoka.activate_agent(id)
   end
 
-  test "the pool has one unique registration for each live Agent ID" do
-    alice = agent("alice", activation: :eager)
-    provision!(alice)
+  test "recovers an applied checkpoint before promoting the binding and preserves state" do
+    id = "runtime-revision-recovery"
+    assert {:ok, saved} = save_agent(id)
+    assert {:ok, %{id: first}} = Jidoka.put_inbox_signal(id, signal("before", 3))
+    assert %{result: %{"reply" => %{"data" => %{"count" => 3}}}} = eventually_completed(first)
 
-    assert :ok = Runtime.reconcile([alice])
-    assert :ok = Runtime.reconcile([alice])
+    assert {:ok, %{definition_version: 2}} =
+             Jidoka.revise_agent(id, %{saved.document | "name" => "Revised"},
+               expected_stream_version: 1
+             )
 
-    assert [{"alice", pid}] = Jido.list_agents(Jidoka.Jido)
-    assert is_pid(pid)
+    assert {:error, :instance_revision_conflict} =
+             until_ready(fn ->
+               Jidoka.apply_agent_revision(id, 2, expected_definition_version: 3)
+             end)
 
-    assert %{
-             "status" => "ready",
-             "ready" => true,
-             "agents" => 1,
-             "running_agents" => 1,
-             "last_error" => nil
-           } = Runtime.status([])
+    replacement = barrier(:checkpoint_replaced)
+
+    stub(Jido, :replace_agent, fn instance, address, definition, opts ->
+      result = Mimic.call_original(Jido, :replace_agent, [instance, address, definition, opts])
+      if match?({:ok, _}, result), do: replacement.()
+      result
+    end)
+
+    test_pid = self()
+
+    start_supervised!(
+      {Task,
+       fn ->
+         result =
+           until_ready(fn ->
+             Jidoka.apply_agent_revision(id, 2, expected_definition_version: 1)
+           end)
+
+         send(test_pid, {:apply_result, result})
+       end}
+    )
+
+    assert_receive {:checkpoint_replaced, lost_owner}, 5_000
+
+    assert {:ok, %{definition_version: 1, target_definition_version: 2}} =
+             Jidoka.get_agent_instance(id)
+
+    assert {:error, :agent_revision_change_pending} =
+             Jidoka.put_inbox_signal(id, signal("blocked", 1))
+
+    stop_at_barrier(lost_owner)
+    assert_receive {:apply_result, {:error, :agent_runtime_unavailable}}
+
+    assert {:ok, %{definition_version: 2}} = until_ready(fn -> Jidoka.activate_agent(id) end)
+    assert {:ok, %{id: next}} = Jidoka.put_inbox_signal(id, signal("after", 2))
+    assert %{result: %{"reply" => %{"data" => %{"count" => 5}}}} = eventually_completed(next)
   end
 
-  test "eager Agents start and lazy Agents stay passivated" do
-    eager = agent("eager", activation: :eager)
-    lazy = agent("lazy", activation: :lazy)
-    provision!(eager)
-    provision!(lazy)
+  test "buffers ordered Signals with repeatable receipts and restores delivery" do
+    id = "runtime-inbox"
+    assert {:ok, _} = save_agent(id)
+    assert {:ok, %{status: :paused}} = Jidoka.pause_inbox(id)
 
-    assert :ok = Runtime.reconcile([eager, lazy])
+    signal = signal("signal-1", 5)
 
-    assert %{lifecycle: :running, running: true, state: %{"greetings" => 0}} =
-             Runtime.observe(eager, [])
+    assert {:ok, %{id: first, state: :queued, duplicate?: false}} =
+             Jidoka.put_inbox_signal(id, signal)
 
-    assert %{lifecycle: :hibernated, running: false, state: nil, error: nil} =
-             Runtime.observe(lazy, [])
+    assert {:ok, %{id: ^first, duplicate?: true}} = Jidoka.put_inbox_signal(id, signal)
 
-    assert Enum.map(Jido.list_agents(Jidoka.Jido), &elem(&1, 0)) == ["eager"]
+    assert {:error, :idempotency_conflict} =
+             Jidoka.put_inbox_signal(id, %{signal | data: %{"value" => 6}})
+
+    assert {:ok, %{id: second, state: :queued}} =
+             Jidoka.put_inbox_signal(id, signal("signal-2", 8))
+
+    assert {:ok, [%{id: ^second}, %{id: ^first}]} = Jidoka.list_inbox_items(id, state: :queued)
+
+    assert :ok = stop_supervised(@runtime)
+    start_supervised!(@runtime)
+    assert {:ok, %{state: :queued}} = Jidoka.get_inbox_item(first)
+    assert {:ok, %{status: :active}} = Jidoka.resume_inbox(id)
+
+    assert %{result: %{"reply" => %{"data" => %{"count" => 5}}}} = eventually_completed(first)
+    assert %{result: %{"reply" => %{"data" => %{"count" => 13}}}} = eventually_completed(second)
+    assert {:ok, %{id: ^first, state: :completed}} = Jidoka.put_inbox_signal(id, signal)
+    assert {:error, :inbox_item_not_retryable} = Jidoka.retry_inbox_item(first)
   end
 
-  test "a lazy call starts the Agent and later restores its checkpoint" do
-    counter =
-      agent("counter",
-        kind: :counter,
-        activation: :lazy,
-        initial_state: %{"count" => 4}
-      )
+  test "fences a lost submitter before retrying its intent" do
+    id = "runtime-lost-submitter"
+    assert {:ok, _} = save_agent(id)
+    assert {:ok, %{status: :paused}} = Jidoka.pause_inbox(id)
+    assert {:ok, %{id: first}} = Jidoka.put_inbox_signal(id, signal("first", 3))
+    assert {:ok, %{id: next}} = Jidoka.put_inbox_signal(id, signal("next", 2))
 
-    provision!(counter)
-    assert :ok = Runtime.reconcile([counter])
-    assert %{lifecycle: :hibernated} = Runtime.observe(counter, [])
+    barrier = barrier(:before_submit)
 
-    assert {:ok, %{"count" => 6}} =
-             Runtime.call(counter, counter_signal(), [])
+    stub(Jido.AgentServer, :submit, fn worker, signal, opts ->
+      if opts[:turn_id] == first, do: barrier.()
+      Mimic.call_original(Jido.AgentServer, :submit, [worker, signal, opts])
+    end)
 
-    assert :ok = Runtime.hibernate(counter, [])
-    assert %{lifecycle: :hibernated, running: false} = Runtime.observe(counter, [])
+    assert {:ok, _} = Jidoka.resume_inbox(id)
+    assert_receive {:before_submit, lost_owner}, 5_000
+    assert {:ok, %{state: :running, attempt_count: 1}} = Jidoka.get_inbox_item(first)
+    assert {:ok, %{state: :queued}} = Jidoka.get_inbox_item(next)
+    stop_at_barrier(lost_owner)
 
-    assert {:ok, %{"count" => 8}} =
-             Runtime.call(counter, counter_signal(), [])
+    assert %{attempt_count: 2, result: %{"reply" => %{"data" => %{"count" => 3}}}} =
+             eventually_completed(first)
+
+    assert %{result: %{"reply" => %{"data" => %{"count" => 5}}}} = eventually_completed(next)
   end
 
-  test "dispatch does not restart an Agent that is not live" do
-    counter = agent("dispatch-only", kind: :counter, activation: :lazy)
-    provision!(counter)
+  test "recovers a retained Turn after its delivery owner exits" do
+    id = "runtime-retained-turn"
+    assert {:ok, _} = save_agent(id)
+    assert {:ok, %{status: :paused}} = Jidoka.pause_inbox(id)
+    assert {:ok, %{id: first}} = Jidoka.put_inbox_signal(id, signal("first", 3))
+    assert {:ok, %{id: next}} = Jidoka.put_inbox_signal(id, signal("next", 2))
 
-    assert :ok = Runtime.reconcile([counter])
+    barrier = barrier(:result_retained)
 
-    assert {:error, {:runtime_unavailable, :agent_not_running}} =
-             Runtime.dispatch(counter, counter_signal(), [])
+    stub(Jido, :turn_result, fn instance, address, turn_id ->
+      result = Mimic.call_original(Jido, :turn_result, [instance, address, turn_id])
+      if turn_id == first and match?({:ok, %{status: :committed}}, result), do: barrier.()
+      result
+    end)
 
-    assert [] = Jido.list_agents(Jidoka.Jido)
+    assert {:ok, _} = Jidoka.resume_inbox(id)
+    assert_receive {:result_retained, lost_owner}, 5_000
+    assert {:ok, %{state: :running, attempt_count: 1}} = Jidoka.get_inbox_item(first)
+    assert {:ok, %{state: :queued}} = Jidoka.get_inbox_item(next)
+    stop_at_barrier(lost_owner)
+
+    assert %{attempt_count: 1, result: %{"reply" => %{"data" => %{"count" => 3}}}} =
+             eventually_completed(first)
+
+    assert %{result: %{"reply" => %{"data" => %{"count" => 5}}}} = eventually_completed(next)
   end
 
-  test "reconciliation persists and stops live Agents that are no longer enabled" do
-    counter = agent("counter", kind: :counter, activation: :eager)
-    provision!(counter)
+  test "continues caller-owned Sessions in Inbox order and keeps them across restart" do
+    id = "runtime-sessions"
+    assert {:ok, _} = save_ai_agent(id)
 
-    assert :ok = Runtime.reconcile([counter])
-    assert [{"counter", _pid}] = Jido.list_agents(Jidoka.Jido)
+    expect(ReqLLM, :generate_text, 3, &model_response/3)
 
-    assert :ok = Runtime.reconcile([])
-    assert [] = Jido.list_agents(Jidoka.Jido)
-    assert %{lifecycle: :hibernated, running: false} = Runtime.observe(counter, [])
+    assert {:ok, %{id: session}} = Jidoka.create_session(id, %{title: "Ticket"})
+    assert {:ok, %{id: other}} = Jidoka.create_session(id)
+    assert {:ok, _} = Jidoka.pause_inbox(id)
+    assert {:ok, %{id: first}} = Jidoka.send_message(session, "First", idempotency_key: "first")
+
+    assert {:ok, %{id: second}} =
+             Jidoka.send_message(session, "Second", idempotency_key: "second")
+
+    assert {:ok, %{id: separate}} = Jidoka.send_message(other, "Other", idempotency_key: "other")
+    assert {:error, :session_busy} = Jidoka.close_session(session)
+    assert {:ok, _} = Jidoka.resume_inbox(id)
+
+    assert %{result: %{"status" => "committed"}} = eventually_completed(first)
+    assert %{result: %{"status" => "committed"}} = eventually_completed(second)
+    assert %{result: %{"status" => "committed"}} = eventually_completed(separate)
+
+    assert :ok = stop_supervised(@runtime)
+    start_supervised!(@runtime)
+    assert {:ok, %{messages: messages}} = Jidoka.get_session(session)
+    assert message_texts(messages) == ["First", "User messages: 1", "Second", "User messages: 2"]
+    assert {:ok, %{messages: separate_messages}} = Jidoka.get_session(other)
+    assert message_texts(separate_messages) == ["Other", "User messages: 1"]
+
+    assert {:ok, [%{revision: other_revision}, %{revision: session_revision}]} =
+             Jidoka.list_session_summaries(id)
+
+    assert session_revision > other_revision
+
+    assert {:ok, %{status: :closed}} = Jidoka.close_session(session)
+
+    assert {:ok, %{id: ^first, duplicate?: true}} =
+             Jidoka.send_message(session, "First", idempotency_key: "first")
+
+    assert {:error, :session_closed} =
+             Jidoka.send_message(session, "Third", idempotency_key: "third")
   end
 
-  test "a conflicting live definition fails before reconciliation changes the pool" do
-    stale = agent("zulu", activation: :eager, description: "Stale")
-    current = agent("zulu", activation: :eager)
-    missing = agent("alpha", activation: :eager)
-    provision!(stale)
-    provision!(missing)
+  test "rolls back Session publication with the receipt and resumes acknowledgement" do
+    id = "runtime-session-recovery"
+    assert {:ok, _} = save_ai_agent(id)
+    expect(ReqLLM, :generate_text, 1, &model_response/3)
+    assert {:ok, %{id: session}} = Jidoka.create_session(id)
+    assert {:ok, _} = Jidoka.pause_inbox(id)
+    assert {:ok, %{id: item}} = Jidoka.send_message(session, "First", idempotency_key: "first")
 
-    assert :ok = Runtime.reconcile([stale])
+    test_pid = self()
+    abort_once = :atomics.new(1, [])
 
-    assert {:error, {:agent_definition_conflict, "zulu"}} =
-             Runtime.reconcile([missing, current])
-
-    assert Enum.map(Jido.list_agents(Jidoka.Jido), &elem(&1, 0)) == ["zulu"]
-  end
-
-  test "definition preparation preserves or resets an inactive checkpoint" do
-    source = agent("counter", kind: :counter, activation: :lazy)
-    preserved = agent("counter", kind: :counter, activation: :lazy, description: "Preserved")
-    provision!(source)
-
-    assert {:ok, %{"count" => 2}} =
-             Runtime.call(source, counter_signal(), [])
-
-    assert :ok = Runtime.hibernate(source, [])
-    assert :ok = Runtime.prepare_definition(source, preserved, :preserve, [])
-    assert :ok = Runtime.thaw(preserved, [])
-    assert %{state: %{"count" => 2}} = Runtime.observe(preserved, [])
-
-    assert :ok = Runtime.hibernate(preserved, [])
-
-    reset =
-      agent("counter",
-        kind: :counter,
-        activation: :lazy,
-        description: "Reset",
-        initial_state: %{"count" => 10}
-      )
-
-    assert :ok = Runtime.prepare_definition(preserved, reset, :reset, [])
-    assert :ok = Runtime.thaw(reset, [])
-    assert %{state: %{"count" => 10}} = Runtime.observe(reset, [])
-  end
-
-  test "invalid Agents and unavailable pools fail before mutation" do
-    valid = agent("valid")
-    malformed = %{valid | id: "changed"}
-    disabled = disabled_agent("disabled")
-
-    assert {:error, {:invalid_derived_agent, :expected_derived_agent}} =
-             Runtime.reconcile([valid, %{"id" => "raw"}], [])
-
-    assert {:error, {:invalid_derived_agent, _reason}} = Runtime.reconcile([malformed], [])
-
-    assert {:error, {:invalid_derived_agent, {:agent_not_enabled, "disabled"}}} =
-             Runtime.reconcile([disabled], [])
-
-    assert {:error, {:runtime_unavailable, :pool_not_running}} =
-             Runtime.status(jido: :missing_jidoka_pool)
-
-    assert {:error, {:runtime_unavailable, {:invalid_runtime_options, [:scope_id]}}} =
-             Runtime.status(scope_id: "unsupported")
-  end
-
-  test "reconciliation reports an Agent listing failure" do
-    start_fake_pool(ListingFailureJido, nil)
-
-    assert {:error, {:runtime_unavailable, :registry_unavailable}} =
-             Runtime.reconcile([], jido: ListingFailureJido)
-  end
-
-  test "a dispatch timeout reports an indeterminate result without exiting the caller" do
-    counter = agent("slow-dispatch", kind: :counter)
-    {:ok, live} = Jido.Agent.instantiate(counter.jido_definition, id: counter.id)
-    start_fake_pool(SlowJido, live)
-
-    assert {:error, {:indeterminate, :call_timeout}} =
-             Runtime.dispatch(counter, counter_signal(), jido: SlowJido, timeout: 20)
-
-    assert Process.alive?(self())
-  end
-
-  defp agent(id, opts \\ []) do
-    kind = Keyword.get(opts, :kind, :greeter)
-    activation = Keyword.get(opts, :activation, :lazy)
-    description = Keyword.get(opts, :description)
-    initial_state = Keyword.get(opts, :initial_state, %{})
-
-    document =
-      case kind do
-        :greeter ->
-          AgentDocuments.greeter(id, String.capitalize(id), initial_state)
-
-        :counter ->
-          AgentDocuments.counter(id, String.capitalize(id), initial_state)
-      end
-
-    document =
-      if description do
-        document
-        |> Map.put("description", description)
-        |> put_in(["definition", "definition", "description"], description)
+    stub(Ash, :update, fn record, attrs, opts ->
+      if is_struct(record, Jidoka.Runtime.Ingress.Item) and record.id == item and
+           attrs[:ack_pending] == true and :atomics.compare_exchange(abort_once, 1, 0, 1) == :ok do
+        send(test_pid, :publication_rejected)
+        {:error, :test_write_failed}
       else
-        document
+        Mimic.call_original(Ash, :update, [record, attrs, opts])
       end
+    end)
 
-    {:ok, lowered} = Lowerer.lower(document, activation: activation)
-    stored = StoredAgent.from_document(lowered.document, activation, DateTime.utc_now())
-    {:ok, derived} = Lowerer.lower(%{stored | enabled: true})
-    {:ok, runtime_input} = DerivedAgent.runtime_input(derived)
-    runtime_input
+    before_ack = barrier(:before_ack)
+    after_ack = barrier(:after_ack)
+
+    stub(Jido, :acknowledge_turn_result, fn instance, address, turn_id ->
+      if turn_id == item, do: before_ack.()
+      result = Mimic.call_original(Jido, :acknowledge_turn_result, [instance, address, turn_id])
+      if turn_id == item and result == :ok, do: after_ack.()
+      result
+    end)
+
+    assert {:ok, _} = Jidoka.resume_inbox(id)
+    assert_receive :publication_rejected, 5_000
+    assert {:ok, %{messages: [], revision: 0}} = Jidoka.get_session(session)
+    assert {:ok, %{result: nil}} = Jidoka.get_inbox_item(item)
+
+    assert_receive {:before_ack, first_owner}, 8_000
+    assert {:ok, %{state: :completed, attempt_count: 1}} = Jidoka.get_inbox_item(item)
+    assert {:ok, %{messages: messages, revision: revision}} = Jidoka.get_session(session)
+    assert message_texts(messages) == ["First", "User messages: 1"]
+    stop_at_barrier(first_owner)
+
+    assert_receive {:after_ack, second_owner}, 5_000
+    stop_at_barrier(second_owner)
+
+    assert {:ok, %{id: next}} = Jidoka.put_inbox_signal(id, signal("after-ack", 1))
+    assert {:ok, %{state: :failed}} = eventually(next, :failed)
+    assert {:ok, %{messages: ^messages, revision: ^revision}} = Jidoka.get_session(session)
   end
 
-  defp disabled_agent(id) do
-    {:ok, derived} = Lowerer.lower(AgentDocuments.greeter(id, String.capitalize(id)))
-    {:ok, runtime_input} = DerivedAgent.runtime_input(derived)
-    runtime_input
+  defp save_agent(id) do
+    route = %{
+      "path" => "test.work",
+      "handler" => %{
+        "kind" => "action",
+        "target" => %{"id" => "fixture/runtime-counter", "vsn" => 1}
+      },
+      "as" => nil,
+      "defaults" => %{"$type" => "map", "entries" => []},
+      "reply" => %{"type" => "test.work.result", "from" => %{"source" => "output", "path" => []}},
+      "state" => %{"source" => "output", "path" => []}
+    }
+
+    id
+    |> JidokaTest.DefinitionFixtures.document("Runtime Test")
+    |> put_in(["definition", "definition", "schema"], %{
+      "id" => "fixture/runtime-counter-state",
+      "vsn" => 1
+    })
+    |> put_in(["definition", "definition", "routes"], [route])
+    |> Jidoka.create_agent()
   end
 
-  defp provision!(agent), do: assert(:ok = Runtime.provision(agent, []))
+  defp register_counter_schema do
+    catalog = Jidoka.Agents.Catalog.open()
+    schema = Jido.Joi.object(%{count: Jido.Joi.integer() |> Jido.Joi.default(0)})
+    entries = Jido.Catalog.list(catalog.registry)
 
-  defp counter_signal do
-    Signal.new!("counter.increment", %{"amount" => 2}, source: "/test")
+    fixture =
+      Jido.Catalog.Manifest.new!(__MODULE__, :jidoka, [
+        %{id: "fixture/runtime-counter-state", vsn: 1, target: schema}
+      ])
+
+    registry = Jido.Catalog.new!([fixture | entries])
+    stub(Jidoka.Agents.Catalog, :open, fn -> %{catalog | registry: registry} end)
   end
 
-  defp start_fake_pool(jido, state) do
-    for {name, initial} <- [
-          {jido, state},
-          {Jido.Instance.Names.registry(jido), nil},
-          {Jido.Instance.Names.agent_supervisor(jido), nil}
-        ] do
-      start_supervised!(%{
-        id: name,
-        start: {Elixir.Agent, :start_link, [fn -> initial end, [name: name]]}
-      })
+  defp save_ai_agent(id) do
+    {:ok, preview} =
+      Jidoka.preview_agent_definition(
+        {:new,
+         %{
+           "id" => id,
+           "model" => "openai:gpt-5-mini",
+           "plugins" => [
+             %{
+               "ref" => %{"id" => "jido.ai/agent", "vsn" => 1},
+               "config" => %{
+                 "reasoning" => %{"id" => "jido.ai/reasoning/react", "vsn" => 1},
+                 "config" => %{},
+                 "tools" => []
+               }
+             }
+           ]
+         }}
+      )
+
+    Jidoka.create_agent(preview.document)
+  end
+
+  defp signal(id, value) do
+    Jido.Signal.new!("test.work", %{"value" => value}, id: id, source: "/fixture")
+  end
+
+  defp eventually_completed(id) do
+    {:ok, receipt} = eventually(id, :completed)
+    receipt
+  end
+
+  defp eventually(id, state) do
+    until = System.monotonic_time(:millisecond) + 8_000
+    await_receipt(id, state, until)
+  end
+
+  defp await_receipt(id, state, until) do
+    case Jidoka.get_inbox_item(id) do
+      {:ok, %{state: ^state}} = result ->
+        result
+
+      result ->
+        if System.monotonic_time(:millisecond) >= until do
+          flunk("Expected Inbox state #{state}, got #{inspect(result)}")
+        end
+
+        receive do
+        after
+          20 -> await_receipt(id, state, until)
+        end
     end
+  end
+
+  defp message_texts(messages) do
+    Enum.map(messages, &Jidoka.Runtime.Sessions.visible_text(&1.payload))
+  end
+
+  defp barrier(event) do
+    latch = :atomics.new(1, [])
+    test_pid = self()
+
+    fn ->
+      if :atomics.compare_exchange(latch, 1, 0, 1) == :ok do
+        send(test_pid, {event, self()})
+
+        receive do
+          :release_barrier -> :ok
+        end
+      end
+    end
+  end
+
+  defp stop_at_barrier(pid) do
+    ref = Process.monitor(pid)
+    Process.exit(pid, :kill)
+    assert_receive {:DOWN, ^ref, :process, ^pid, :killed}
+  end
+
+  defp until_ready(operation, attempts \\ 100)
+
+  defp until_ready(operation, attempts) when attempts > 0 do
+    case operation.() do
+      {:error, :agent_busy} ->
+        receive do
+        after
+          20 -> until_ready(operation, attempts - 1)
+        end
+
+      result ->
+        result
+    end
+  end
+
+  defp until_ready(_operation, 0), do: {:error, :agent_busy}
+
+  defp model_response(model, context, _options) do
+    count = Enum.count(context.messages, &(&1.role == :user))
+
+    {:ok,
+     %ReqLLM.Response{
+       id: Jido.Id.uuid7(),
+       model: model,
+       context: context,
+       finish_reason: :stop,
+       message: ReqLLM.Context.assistant("User messages: #{count}")
+     }}
   end
 end

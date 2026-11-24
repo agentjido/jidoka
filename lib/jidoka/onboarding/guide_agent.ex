@@ -65,7 +65,7 @@ defmodule Jidoka.Onboarding.GuideAgent do
     description: "Guides the owner through first-run setup.",
     id: "jidoka/onboarding/guide",
     vsn: 2,
-    plugins: [{Jido.Agent.Plugin.FSM, %{definition_vsn: 2}}]
+    plugins: [{Jido.Plugin.FSM, %{definition_vsn: 2}}]
 
   state do
     schema Jido.Joi.object(%{

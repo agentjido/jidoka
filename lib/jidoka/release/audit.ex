@@ -14,8 +14,8 @@ defmodule Jidoka.Release.Audit do
   def run do
     repo = Jidoka.Storage.repo()
 
-    with {:ok, snapshot} <- Agents.audit_snapshot(),
-         :ok <- event_continuity(snapshot.events),
+    with {:ok, definitions} <- Agents.list(),
+         {:ok, revision_count} <- revision_count(repo),
          {:ok, versions} <- migration_versions(repo),
          {:ok, catalog} <-
            Schema.catalog(repo, &Ecto.Adapters.SQL.query/3, Jidoka.Storage.target()),
@@ -26,15 +26,11 @@ defmodule Jidoka.Release.Audit do
          artifact_version: to_string(Application.spec(:jidoka, :vsn)),
          compiled_target: Jidoka.Storage.target(),
          migration_versions: versions,
-         agent_count: length(snapshot.agents),
-         enabled_agent_count: Enum.count(snapshot.agents, & &1.enabled),
-         event_count: length(snapshot.events),
+         agent_count: length(definitions),
+         revision_count: revision_count,
          checkpoint_count: length(checkpoints),
-         event_continuity: true,
-         schema_fingerprint: digest(schema_value(versions, snapshot.schema, catalog)),
-         agent_digest: digest(Enum.map(snapshot.agents, & &1.canonical)),
-         event_digest: digest(snapshot.events),
-         replay_digest: digest(snapshot.replayed),
+         schema_fingerprint: digest(%{migration_versions: versions, live_catalog: catalog}),
+         agent_digest: digest(Enum.map(definitions, & &1.document)),
          checkpoint_digest: digest(Enum.map(checkpoints, &checkpoint_value/1)),
          audited_at: DateTime.utc_now() |> DateTime.to_iso8601()
        }}
@@ -43,17 +39,15 @@ defmodule Jidoka.Release.Audit do
     _exception -> {:error, :audit_failed}
   end
 
-  defp event_continuity(events) do
-    gaps =
-      events
-      |> Enum.group_by(& &1.subject_id)
-      |> Enum.flat_map(fn {id, subject_events} ->
-        actual = Enum.map(subject_events, & &1.subject_version)
-        expected = Enum.to_list(1..length(actual))
-        if actual == expected, do: [], else: [{id, actual}]
-      end)
-
-    if gaps == [], do: :ok, else: {:error, {:event_gaps, Enum.map(gaps, &elem(&1, 0))}}
+  defp revision_count(repo) do
+    case Ecto.Adapters.SQL.query(
+           repo,
+           "SELECT count(*) FROM jidoka_agent_revision",
+           []
+         ) do
+      {:ok, %{rows: [[count]]}} -> {:ok, count}
+      {:error, _} -> {:error, :audit_failed}
+    end
   end
 
   defp migration_versions(repo) do
@@ -69,16 +63,6 @@ defmodule Jidoka.Release.Audit do
 
   defp checkpoint_value(record) do
     %{key: record.key, value: record.value, write_token: record.write_token}
-  end
-
-  defp schema_value(versions, resource_schema, catalog) do
-    %{
-      migration_versions: versions,
-      agents: resource_schema.agents,
-      events: resource_schema.events,
-      checkpoints: [:key, :value, :write_token],
-      live_catalog: catalog
-    }
   end
 
   defp digest(value) do

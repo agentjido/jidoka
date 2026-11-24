@@ -1,5 +1,9 @@
 # Checkpoint migration for the 2026-11-14 rebuild
 
+This is a historical procedure. The checkpoint repair script is in
+`bkp/disconnected/scripts/`. Use the source revision that contains the old
+Agent schema to run it.
+
 This procedure applies only to the two checkpoints in the onboarding test home
 created with core revision `05723b96c6ead47dec04fe69b1c34ad62f999c54`:
 

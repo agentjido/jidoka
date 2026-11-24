@@ -1,56 +1,38 @@
 This is a web application written using the Phoenix web framework.
 
+## Local development
+
+- Use Phoenix in a browser for normal development. Run `mix setup` for a
+  new checkout. Then run `mix phx.server` and open `http://localhost:4000`.
+- Use local PostgreSQL and the Phoenix asset watchers. `mix setup` creates
+  and migrates `jidoka_dev`. Use the standard Mix tasks and aliases. Run
+  `mix precommit` before you finish a change and correct any failures.
+- Use advanced workflows only when the user explicitly requests them. This
+  includes testing with the Server target, starting containers, using the
+  packaged Desktop app, building releases, using custom launch scripts, and
+  changing the default port or data path.
+
 ## Architecture
 
-- Agent is the Jidoka product term and the Jido runtime term. A stored Agent
-  definition becomes a `%Jido.Agent{}` value only at the Derived and Runtime
-  boundary.
-- Keep the public `Jidoka` API transport-neutral. Add a port only for a real
-  external boundary or when more than one implementation exists.
-- `Jidoka.Agents` owns Agent document validation, desired runtime intent,
-  persistence, replay, derivation, durable schedules, and the joined public
-  Agent view.
-- `Jidoka.Agents.Store` is the Agent definition and event Ash boundary.
-  `Jidoka.Agents.Schedules` is the durable schedule Ash boundary. Store can
-  include Schedule only when one cross-resource transaction is required, such
-  as Agent archive. Do not let Ash Resources or Ash errors leave these
-  boundaries.
-- Keep Stored, Derived, and Runtime data separate. Stored data is durable
-  authority. Derived data is rebuildable. Runtime data is a current Jido
-  observation and must not be stored in an Agent projection.
-- `docs/solutions/` contains documented learnings, organized by category with
-  searchable YAML fields such as `module`, `tags`, and `problem_type`. It is
-  relevant when implementing, debugging, or making decisions in documented
-  areas.
-- `CONCEPTS.md` defines the shared domain vocabulary for entities, named
-  processes, and status concepts.
-- `Jidoka.Runtime` is the only application module that can control Jido Agent
-  lifecycle, use `Jido.AgentServer`, or prepare Jido checkpoints. It accepts
-  only trusted `Jidoka.Agents.DerivedAgent` values.
-- Jido is the required runtime engine for Jidoka. Do not hide it behind a
-  speculative runtime port or add a second runtime abstraction.
-- Start exactly one application Jido instance, `Jidoka.Jido`. Its built-in
-  DynamicSupervisor and unique Registry own Agent start, stop, readiness, and
-  identity.
-- Do not start a Controller, Bus, or AgentServer as a separate application
-  child. Do not add another runtime structure around the Agent pool.
-- Use the compile-selected Ash store for Agent definitions and events. Server
-  uses PostgreSQL. Desktop uses SQLite. A running artifact cannot change its
-  store.
-- Use `AshJido.Persistence.Adapter` against the same selected Repo for Jido
-  checkpoint bytes. Do not add a second format for data that Jido owns.
-- The current schema is a clean break. Do not add aliases, old table support,
-  rename migrations, or old Agent-table write fixtures.
-- Keep external Agent identities as strings. Never create an atom from external
-  input.
-- Agent Actions are normal Jido Actions. They are application behavior behind
-  the public API, not ports or adapters by default.
-- Keep Phoenix, database, network, and provider translation at the application
-  edge. Web controllers, LiveViews, jobs, and other entry points must not use
-  Store, Ash, the Jido Agent pool, or AgentServer directly.
-- Tests must prove the public Jidoka API, both storage targets, the three Agent
-  views, and the process ownership, identity, readiness, and failure behavior
-  of the Agent pool.
+- Keep the public `Jidoka` API transport-neutral.
+- `Jidoka.Agents` owns Agent definition validation, version history, storage,
+  and the trusted capability catalog. Use the public Jido v3 definition,
+  extension, and codec APIs.
+- `Jidoka.Agents.Store` owns the definition revision Ash boundary. Do not
+  return Ash resources or Ash errors through the public API.
+- Agent authoring does not start the Agent pool, process Signals, schedule
+  work, or expose Jidoka Ops.
+- Use the compile-selected Ash database. Server uses PostgreSQL. Desktop
+  uses SQLite. The Agent schema starts with an empty database. Do not add
+  compatibility aliases, import code, or old Agent tables.
+- Keep external Agent IDs and catalog references as strings. Never create an
+  atom from external input.
+- Web controllers, LiveViews, jobs, and other product entry points call the
+  public `Jidoka` API.
+- Test discovery, validation, persistence, conflict handling, and restore
+  through the public API. Keep test coverage for both storage targets.
+- Search `docs/solutions/` for related architecture and storage findings.
+  `CONCEPTS.md` defines shared product terms.
 - Follow `docs/architecture/module-boundaries.md` when you add a namespace,
   export, or cross-context call.
 - Follow `docs/architecture/onboarding.md` when you change first-run routing,
@@ -58,7 +40,6 @@ This is a web application written using the Phoenix web framework.
 
 ## Project guidelines
 
-- Use `mix precommit` alias when you are done with all changes and fix any pending issues
 - Use the already included and available `:req` (`Req`) library for HTTP requests, **avoid** `:httpoison`, `:tesla`, and `:httpc`. Req is included by default and is the preferred HTTP client for Phoenix apps
 
 ### Phoenix v1.8 guidelines

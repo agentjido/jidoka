@@ -28,14 +28,6 @@ defmodule JidokaWeb.Router do
     plug JidokaWeb.Plugs.OnboardingGate, surface: :protected
   end
 
-  pipeline :api do
-    plug :accepts, ["json"]
-  end
-
-  pipeline :mcp_api do
-    plug JidokaOps.MCP.Plug.BearerAuth
-  end
-
   scope "/", JidokaWeb do
     pipe_through :browser
 
@@ -72,33 +64,12 @@ defmodule JidokaWeb.Router do
     ash_authentication_live_session :authenticated,
       on_mount: {JidokaWeb.LiveUserAuth, :live_user_required} do
       live "/agents", AgentWorkbenchLive, :index
-      live "/agents/new", AgentWorkbenchLive, :new
       live "/agents/:agent", AgentWorkbenchLive, :show
-      live "/agents/:agent/:panel", AgentWorkbenchLive, :show
       live "/actions", ActionWorkbenchLive, :index
       live "/actions/:action", ActionWorkbenchLive, :show
       live "/system", SystemWorkbenchLive, :index
       live "/settings", SettingsLive, :index
-      live "/admin", Admin.DashboardLive, :index
     end
-  end
-
-  scope "/api", JidokaWeb do
-    pipe_through :api
-
-    post "/agents/:agent_id/ingress/signals", IngressController, :create
-  end
-
-  scope "/api" do
-    pipe_through [:api, :mcp_api]
-
-    forward "/mcp", Arbor.MCP.HttpPlug,
-      runtime: JidokaOps.MCP.Runtime,
-      handler_opts: {JidokaOps.MCP.Handler, :request_options, []},
-      principal_id: {JidokaOps.MCP.Handler, :principal_id, []},
-      protocol_mode: :prefer_modern,
-      server_info: %{name: "jidoka", version: "0.1.0"},
-      allowed_hosts: :any
   end
 
   # Enable LiveDashboard and Swoosh mailbox preview in development

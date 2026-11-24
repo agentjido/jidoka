@@ -16,131 +16,6 @@ defmodule Jidoka.Repo.Postgres.Migrations.InitialSchema do
       add :write_token, :binary, null: false
     end
 
-    create table(:jidoka_agent_events, primary_key: false) do
-      add :id, :bigserial, null: false, primary_key: true
-      add :subject_type, :varchar, null: false, size: 255
-      add :subject_id, :varchar, null: false, size: 255
-      add :subject_version, :integer, null: false
-      add :event_type, :varchar, null: false, size: 255
-      add :event_version, :integer, null: false, default: 1
-      add :data, :map, null: false
-      add :metadata, :map, null: false, default: %{}
-      add :inserted_at, :utc_datetime_usec, null: false
-    end
-
-    create unique_index(:jidoka_agent_events, [:subject_type, :subject_id, :subject_version],
-             name: "jidoka_agent_events_subject_version_index"
-           )
-
-    create index(:jidoka_agent_events, [:event_type],
-             name: "jidoka_agent_events_event_type_index"
-           )
-
-    create table(:jidoka_agent_schedules, primary_key: false) do
-      add :id, :varchar, null: false, size: 255, primary_key: true
-      add :agent_id, :varchar, null: false, size: 255
-      add :kind, :varchar, null: false, size: 255
-      add :job_key, :varchar, null: false, size: 255
-      add :job_data, :binary, null: false
-      add :scope_data, :binary, null: false
-      add :cron_expression, :text
-      add :timezone, :varchar, null: false, default: "Etc/UTC", size: 255
-      add :generation, :integer
-      add :signal, :map, null: false
-      add :misfire_policy, :varchar, null: false, default: "fire_once", size: 255
-      add :next_occurrence_at, :utc_datetime_usec
-      add :lease_id, :varchar, size: 255
-      add :lease_owner, :varchar, size: 255
-      add :lease_expires_at, :utc_datetime_usec
-      add :attempt_count, :integer, null: false, default: 0
-      add :last_occurrence_id, :varchar, size: 255
-      add :last_scheduled_at, :utc_datetime_usec
-      add :last_delivered_at, :utc_datetime_usec
-      add :inserted_at, :utc_datetime_usec, null: false
-      add :updated_at, :utc_datetime_usec, null: false
-    end
-
-    create unique_index(:jidoka_agent_schedules, [:agent_id, :job_key],
-             name: "jidoka_agent_schedules_agent_job_index"
-           )
-
-    create constraint(:jidoka_agent_schedules, :jidoka_agent_schedules_kind,
-             check: """
-               kind IN ('cron', 'once')
-             """
-           )
-
-    create constraint(:jidoka_agent_schedules, :jidoka_agent_schedules_misfire_policy,
-             check: """
-               misfire_policy IN ('fire_once', 'skip')
-             """
-           )
-
-    create constraint(:jidoka_agent_schedules, :jidoka_agent_schedules_attempt_count_nonnegative,
-             check: """
-               attempt_count >= 0
-             """
-           )
-
-    create index(:jidoka_agent_schedules, [:next_occurrence_at, :lease_expires_at],
-             name: "jidoka_agent_schedules_due_index"
-           )
-
-    create index(:jidoka_agent_schedules, [:lease_id],
-             name: "jidoka_agent_schedules_lease_index",
-             unique: true,
-             where: "lease_id IS NOT NULL"
-           )
-
-    create table(:jidoka_agents, primary_key: false) do
-      add :id, :varchar, null: false, size: 255, primary_key: true
-      add :name, :varchar, null: false, size: 255
-      add :description, :text, null: false, default: ""
-      add :definition, :map, null: false
-      add :initial_state, :map, null: false, default: %{}
-      add :enabled, :boolean, null: false, default: false
-      add :activation, :varchar, null: false, default: "lazy", size: 255
-      add :stream_version, :integer, null: false, default: 1
-      add :definition_version, :integer, null: false, default: 1
-      add :definition_status, :varchar, null: false, default: "ready", size: 255
-      add :inserted_at, :utc_datetime_usec, null: false
-      add :updated_at, :utc_datetime_usec, null: false
-    end
-
-    create constraint(:jidoka_agents, :jidoka_agents_activation,
-             check: """
-               activation IN ('eager', 'lazy')
-             """
-           )
-
-    create constraint(:jidoka_agents, :jidoka_agents_stream_version_positive,
-             check: """
-               stream_version > 0
-             """
-           )
-
-    create constraint(:jidoka_agents, :jidoka_agents_definition_version_positive,
-             check: """
-               definition_version > 0
-             """
-           )
-
-    create constraint(:jidoka_agents, :jidoka_agents_definition_status,
-             check: """
-               definition_status IN ('ready', 'reset_pending')
-             """
-           )
-
-    create constraint(:jidoka_agents, :jidoka_agents_pending_disabled,
-             check: """
-               definition_status <> 'reset_pending' OR enabled = false
-             """
-           )
-
-    create index(:jidoka_agents, [:enabled, :activation],
-             name: "jidoka_agents_enabled_activation_index"
-           )
-
     create table(:jidoka_auth_tokens, primary_key: false) do
       add :updated_at, :utc_datetime_usec,
         null: false,
@@ -281,14 +156,7 @@ defmodule Jidoka.Repo.Postgres.Migrations.InitialSchema do
            )
 
     create table(:jidoka_ingress_inboxes, primary_key: false) do
-      add :agent_id,
-          references(:jidoka_agents,
-            column: :id,
-            name: "jidoka_ingress_inboxes_agent_id_fkey",
-            type: :varchar,
-            prefix: "public",
-            on_delete: :delete_all
-          ), null: false, primary_key: true
+      add :agent_id, :varchar, primary_key: true, null: false
     end
 
     alter table(:jidoka_ingress_credentials) do
@@ -628,9 +496,6 @@ defmodule Jidoka.Repo.Postgres.Migrations.InitialSchema do
     drop table(:jidoka_settings)
     drop table(:jidoka_provider_credentials)
     drop table(:jidoka_auth_tokens)
-    drop table(:jidoka_agent_schedules)
-    drop table(:jidoka_agent_events)
-    drop table(:jidoka_agents)
     drop table(:jido_persistence_records)
   end
 end

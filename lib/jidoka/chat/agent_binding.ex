@@ -143,7 +143,7 @@ defmodule Jidoka.Chat.AgentBinding do
       allow_nil? false
     end
 
-    belongs_to :session, Jidoka.Sessions.Session do
+    belongs_to :session, Jidoka.Runtime.Sessions.Session do
       source_attribute :session_id
       destination_attribute :id
       define_attribute? false

@@ -1,7 +1,7 @@
 defmodule Jidoka.Application do
   use Boundary,
     top_level?: true,
-    deps: [Jidoka, JidokaOps, JidokaWeb]
+    deps: [Jidoka, JidokaWeb]
 
   # See https://elixir.hexdocs.pm/Application.html
   # for more information on OTP Applications
@@ -28,25 +28,19 @@ defmodule Jidoka.Application do
       {AshAuthentication.Supervisor, otp_app: :jidoka},
       {DNSCluster, query: Application.get_env(:jidoka, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Jidoka.PubSub},
-      Jidoka.Capabilities.action_test_supervisor_child_spec(),
-      Jidoka.Capabilities.Catalog,
-      Jidoka.Jido,
-      {Task.Supervisor, name: Jidoka.RuntimeTaskSupervisor},
       Jidoka.Onboarding.GuideSession,
-      {Task.Supervisor, name: Jidoka.Agents.ScheduleTaskSupervisor},
-      {Jidoka.Agents.ScheduleCoordinator, start_run: &Jidoka.Runs.start_timer_delivery/2},
-      {Task.Supervisor, name: Jidoka.Ingress.DeliveryTaskSupervisor},
-      Jidoka.Ingress.DeliveryCoordinator,
-      {Task.Supervisor, name: Jidoka.Sessions.RecoveryTaskSupervisor},
-      Jidoka.Sessions.RecoveryCoordinator,
-      {Task.Supervisor, name: Jidoka.Chat.RecoveryTaskSupervisor},
-      Jidoka.Chat.RecoveryCoordinator,
-      {Task.Supervisor, name: Jidoka.Runs.RecoveryTaskSupervisor},
-      Jidoka.Runs.RecoveryCoordinator,
-      JidokaOps.MCP.Supervisor,
-      {Jidoka.Startup, startup_options()},
+      # Owns the telemetry handler for completed ReqLLM streams.
+      Jidoka.Inference.Usage.StreamTracker,
+      {Jidoka.Startup, []},
+      runtime_supervisor(),
       JidokaWeb.Endpoint
     ]
+    |> Enum.reject(&is_nil/1)
+  end
+
+  defp runtime_supervisor do
+    if Application.get_env(:jidoka, Jidoka.Runtime, [])[:enabled?] != false,
+      do: Jidoka.Runtime.Supervisor
   end
 
   # Tell Phoenix to update the endpoint configuration
@@ -55,11 +49,5 @@ defmodule Jidoka.Application do
   def config_change(changed, _new, removed) do
     JidokaWeb.Endpoint.config_change(changed, removed)
     :ok
-  end
-
-  defp startup_options do
-    [
-      reconcile_runtime: Application.get_env(:jidoka, :reconcile_runtime, true)
-    ]
   end
 end

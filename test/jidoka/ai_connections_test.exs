@@ -6,49 +6,12 @@ defmodule Jidoka.InferenceTest do
 
   @empty_scan %{harnesses: [], local_llms: []}
 
-  test "lists catalog models with configured and available state" do
-    [model] =
-      Inference.models(
-        catalog_models: fn ->
-          [%{id: "claude-haiku", provider: :anthropic, name: "Claude Haiku", capabilities: %{}}]
-        end,
-        connected_models: fn [] -> ["anthropic:claude-haiku"] end,
-        settings: %{"models.default" => "anthropic:claude-haiku"},
-        available_models: fn opts ->
-          assert opts[:require] != []
-          ["anthropic:claude-haiku"]
-        end
-      )
-
-    assert model == %{
-             id: "anthropic:claude-haiku",
-             provider: "anthropic",
-             name: "Claude Haiku",
-             capabilities: %{},
-             connected?: true,
-             configured?: true,
-             available?: true
-           }
-  end
-
-  test "keeps configured models separate from the required chat contract" do
-    assert Inference.connected_models(
-             connected_models: fn [] -> ["openai:text-embedding-3-small"] end
-           ) == ["openai:text-embedding-3-small"]
-
-    assert Inference.available_models(available_models: fn _opts -> [] end) == []
-  end
-
-  test "merges built-in role aliases with saved model selections" do
-    configured =
-      Inference.configured_models(settings: %{"models.default" => "anthropic:claude-haiku-4-5"})
-
-    assert configured["default"] == "anthropic:claude-haiku-4-5"
-    assert is_binary(configured["fast"])
-  end
-
   test "lists the supported local model servers" do
-    assert Enum.map(Inference.local_model_servers(), & &1.id) == [:ollama, :lmstudio, :vllm]
+    assert %Assessment{local_servers: servers, findings: [], models: [], recommendation: nil} =
+             Inference.scan(mode: :local, refresh?: false)
+
+    assert Enum.map(servers, & &1.id) == [:ollama, :lmstudio, :vllm]
+    assert Enum.all?(servers, &match?(%{endpoint: "http://" <> _, ready: false, models: []}, &1))
   end
 
   test "reports a ready harness but does not accept it as a chat model" do
@@ -70,38 +33,42 @@ defmodule Jidoka.InferenceTest do
 
     opts = [available_models: fn _opts -> [] end, provider_sources: %{}]
 
-    refute Inference.usable?(scan, opts)
-
     assert %Assessment{recommendation: nil, findings: [finding]} =
-             Inference.assess(scan, opts)
+             Inference.scan(Keyword.put(opts, :scan, scan))
 
     assert finding == %{kind: :harness, id: :codex, name: "Codex", status: :ready}
     refute inspect(finding) =~ secret
   end
 
-  test "rejects an unknown model on a ready local server" do
+  test "discovers plain text models on a ready local server" do
     scan = %{
       harnesses: [],
       local_llms: [%{id: :ollama, name: "Ollama", ready: true, models: ["qwen3"]}]
     }
 
     assessment =
-      Inference.assess(scan,
+      Inference.scan(
+        scan: scan,
         available_models: fn _opts -> ["ollama:llama3.2"] end,
-        provider_sources: %{}
+        provider_sources: %{},
+        http_post: fn _url, opts ->
+          assert opts[:json] == %{model: "qwen3"}
+          {:ok, %{status: 200, body: %{"capabilities" => ["completion"]}}}
+        end
       )
 
-    assert assessment.recommendation == nil
+    assert %{model: "ollama:qwen3"} = assessment.recommendation
 
-    assert assessment.models == [
-             %{id: "ollama:qwen3", provider: "ollama", source: :local}
-           ]
+    assert [%{id: "ollama:qwen3", capabilities: %{chat: true, tools: %{enabled: false}}}] =
+             assessment.models
+
+    assert [%{id: :ollama, models: ["qwen3"]} | _] = assessment.local_servers
 
     assert [%{kind: :local_model_server, model_count: 1, status: :ready}] =
              assessment.findings
   end
 
-  test "accepts a detected local model only when ReqLLM resolves the required contract" do
+  test "includes installed catalog models without requiring capabilities" do
     scan = %{
       harnesses: [],
       local_llms: [%{id: :ollama, name: "ignored", ready: true, models: ["qwen3"]}]
@@ -112,34 +79,32 @@ defmodule Jidoka.InferenceTest do
                source: :local,
                provider: "ollama",
                model: "ollama:qwen3",
-               label: "Recommended",
-               reason: :provider_preference
+               reason: :catalog_order
              },
              models: [%{id: "ollama:qwen3", provider: "ollama", source: :local}]
            } =
-             Inference.assess(scan,
-               available_models: fn opts ->
-                 assert opts[:require] == [
-                          chat: true,
-                          tools: true,
-                          streaming_text: true,
-                          streaming_tool_calls: true
-                        ]
-
-                 ["ollama:qwen3"]
+             Inference.scan(
+               scan: scan,
+               available_models: fn [] -> ["ollama:qwen3"] end,
+               http_post: fn _url, _opts ->
+                 flunk("catalog entries need no local metadata probe")
                end,
-               provider_sources: %{}
+               provider_sources: %{},
+               settings: %{}
              )
   end
 
-  test "selects the configured fast alias before another compatible model" do
+  test "prefers alias matches and uses candidate order when more than one alias matches" do
     assessment =
-      Inference.assess(@empty_scan,
-        available_models: fn opts ->
-          assert List.first(opts[:prefer]) == :anthropic
-          ["openai:gpt-5-mini", "anthropic:claude-sonnet-4-5"]
+      Inference.scan(
+        scan: @empty_scan,
+        available_models: fn [] ->
+          ["openai:gpt-5-mini", "anthropic:claude-sonnet-4-5", "google:gemini-2.5-pro"]
         end,
-        model_aliases: %{fast: "anthropic:claude-sonnet-4-5"},
+        settings: %{
+          "models.research" => "google:gemini-2.5-pro",
+          "models.quick-chat" => "anthropic:claude-sonnet-4-5"
+        },
         provider_sources: %{anthropic: :environment, openai: :stored}
       )
 
@@ -147,36 +112,34 @@ defmodule Jidoka.InferenceTest do
              source: :environment,
              provider: "anthropic",
              model: "anthropic:claude-sonnet-4-5",
-             label: "Recommended",
-             reason: :fast_alias
+             reason: :configured_alias
            }
 
-    assert assessment.models == [
+    assert [
              %{id: "openai:gpt-5-mini", provider: "openai", source: :stored},
-             %{
-               id: "anthropic:claude-sonnet-4-5",
-               provider: "anthropic",
-               source: :environment
-             }
-           ]
+             %{id: "anthropic:claude-sonnet-4-5", provider: "anthropic", source: :environment},
+             %{id: "google:gemini-2.5-pro", provider: "google", source: :environment}
+           ] = assessment.models
   end
 
-  test "uses the provider-ordered fallback when the fast alias is unavailable" do
+  test "uses catalog order when the alias is unavailable" do
     assessment =
-      Inference.assess(@empty_scan,
+      Inference.scan(
+        scan: @empty_scan,
         available_models: fn _opts -> ["openai:gpt-5-mini", "groq:llama-3.3-70b-versatile"] end,
-        model_aliases: %{fast: "anthropic:claude-sonnet-4-5"},
+        settings: %{"models.research" => "anthropic:claude-sonnet-4-5"},
         provider_sources: %{openai: :stored, groq: :environment}
       )
 
     assert assessment.recommendation.model == "openai:gpt-5-mini"
     assert assessment.recommendation.source == :stored
-    assert assessment.recommendation.reason == :provider_preference
+    assert assessment.recommendation.reason == :catalog_order
   end
 
-  test "returns no recommendation when no compatible provider is configured" do
+  test "returns no recommendation when no provider is configured" do
     assessment =
-      Inference.assess(@empty_scan,
+      Inference.scan(
+        scan: @empty_scan,
         available_models: fn _opts -> [] end,
         provider_sources: %{}
       )
@@ -190,8 +153,8 @@ defmodule Jidoka.InferenceTest do
     unsafe_model = "model name with spaces"
 
     assessment =
-      Inference.assess(
-        %{
+      Inference.scan(
+        scan: %{
           harnesses: [],
           local_llms: [
             %{id: :ollama, name: "Untrusted server name", ready: true, models: [unsafe_model]}
@@ -209,8 +172,8 @@ defmodule Jidoka.InferenceTest do
                kind: :local_model_server,
                id: :ollama,
                name: "Ollama",
-               status: :ready,
-               model_count: 1
+               status: :unavailable,
+               model_count: 0
              }
            ]
   end
@@ -256,14 +219,9 @@ defmodule Jidoka.InferenceTest do
     refute inspect(result) =~ secret
   end
 
-  test "an incompatible model never reaches the probe" do
-    refute Inference.compatible?("openai:unknown",
-             available_models: fn _opts -> [] end
-           )
-
+  test "a malformed model reference never reaches the probe" do
     assert {:error, :incompatible_model} =
-             Inference.verify("openai:unknown",
-               available_models: fn _opts -> [] end,
+             Inference.verify("openai:",
                probe: fn _model -> flunk("probe must not run") end
              )
   end

@@ -1,104 +1,71 @@
 defmodule Jidoka.Inference.Catalog do
   @moduledoc false
 
-  alias Jidoka.Inference.Credentials
-
-  @provider_preference [
-    :anthropic,
-    :openai,
-    :google,
-    :openrouter,
-    :groq,
-    :deepseek,
-    :ollama,
-    :lmstudio,
-    :vllm
-  ]
-  @required_capabilities [
-    chat: true,
-    tools: true,
-    streaming_text: true,
-    streaming_tool_calls: true
-  ]
-
-  @type model :: %{
-          required(:id) => String.t(),
-          required(:provider) => String.t(),
-          required(:name) => String.t(),
-          required(:capabilities) => map() | nil,
-          required(:connected?) => boolean(),
-          required(:configured?) => boolean(),
-          required(:available?) => boolean()
-        }
-
-  @spec models(keyword()) :: [model()]
-  def models(opts \\ []) do
-    connected = MapSet.new(connected_models(opts))
-    configured = Jidoka.Inference.Configuration.models(opts) |> Map.values() |> MapSet.new()
-    available = MapSet.new(available_models(opts))
-    resolver = Keyword.get(opts, :catalog_models, &LLMDB.models/0)
-
-    resolver.()
-    |> Enum.flat_map(&catalog_model(&1, connected, configured, available))
-    |> Enum.sort_by(&{&1.provider, &1.name, &1.id})
-  end
-
-  @spec connected_models(keyword()) :: [String.t()]
-  def connected_models(opts \\ []) do
-    resolver = Keyword.get(opts, :connected_models, &ReqLLM.available_models/1)
-    resolver.([]) |> valid_model_specs()
-  end
+  alias Jidoka.Inference.Scanner
 
   @spec available_models(keyword()) :: [String.t()]
   def available_models(opts \\ []) do
-    resolver = Keyword.get(opts, :available_models, &ReqLLM.available_models/1)
-
-    resolver.(require: @required_capabilities, prefer: @provider_preference)
-    |> valid_model_specs()
+    Enum.map(available_references(opts), &LLMDB.format/1)
   end
 
-  def compatible?(model, opts \\ []) do
-    model in available_models(opts) or
-      match?({:ok, _model}, Jidoka.Inference.LocalModels.resolve(model, opts))
+  def candidates(servers, opts) do
+    installed =
+      for %{id: provider, ready: true, models: models} <- servers,
+          model <- models,
+          do: {provider, model}
+
+    catalog = available_references(opts)
+
+    available =
+      Enum.filter(catalog, fn {provider, _model} = reference ->
+        not Scanner.local_provider?(provider) or reference in installed
+      end)
+
+    unlisted = installed -- catalog
+    inspected = Scanner.inspect_models(unlisted, opts)
+
+    Enum.map(available ++ unlisted, fn reference ->
+      {reference, model_metadata(reference, inspected)}
+    end)
   end
 
-  @spec configured_providers() :: [map()]
-  def configured_providers do
-    Credentials.statuses()
-    |> Enum.filter(&(&1.source in [:environment, :stored]))
+  defp model_metadata(reference, inspected) do
+    {capabilities, execution} =
+      case LLMDB.model(reference) do
+        {:ok, model} -> {model.capabilities || %{}, model.execution || %{}}
+        {:error, _reason} -> {%{}, %{}}
+      end
+
+    %{
+      capabilities: Map.get(inspected, reference, capabilities),
+      execution: Map.new(execution, fn {operation, spec} -> {operation, spec[:supported]} end)
+    }
   end
 
-  defp catalog_model(%{id: id, provider: provider} = model, connected, configured, available)
-       when is_binary(id) and is_atom(provider) do
-    spec = LLMDB.format({provider, id})
-
-    [
-      %{
-        id: spec,
-        provider: Atom.to_string(provider),
-        name: Map.get(model, :name) || id,
-        capabilities: Map.get(model, :capabilities),
-        connected?: MapSet.member?(connected, spec),
-        configured?: MapSet.member?(configured, spec),
-        available?: MapSet.member?(available, spec)
-      }
-    ]
-  end
-
-  defp catalog_model(_model, _connected, _configured, _available), do: []
-
-  defp valid_model_specs(models) do
-    models
-    |> Enum.flat_map(&canonical_model_spec/1)
-    |> Enum.uniq()
-  end
-
-  defp canonical_model_spec(model) when is_binary(model) do
-    case LLMDB.parse(model) do
-      {:ok, reference} -> [LLMDB.format(reference)]
-      {:error, _reason} -> []
+  def provider_name(id) when is_atom(id) do
+    case LLMDB.provider(id) do
+      {:ok, %{name: name}} when is_binary(name) -> name
+      _other -> humanize(id)
     end
   end
 
-  defp canonical_model_spec(_model), do: []
+  defp humanize(id) do
+    id
+    |> Atom.to_string()
+    |> String.split("_", trim: true)
+    |> Enum.map_join(" ", &String.capitalize/1)
+  end
+
+  defp available_references(opts) do
+    resolver = Keyword.get(opts, :available_models, &ReqLLM.available_models/1)
+    models = resolver.([])
+
+    references =
+      for model <- models,
+          is_binary(model),
+          {:ok, reference} <- [LLMDB.parse(model)],
+          do: reference
+
+    Enum.uniq(references)
+  end
 end

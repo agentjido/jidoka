@@ -8,47 +8,41 @@ normal public API for that namespace.
 
 Foundation boundaries do not depend on product contexts:
 
-- `Capabilities`, `Mailer`, `Repo`, and `Vault` have no Jidoka context
-  dependencies.
+- `Mailer`, `Repo`, and `Vault` have no Jidoka context dependencies.
 - `Authentication` depends on `Vault` for its token signing key.
 - `Storage` can depend on `Repo` and `Vault`.
 
 Platform boundaries have this direction:
 
 - `Jido` depends on `Storage`.
-- `Runtime` depends on `Jido`.
 - `Workspaces` depends on `Storage`.
 
 Product contexts have these allowed dependencies:
 
 - `Accounts` -> `Authentication`, `Repo`, `Storage`
-- `Agents` -> `Capabilities`, `Jido`, `Repo`, `Runtime`, `Storage`
-- `Chat` -> `Agents`, `Jido`, `Repo`, `Sessions`, `Storage`
+- `Agents` -> `Repo`, `Storage`
+- `Chat` -> `Repo`, `Runtime`, `Storage`
 - `Inference` -> `Repo`, `Settings`, `Storage`, `Vault`
-- `Ingress` -> `Agents`, `Repo`, `Storage`
-- `Runs` -> `Agents`, `Jido`, `Repo`, `Storage`
-- `Sessions` -> `Agents`, `Repo`, `Storage`
+- `Runtime` -> `Agents`, `Jido`, `Repo`, `Storage`
 - `Settings` -> `Repo`, `Storage`
 
 Workflow boundaries can compose public context APIs:
 
-- `Onboarding` can use public `Accounts`, `Agents`, `Authentication`,
-  `Capabilities`, `Chat`, and `Inference` APIs. It also owns one stored resource.
+- `Onboarding` verifies owner access and model configuration through the
+  public Accounts, Authentication, Inference, and Settings APIs.
 - `Release`, `Startup`, and `System` can coordinate lower boundaries through
   narrow public operations. They must not call another context's `Store`,
   `Domain`, adapter, client implementation, or codec.
 - `Jidoka.Application` is a top-level composition boundary. It can start only
   exported OTP children and framework surfaces.
 
-`Jidoka`, `JidokaOps`, and `JidokaWeb` are product surfaces. They can use public
-context roots and explicit public value types. `JidokaOps` owns the curated
-machine-operation catalog and its MCP and Jido Action adapters. `JidokaWeb` can
-use the exported MCP bearer-auth Plug because Phoenix requires that concrete
-module.
-
-`JidokaOps` depends on `Jidoka`. `Jidoka` must not depend on `JidokaOps`.
-Connect an operation to the core capability library only through a later
-provider contract that keeps this dependency direction.
+Phoenix routes, LiveViews, and other product entry points use the public
+`Jidoka` API. Definition modules and storage stay in the `Agents` context.
+Runtime loads the exact saved revision through `Agents.load_definition/2`.
+Runtime owns the Inbox and Session resources, delivery, and instance lifecycle.
+The Inbox item ID is also the Jido Turn ID. Runtime saves the receipt and any
+Session changes in one transaction before it acknowledges the retained Jido
+result.
 
 ## Export rules
 
@@ -56,10 +50,11 @@ A boundary always exports its root. Add another export only for one of these
 reasons:
 
 - It is a public value type.
-- `Jidoka.Capabilities.Manifest` is the public typed value for trusted Catalog
-  metadata. Executable targets stay behind the `Capabilities` API.
+- Capability metadata leaves `Agents` as JSON values. Executable targets stay
+  inside the trusted catalog.
 - A framework requires the concrete resource module. Current examples are the
-  account resources and `Jidoka.Sessions.Session`.
+  account resources and `Jidoka.Runtime.Sessions.Session`. Chat uses the Session
+  export for its Ash relationship.
 - It is an infrastructure contract, such as `Jidoka.Storage.Database.Resource`
   or one of the selected Repo modules.
 - It is an OTP child that `Jidoka.Application` must start.
@@ -73,38 +68,37 @@ to make a finding disappear. Add a public operation or move ownership instead.
 A future neutral label needs a new ciphertext version and a compatible decrypt
 path.
 
-## Composition and lifecycle rules
+## Inference
 
-- `Jidoka.Runtime.AgentInput` is the Runtime-owned lifecycle input. `Agents`
-  converts its derived value before it calls Runtime.
-- `Jidoka.Agents.Operation` is the public durable operation value. `Agents`
-  stores it before submission. `Runtime` contains all `Jido.AgentServer`
-  handles and returns only process-neutral status and result maps.
-- `Jidoka.Agents.BotBuilder` validates exact Catalog selections and uses the
-  public `Agents` commands. Phoenix calls it only through the public `Jidoka`
-  API. It does not call Store or Runtime.
-- `Jidoka.Ingress.DeliveryCoordinator` owns automatic Inbox polling and
-  supervised delivery tasks. Delivery calls only the public `Agents` operation
-  API. The Inbox Store continues to own claims and settlement.
-- `Jidoka.Runs` owns product background run identity, status, and outcome
-  publication. Jido Durable owns each Flow continuation and execution result.
-  Jidoka stores only the opaque Jido run identity.
-- Agent archive does not call Ingress. The database foreign key deletes an
-  Inbox when its Agent projection is removed. Projection rebuild updates rows
-  in place, so it does not delete active Inboxes.
-- Agent archive deletes durable schedules in the same Ash transaction as the
-  archive event and projection. Schedules do not use a cascading foreign key
-  because the Agent table is a rebuildable projection.
-- Permanent Agent deletion is a separate public `Jidoka` workflow. `Agents`
-  owns the saved deletion state and tombstone. The workflow pauses Ingress,
-  rejects deletion while a claim, Agent operation, or durable run is active,
-  confirms native Jido deletion, then removes Ingress, Chat, Session, Run, and
-  Agent-owned records in that order. A retry resumes from the saved state.
-- Settings accepts a stable user ID. It does not accept an Accounts request
-  scope.
-- Release audit uses the redacted `Jidoka.Agents.audit_snapshot/0` port.
-- Onboarding appends Chat history through `Jidoka.Chat.append_messages/3`.
-- Chat decodes portable Session entries through `Jidoka.Sessions.message_delta/1`.
+- The `Jidoka.Inference` root lists catalog models, manages model aliases
+  and provider keys, verifies models, and reads usage. Startup uses
+  `sync_credentials/0` to load stored keys. ReqLLM adapter declarations supply
+  the provider key list. Jidoka imports a shared environment variable once.
+- `Jidoka.Inference.scan/1` returns local server status, findings, model choices,
+  and a recommendation. Settings calls the public `Jidoka` API for a local
+  inventory refresh. Onboarding uses the full scan, which also checks
+  harnesses and lists available models with known capabilities. Discovery uses
+  the ReqLLM provider base URL and adds capability data from unlisted Ollama
+  models when available. The caller can filter models for a specific use.
+- Model aliases are Settings values under `models.<alias>`. The full scan
+  prefers available models with an alias. It uses catalog order to choose
+  between matching models or to choose a model when no alias matches.
+- Jido selects `Jidoka.Inference.Client` through application configuration.
+  The client calls ReqLLM for local and hosted models and records request
+  outcomes in the selected database. Usage records contain the model, status,
+  duration, and available token counts and cost.
+
+## Agent definitions
+
+- `Jidoka.Agents` owns preview, validation, capability discovery, and the
+  definition lifecycle. `Jidoka.Agents.Store` owns the Ash resource and maps
+  database results to public revision values.
+- Jido validates portable definitions through its public APIs. The application
+  starts no Agent pool for definition authoring.
+- The catalog lists trusted package references. External input selects an
+  exact reference with a string ID and integer version.
+- Release audit reads definition summaries through the context boundary.
+- Settings accepts a stable user ID.
 
 ## Add a boundary
 
@@ -114,7 +108,7 @@ path.
 4. If a framework needs a concrete module, add a short comment at that export
    or at the call site.
 5. Add the new root and required public values to the `Jidoka` surface exports
-   only when Web, JidokaOps, or another top-level surface needs them.
+   only when Web or another top-level surface needs them.
 6. Run `mix format`, `mix compile --force --warnings-as-errors`, and
    `mix precommit`.
 

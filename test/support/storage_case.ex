@@ -49,7 +49,6 @@ defmodule Jidoka.StorageCase do
     end
 
     unless Process.whereis(repo), do: ExUnit.Callbacks.start_supervised!(repo)
-    unless Process.whereis(Jidoka.Jido), do: ExUnit.Callbacks.start_supervised!(Jidoka.Jido)
 
     unless Process.whereis(Jidoka.Onboarding.GuideSession),
       do: ExUnit.Callbacks.start_supervised!(Jidoka.Onboarding.GuideSession)
@@ -80,11 +79,6 @@ defmodule Jidoka.StorageCase do
           "jidoka_auth_tokens",
           "jidoka_users",
           "jidoka_settings",
-          "jidoka_agent_deletions",
-          "jidoka_agent_operations",
-          "jidoka_run_approvals",
-          "jidoka_background_runs",
-          "jidoka_agent_schedules",
           "jidoka_ingress_lifecycle_entries",
           "jidoka_ingress_credentials",
           "jidoka_ingress_items",
@@ -97,9 +91,8 @@ defmodule Jidoka.StorageCase do
           "jidoka_sessions",
           "jidoka_storage_credentials",
           "jidoka_provider_credentials",
-          "jidoka_agent_events",
-          "jidoka_agent_provisioning",
-          "jidoka_agents",
+          "jidoka_inference_usage",
+          "jidoka_agent_revision",
           "jido_persistence_records"
         ] do
       Ecto.Adapters.SQL.query!(repo, "DELETE FROM #{table}", [])

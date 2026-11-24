@@ -1,7 +1,7 @@
 defmodule Jidoka.StorageTest do
   use ExUnit.Case, async: true
 
-  alias Jidoka.Agents.{Agent, AgentEvent}
+  alias Jidoka.Agents.Revision
   alias Jidoka.Storage.Checkpoints.{Domain, Record}
 
   test "one compile target selects one data layer and Repo" do
@@ -14,8 +14,7 @@ defmodule Jidoka.StorageTest do
     assert String.ends_with?(Jidoka.Storage.migration_path(), storage.migration_path)
     assert String.ends_with?(Jidoka.Storage.snapshot_path(), storage.snapshot_path)
     assert Application.fetch_env!(:jidoka, :ecto_repos) == [storage.repo]
-    assert Ash.DataLayer.data_layer(Agent) == storage.data_layer
-    assert Ash.DataLayer.data_layer(AgentEvent) == storage.data_layer
+    assert Ash.DataLayer.data_layer(Revision) == storage.data_layer
   end
 
   test "the Resource, application, Jido, and migration path use the selected Repo" do
@@ -30,8 +29,7 @@ defmodule Jidoka.StorageTest do
     assert Ash.Domain.Info.resources(Domain) == [Record]
     assert Jidoka.Storage.migration_path() == Ecto.Migrator.migrations_path(repo)
 
-    assert resource_repo(Agent, Jidoka.Storage.data_layer()) == repo
-    assert resource_repo(AgentEvent, Jidoka.Storage.data_layer()) == repo
+    assert resource_repo(Revision, Jidoka.Storage.data_layer()) == repo
     assert resource_repo(Record, Jidoka.Storage.data_layer()) == repo
   end
 

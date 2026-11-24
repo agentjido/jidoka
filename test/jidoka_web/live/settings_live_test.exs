@@ -5,17 +5,17 @@ defmodule JidokaWeb.SettingsLiveTest do
 
   setup do
     original_detector = Application.get_env(:jidoka, :inference_scanner)
-    original_scan = Application.get_env(:jidoka, :inference_scan)
+    original_local_models = Application.get_env(:jidoka, :inference_local_models)
     original_openai_env = System.get_env("OPENAI_API_KEY")
 
     Application.put_env(:jidoka, :inference_scanner, Jidoka.InferenceScannerStub)
-    Application.put_env(:jidoka, :inference_scan, %{harnesses: [], local_llms: []})
+    Application.put_env(:jidoka, :inference_local_models, [])
     System.delete_env("OPENAI_API_KEY")
     Application.delete_env(:req_llm, :openai_api_key)
 
     on_exit(fn ->
       restore_app_env(:inference_scanner, original_detector)
-      restore_app_env(:inference_scan, original_scan)
+      restore_app_env(:inference_local_models, original_local_models)
       restore_env("OPENAI_API_KEY", original_openai_env)
       Application.delete_env(:req_llm, :openai_api_key)
     end)
@@ -36,21 +36,51 @@ defmodule JidokaWeb.SettingsLiveTest do
     assert has_element?(view, "#local-model-lmstudio", "Not running")
   end
 
-  test "shows models from a detected local server", %{conn: conn} do
-    Application.put_env(:jidoka, :inference_scan, %{
-      harnesses: [],
-      local_llms: [
-        %{id: :ollama, name: "Ollama", ready: true, models: ["qwen3", "llama3.2"]}
-      ]
-    })
-
+  test "refreshes the local server list with local detection", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/settings")
+    render_async(view)
+    assert has_element?(view, "#local-model-ollama", "Not running")
+
+    Application.put_env(:jidoka, :inference_local_models, [
+      %{id: :ollama, name: "Ollama", ready: true, models: ["qwen3", "llama3.2"]}
+    ])
+
+    view |> element("#rescan-local-models") |> render_click()
     render_async(view)
 
     assert has_element?(view, "#local-model-ollama", "Ready")
     assert has_element?(view, "#local-model-ollama", "qwen3")
     assert has_element?(view, "#local-model-ollama", "llama3.2")
     assert has_element?(view, "#local-model-lmstudio", "Not running")
+  end
+
+  test "saves, updates, and removes multiple model aliases", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/settings")
+
+    view
+    |> form("#model-alias-form", model_alias: %{name: "quick-chat", model: "ollama:qwen3:8b"})
+    |> render_submit()
+
+    view
+    |> form("#model-alias-form",
+      model_alias: %{name: "search", model: "openai:text-embedding-3-small"}
+    )
+    |> render_submit()
+
+    assert has_element?(view, "#model_aliases-quick-chat", "ollama:qwen3:8b")
+    assert has_element?(view, "#model_aliases-search", "openai:text-embedding-3-small")
+
+    view
+    |> form("#model-alias-form", model_alias: %{name: "quick-chat", model: "openai:gpt-5-mini"})
+    |> render_submit()
+
+    assert has_element?(view, "#model_aliases-quick-chat", "openai:gpt-5-mini")
+    refute has_element?(view, "#model_aliases-quick-chat", "ollama:qwen3:8b")
+
+    view |> element("#model_aliases-search button") |> render_click()
+    refute has_element?(view, "#model_aliases-search")
+
+    assert {:ok, %{"quick-chat" => "openai:gpt-5-mini"}} = Jidoka.inference_model_aliases()
   end
 
   test "saves, replaces, and removes an encrypted provider key", %{conn: conn} do
