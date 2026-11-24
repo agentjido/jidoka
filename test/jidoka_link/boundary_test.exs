@@ -23,6 +23,17 @@ defmodule JidokaLinkTest.BoundaryTest do
     end
   end
 
+  test "Signal integration tests use the public Link interface for product behavior" do
+    for path <- ["../integration/**/*.{ex,exs}", "../support/integration/**/*.{ex,exs}"],
+        file <- Path.wildcard(Path.join(__DIR__, path)) do
+      assert Enum.filter(aliases_in(file), fn
+               [:JidokaLink, _module | _] -> true
+               reference -> backend_reference?(reference)
+             end) == [],
+             file
+    end
+  end
+
   test "protocol adapters do not call backend modules or Link operation handlers" do
     root = Path.expand("../../lib/jidoka_link", __DIR__)
     entry_points = Enum.map(~w(mcp acp a2a), &Path.join(root, &1 <> ".ex"))

@@ -4,6 +4,7 @@ defmodule JidokaLinkTest.MiddlewareTest do
   import ExUnit.CaptureLog
 
   alias Jido.Signal
+  alias Jido.Signal.Codec
 
   setup do
     level = Logger.level()
@@ -76,6 +77,31 @@ defmodule JidokaLinkTest.MiddlewareTest do
              ""
 
     refute_received {:middleware, _direction}
+  end
+
+  test "each Signal and reply in a batch goes through middleware" do
+    ids = ["batch-first", "batch-second"]
+
+    requests =
+      for id <- ids do
+        Signal.new!("jidoka.link.query.agents.get", %{"id" => "private-target"},
+          id: id,
+          source: "/link-test",
+          dataschema: "urn:jidoka:link:agents.get:1"
+        )
+      end
+
+    context = %{principal: {:agent, "private-actor"}, grants: MapSet.new()}
+
+    logs =
+      capture_log(fn ->
+        assert {:ok, _reply} = JidokaLink.handle_json(context, Codec.serialize!(requests))
+      end)
+
+    for id <- ids do
+      assert logs =~ ~s(JidokaLink inbound operation=agents.get id="#{id}")
+      assert logs =~ ~s(JidokaLink outbound type="jidoka.link.reply" reply_to="#{id}")
+    end
   end
 
   def call(:inbound, signal) do

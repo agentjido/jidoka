@@ -20,6 +20,9 @@ defmodule JidokaLink do
 
   import JidokaLink.Facade, only: [defsignal: 2]
 
+  @max_batch_size 100
+  @default_codec_payload_bytes 10_000_000
+
   @type grant :: {operation_id :: String.t(), target_id :: String.t()}
   @type context :: %{
           required(:principal) => {:human | :agent | :peer, String.t()},
@@ -85,13 +88,86 @@ defmodule JidokaLink do
   @doc "Closes the event stream owned by the calling process."
   def close_events(%{event_stream: _stream} = context), do: Subscriptions.close(context)
 
-  @doc "Decodes a JSON Signal, handles it, and encodes the reply."
-  def handle_json(context, json) do
+  @doc "Returns the maximum number of Signals in one JSON batch."
+  @spec max_batch_size() :: pos_integer()
+  def max_batch_size, do: @max_batch_size
+
+  @doc """
+  Handles a JSON Signal or a JSON array of 1 to #{@max_batch_size} Signals.
+
+  A batch returns one result per item in input order. Each valid Signal goes
+  through `handle/2` independently. A malformed item gets an `invalid_signal`
+  error object at its position. An empty or oversized batch returns
+  `{:error, :invalid_signal}` before any request runs.
+  """
+  def handle_json(context, json) when is_binary(json) do
+    case String.trim_leading(json) do
+      <<"[", _rest::binary>> -> handle_json_batch(context, json)
+      _other -> handle_json_signal(context, json)
+    end
+  end
+
+  def handle_json(_context, _json), do: {:error, :invalid_signal}
+
+  defp handle_json_signal(context, json) do
     with {:ok, %Signal{} = signal} <- Codec.deserialize(json),
          {:ok, reply} <- handle(context, signal) do
       Codec.serialize(reply)
     else
       _other -> {:error, :invalid_signal}
+    end
+  end
+
+  defp handle_json_batch(context, json) do
+    max_bytes = Application.get_env(:jido, :max_payload_bytes, @default_codec_payload_bytes)
+
+    with true <- is_integer(max_bytes) and byte_size(json) <= max_bytes,
+         {[_first | _rest] = items, :root, ""} when length(items) <= @max_batch_size <-
+           decode_json_batch(json) do
+      replies = Enum.map(items, &handle_batch_item(context, &1))
+      {:ok, IO.iodata_to_binary(["[", Enum.intersperse(replies, ","), "]"])}
+    else
+      _other -> {:error, :invalid_signal}
+    end
+  end
+
+  defp decode_json_batch(json) do
+    # Mark duplicate envelope fields as an item error, as the Signal codec does
+    # for a single envelope. Nested objects use the default JSON map rules.
+    JSON.decode(json, :root,
+      array_start: fn
+        :root -> {:batch, []}
+        _parent -> {:array, []}
+      end,
+      array_push: fn item, {kind, items} -> {kind, [item | items]} end,
+      array_finish: fn {_kind, items}, parent -> {Enum.reverse(items), parent} end,
+      object_finish: fn fields, parent ->
+        map = Map.new(fields)
+
+        case parent do
+          {:batch, _items} when map_size(map) != length(fields) -> {nil, parent}
+          _other -> {map, parent}
+        end
+      end
+    )
+  end
+
+  defp handle_batch_item(context, item) do
+    with {:ok, signal} <- Codec.from_map(item),
+         {:ok, reply} <- handle(context, signal) do
+      case Codec.serialize(reply) do
+        {:ok, json} ->
+          json
+
+        {:error, _reason} ->
+          "reply_encoding_failed"
+          |> error_data()
+          |> Map.put("linkreplyto", signal.id)
+          |> JSON.encode!()
+      end
+    else
+      {:error, :invalid_context} -> JSON.encode!(error_data("invalid_context"))
+      {:error, _reason} -> JSON.encode!(error_data("invalid_signal"))
     end
   end
 

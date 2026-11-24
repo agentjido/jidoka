@@ -31,11 +31,18 @@ defmodule JidokaWeb.LinkSocketTest do
     assert {:ok, context} = LinkSocket.connect(%{connect_info: %{auth_token: @token}})
     assert {:ok, socket} = LinkSocket.init(context)
 
-    assert %{"error" => %{"code" => "forbidden"}} =
-             request(socket, "subscribe", %{"event" => "chat.changed", "target" => hidden})
+    denied = request_signal("subscribe", %{"event" => "chat.changed", "target" => hidden})
+    allowed = request_signal("subscribe", %{"event" => "chat.changed", "target" => room})
+    batch = Codec.serialize!([denied, allowed])
 
-    assert %{"result" => %{"subscription_id" => id}} =
-             request(socket, "subscribe", %{"event" => "chat.changed", "target" => room})
+    assert {:reply, :ok, {:text, json}, ^socket} =
+             LinkSocket.handle_in({batch, opcode: :text}, socket)
+
+    assert {:ok, [denied_reply, allowed_reply]} = Codec.deserialize(json)
+    assert %{"error" => %{"code" => "forbidden"}} = denied_reply.data
+    assert %{"result" => %{"subscription_id" => id}} = allowed_reply.data
+    assert denied_reply.extensions["linkreplyto"] == denied.id
+    assert allowed_reply.extensions["linkreplyto"] == allowed.id
 
     assert {:ok, _post} = JidokaLink.chat({:post, actor, room, %{text: "Socket event"}, "one"})
     assert_receive {:jidoka_link_event, _stream, _signal} = event
@@ -56,11 +63,7 @@ defmodule JidokaWeb.LinkSocketTest do
   end
 
   defp request(socket, operation, data) do
-    signal =
-      Signal.new!("jidoka.link.command.subscriptions.#{operation}", data,
-        source: "/socket-test",
-        dataschema: "urn:jidoka:link:subscriptions.#{operation}:1"
-      )
+    signal = request_signal(operation, data)
 
     assert {:reply, :ok, {:text, json}, ^socket} =
              LinkSocket.handle_in({Codec.serialize!(signal), opcode: :text}, socket)
@@ -70,5 +73,12 @@ defmodule JidokaWeb.LinkSocketTest do
 
     assert request_id == signal.id
     reply
+  end
+
+  defp request_signal(operation, data) do
+    Signal.new!("jidoka.link.command.subscriptions.#{operation}", data,
+      source: "/socket-test",
+      dataschema: "urn:jidoka:link:subscriptions.#{operation}:1"
+    )
   end
 end

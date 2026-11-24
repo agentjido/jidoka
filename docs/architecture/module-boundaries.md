@@ -47,6 +47,13 @@ Workflow boundaries can compose public context APIs:
   the operation ID, Signal version, target field, and optional Elixir
   selector and argument fields. The declaration creates the Jido Signal
   definition used to validate requests and describe the operation in search.
+- Run Signal integration scenarios with `mix test test/integration`.
+  Use `JidokaTest.Integration.LinkClient.signal/3` to build version 1 Signals
+  and `LinkClient.batch/2` to send the list. The client uses the public Link
+  JSON API and returns the decoded replies in request order.
+  Use test helpers to prepare fixtures and start the required processes.
+  Assert client-visible behavior through Link replies and events. Use context
+  tests to verify internal storage and runtime invariants.
 - Keep one Elixir facade function per feature and call it with an operation
   selector. For example, `JidokaLink.agents(context, {:get, id})` uses the
   published Agent declaration to build a Signal. Add a declaration and a
@@ -105,9 +112,20 @@ that the Agent can use with that operation.
 
 - Connect to `/link/websocket` and offer the `phoenix` subprotocol and
   `base64url.bearer.phx.<token>`. Encode the token as unpadded Base64URL for this
-  header. Send one structured-mode Jido Signal JSON object per text frame.
-  Link owns JSON encoding and decoding. JidokaWeb owns the connection and
-  moves frames between the client and Link.
+  header. Send one structured-mode Jido Signal JSON object or a JSON array of
+  1 to 100 Signals per text frame. The WebSocket frame limit is 1 MiB.
+  Link owns JSON encoding and decoding. JidokaWeb owns the connection and moves
+  frames between the client and Link.
+- Link runs a batch in input order and returns one JSON array with one result
+  per item. Each valid Signal uses the connection's grants and the Link
+  middleware. Match Signal replies to requests with `linkreplyto`. A malformed
+  item gets `{"status":"error","error":{"code":"invalid_signal"}}` at its
+  position. If Link cannot encode a reply, it returns a `reply_encoding_failed`
+  error object with `linkreplyto`. Link continues after an item failure and
+  keeps the effects of earlier items. The WebSocket closes on an empty,
+  oversized, or invalid JSON batch before Link runs any items. Subscription
+  events use separate frames. Elixir test harnesses can read the item limit
+  with `JidokaLink.max_batch_size/0` and decode batch replies with `JSON.decode/1`.
 - Send `chat.start` with `agent_id` to open a fresh private conversation.
   Send `chat.prompt` with `agent_id`, `room_id`, `text`, and `retry_key`.
   Reuse the same key and text to get the same `turn_id`. Send `chat.turn`

@@ -147,6 +147,101 @@ defmodule JidokaLinkTest.ContractTest do
     assert {:error, :invalid_signal} = JidokaLink.handle(context([]), %{})
   end
 
+  test "a JSON batch returns independent results in request order" do
+    ctx = context([{"agents.create", "research"}, {"agents.get", "research"}])
+    create = request("command", "agents.create", %{"id" => "research", "name" => "Research"}, 1)
+    denied = request("query", "agents.get", %{"id" => "other"}, 1)
+    read = request("query", "agents.get", %{"id" => "research"}, 1)
+
+    items = [
+      Codec.to_map(create),
+      %{"id" => "missing-fields"},
+      Codec.to_map(denied),
+      nil,
+      Codec.to_map(read)
+    ]
+
+    assert {:ok, json} = JidokaLink.handle_json(ctx, JSON.encode!(items))
+
+    assert [
+             %{"linkreplyto" => create_id, "data" => %{"status" => "ok", "result" => agent}},
+             %{"status" => "error", "error" => %{"code" => "invalid_signal"}},
+             %{"linkreplyto" => denied_id, "data" => %{"error" => %{"code" => "forbidden"}}},
+             %{"status" => "error", "error" => %{"code" => "invalid_signal"}},
+             %{"linkreplyto" => read_id, "data" => %{"status" => "ok", "result" => same_agent}}
+           ] = JSON.decode!(json)
+
+    assert [create_id, denied_id, read_id] == [create.id, denied.id, read.id]
+    assert %{"id" => "research"} = agent
+    assert same_agent == agent
+  end
+
+  test "a duplicate Signal field fails only that batch item" do
+    signal = request("query", "catalog.search", %{}, 1)
+    json = Codec.serialize!(signal)
+    duplicate_id = String.replace_prefix(json, "{", ~s({"id":"duplicate",))
+    batch = " [#{duplicate_id},#{json}] "
+
+    assert {:ok, reply} = JidokaLink.handle_json(context([]), batch)
+
+    assert [
+             %{"error" => %{"code" => "invalid_signal"}},
+             %{"linkreplyto" => id, "data" => %{"status" => "ok"}}
+           ] = JSON.decode!(reply)
+
+    assert id == signal.id
+  end
+
+  test "a reply that exceeds the codec limit does not discard other batch replies" do
+    ctx = context([{"agents.get", "research"}])
+    search = request("query", "catalog.search", %{}, 1)
+    denied = request("query", "agents.get", %{"id" => "other"}, 1)
+    batch = Codec.serialize!([search, denied])
+
+    previous = Application.fetch_env(:jido, :max_payload_bytes)
+
+    on_exit(fn ->
+      case previous do
+        {:ok, limit} -> Application.put_env(:jido, :max_payload_bytes, limit)
+        :error -> Application.delete_env(:jido, :max_payload_bytes)
+      end
+    end)
+
+    Application.put_env(:jido, :max_payload_bytes, byte_size(batch))
+
+    assert {:ok, json} = JidokaLink.handle_json(ctx, batch)
+
+    assert [
+             %{"linkreplyto" => search_id, "error" => %{"code" => "reply_encoding_failed"}},
+             %{"linkreplyto" => denied_id, "data" => %{"error" => %{"code" => "forbidden"}}}
+           ] = JSON.decode!(json)
+
+    assert [search_id, denied_id] == [search.id, denied.id]
+    assert {:error, :invalid_signal} = JidokaLink.handle_json(ctx, batch <> " ")
+  end
+
+  test "a JSON batch accepts 100 Signals and rejects invalid frames before dispatch" do
+    assert 100 = limit = JidokaLink.max_batch_size()
+    ctx = context([{"agents.create", "research"}, {"agents.get", "research"}])
+    create = request("command", "agents.create", %{"id" => "research", "name" => "Research"}, 1)
+    read = request("query", "agents.get", %{"id" => "research"}, 1)
+
+    assert {:error, :invalid_signal} = JidokaLink.handle_json(ctx, "[]")
+
+    assert {:error, :invalid_signal} =
+             JidokaLink.handle_json(ctx, "[#{Codec.serialize!(create)},]")
+
+    too_many = Codec.serialize!([create | List.duplicate(read, limit)])
+    assert {:error, :invalid_signal} = JidokaLink.handle_json(ctx, too_many)
+    assert {:error, %{"code" => "agent_not_found"}} = JidokaLink.agents(ctx, {:get, "research"})
+
+    batch = Codec.serialize!([create | List.duplicate(read, limit - 1)])
+    assert {:ok, json} = JidokaLink.handle_json(ctx, batch)
+    assert {:ok, replies} = Codec.deserialize(json)
+    assert length(replies) == limit
+    assert Enum.all?(replies, &match?(%{"status" => "ok"}, &1.data))
+  end
+
   test "an external caller cannot dispatch a local operation" do
     data = %{"operation" => "onboarding.start", "args" => ["Forged"]}
 
