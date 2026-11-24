@@ -64,257 +64,12 @@ defmodule Jidoka.Repo.Sqlite.Migrations.InitialSchema do
              name: "jidoka_settings_unique_scope_key_index"
            )
 
-    create table(:jidoka_sessions, primary_key: false) do
-      add :updated_at, :utc_datetime_usec, null: false
-      add :inserted_at, :utc_datetime_usec, null: false
-
-      add :closed_at, :utc_datetime_usec,
-        check: %{
-          name: "jidoka_sessions_closed_at_status",
-          expr:
-            "(status = 'open' AND closed_at IS NULL) OR " <>
-              "(status = 'closed' AND closed_at IS NOT NULL)"
-        }
-
-      add :last_message_at_ms, :bigint,
-        null: false,
-        default: 0,
-        check: %{
-          name: "jidoka_sessions_last_message_at_nonnegative",
-          expr: "last_message_at_ms >= 0"
-        }
-
-      add :metadata, :map, null: false, default: %{}
-
-      add :status, :varchar,
-        null: false,
-        default: "open",
-        size: 255,
-        check: %{name: "jidoka_sessions_status", expr: "status IN ('open', 'closed')"}
-
-      add :title, :text, null: false, default: "New conversation"
-
-      add :agent_definition_version, :integer,
-        null: false,
-        default: 1,
-        check: %{
-          name: "jidoka_sessions_agent_definition_version_positive",
-          expr: "agent_definition_version > 0"
-        }
-
-      add :agent_stream_version, :integer,
-        null: false,
-        default: 1,
-        check: %{
-          name: "jidoka_sessions_agent_stream_version_positive",
-          expr: "agent_stream_version > 0"
-        }
-
-      add :agent_id, :varchar, null: false, size: 255
-      add :id, :varchar, null: false, size: 255, primary_key: true
-    end
-
-    create index(:jidoka_sessions, ["agent_id", "agent_definition_version"],
-             name: "jidoka_sessions_agent_definition_index"
-           )
-
-    create index(:jidoka_sessions, ["agent_id", "updated_at"],
-             name: "jidoka_sessions_agent_activity_index"
-           )
-
     create table(:jidoka_provider_credentials, primary_key: false) do
       add :encrypted_api_key, :binary, null: false
       add :updated_at, :utc_datetime_usec, null: false
       add :inserted_at, :utc_datetime_usec, null: false
       add :provider, :varchar, null: false, size: 255, primary_key: true
     end
-
-    create table(:jidoka_messages, primary_key: false) do
-      add :inserted_at, :utc_datetime_usec, null: false
-
-      add :occurred_at_ms, :bigint,
-        null: false,
-        check: %{
-          name: "jidoka_messages_occurred_at_nonnegative",
-          expr: "occurred_at_ms >= 0"
-        }
-
-      add :status, :varchar,
-        null: false,
-        size: 255,
-        check: %{
-          name: "jidoka_messages_status",
-          expr: "status IN ('completed', 'blocked', 'failed')"
-        }
-
-      add :run_id, :varchar, null: false, size: 255
-      add :request_id, :varchar, null: false, size: 255
-      add :refs, :map, null: false, default: %{}
-      add :payload, :map, null: false
-
-      add :role, :varchar,
-        null: false,
-        size: 255,
-        check: %{
-          name: "jidoka_messages_role",
-          expr: "role IN ('system', 'user', 'assistant', 'tool')"
-        }
-
-      add :position, :integer,
-        null: false,
-        check: %{name: "jidoka_messages_position_nonnegative", expr: "position >= 0"}
-
-      add :session_id,
-          references(:jidoka_sessions,
-            column: :id,
-            name: "jidoka_messages_session_id_fkey",
-            type: :varchar,
-            on_delete: :delete_all
-          ),
-          null: false
-
-      add :id, :varchar, null: false, size: 255, primary_key: true
-    end
-
-    create index(:jidoka_messages, ["session_id", "request_id"],
-             name: "jidoka_messages_session_request_index"
-           )
-
-    create unique_index(:jidoka_messages, [:session_id, :position],
-             name: "jidoka_messages_session_position_index"
-           )
-
-    create table(:jidoka_ingress_lifecycle_entries, primary_key: false) do
-      add :inserted_at, :utc_datetime_usec, null: false
-      add :metadata, :map, null: false, default: %{}
-      add :reason, :text
-      add :to_state, :varchar, null: false, size: 255
-      add :from_state, :varchar, size: 255
-      add :transition, :varchar, null: false, size: 255
-
-      add :item_id,
-          references(:jidoka_ingress_items,
-            column: :id,
-            name: "jidoka_ingress_lifecycle_entries_item_id_fkey",
-            type: :varchar,
-            on_delete: :delete_all
-          ),
-          null: false
-
-      add :id, :varchar, null: false, size: 255, primary_key: true
-    end
-
-    create table(:jidoka_ingress_items, primary_key: false) do
-      add :updated_at, :utc_datetime_usec, null: false
-      add :inserted_at, :utc_datetime_usec, null: false
-      add :completed_at, :utc_datetime_usec
-      add :received_at, :utc_datetime_usec, null: false
-      add :failure_details, :map, null: false, default: %{}
-      add :failure_code, :varchar, size: 255
-      add :claimed_until, :utc_datetime_usec
-      add :claim_id, :varchar, size: 255
-      add :available_at, :utc_datetime_usec, null: false
-
-      add :attempt_count, :integer,
-        null: false,
-        default: 0,
-        check: %{
-          name: "jidoka_ingress_items_attempt_count_nonnegative",
-          expr: "attempt_count >= 0"
-        }
-
-      add :state, :varchar,
-        null: false,
-        default: "available",
-        size: 255,
-        check: %{
-          name: "jidoka_ingress_items_state",
-          expr: "state IN ('available', 'claimed', 'completed', 'dead_letter', 'discarded')"
-        }
-
-      add :envelope, :map, null: false
-      add :signal_subject, :text
-      add :signal_type, :varchar, null: false, size: 255
-      add :signal_source, :text, null: false
-      add :signal_id, :varchar, null: false, size: 255
-
-      add :agent_id,
-          references(:jidoka_ingress_inboxes,
-            column: :agent_id,
-            name: "jidoka_ingress_items_agent_id_fkey",
-            type: :varchar,
-            on_delete: :delete_all
-          ),
-          null: false
-
-      add :id, :varchar, null: false, size: 255, primary_key: true
-    end
-
-    create index(:jidoka_ingress_lifecycle_entries, ["item_id", "inserted_at"],
-             name: "jidoka_ingress_lifecycle_item_history_index"
-           )
-
-    create table(:jidoka_ingress_inboxes, primary_key: false) do
-      add :updated_at, :utc_datetime_usec, null: false
-      add :inserted_at, :utc_datetime_usec, null: false
-      add :last_delivered_at, :utc_datetime_usec
-      add :last_received_at, :utc_datetime_usec
-      add :lease_expires_at, :utc_datetime_usec
-      add :current_item_id, :varchar, size: 255
-
-      add :status, :varchar,
-        null: false,
-        default: "active",
-        size: 255,
-        check: %{
-          name: "jidoka_ingress_inboxes_status",
-          expr: "status IN ('active', 'paused')"
-        }
-
-      add :agent_id, :varchar, primary_key: true, null: false
-    end
-
-    create index(:jidoka_ingress_items, ["claim_id"],
-             name: "jidoka_ingress_items_claim_index",
-             unique: true,
-             where: "claim_id IS NOT NULL"
-           )
-
-    create index(:jidoka_ingress_items, ["state", "available_at", "agent_id"],
-             name: "jidoka_ingress_items_runnable_index"
-           )
-
-    create unique_index(:jidoka_ingress_items, [:agent_id, :signal_source, :signal_id],
-             name: "jidoka_ingress_items_signal_identity_index"
-           )
-
-    create table(:jidoka_ingress_credentials, primary_key: false) do
-      add :updated_at, :utc_datetime_usec, null: false
-      add :inserted_at, :utc_datetime_usec, null: false
-      add :revoked_at, :utc_datetime_usec
-      add :last_used_at, :utc_datetime_usec
-      add :token_prefix, :varchar, null: false, size: 255
-      add :token_hash, :binary, null: false
-
-      add :agent_id,
-          references(:jidoka_ingress_inboxes,
-            column: :agent_id,
-            name: "jidoka_ingress_credentials_agent_id_fkey",
-            type: :varchar,
-            on_delete: :delete_all
-          ),
-          null: false
-
-      add :id, :varchar, null: false, size: 255, primary_key: true
-    end
-
-    create index(:jidoka_ingress_credentials, ["agent_id", "revoked_at"],
-             name: "jidoka_ingress_credentials_agent_active_index"
-           )
-
-    create unique_index(:jidoka_ingress_credentials, [:token_hash],
-             name: "jidoka_ingress_credentials_token_hash_index"
-           )
 
     create table(:jidoka_chat_rooms, primary_key: false) do
       add :updated_at, :utc_datetime_usec, null: false
@@ -397,14 +152,6 @@ defmodule Jidoka.Repo.Sqlite.Migrations.InitialSchema do
 
       add :participant_ref, :map, null: false, default: %{}
 
-      add :session_id,
-          references(:jidoka_sessions,
-            column: :id,
-            name: "jidoka_chat_agent_bindings_session_id_fkey",
-            type: :varchar,
-            on_delete: :nilify_all
-          )
-
       add :agent_id, :varchar, null: false, size: 64
 
       add :room_id,
@@ -418,10 +165,6 @@ defmodule Jidoka.Repo.Sqlite.Migrations.InitialSchema do
 
       add :id, :varchar, null: false, size: 255, primary_key: true
     end
-
-    create index(:jidoka_chat_agent_bindings, ["session_id"],
-             name: "jidoka_chat_agent_bindings_session_index"
-           )
 
     create unique_index(:jidoka_chat_agent_bindings, [:room_id, :agent_id],
              name: "jidoka_chat_agent_bindings_room_agent_index"
@@ -448,12 +191,6 @@ defmodule Jidoka.Repo.Sqlite.Migrations.InitialSchema do
     drop table(:jidoka_chat_agent_bindings)
     drop table(:jidoka_chat_messages)
     drop table(:jidoka_chat_rooms)
-    drop table(:jidoka_ingress_lifecycle_entries)
-    drop table(:jidoka_ingress_credentials)
-    drop table(:jidoka_ingress_items)
-    drop table(:jidoka_ingress_inboxes)
-    drop table(:jidoka_messages)
-    drop table(:jidoka_sessions)
     drop table(:jidoka_users)
     drop table(:jidoka_storage_credentials)
     drop table(:jidoka_settings)

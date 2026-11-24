@@ -1,0 +1,182 @@
+defmodule Jidoka.Chat.Posts do
+  @moduledoc false
+
+  alias Jido.Chat.Message
+  alias Jidoka.Chat.{Domain, NativeRuntime, NativeStorage, Replies, Rooms, Storage}
+
+  @post_fields [:text, :thread_id, :reply_to_id, :mentions]
+  @max_text_bytes 16_000
+
+  def post(caller, room_id, text, opts) when is_binary(text),
+    do: post(caller, room_id, %{text: text}, opts)
+
+  def post(caller, room_id, attrs, opts) when is_binary(room_id) and is_map(attrs) do
+    with {:ok, key} <- Rooms.principal(caller),
+         {:ok, id} <- message_id(room_id, key, opts),
+         {:ok, message} <- message(room_id, key, id, attrs) do
+      commit(message, key, :post)
+    end
+  end
+
+  def post(_caller, _room_id, _attrs, _opts), do: {:error, :invalid_chat_post}
+
+  def prompt(caller, room_id, agent_id, text, retry_key)
+      when is_binary(room_id) and is_binary(retry_key) do
+    with {:ok, key} <- Rooms.principal(caller),
+         {:ok, id} <- message_id({room_id, :prompt}, key, idempotency_key: retry_key),
+         {:ok, message} <- message(room_id, key, id, %{text: text}) do
+      commit(message, key, {:prompt, agent_id})
+    end
+  end
+
+  def prompt(_caller, _room_id, _agent_id, _text, _retry_key), do: {:error, :invalid_chat_post}
+
+  defp commit(%Message{room_id: room_id} = message, key, delivery) do
+    with {:ok, {result, notification}} <-
+           Rooms.transact(room_id, fn ->
+             with {:ok, room} <- lock_room(room_id, key, delivery),
+                  {:ok, existing} <- Storage.get_message(Domain, message.id),
+                  {:ok, members} <- Rooms.active_members(room.id),
+                  {:ok, committed} <- Storage.append_message(Domain, message),
+                  {:ok, result} <- enqueue(committed, members, existing, delivery) do
+               notification =
+                 if is_nil(existing) or delivery == :post,
+                   do: {committed.id, recipients(room, members)}
+
+               {:ok, {result, notification}}
+             end
+           end) do
+      if notification do
+        {message_id, recipients} = notification
+        notify(room_id, recipients)
+        notify_native(room_id, message_id)
+      end
+
+      {:ok, result}
+    end
+  end
+
+  defp lock_room(id, key, :post), do: Rooms.lock_for_post(id, key)
+  defp lock_room(id, key, {:prompt, agent_id}), do: Rooms.lock_for_prompt(id, key, agent_id)
+
+  def topic(room_id, principal_key), do: "chat:" <> room_id <> ":" <> principal_key
+
+  def notify_room(room_id) do
+    with {:ok, members} <- Rooms.active_members(room_id) do
+      notify(room_id, Enum.map(members, & &1.principal_key))
+    end
+  end
+
+  def notify_native(room_id, message_id) do
+    with {:ok, _bus} <- NativeRuntime.runtime_bus(),
+         {:ok, %{signal: signal}} <- NativeStorage.get_history(Domain, room_id, message_id) do
+      Jido.Chat.Runtime.Bus.notify(NativeRuntime, signal)
+    else
+      _unavailable -> :ok
+    end
+  end
+
+  defp enqueue(message, _members, %Message{}, :post), do: {:ok, message}
+  defp enqueue(message, [], nil, :post), do: {:ok, message}
+
+  defp enqueue(message, members, nil, :post) do
+    with :ok <- Replies.enqueue(message, members), do: {:ok, message}
+  end
+
+  defp enqueue(message, _members, existing, {:prompt, agent_id}),
+    do: Replies.enqueue_prompt(message, agent_id, existing)
+
+  defp message(room_id, key, id, attrs) do
+    {kind, author} = Rooms.identity(key)
+    text = Map.get(attrs, :text)
+    thread = Map.get(attrs, :thread_id)
+    parent = Map.get(attrs, :reply_to_id)
+
+    with true <- Map.keys(attrs) -- @post_fields == [],
+         true <- valid_text?(text) and valid_link?(thread) and valid_link?(parent),
+         {:ok, mentions} <- mentions(Map.get(attrs, :mentions, [])) do
+      {:ok,
+       Message.new(%{
+         id: id,
+         room_id: room_id,
+         actor: %{id: author, kind: kind},
+         role: if(kind == :human, do: :user, else: :assistant),
+         content: text,
+         thread_id: thread,
+         reply_to_id: parent,
+         metadata: %{"mentions" => mentions}
+       })}
+    else
+      _invalid -> {:error, :invalid_chat_post}
+    end
+  end
+
+  defp valid_text?(text),
+    do:
+      is_binary(text) and byte_size(text) in 1..@max_text_bytes and String.valid?(text) and
+        not String.contains?(text, <<0>>) and String.trim(text) != ""
+
+  defp valid_link?(nil), do: true
+  defp valid_link?(id), do: is_binary(id) and byte_size(id) in 1..255 and String.valid?(id)
+
+  defp mentions(values) when is_list(values) and length(values) <= 50 do
+    values
+    |> Enum.reduce_while({:ok, []}, fn value, {:ok, keys} ->
+      case Rooms.principal(value) do
+        {:ok, key} -> {:cont, {:ok, [key | keys]}}
+        {:error, _reason} = error -> {:halt, error}
+      end
+    end)
+    |> case do
+      {:ok, keys} ->
+        mentions =
+          keys
+          |> Enum.uniq()
+          |> Enum.sort()
+          |> Enum.map(fn key ->
+            {kind, id} = Rooms.identity(key)
+            %{"kind" => Atom.to_string(kind), "id" => id}
+          end)
+
+        {:ok, mentions}
+
+      error ->
+        error
+    end
+  end
+
+  defp mentions(_values), do: {:error, :invalid_chat_mentions}
+
+  defp message_id(scope, key, opts) do
+    if Keyword.keyword?(opts) and Keyword.keys(opts) -- [:idempotency_key] == [] do
+      case Keyword.get(opts, :idempotency_key) do
+        nil ->
+          {:ok, "msg_" <> Jido.Id.uuid7()}
+
+        retry when is_binary(retry) and byte_size(retry) in 1..255 ->
+          digest = :crypto.hash(:sha256, :erlang.term_to_binary({1, scope, key, retry}))
+          {:ok, "msg_" <> Base.url_encode64(digest, padding: false)}
+
+        _invalid ->
+          {:error, :invalid_chat_post}
+      end
+    else
+      {:error, :invalid_chat_post}
+    end
+  end
+
+  defp recipients(room, []), do: ["human:" <> room.owner_user_id]
+  defp recipients(_room, members), do: Enum.map(members, & &1.principal_key)
+
+  defp notify(room_id, recipients) do
+    Enum.each(recipients, fn key ->
+      case Rooms.access(room_id, key) do
+        {:ok, _room} ->
+          Phoenix.PubSub.broadcast(Jidoka.PubSub, topic(room_id, key), {:chat_changed, room_id})
+
+        {:error, _reason} ->
+          :ok
+      end
+    end)
+  end
+end

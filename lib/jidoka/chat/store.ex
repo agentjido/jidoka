@@ -63,6 +63,14 @@ defmodule Jidoka.Chat.Store do
     _exception -> {:error, :chat_storage_error}
   end
 
+  def active_agent?(room_id, agent_id) do
+    case binding(room_id, agent_id) do
+      {:ok, %AgentBinding{status: :active}} -> {:ok, true}
+      {:ok, _binding} -> {:ok, false}
+      {:error, _reason} = error -> error
+    end
+  end
+
   def destroy_for_agent(agent_id) when is_binary(agent_id) do
     result =
       Ash.transact([AgentBinding], fn ->
@@ -121,18 +129,6 @@ defmodule Jidoka.Chat.Store do
          ) do
       {:ok, %AgentBinding{} = binding} -> {:ok, binding}
       {:ok, nil} -> {:error, :binding_not_found}
-      {:error, _error} -> {:error, :chat_storage_error}
-    end
-  rescue
-    _exception -> {:error, :chat_storage_error}
-  end
-
-  def put_session(%AgentBinding{} = binding, session_id) when is_binary(session_id) do
-    binding
-    |> Ash.Changeset.for_update(:update, %{session_id: session_id})
-    |> Ash.update(domain: @domain, authorize?: false)
-    |> case do
-      {:ok, updated} -> {:ok, updated}
       {:error, _error} -> {:error, :chat_storage_error}
     end
   rescue

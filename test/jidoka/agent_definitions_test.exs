@@ -63,7 +63,12 @@ defmodule Jidoka.AgentDefinitionsTest do
   end
 
   test "searches the catalog by exact references and stable pages" do
-    assert {:ok, %{items: [], total: 0}} = Jidoka.agent_authoring_options(%{"kind" => "agent"})
+    assert {:ok, %{items: templates}} =
+             Jidoka.agent_authoring_options(%{"kind" => "agent"})
+
+    template_ids = Enum.map(templates, & &1["id"])
+    assert "fixture/action-session" in template_ids
+    assert "fixture/ai-session" in template_ids
 
     assert {:ok, first} = Jidoka.agent_authoring_options(%{"kind" => "plugin", "limit" => 1})
     assert first.total >= 3

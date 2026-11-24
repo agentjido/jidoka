@@ -58,6 +58,14 @@ defmodule Jidoka.Storage do
   def checkpoint_adapter, do: Checkpoints.adapter()
 
   @doc false
+  @spec compare_and_swap_checkpoints(Jido.Persistence.Store.config(), [
+          {binary(), Jido.Persistence.Store.condition(), binary()}
+        ]) :: :ok | {:error, term()}
+  defdelegate compare_and_swap_checkpoints(store, writes),
+    to: Checkpoints,
+    as: :compare_and_swap_all
+
+  @doc false
   @spec checkpoint_records() :: {:ok, [map()]} | {:error, term()}
   def checkpoint_records, do: Checkpoints.records()
 

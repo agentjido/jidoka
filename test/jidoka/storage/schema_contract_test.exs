@@ -8,10 +8,6 @@ defmodule Jidoka.Storage.SchemaContractTest do
   alias Jidoka.Agents.{Domain, Revision}
   alias Jidoka.Inference.Credentials.ProviderCredential
   alias Jidoka.Inference.Credentials.Domain, as: CredentialsDomain
-  alias Jidoka.Runtime.Ingress.{Credential, Inbox, Item, LifecycleEntry}
-  alias Jidoka.Runtime.Ingress.Domain, as: IngressDomain
-  alias Jidoka.Runtime.Sessions.{Message, Session, SessionRequest}
-  alias Jidoka.Runtime.Sessions.Domain, as: SessionsDomain
   alias Jidoka.Settings.Setting
   alias Jidoka.Settings.Domain, as: SettingsDomain
   alias Jidoka.Storage.Credentials.Credential, as: StorageCredential
@@ -29,57 +25,6 @@ defmodule Jidoka.Storage.SchemaContractTest do
     assert Ash.Resource.Info.data_layer(Revision) == Jidoka.Storage.data_layer()
     assert AshPostgres.DataLayer.Info.table(Revision) == "jidoka_agent_revision"
     assert AshSqlite.DataLayer.Info.table(Revision) == "jidoka_agent_revision"
-  end
-
-  test "shared Session resources use the selected data layer and final tables" do
-    assert Ash.Domain.Info.resources(SessionsDomain) == [Session, Message, SessionRequest]
-    assert Ash.DataLayer.data_layer(Session) == Jidoka.Storage.data_layer()
-    assert Ash.DataLayer.data_layer(Message) == Jidoka.Storage.data_layer()
-    assert Ash.DataLayer.data_layer(SessionRequest) == Jidoka.Storage.data_layer()
-
-    assert AshPostgres.DataLayer.Info.table(Session) == "jidoka_sessions"
-    assert AshPostgres.DataLayer.Info.repo(Session, :read) == Jidoka.Repo.Postgres
-    assert AshSqlite.DataLayer.Info.table(Session) == "jidoka_sessions"
-    assert AshSqlite.DataLayer.Info.repo(Session) == Jidoka.Repo.Sqlite
-
-    assert AshPostgres.DataLayer.Info.table(Message) == "jidoka_messages"
-    assert AshPostgres.DataLayer.Info.repo(Message, :read) == Jidoka.Repo.Postgres
-    assert AshSqlite.DataLayer.Info.table(Message) == "jidoka_messages"
-    assert AshSqlite.DataLayer.Info.repo(Message) == Jidoka.Repo.Sqlite
-
-    assert AshPostgres.DataLayer.Info.table(SessionRequest) == "jidoka_session_requests"
-    assert AshPostgres.DataLayer.Info.repo(SessionRequest, :read) == Jidoka.Repo.Postgres
-    assert AshSqlite.DataLayer.Info.table(SessionRequest) == "jidoka_session_requests"
-    assert AshSqlite.DataLayer.Info.repo(SessionRequest) == Jidoka.Repo.Sqlite
-  end
-
-  test "the Ingress domain owns all durable Inbox resources" do
-    assert Ash.Domain.Info.resources(IngressDomain) == [
-             Inbox,
-             Item,
-             Credential,
-             LifecycleEntry
-           ]
-
-    for {resource, table} <- [
-          {Inbox, "jidoka_ingress_inboxes"},
-          {Item, "jidoka_ingress_items"},
-          {Credential, "jidoka_ingress_credentials"},
-          {LifecycleEntry, "jidoka_ingress_lifecycle_entries"}
-        ] do
-      assert Ash.DataLayer.data_layer(resource) == Jidoka.Storage.data_layer()
-      assert AshPostgres.DataLayer.Info.table(resource) == table
-      assert AshPostgres.DataLayer.Info.repo(resource, :read) == Jidoka.Repo.Postgres
-      assert AshSqlite.DataLayer.Info.table(resource) == table
-      assert AshSqlite.DataLayer.Info.repo(resource) == Jidoka.Repo.Sqlite
-    end
-
-    assert Ash.Resource.Info.attribute(Credential, :token_hash).sensitive?
-    assert Ash.Resource.Info.primary_key(Inbox) == [:agent_id]
-
-    assert Ash.Resource.Info.identities(Item)
-           |> Enum.map(&{&1.name, &1.keys}) ==
-             [{:signal_identity, [:agent_id, :signal_source, :signal_id]}]
   end
 
   test "the provider credential resource uses the selected encrypted data layer" do

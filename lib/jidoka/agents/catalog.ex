@@ -15,9 +15,10 @@ defmodule Jidoka.Agents.Catalog do
     {Jido.Realm.Plugin, "Realm", "Adds a workspace for Agent Actions."}
   ]
 
-  @portable_keys ~w(adapter bindings client collections commands config connections credentials
-                    data files headless id interval name options profile realms request response
-                    rooms signal_data signal_type source state timeout transport)a
+  @portable_keys ~w(adapter authorization_options authorizer bindings client collections commands
+                    config connections credentials data files headless id identity_options
+                    identity_provider interval name options profile realms request response rooms
+                    signal_data signal_type source state timeout transport)a
 
   def open do
     entries =
@@ -25,7 +26,21 @@ defmodule Jidoka.Agents.Catalog do
         [
           entry("flow", "jido.ai/reasoning/react", Jido.AI.Reasoning.ReAct),
           entry("schema", "jidoka/schemas/empty-state", Jido.Joi.object(%{})),
-          entry("atom", "jido.chat/commands/send-message", Jido.Chat.SendMessage)
+          entry("atom", "jido.chat/commands/send-message", Jido.Chat.SendMessage),
+          entry(
+            "action",
+            "jidoka/chat/read-history",
+            Jidoka.Agents.Actions.ReadChatHistory,
+            "Read Chat history",
+            "Reads bounded Chat history for the current Agent."
+          ),
+          entry(
+            "action",
+            "jidoka/chat/post-message",
+            Jidoka.Agents.Actions.PostChatMessage,
+            "Post to Chat",
+            "Posts under the current Agent's Chat identity."
+          )
         ] ++
         atom_entries() ++
         connect_entries() ++

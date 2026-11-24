@@ -89,8 +89,8 @@ if System.get_env("PHX_SERVER") do
 end
 
 case System.get_env("JIDOKA_RUNTIME_ENABLED") do
-  "true" -> config :jidoka, Jidoka.Runtime, enabled?: true
-  "false" -> config :jidoka, Jidoka.Runtime, enabled?: false
+  "true" -> config :jidoka, :jido_enabled, true
+  "false" -> config :jidoka, :jido_enabled, false
   nil -> :ok
   _ -> raise "JIDOKA_RUNTIME_ENABLED must be true or false"
 end

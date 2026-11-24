@@ -160,100 +160,96 @@ defmodule Jidoka do
   @spec system_health() :: map()
   defdelegate system_health(), to: Jidoka.System, as: :health
 
-  @doc "Activates a managed instance for a saved Agent definition."
-  defdelegate activate_agent(agent_id, opts \\ []), to: Jidoka.Runtime
-
-  @doc "Reads the applied definition version and residency."
-  defdelegate get_agent_instance(agent_id), to: Jidoka.Runtime
-
-  @doc "Stops a live activation and keeps its checkpoint."
-  defdelegate hibernate_agent(agent_id), to: Jidoka.Runtime
-
-  @doc "Applies an exact saved revision to an idle instance."
-  defdelegate apply_agent_revision(agent_id, version, opts), to: Jidoka.Runtime
-
-  @doc false
-  defdelegate authenticate_inbox(agent_id, token), to: Jidoka.Runtime
-
-  @doc "Stores one complete Signal in an Agent Inbox."
-  @spec put_inbox_signal(String.t(), Jido.Signal.t() | map(), keyword()) ::
-          {:ok, map()} | {:error, term()}
-  defdelegate put_inbox_signal(agent_id, signal, opts \\ []),
-    to: Jidoka.Runtime
-
-  @doc "Returns one Agent Inbox."
-  @spec get_inbox(String.t()) :: {:ok, map()} | {:error, term()}
-  defdelegate get_inbox(agent_id), to: Jidoka.Runtime
-
-  @doc "Lists recent items for one Agent Inbox."
-  @spec list_inbox_items(String.t(), keyword()) :: {:ok, [map()]} | {:error, term()}
-  defdelegate list_inbox_items(agent_id, opts \\ []),
-    to: Jidoka.Runtime
-
-  @doc "Returns one Inbox item with its complete Signal envelope."
-  @spec get_inbox_item(String.t()) :: {:ok, map()} | {:error, term()}
-  defdelegate get_inbox_item(item_id), to: Jidoka.Runtime
-
-  @doc "Pauses consumption for one Agent Inbox."
-  @spec pause_inbox(String.t()) :: {:ok, map()} | {:error, term()}
-  defdelegate pause_inbox(agent_id), to: Jidoka.Runtime
-
-  @doc "Resumes consumption for one Agent Inbox."
-  @spec resume_inbox(String.t()) :: {:ok, map()} | {:error, term()}
-  defdelegate resume_inbox(agent_id), to: Jidoka.Runtime
-
-  @doc "Queues a failed Inbox item again when Runtime can prove it did not enter Jido."
-  @spec retry_inbox_item(String.t()) :: {:ok, map()} | {:error, term()}
-  defdelegate retry_inbox_item(item_id), to: Jidoka.Runtime
-
-  @doc "Discards an Inbox item that Runtime can prove did not enter Jido."
-  @spec discard_inbox_item(String.t()) :: {:ok, map()} | {:error, term()}
-  defdelegate discard_inbox_item(item_id), to: Jidoka.Runtime
-
-  @doc "Rotates the bearer token for external Agent Inbox ingress."
-  @spec rotate_inbox_token(String.t()) ::
-          {:ok, %{token: String.t(), token_prefix: String.t()}} | {:error, term()}
-  defdelegate rotate_inbox_token(agent_id), to: Jidoka.Runtime
-
-  @doc "Creates one durable AI Session for an Agent."
-  @spec create_session(String.t(), map() | keyword()) :: {:ok, map()} | {:error, term()}
-  defdelegate create_session(agent_id, attrs \\ %{}), to: Jidoka.Runtime
-
-  @doc "Lists one bounded page of an Agent's durable AI Sessions."
-  @spec list_sessions(String.t(), keyword()) :: {:ok, [map()]} | {:error, term()}
-  defdelegate list_sessions(agent_id, opts \\ []), to: Jidoka.Runtime
-
-  @doc "Lists one bounded page of durable AI Session summaries without Messages."
-  @spec list_session_summaries(String.t(), keyword()) :: {:ok, [map()]} | {:error, term()}
-  defdelegate list_session_summaries(agent_id, opts \\ []),
-    to: Jidoka.Runtime
-
-  @doc "Returns one durable AI Session and its ordered Messages."
-  @spec get_session(String.t()) :: {:ok, map()} | {:error, term()}
-  defdelegate get_session(session_id), to: Jidoka.Runtime
-
-  @doc "Closes one durable AI Session."
-  @spec close_session(String.t()) :: {:ok, map()} | {:error, term()}
-  defdelegate close_session(session_id), to: Jidoka.Runtime
-
-  @doc "Sends one Message through a selected durable AI Session."
-  @spec send_message(String.t(), String.t(), keyword()) :: term() | {:error, term()}
-  defdelegate send_message(session_id, input, opts \\ []), to: Jidoka.Runtime
-
   @doc "Creates one durable chat room for one human and one or more Agents."
   defdelegate create_chat_room(owner, agent_ids, attrs \\ %{}, opts \\ []),
     to: Jidoka.Chat,
     as: :create_room
 
-  @doc "Returns one owned chat room."
+  @doc "Creates a named group with typed participants."
+  defdelegate create_chat_group(caller, participants, attrs \\ %{}),
+    to: Jidoka.Chat,
+    as: :create_group
+
+  @doc "Opens the unique DM for the complete participant set."
+  defdelegate open_chat_dm(caller, participants, attrs \\ %{}), to: Jidoka.Chat, as: :open_dm
+
+  @doc "Starts a fresh private conversation with a permitted Agent."
+  def start_chat_conversation(caller, agent_id, retry_key \\ nil) do
+    with {:ok, _revision} <- get_agent_definition(agent_id) do
+      Jidoka.Chat.start_conversation(caller, agent_id, retry_key)
+    end
+  end
+
+  @doc "Saves a text prompt and returns the durable reply turn ID."
+  defdelegate prompt_chat(caller, room_id, agent_id, text, retry_key),
+    to: Jidoka.Chat,
+    as: :prompt
+
+  @doc "Reads the outcome of a turn in a private conversation."
+  defdelegate get_chat_turn(caller, room_id, agent_id, turn_id), to: Jidoka.Chat, as: :get_turn
+
+  defdelegate subscribe_chat_turn(caller, room_id, agent_id, turn_id),
+    to: Jidoka.Chat,
+    as: :subscribe_turn
+
+  defdelegate unsubscribe_chat_turn(turn_id), to: Jidoka.Chat, as: :unsubscribe_turn
+
+  @doc "Cancels a queued or active turn in a private conversation."
+  defdelegate cancel_chat_turn(caller, room_id, agent_id, turn_id),
+    to: Jidoka.Runtime,
+    as: :cancel_chat_turn
+
+  @doc "Lists rooms visible to the authenticated caller."
+  defdelegate list_chat_rooms(caller, opts \\ []), to: Jidoka.Chat, as: :list_rooms
+
+  @doc "Returns one chat room visible to the authenticated caller."
   defdelegate get_chat_room(owner, room_id), to: Jidoka.Chat, as: :get_room
 
-  @doc "Returns the ordered shared transcript for one owned chat room."
+  defdelegate update_chat_room(caller, room_id, revision, attrs),
+    to: Jidoka.Chat,
+    as: :update_room
+
+  defdelegate join_chat_room(caller, room_id), to: Jidoka.Chat, as: :join_room
+  defdelegate leave_chat_room(caller, room_id), to: Jidoka.Chat, as: :leave_room
+
+  defdelegate add_chat_member(caller, room_id, participant, policy \\ nil),
+    to: Jidoka.Chat,
+    as: :add_member
+
+  defdelegate remove_chat_member(caller, room_id, participant),
+    to: Jidoka.Chat,
+    as: :remove_member
+
+  defdelegate subscribe_chat(caller, room_id), to: Jidoka.Chat, as: :subscribe
+  defdelegate unsubscribe_chat(caller, room_id), to: Jidoka.Chat, as: :unsubscribe
+
+  @doc "Returns the ordered shared transcript visible to the caller."
   defdelegate list_chat_messages(owner, room_id, opts \\ []),
     to: Jidoka.Chat,
     as: :list_messages
 
-  @doc "Posts one human message and runs the selected room Agents."
+  @doc """
+  Reads Chat history for a room owner or a trusted Agent identity.
+
+  Queries include `{:context, trigger_id}`, `{:message, id}`, `{:window, id, opts}`,
+  `{:thread, root_id, opts}`, `{:threads, opts}`, `{:timeline, opts}`, and
+  `{:activity, kind, opts}`. Activity kinds are `:authored`, `:replies`, and `:mentions`.
+  Page options accept `:limit` and a returned cursor as `:before` or `:after`.
+  Activity queries also accept `:thread_id`. Use a cursor with the query that returned it.
+  Context queries return at most 20 history excerpts with up to 4,000 bytes of history text.
+  Search uses `{:search, terms, opts}` with optional thread, author, time, and cursor filters.
+  """
+  defdelegate read_chat_history(principal, room_id, query), to: Jidoka.Chat, as: :read_history
+
+  defdelegate chat_summary_batch(caller, room_id, thread_id \\ nil),
+    to: Jidoka.Chat,
+    as: :summary_batch
+
+  defdelegate save_chat_summary(caller, room_id, thread_id, revision, source_ids, text),
+    to: Jidoka.Chat,
+    as: :save_summary
+
+  @doc "Commits a message under the authenticated human or executing Agent identity."
   defdelegate post_chat_message(owner, room_id, post, opts \\ []),
     to: Jidoka.Chat,
     as: :post_message

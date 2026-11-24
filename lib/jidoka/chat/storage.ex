@@ -1,19 +1,14 @@
 defmodule Jidoka.Chat.Storage do
-  @moduledoc "Ash-backed storage adapter for Jido Chat Runtime rooms and history."
+  @moduledoc "Reads and appends the stored Jidoka Chat transcript."
 
   require Ash.Query
 
-  alias Jidoka.Chat.{Room, RoomMessage}
+  alias Jidoka.Chat.{History, MessageMention, Room, RoomMessage, Search}
 
-  @behaviour Jido.Chat.Runtime.Storage.History
-  @behaviour Jido.Chat.Runtime.Storage.Rooms
-  @behaviour Jido.Chat.Runtime.Storage.Commit
-
-  @resources [Room, RoomMessage]
+  @resources [Room, RoomMessage, MessageMention]
   @domain Jidoka.Chat.Domain
   @transaction_error_key {__MODULE__, :transaction_error}
 
-  @impl Jido.Chat.Runtime.Storage.Rooms
   def put_room(_resource, room) when is_map(room) do
     with {:ok, attrs} <- room_attributes(room) do
       case Ash.get(Room, attrs.id, domain: @domain, authorize?: false, not_found_error?: false) do
@@ -28,7 +23,6 @@ defmodule Jidoka.Chat.Storage do
 
   def put_room(_resource, _room), do: {:error, :invalid_room}
 
-  @impl Jido.Chat.Runtime.Storage.Rooms
   def get_room(_resource, id) when is_binary(id) and id != "" do
     case Ash.get(Room, id, domain: @domain, authorize?: false, not_found_error?: false) do
       {:ok, nil} -> {:ok, nil}
@@ -41,7 +35,6 @@ defmodule Jidoka.Chat.Storage do
 
   def get_room(_resource, _id), do: {:error, :invalid_room_id}
 
-  @impl Jido.Chat.Runtime.Storage.Rooms
   def put_members(_resource, room_id, members)
       when is_binary(room_id) and room_id != "" and is_list(members) do
     with true <- length(members) == length(Enum.uniq(members)),
@@ -64,7 +57,6 @@ defmodule Jidoka.Chat.Storage do
 
   def put_members(_resource, _room_id, _members), do: {:error, :invalid_members}
 
-  @impl Jido.Chat.Runtime.Storage.Rooms
   def get_members(_resource, id) when is_binary(id) and id != "" do
     case Ash.get(Room, id, domain: @domain, authorize?: false, not_found_error?: false) do
       {:ok, nil} -> {:ok, []}
@@ -77,7 +69,6 @@ defmodule Jidoka.Chat.Storage do
 
   def get_members(_resource, _id), do: {:error, :invalid_room_id}
 
-  @impl Jido.Chat.Runtime.Storage.History
   def append_message(_resource, %Jido.Chat.Message{} = message) do
     case :global.trans({{__MODULE__, :append_message, message.room_id}, self()}, fn ->
            append_selected_message(message)
@@ -106,7 +97,6 @@ defmodule Jidoka.Chat.Storage do
 
   def get_message(_resource, _id), do: {:error, :invalid_message_id}
 
-  @impl Jido.Chat.Runtime.Storage.History
   def list_messages(_resource, room_id, opts \\ [])
 
   def list_messages(_resource, room_id, opts)
@@ -129,7 +119,6 @@ defmodule Jidoka.Chat.Storage do
 
   def list_messages(_resource, _room_id, _opts), do: {:error, :invalid_options}
 
-  @impl Jido.Chat.Runtime.Storage.Commit
   def commit(resource, commands) when is_list(commands) do
     Process.delete(@transaction_error_key)
 
@@ -283,19 +272,72 @@ defmodule Jidoka.Chat.Storage do
   end
 
   defp create_message(message, payload) do
-    attrs = %{
-      id: message.id,
-      room_id: message.room_id,
-      sequence: next_sequence(message.room_id),
-      payload: payload,
-      occurred_at_ms: message_time(message)
-    }
+    with {:ok, links} <- History.reply_links(message) do
+      attrs =
+        Map.merge(links, %{
+          id: message.id,
+          room_id: message.room_id,
+          sequence: next_sequence(message.room_id),
+          payload: payload,
+          search_text: Jido.Chat.Message.fallback_text(message),
+          author_key: History.author_key(message.actor.kind, message.actor.id),
+          occurred_at_ms: message_time(message)
+        })
 
-    RoomMessage
-    |> Ash.Changeset.for_create(:create, attrs)
-    |> Ash.create(domain: @domain, authorize?: false)
-    |> case do
-      {:ok, _record} -> {:ok, message}
+      case insert_message(attrs, History.mentions(payload)) do
+        :ok -> {:ok, message}
+        {:error, _reason} = error -> error
+      end
+    end
+  end
+
+  defp insert_message(attrs, principal_keys) do
+    result =
+      Ash.transact([RoomMessage, MessageMention], fn ->
+        with {:ok, record} <- create_record(RoomMessage, attrs),
+             :ok <- Search.index_message(record),
+             :ok <- record_reply(record) do
+          insert_mentions(record, principal_keys)
+        end
+      end)
+
+    case result do
+      {:ok, :ok} -> :ok
+      {:error, _error} -> {:error, :chat_storage_error}
+    end
+  end
+
+  defp record_reply(%RoomMessage{thread_id: nil}), do: :ok
+
+  defp record_reply(%RoomMessage{} = record) do
+    with {:ok, root} <- Ash.get(RoomMessage, record.thread_id, domain: @domain, authorize?: false),
+         {:ok, _root} <-
+           Ash.update(root, %{thread_activity_sequence: record.sequence},
+             action: :record_reply,
+             domain: @domain,
+             authorize?: false
+           ) do
+      :ok
+    end
+  end
+
+  defp insert_mentions(record, principal_keys) do
+    Enum.reduce_while(principal_keys, :ok, fn key, :ok ->
+      case create_record(MessageMention, %{
+             room_id: record.room_id,
+             principal_key: key,
+             sequence: record.sequence,
+             message_id: record.id
+           }) do
+        {:ok, _mention} -> {:cont, :ok}
+        {:error, _reason} = error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp create_record(resource, attrs) do
+    case Ash.create(resource, attrs, action: :create, domain: @domain, authorize?: false) do
+      {:ok, _record} = result -> result
       {:error, _error} -> {:error, :chat_storage_error}
     end
   end

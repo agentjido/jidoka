@@ -56,35 +56,6 @@
       "generated?": false
     },
     {
-      "default": "nil",
-      "size": 255,
-      "type": [
-        "varchar",
-        255
-      ],
-      "source": "session_id",
-      "references": {
-        "name": "jidoka_chat_agent_bindings_session_id_fkey",
-        "table": "jidoka_sessions",
-        "primary_key?": true,
-        "multitenancy": {
-          "global": null,
-          "attribute": null,
-          "strategy": null
-        },
-        "destination_attribute": "id",
-        "on_delete": "nilify",
-        "on_update": null,
-        "deferrable": false,
-        "match_tenant?": false,
-        "destination_attribute_default": null,
-        "destination_attribute_generated": null
-      },
-      "primary_key?": false,
-      "allow_nil?": true,
-      "generated?": false
-    },
-    {
       "default": "%{}",
       "size": null,
       "type": "map",
@@ -157,20 +128,7 @@
       "index_name": "jidoka_chat_agent_bindings_room_agent_index"
     }
   ],
-  "custom_indexes": [
-    {
-      "message": null,
-      "name": "jidoka_chat_agent_bindings_session_index",
-      "table": null,
-      "include": null,
-      "fields": [
-        "session_id"
-      ],
-      "where": null,
-      "unique": false,
-      "using": null
-    }
-  ],
+  "custom_indexes": [],
   "multitenancy": {
     "global": null,
     "attribute": null,

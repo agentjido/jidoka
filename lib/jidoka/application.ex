@@ -32,15 +32,27 @@ defmodule Jidoka.Application do
       # Owns the telemetry handler for completed ReqLLM streams.
       Jidoka.Inference.Usage.StreamTracker,
       {Jidoka.Startup, []},
-      runtime_supervisor(),
+      jido_instance(),
+      chat_runtime(),
+      chat_replies(),
       JidokaWeb.Endpoint
     ]
     |> Enum.reject(&is_nil/1)
   end
 
-  defp runtime_supervisor do
-    if Application.get_env(:jidoka, Jidoka.Runtime, [])[:enabled?] != false,
-      do: Jidoka.Runtime.Supervisor
+  defp jido_instance do
+    if Application.get_env(:jidoka, :jido_enabled) != false,
+      do: Jidoka.Jido
+  end
+
+  defp chat_replies do
+    if Application.get_env(:jidoka, :jido_enabled) != false,
+      do: Jidoka.Runtime.chat_reply_child()
+  end
+
+  defp chat_runtime do
+    if Application.get_env(:jidoka, :jido_enabled) != false,
+      do: Jidoka.Chat.runtime_child()
   end
 
   # Tell Phoenix to update the endpoint configuration

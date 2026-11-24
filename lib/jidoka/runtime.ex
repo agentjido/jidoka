@@ -1,143 +1,373 @@
 defmodule Jidoka.Runtime do
-  use Boundary,
-    deps: [Jidoka.{Agents, Jido, Repo, Storage}],
-    exports: [Supervisor, Sessions.Session]
+  use Boundary, deps: [Jidoka.{Agents, Chat, Jido, Storage}]
 
-  @moduledoc "Owns managed Agent instances, durable Inbox delivery, and private AI Sessions."
+  @moduledoc """
+  Activates saved Agents in the Jidoka Jido instance and persists their Sessions.
+  """
 
-  alias Jido.Signal
-  alias Jidoka.Agents
-  alias Jidoka.Runtime.{Delivery, Instance, Sessions, Store}
-  alias Jidoka.Runtime.Ingress.Credentials
+  alias Jido.{Agent, Session, Signal}
+  alias Jido.Agent.Address
+  alias Jido.AgentServer
+  alias Jido.AgentServer.{Pending, TurnResult}
+  alias Jidoka.{Agents, Chat}
+  alias Jidoka.Runtime.{SessionStore, SessionTurn}
 
-  @doc "Activates the instance pinned to an exact saved definition revision."
-  def activate_agent(agent_id, opts \\ []) do
-    with {:ok, version} <- revision_option(opts, :definition_version),
-         {:ok, _} <- Agents.get(agent_id) do
-      Delivery.run(agent_id, fn -> Instance.activate(agent_id, version) end)
+  @instance Jidoka.Jido
+  @definition_version "jidoka_runtime_definition_version"
+  @turn_timeout 30_000
+
+  @doc "Activates one exact saved definition revision at the Agent's stable Address."
+  @spec activate_agent(String.t(), keyword()) ::
+          {:ok, %{definition_version: pos_integer(), residency: :active}} | {:error, term()}
+  def activate_agent(agent_id, definition_version: version)
+      when is_integer(version) and version > 0 do
+    with {:ok, address} <- Jido.agent_address(@instance, agent_id) do
+      locked({:agent, address.id}, fn ->
+        with :ok <- ensure_checkpoint(address, version),
+             {:ok, _worker} <- Jido.activate_agent(@instance, address) do
+          {:ok, %{definition_version: version, residency: :active}}
+        end
+      end)
     end
   end
 
-  @doc "Reads the applied definition version and residency without activating an Agent."
-  defdelegate get_agent_instance(agent_id), to: Instance, as: :get
+  def activate_agent(_agent_id, _opts), do: {:error, :invalid_activation_options}
 
-  @doc "Stops the live activation and keeps its checkpoint."
-  def hibernate_agent(agent_id) do
-    with {:ok, _} <- Agents.get(agent_id) do
-      Delivery.run(agent_id, fn -> Instance.hibernate(agent_id) end)
+  @doc """
+  Runs a Signal and saves the next open Session. The Signal ID is the Turn ID.
+
+  Pass the latest saved Session for a follow-up Turn. A new Session is bound to
+  its Agent on the first successful save.
+
+  An Action route accepts text in the Signal's `input` field and replies with
+  text in `output`. Its trusted context includes the encoded `jidoka_session`
+  by default. Pass `action_history: :none` for an Action that does not use the
+  Session. Runtime still saves the full Session.
+
+  The AI request route uses Jido's native Session context and reply entries.
+
+  If the 30-second result wait expires, Runtime returns
+  `{:error, {:turn_outcome_unknown, turn_id}}`.
+  """
+  @spec run_turn(String.t(), Session.t(), Signal.t(), action_history: :full | :none) ::
+          {:ok, %{turn: TurnResult.t(), session: Session.t()}} | {:error, term()}
+  def run_turn(agent_id, session, signal, opts \\ []) do
+    case Keyword.get(opts, :action_history, :full) do
+      history when history in [:full, :none] -> execute(agent_id, session, signal, :open, history)
+      _invalid -> {:error, :invalid_action_history}
     end
   end
 
-  @doc "Applies a saved definition to an idle instance and preserves compatible state."
-  def apply_agent_revision(agent_id, version, opts) when is_integer(version) and version > 0 do
-    with {:ok, expected} when is_integer(expected) <-
-           revision_option(opts, :expected_definition_version),
-         {:ok, _} <- Agents.get(agent_id) do
-      Delivery.run(agent_id, fn -> Instance.apply_revision(agent_id, expected, version) end)
+  @doc """
+  Runs one Signal, saves the closed Session, and passivates the Agent.
+
+  This uses the same Signal contract as `run_turn/3`.
+  If passivation fails after the save, the error includes the saved Session ID.
+  """
+  @spec run_session(String.t(), Session.t(), Signal.t()) ::
+          {:ok, Session.t()} | {:error, term()}
+  def run_session(agent_id, session, signal) do
+    with {:ok, %{session: closed}} <- execute(agent_id, session, signal, :closed, :full) do
+      {:ok, closed}
+    end
+  end
+
+  @doc "Reads a saved Session and its Thread without activating an Agent."
+  @spec get_session(String.t()) :: {:ok, Session.t()} | {:error, term()}
+  defdelegate get_session(session_id), to: SessionStore, as: :get
+
+  @doc false
+  def chat_reply_child, do: {Jidoka.Runtime.ChatReplies, []}
+
+  @doc false
+  def run_chat_turn(agent_id, session, signal) do
+    with {:ok, input} <- SessionTurn.input(signal),
+         {:ok, address} <- Jido.agent_address(@instance, agent_id) do
+      locked({:session, session.id}, fn ->
+        locked({:agent, address.id}, fn ->
+          retained_turn(address, session, signal, input)
+        end)
+      end)
+    end
+  end
+
+  @doc false
+  def cancel_chat_turn(caller, room_id, agent_id, turn_id) do
+    locked({:chat_admission, turn_id}, fn ->
+      with {:ok, work} <- Chat.authorized_turn(caller, room_id, agent_id, turn_id) do
+        cancel_chat_work(work)
+      end
+    end)
+  end
+
+  defp cancel_chat_work(%{status: :prepared} = work) do
+    with {:ok, address} <- Jido.agent_address(@instance, work.agent_id),
+         :ok <- cancel_runtime_turn(address, work.id) do
+      Chat.reply_work({:cancel, work})
+    end
+  end
+
+  defp cancel_chat_work(work), do: Chat.reply_work({:cancel, work})
+
+  defp cancel_runtime_turn(address, turn_id) do
+    case Jido.cancel_turn(@instance, address, turn_id) do
+      :ok ->
+        :ok
+
+      {:error, reason} when reason in [:not_found, :not_running, :stale_turn] ->
+        case Jido.turn_result(@instance, address, turn_id) do
+          {:ok, %TurnResult{status: :cancelled}} -> :ok
+          {:ok, %TurnResult{}} -> {:error, :turn_not_cancelable}
+          {:error, :not_found} -> :ok
+          {:error, _reason} = error -> error
+        end
+
+      {:error, _reason} = error ->
+        error
+    end
+  catch
+    :exit, {:timeout, _call} -> {:error, :cancellation_pending}
+  end
+
+  @doc false
+  def acknowledge_chat_turn(agent_id, turn_id) do
+    with {:ok, address} <- Jido.agent_address(@instance, agent_id) do
+      locked({:agent, address.id}, fn ->
+        case Jido.turn_result(@instance, address, turn_id) do
+          {:ok, _turn} -> Jido.acknowledge_turn_result(@instance, address, turn_id)
+          {:error, :not_found} -> inactive_turn(address, turn_id)
+          error -> error
+        end
+      end)
+    end
+  end
+
+  @doc false
+  def close_chat_session(agent_id, %Session{} = session) do
+    locked({:session, session.id}, fn ->
+      with {:ok, write} <- SessionStore.prepare(agent_id, session) do
+        SessionStore.close(write)
+      end
+    end)
+  end
+
+  defp retained_turn(address, session, signal, input) do
+    with {:ok, turn} <- find_or_submit(address, session, signal) do
+      case turn do
+        %TurnResult{status: :committed} ->
+          with :ok <- save_chat_turn(address.id, session, signal, input, turn) do
+            {:ok, turn}
+          end
+
+        %TurnResult{status: :cancelled} ->
+          {:error, :turn_cancelled}
+
+        %TurnResult{} ->
+          {:error, :chat_turn_failed}
+      end
+    end
+  end
+
+  defp save_chat_turn(agent_id, session, signal, input, turn) do
+    if session.metadata["chat_turn_id"] == signal.id do
+      :ok
     else
-      {:ok, nil} -> {:error, :invalid_agent_definition_version}
-      {:error, _} = error -> error
+      with {:ok, write} <- SessionStore.prepare(agent_id, session),
+           {:ok, next} <- SessionTurn.append(session, signal, input, turn) do
+        next = Session.put_metadata(next, Map.put(next.metadata, "chat_turn_id", signal.id))
+        SessionStore.append(write, signal.id, next)
+      end
     end
   end
 
-  def apply_agent_revision(_agent_id, _version, _opts),
-    do: {:error, :invalid_agent_definition_version}
+  defp find_or_submit(address, session, signal) do
+    result =
+      locked({:chat_admission, signal.id}, fn ->
+        case Chat.reply_work({:get, signal.id}) do
+          {:ok, %{status: :prepared}} -> admit_chat_turn(address, session, signal)
+          {:ok, %{failure: "cancelled"}} -> {:error, :turn_cancelled}
+          {:ok, _work} -> {:error, :reply_conflict}
+          {:error, _reason} = error -> error
+        end
+      end)
 
-  @doc "Stores a Signal and returns its durable Inbox receipt."
-  def put_inbox_signal(agent_id, input, opts \\ [])
+    case result do
+      %Pending{} = pending -> await_turn(pending, signal.id)
+      result -> result
+    end
+  end
 
-  def put_inbox_signal(agent_id, input, []) do
-    with {:ok, signal} <- signal(input),
-         {:ok, envelope} <- signal_envelope(signal),
-         false <- String.starts_with?(envelope["source"], "/jidoka/runtime/sessions/"),
-         {:ok, receipt} <- Store.put_signal(agent_id, envelope) do
-      Delivery.wake()
-      {:ok, receipt}
+  defp admit_chat_turn(address, session, signal) do
+    case Jido.turn_result(@instance, address, signal.id) do
+      {:ok, turn} ->
+        {:ok, turn}
+
+      {:error, :not_found} ->
+        with {:ok, %{definition_version: version}} <- Agents.get(address.id),
+             {:ok, worker} <- activate(address, version),
+             %AgentServer.Status{work_state: :idle, queue_depth: 0, admission: :open} <-
+               AgentServer.status(worker),
+             {:error, :not_found} <- Jido.turn_result(@instance, address, signal.id) do
+          pending =
+            send_turn(address, signal, session,
+              result_handoff: true,
+              additional_context: %{jidoka_chat_automatic_reply: true}
+            )
+
+          # The status call follows submission from this process. Keep the
+          # admission lock until the worker has handled the submission.
+          if match?(%Pending{}, pending), do: AgentServer.status(worker)
+          pending
+        else
+          {:ok, %TurnResult{}} = result -> result
+          %AgentServer.Status{} -> {:error, :chat_turn_in_progress}
+          {:error, _reason} = error -> error
+        end
+
+      {:error, _reason} = error ->
+        error
+    end
+  end
+
+  defp inactive_turn(address, turn_id) do
+    case Jido.resolve_agent(@instance, address) do
+      {:ok, worker} ->
+        case AgentServer.status(worker) do
+          %AgentServer.Status{active_turn_id: ^turn_id} -> {:error, :chat_turn_in_progress}
+          %AgentServer.Status{queue_depth: 0} -> :ok
+          _other -> {:error, :chat_turn_in_progress}
+        end
+
+      {:error, :not_found} ->
+        :ok
+
+      {:error, _reason} = error ->
+        error
+    end
+  end
+
+  defp execute(agent_id, session, signal, status, action_history) do
+    with {:ok, session} <- open_session(session),
+         {:ok, input} <- SessionTurn.input(signal),
+         {:ok, address} <- Jido.agent_address(@instance, agent_id) do
+      locked({:session, session.id}, fn ->
+        locked({:agent, address.id}, fn ->
+          execute_turn(address, session, signal, input, status, action_history)
+        end)
+      end)
+    end
+  end
+
+  defp execute_turn(address, session, signal, input, status, action_history) do
+    with {:ok, write} <- SessionStore.prepare(address.id, session, signal.id),
+         {:ok, %{definition_version: version}} <- Agents.get(address.id),
+         {:ok, worker} <- activate(address, version),
+         {:ok, %TurnResult{status: :committed} = turn} <-
+           submit_turn(address, signal, session, action_history: action_history),
+         {:ok, next} <- SessionTurn.append(session, signal, input, turn),
+         saved = close(next, status),
+         :ok <- SessionStore.append(write, signal.id, saved),
+         :ok <- finish(status, worker, saved.id) do
+      {:ok, %{turn: turn, session: saved}}
     else
-      true -> {:error, :invalid_inbox_signal}
-      {:error, _} = error -> error
+      {:ok, %TurnResult{} = turn} -> {:error, {:turn_not_committed, turn}}
+      {:error, _reason} = error -> error
     end
   end
 
-  def put_inbox_signal(_agent_id, _input, _opts), do: {:error, :invalid_inbox_options}
-
-  defdelegate get_inbox(agent_id), to: Store
-  defdelegate get_inbox_item(item_id), to: Store, as: :get_item
-  defdelegate list_inbox_items(agent_id, opts \\ []), to: Store, as: :list_items
-  defdelegate authenticate_inbox(agent_id, token), to: Credentials, as: :authenticate
-
-  def rotate_inbox_token(agent_id) do
-    with {:ok, _} <- Agents.get(agent_id), do: Credentials.rotate_token(agent_id)
-  end
-
-  def pause_inbox(agent_id), do: Store.set_status(agent_id, :paused)
-
-  def resume_inbox(agent_id) do
-    with {:ok, inbox} <- Store.set_status(agent_id, :active) do
-      Delivery.wake()
-      {:ok, inbox}
+  defp submit_turn(address, signal, session, opts) do
+    with %Pending{} = pending <- send_turn(address, signal, session, opts) do
+      await_turn(pending, signal.id)
     end
   end
 
-  def retry_inbox_item(item_id) do
-    with {:ok, item} <- Store.control(item_id, :retry) do
-      Delivery.wake()
-      {:ok, item}
+  defp send_turn(address, signal, session, opts) do
+    action_history = Keyword.get(opts, :action_history, :full)
+    context = SessionTurn.context(session, signal, action_history)
+    context = Map.merge(context, Keyword.get(opts, :additional_context, %{}))
+
+    Jido.submit(@instance, address, signal,
+      turn_id: signal.id,
+      context: context,
+      result_handoff: Keyword.get(opts, :result_handoff, false)
+    )
+  end
+
+  defp await_turn(pending, turn_id) do
+    case AgentServer.await(pending, @turn_timeout) do
+      {:error, :timeout} ->
+        AgentServer.abandon(pending)
+        {:error, {:turn_outcome_unknown, turn_id}}
+
+      result ->
+        result
     end
   end
 
-  def discard_inbox_item(item_id), do: Store.control(item_id, :discard)
-
-  @doc "Creates one saved conversation for the applied Agent revision."
-  defdelegate create_session(agent_id, attrs \\ %{}), to: Store
-
-  defdelegate get_session(session_id), to: Sessions, as: :get
-  defdelegate list_sessions(agent_id, opts \\ []), to: Sessions, as: :list
-  defdelegate list_session_summaries(agent_id, opts \\ []), to: Sessions, as: :list_summaries
-  defdelegate close_session(session_id), to: Store
-
-  @doc "Accepts one Session message and returns its durable Inbox receipt."
-  def send_message(session_id, input, opts \\ [])
-
-  def send_message(session_id, input, idempotency_key: key)
-      when is_binary(input) and is_binary(key) and byte_size(key) in 1..255 do
-    with true <- String.valid?(input) and String.valid?(key),
-         text when text != "" <- String.trim(input),
-         {:ok, receipt} <- Store.put_message(session_id, text, key) do
-      Delivery.wake()
-      {:ok, receipt}
-    else
-      {:error, _} = error -> error
-      _ -> {:error, :invalid_session_message}
+  defp open_session(session) do
+    case Session.decode(session) do
+      {:ok, %Session{status: :closed}} -> {:error, :session_closed}
+      result -> result
     end
   end
 
-  def send_message(_session_id, _input, _opts), do: {:error, :invalid_session_message}
+  defp activate(address, version) do
+    case Jido.activate_agent(@instance, address) do
+      {:error, :not_found} ->
+        with :ok <- ensure_checkpoint(address, version),
+             do: Jido.activate_agent(@instance, address)
 
-  defp revision_option([], _key), do: {:ok, nil}
-
-  defp revision_option([{key, version}], key) when is_integer(version) and version > 0,
-    do: {:ok, version}
-
-  defp revision_option(_opts, _key), do: {:error, :invalid_agent_definition_version}
-
-  defp signal(%Signal{} = signal), do: {:ok, signal}
-
-  defp signal(input) when is_map(input) do
-    case Signal.Codec.from_map(input) do
-      {:ok, signal} -> {:ok, signal}
-      {:error, _} -> {:error, :invalid_inbox_signal}
+      result ->
+        result
     end
   end
 
-  defp signal(_input), do: {:error, :invalid_inbox_signal}
+  defp ensure_checkpoint(%Address{id: id} = address, version) do
+    with {:ok, definition} <- Agents.load_definition(id, version) do
+      module = definition.module || Agent
 
-  defp signal_envelope(signal) do
-    with {:ok, encoded} <- Signal.Codec.serialize(signal),
-         {:ok, envelope} <- JSON.decode(encoded) do
-      {:ok, envelope}
-    else
-      {:error, _} -> {:error, :invalid_inbox_signal}
+      case Jido.Persistence.load_agent_with_revision(@instance, module, id,
+             instance: @instance,
+             partition: address.partition
+           ) do
+        {:ok, %Agent{metadata: %{@definition_version => ^version}}, _revision} ->
+          :ok
+
+        {:ok, _agent, _revision} ->
+          {:error, :instance_revision_conflict}
+
+        {:error, :not_found} ->
+          metadata = Map.put(definition.metadata, @definition_version, version)
+          definition = %{definition | module: module, metadata: metadata}
+
+          with {:ok, ^address} <- Jido.create_agent(@instance, address, definition), do: :ok
+
+        {:error, _reason} = error ->
+          error
+      end
+    end
+  end
+
+  defp close(session, :open), do: session
+  defp close(session, :closed), do: Session.close(session)
+
+  defp finish(:open, _worker, _session_id), do: :ok
+
+  defp finish(:closed, worker, session_id) do
+    case Jido.stop_agent(@instance, worker) do
+      :ok -> :ok
+      {:error, reason} -> {:error, {:agent_stop_failed, session_id, reason}}
+    end
+  catch
+    :exit, {:timeout, _call} -> {:error, {:agent_stop_failed, session_id, :timeout}}
+  end
+
+  # The instance is local. Use separate locks for each Agent and Session so
+  # independent work can proceed and a competing call cannot reuse stale history.
+  defp locked(resource, fun) do
+    case :global.trans({{__MODULE__, resource}, self()}, fun, [node()]) do
+      :aborted -> {:error, :runtime_busy}
+      result -> result
     end
   end
 end

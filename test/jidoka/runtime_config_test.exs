@@ -1,7 +1,0 @@
-defmodule Jidoka.RuntimeConfigTest do
-  use ExUnit.Case, async: true
-
-  test "the compiled artifact exposes one storage target" do
-    assert Jidoka.Storage.target() in [:desktop, :server]
-  end
-end

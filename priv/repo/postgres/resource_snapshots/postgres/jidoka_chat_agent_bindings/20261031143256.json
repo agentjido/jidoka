@@ -58,39 +58,6 @@
       "type": "varchar"
     },
     {
-      "allow_nil?": true,
-      "default": "nil",
-      "generated?": false,
-      "precision": null,
-      "primary_key?": false,
-      "references": {
-        "deferrable": false,
-        "destination_attribute": "id",
-        "destination_attribute_default": null,
-        "destination_attribute_generated": null,
-        "index?": false,
-        "index_where": null,
-        "match_tenant?": false,
-        "match_type": null,
-        "match_with": null,
-        "multitenancy": {
-          "attribute": null,
-          "global": null,
-          "strategy": null
-        },
-        "name": "jidoka_chat_agent_bindings_session_id_fkey",
-        "on_delete": "nilify",
-        "on_update": null,
-        "primary_key?": true,
-        "schema": "public",
-        "table": "jidoka_sessions"
-      },
-      "scale": null,
-      "size": 255,
-      "source": "session_id",
-      "type": "varchar"
-    },
-    {
       "allow_nil?": false,
       "default": "%{}",
       "generated?": false,
@@ -171,31 +138,7 @@
     }
   ],
   "create_table_options": null,
-  "custom_indexes": [
-    {
-      "all_tenants?": false,
-      "concurrently": false,
-      "error_fields": [
-        "session_id"
-      ],
-      "fields": [
-        {
-          "type": "atom",
-          "value": "session_id"
-        }
-      ],
-      "include": null,
-      "include_base_filter?": true,
-      "message": null,
-      "name": "jidoka_chat_agent_bindings_session_index",
-      "nulls_distinct": true,
-      "prefix": null,
-      "table": null,
-      "unique": false,
-      "using": null,
-      "where": null
-    }
-  ],
+  "custom_indexes": [],
   "custom_statements": [],
   "has_create_action": true,
   "hash": "AFED36D01965725EEF5917EC2914FA8BEA3D3A7471B79F2F340885EB84FE8EB4",

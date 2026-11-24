@@ -1,0 +1,294 @@
+defmodule Jidoka.Chat.Replies do
+  @moduledoc false
+
+  require Ash.Query
+
+  alias Jido.Chat.Message
+  alias Jidoka.Chat.{Domain, History, Posts, ReplyWork, RoomMessage, Rooms, Storage, Summaries}
+
+  @opts [domain: Domain, authorize?: false]
+  @open [:pending, :prepared, :published]
+
+  def enqueue(message, members) do
+    with {:ok, record} <- Ash.get(RoomMessage, message.id, @opts) do
+      mentions = message |> Message.to_map() |> History.mentions()
+
+      members
+      |> Enum.filter(&selected?(&1, message.actor, mentions))
+      |> Enum.reduce_while(:ok, fn member, :ok ->
+        case enqueue_one(record, Rooms.identity(member.principal_key)) do
+          {:ok, _record} -> {:cont, :ok}
+          {:error, _reason} = error -> {:halt, error}
+        end
+      end)
+    end
+  end
+
+  def enqueue_prompt(message, agent_id, nil) do
+    with {:ok, record} <- Ash.get(RoomMessage, message.id, @opts),
+         {:ok, work} <- enqueue_one(record, {:agent, agent_id}) do
+      {:ok, work.id}
+    else
+      {:error, _reason} -> {:error, :chat_storage_error}
+    end
+  end
+
+  def enqueue_prompt(message, agent_id, %Message{}) do
+    id = work_id(message.room_id, message.id, agent_id)
+
+    case get(id) do
+      {:ok, %{id: ^id}} -> {:ok, id}
+      {:ok, nil} -> {:error, :turn_not_found}
+      {:error, _reason} = error -> error
+    end
+  end
+
+  defp selected?(%{principal_key: "agent:" <> id} = member, actor, mentions) do
+    case {actor.kind, member.response_policy} do
+      {:agent, _policy} when actor.id == id -> false
+      {_, :manual} -> false
+      {:human, :always} -> true
+      {_, _policy} -> member.principal_key in mentions
+    end
+  end
+
+  defp selected?(_member, _actor, _mentions), do: false
+
+  defp enqueue_one(record, {:agent, agent_id}) do
+    Ash.create(
+      ReplyWork,
+      %{
+        id: work_id(record.room_id, record.id, agent_id),
+        room_id: record.room_id,
+        agent_id: agent_id,
+        trigger_id: record.id,
+        scope: if(record.thread_id, do: "thread:" <> record.thread_id, else: "timeline"),
+        sequence: record.sequence
+      },
+      [action: :create] ++ @opts
+    )
+    |> result()
+  end
+
+  def next do
+    now = System.system_time(:millisecond)
+
+    ReplyWork
+    |> Ash.Query.filter(status in ^@open and retry_after <= ^now)
+    |> Ash.Query.sort([:sequence, :id])
+    |> Ash.Query.limit(1)
+    |> Ash.read_one(@opts)
+    |> wrap()
+  end
+
+  def get(id), do: Ash.get(ReplyWork, id, [not_found_error?: false] ++ @opts) |> wrap()
+
+  def work_for_turn(room_id, agent_id, id) do
+    case get(id) do
+      {:ok, %{room_id: ^room_id, agent_id: ^agent_id} = work} -> {:ok, work}
+      {:ok, _work} -> {:error, :turn_not_found}
+      {:error, _reason} = error -> error
+    end
+  end
+
+  def outcome(%{id: id, status: status}) when status in [:pending, :prepared],
+    do: {:ok, %{id: id, status: :pending}}
+
+  def outcome(%{id: id, failure: "cancelled"}), do: {:ok, %{id: id, status: :cancelled}}
+
+  def outcome(%{id: id, failure: failure}) when is_binary(failure),
+    do: {:ok, %{id: id, status: :failed, error: failure}}
+
+  def outcome(%{id: id, room_id: room_id}) do
+    case Storage.get_message(Domain, reply_id(id)) do
+      {:ok, %Message{room_id: ^room_id} = reply} ->
+        {:ok,
+         %{id: id, status: :completed, reply: %{id: reply.id, text: Message.fallback_text(reply)}}}
+
+      _missing ->
+        {:error, :chat_storage_error}
+    end
+  end
+
+  def earlier?(work) do
+    ReplyWork
+    |> Ash.Query.filter(
+      room_id == ^work.room_id and agent_id == ^work.agent_id and
+        scope == ^work.scope and sequence < ^work.sequence and status in ^@open
+    )
+    |> Ash.exists(@opts)
+  end
+
+  def previous(work) do
+    ReplyWork
+    |> Ash.Query.filter(
+      room_id == ^work.room_id and agent_id == ^work.agent_id and
+        scope == ^work.scope and sequence < ^work.sequence and status == :done and
+        is_nil(failure) and not is_nil(session_id)
+    )
+    |> Ash.Query.sort(sequence: :desc)
+    |> Ash.Query.limit(1)
+    |> Ash.read_one(@opts)
+    |> wrap()
+  end
+
+  def prepare(id, session_id, previous_id) do
+    with {:ok, %{status: :pending} = work} <- get(id),
+         {:ok, _room} <- Rooms.access(work.room_id, "agent:" <> work.agent_id),
+         _summary = Summaries.refresh_before(work.room_id, work.scope, work.sequence),
+         {:ok, context} <-
+           Jidoka.Chat.read_history(
+             {:agent, work.agent_id},
+             work.room_id,
+             {:context, work.trigger_id}
+           ) do
+      saved = %{"packet" => context, "previous_session_id" => previous_id}
+
+      Rooms.transact(work.room_id, fn ->
+        transition(work, :pending, %{status: :prepared, context: saved, session_id: session_id})
+      end)
+    else
+      {:ok, _work} -> {:error, :reply_conflict}
+      {:error, _reason} = error -> error
+    end
+  end
+
+  def cancel(work) do
+    with {:ok, {saved, changed?}} <- Rooms.transact(work.room_id, fn -> cancel_work(work.id) end) do
+      if changed?, do: notify_turn(saved)
+      outcome(saved)
+    end
+  end
+
+  defp cancel_work(id) do
+    case get(id) do
+      {:ok, %{failure: "cancelled"} = current} -> {:ok, {current, false}}
+      {:ok, %{status: :pending} = current} -> save_cancellation(current, :done)
+      {:ok, %{status: :prepared} = current} -> save_cancellation(current, :published)
+      {:ok, _current} -> {:error, :turn_not_cancelable}
+      {:error, _reason} = error -> error
+    end
+  end
+
+  defp save_cancellation(work, next_status) do
+    with {:ok, saved} <-
+           transition(work, work.status, %{status: next_status, failure: "cancelled"}) do
+      {:ok, {saved, true}}
+    end
+  end
+
+  def publish(work, outcome) do
+    result =
+      Rooms.transact(work.room_id, fn ->
+        with {:ok, %{status: status} = current} when status in [:pending, :prepared] <-
+               get(work.id),
+             {:ok, failure} <- publish_result(current, outcome),
+             {:ok, updated} <-
+               transition(current, status, %{status: :published, failure: failure}) do
+          {:ok, updated}
+        else
+          {:ok, _other} -> {:error, :reply_conflict}
+          {:error, _reason} = error -> error
+        end
+      end)
+
+    with {:ok, saved} <- result do
+      notify_turn(saved)
+
+      if is_nil(saved.failure) do
+        Posts.notify_room(saved.room_id)
+        Posts.notify_native(saved.room_id, reply_id(saved.id))
+      end
+    end
+
+    result
+  end
+
+  def topic(id), do: "chat_turn:" <> id
+
+  defp notify_turn(work) do
+    Phoenix.PubSub.broadcast(
+      Jidoka.PubSub,
+      topic(work.id),
+      {:chat_turn_changed, work.room_id, work.agent_id, work.id}
+    )
+  end
+
+  def complete(work), do: transition(work, :published, %{status: :done, context: nil})
+
+  def defer(work) do
+    transition(work, work.status, %{retry_after: System.system_time(:millisecond) + 2_000})
+  end
+
+  defp publish_result(work, {:ok, text}) do
+    case Rooms.lock_for_post(work.room_id, "agent:" <> work.agent_id) do
+      {:ok, _room} ->
+        message =
+          Message.new(%{
+            id: reply_id(work.id),
+            room_id: work.room_id,
+            actor: %{kind: :agent, id: work.agent_id},
+            role: :assistant,
+            content: text,
+            reply_to_id: work.trigger_id,
+            metadata: %{"reply_work_id" => work.id}
+          })
+
+        with {:ok, _message} <- Storage.append_message(Domain, message), do: {:ok, nil}
+
+      {:error, :room_not_found} ->
+        {:ok, "membership_removed"}
+
+      {:error, _reason} = error ->
+        error
+    end
+  end
+
+  defp publish_result(_work, {:error, reason}) when is_atom(reason),
+    do: {:ok, Atom.to_string(reason)}
+
+  defp transition(work, expected, attrs) do
+    with {:ok, %{status: ^expected} = record} <-
+           Ash.get(ReplyWork, work.id, [not_found_error?: false] ++ @opts) do
+      Ash.update(record, attrs, [action: :update] ++ @opts) |> wrap()
+    else
+      {:ok, _other} -> {:error, :reply_conflict}
+      {:error, _reason} -> {:error, :chat_storage_error}
+    end
+  end
+
+  defp wrap({:ok, nil}), do: {:ok, nil}
+
+  defp wrap({:ok, record}),
+    do:
+      {:ok,
+       Map.from_struct(record)
+       |> Map.take([
+         :id,
+         :room_id,
+         :agent_id,
+         :trigger_id,
+         :scope,
+         :sequence,
+         :status,
+         :retry_after,
+         :session_id,
+         :context,
+         :failure
+       ])}
+
+  defp wrap(error), do: result(error)
+
+  defp result({:ok, _value} = result), do: result
+  defp result({:error, _reason}), do: {:error, :chat_storage_error}
+
+  defp work_id(room_id, message_id, agent_id),
+    do: stable_id("reply_", [room_id, message_id, agent_id])
+
+  defp reply_id(work_id), do: stable_id("msg_", [work_id])
+
+  defp stable_id(prefix, values),
+    do:
+      prefix <>
+        (:crypto.hash(:sha256, Jason.encode!(values)) |> Base.url_encode64(padding: false))
+end

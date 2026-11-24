@@ -61,11 +61,6 @@ defmodule Jidoka.AgentPluginDefinitionsTest do
 
     assert MapSet.new(Enum.map(checked.effective_capabilities, & &1["key"])) ==
              MapSet.new([@memory, @chat, @realm, @connect])
-
-    start_supervised!(Jidoka.Runtime.Supervisor)
-    assert {:ok, %{definition_version: 1, residency: :active}} = Jidoka.activate_agent(stored.id)
-    assert :ok = Jidoka.hibernate_agent(stored.id)
-    assert {:ok, %{definition_version: 1, residency: :active}} = Jidoka.activate_agent(stored.id)
   end
 
   test "round-trips a configured Timer and Browser without starting an Agent pool" do
@@ -107,7 +102,7 @@ defmodule Jidoka.AgentPluginDefinitionsTest do
     original = save("chat-revision", [chat_plugin(["room-1"])])
 
     bad_plugin_lists = [
-      [chat_plugin([])],
+      [chat_plugin([""])],
       [chat_plugin(["room-1"]), chat_plugin(["room-2"])],
       [plugin(%{@chat | "vsn" => 999}, fields(%{}))]
     ]

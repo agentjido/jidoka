@@ -7,16 +7,14 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
 
     alias JidokaTest.StoredDefinitionRevision, as: Revision
 
-    @remove_runs_migration 20_261_124_024_705
     @migration_versions [
       20_261_031_143_257,
-      20_261_114_193_714,
-      20_261_114_194_217,
-      20_261_114_194_518,
       20_261_123_200_000,
       20_261_124_014_753,
-      20_261_124_021_933,
-      @remove_runs_migration
+      20_261_124_135_457,
+      20_261_124_140_814,
+      20_261_124_141_307,
+      20_261_124_141_308
     ]
 
     setup do
@@ -45,7 +43,7 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
       assert @migration_versions = migrate!()
 
       assert [] = migrate!()
-      assert run_tables() == []
+      assert retired_runtime_tables() == []
 
       insert_revision("first", "First")
       insert_revision("second", "Second")
@@ -105,44 +103,6 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
       refute LifecycleRepo.get_by(Revision, agent_id: "after-backup", version: 1)
       assert {:ok, ^second_checkpoint} = get_checkpoint(checkpoint_key)
       assert :ok = Backup.validate(context.database)
-    end
-
-    test "Runtime migration preserves legacy keys and leaves work unbound", context do
-      start_repo!(context.database)
-      unload_packaged_migration()
-      assert 20_261_124_014_753 in migrate_to!(20_261_124_014_753)
-
-      query!("""
-      INSERT INTO jidoka_ingress_inboxes (agent_id, inserted_at, updated_at)
-      VALUES ('old-agent', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-      """)
-
-      query!("""
-      INSERT INTO jidoka_ingress_items
-      (id, agent_id, signal_id, signal_source, signal_type, envelope, state,
-       claim_id, available_at, received_at, inserted_at, updated_at)
-      VALUES ('old-item', 'old-agent', 'old-signal', '/old', 'old.request', '{}', 'claimed',
-              'old-claim', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-      """)
-
-      query!("""
-      INSERT INTO jidoka_sessions
-      (id, agent_id, agent_stream_version, agent_definition_version, inserted_at, updated_at)
-      VALUES ('session_old', 'old-agent', 2, 1, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-      """)
-
-      assert [20_261_124_021_933] = migrate_to!(20_261_124_021_933)
-
-      assert %{rows: [["old-item", "old-claim", nil, 0]]} =
-               query!("SELECT id, claim_id, sequence, ack_pending FROM jidoka_ingress_items")
-
-      assert %{rows: [["old-agent", nil, 1]]} =
-               query!(
-                 "SELECT agent_id, definition_version, next_sequence FROM jidoka_ingress_inboxes"
-               )
-
-      assert %{rows: [["session_old", nil, nil]]} =
-               query!("SELECT id, document, revision FROM jidoka_sessions")
     end
 
     test "live Turso backup includes committed Agent and checkpoint values", context do
@@ -225,35 +185,60 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
       assert [[2]] = query!("SELECT count(*) FROM jidoka_users WHERE node_owner = 0").rows
     end
 
-    test "an upgrade removes the retired Runs tables", context do
+    test "chat history migration projects existing reply chains", context do
       start_repo!(context.database)
       unload_packaged_migration()
 
-      prior_versions = Enum.drop(@migration_versions, -1)
-      assert migrate_to!(List.last(prior_versions)) == prior_versions
+      previous = Enum.take(@migration_versions, 3)
+      history_migration = Enum.at(@migration_versions, 3)
+      assert ^previous = migrate!(to: List.last(previous))
 
-      query!("CREATE TABLE jidoka_background_runs (id TEXT PRIMARY KEY)")
+      for room_id <- ["room", "other"] do
+        query!(
+          """
+          INSERT INTO jidoka_chat_rooms (id, owner_user_id, inserted_at, updated_at)
+          VALUES (?, 'owner', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+          """,
+          [room_id]
+        )
+      end
 
-      query!("""
-      CREATE TABLE jidoka_run_approvals (
-        run_id TEXT PRIMARY KEY REFERENCES jidoka_background_runs (id)
-      )
-      """)
+      for {id, room_id, sequence, actor, links} <- [
+            {"root", "room", 1, "human", %{}},
+            {"reply", "room", 2, "agent", %{"thread_id" => "root"}},
+            {"nested", "room", 3, "human", %{"reply_to_id" => "reply"}},
+            {"wrong-root", "room", 4, "human",
+             %{"thread_id" => "wrong-root", "reply_to_id" => "reply"}},
+            {"other-root", "other", 1, "human", %{}},
+            {"other-reply", "other", 2, "agent", %{"reply_to_id" => "root"}}
+          ] do
+        payload = Map.put(links, "actor", %{"kind" => actor, "id" => "same-id"})
 
-      query!("INSERT INTO jidoka_background_runs (id) VALUES ('old-run')")
-      query!("INSERT INTO jidoka_run_approvals (run_id) VALUES ('old-run')")
+        query!(
+          """
+          INSERT INTO jidoka_chat_messages
+            (id, room_id, sequence, payload, occurred_at_ms, inserted_at)
+          VALUES (?, ?, ?, ?, 0, CURRENT_TIMESTAMP)
+          """,
+          [id, room_id, sequence, Jason.encode!(payload)]
+        )
+      end
 
-      query!("""
-      INSERT INTO schema_migrations (version, inserted_at)
-      VALUES (20261114202801, CURRENT_TIMESTAMP),
-             (20261114204244, CURRENT_TIMESTAMP),
-             (20261114205921, CURRENT_TIMESTAMP)
-      """)
+      assert migrate!(to: history_migration) == [history_migration]
 
-      assert run_tables() == ["jidoka_background_runs", "jidoka_run_approvals"]
-      assert [@remove_runs_migration] = migrate!()
-      assert run_tables() == []
-      assert query!("PRAGMA foreign_key_check").rows == []
+      assert query!("""
+             SELECT id, thread_id, reply_to_id, reply_author_key,
+                    thread_activity_sequence, thread_reply_count, payload ->> 'thread_id'
+             FROM jidoka_chat_messages
+             ORDER BY room_id DESC, sequence
+             """).rows == [
+               ["root", nil, nil, nil, 3, 2, nil],
+               ["reply", "root", "root", "human:same-id", nil, 0, "root"],
+               ["nested", "root", "reply", "agent:same-id", nil, 0, nil],
+               ["wrong-root", nil, nil, nil, nil, 0, "wrong-root"],
+               ["other-root", nil, nil, nil, nil, 0, nil],
+               ["other-reply", nil, nil, nil, nil, 0, nil]
+             ]
     end
 
     test "initial schema rolls back cleanly", context do
@@ -272,13 +257,16 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
                """)
     end
 
-    defp run_tables do
+    defp retired_runtime_tables do
       query!("""
       SELECT name FROM sqlite_master
-      WHERE type = 'table' AND name IN ('jidoka_background_runs', 'jidoka_run_approvals')
-      ORDER BY name
+      WHERE type = 'table'
+        AND (
+          name GLOB 'jidoka_ingress_*'
+          OR name IN ('jidoka_background_runs', 'jidoka_run_approvals',
+                      'jidoka_messages', 'jidoka_session_requests', 'jidoka_sessions')
+        )
       """).rows
-      |> List.flatten()
     end
 
     defp insert_revision(id, name) do
@@ -311,21 +299,12 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
       if pid = Process.whereis(LifecycleRepo), do: GenServer.stop(pid)
     end
 
-    defp migrate! do
+    defp migrate!(opts \\ [all: true]) do
       Ecto.Migrator.run(
         LifecycleRepo,
         Application.app_dir(:jidoka, "priv/repo/sqlite/migrations"),
         :up,
-        all: true
-      )
-    end
-
-    defp migrate_to!(version) do
-      Ecto.Migrator.run(
-        LifecycleRepo,
-        Application.app_dir(:jidoka, "priv/repo/sqlite/migrations"),
-        :up,
-        to: version
+        opts
       )
     end
 
@@ -379,7 +358,11 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
 
     defp unload_packaged_migration do
       [
-        Jidoka.Repo.Sqlite.Migrations.InitialSchema
+        Jidoka.Repo.Sqlite.Migrations.InitialSchema,
+        Jidoka.Repo.Sqlite.Migrations.AddChatThreadHistory,
+        Jidoka.Repo.Sqlite.Migrations.AddManagedChatRooms,
+        Jidoka.Repo.Sqlite.Migrations.AddChatSearchAndSummaries,
+        Jidoka.Repo.Sqlite.Migrations.AddChatReplyWork
       ]
       |> Enum.each(fn module ->
         :code.purge(module)

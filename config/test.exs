@@ -2,7 +2,7 @@ import Config
 
 secret_key_base = "EWfs+3WM5s9WgfrWO3gjprR/du5qoikF2VXIBOrBqwckjK9tH1KuQhDXy1kfjTjZ"
 config :jidoka, dev_routes: true
-config :jidoka, Jidoka.Runtime, enabled?: false
+config :jidoka, :jido_enabled, false
 config :ash, :disable_async?, true
 config :jidoka, Jidoka.Vault, key: :binary.copy(<<23>>, 32)
 config :bcrypt_elixir, log_rounds: 1
@@ -38,12 +38,28 @@ config :jidoka, Jidoka.Agents,
   connect: [{"fixture", JidokaTest.DefinitionConnector}],
   entries: [
     %{
-      id: "fixture/runtime-counter",
+      id: "fixture/action-session",
+      vsn: 1,
+      kind: "agent",
+      target: JidokaTest.Agents.ActionSessionAgent,
+      label: "Action Session",
+      description: "Uses a deterministic Action for Session replies."
+    },
+    %{
+      id: "fixture/ai-session",
+      vsn: 1,
+      kind: "agent",
+      target: JidokaTest.Agents.AISessionAgent,
+      label: "AI Session",
+      description: "Uses ReAct for Session replies."
+    },
+    %{
+      id: "fixture/session-reply",
       vsn: 1,
       kind: "action",
-      target: JidokaTest.Actions.RuntimeCounter,
-      label: "Runtime counter",
-      description: "Adds the specified value to the durable counter."
+      target: JidokaTest.Actions.SessionReply,
+      label: "Session reply",
+      description: "Returns a deterministic reply based on a Session's user messages."
     },
     %{
       id: "fixture/versioned-action",

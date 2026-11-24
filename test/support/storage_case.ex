@@ -70,6 +70,12 @@ defmodule Jidoka.StorageCase do
     :ok
   end
 
+  @doc "Starts the Agent runtime and the Chat reply worker for an integration test."
+  def start_chat_runtime! do
+    ExUnit.Callbacks.start_supervised!(Jidoka.Jido)
+    ExUnit.Callbacks.start_supervised!(Jidoka.Runtime.chat_reply_child())
+  end
+
   defp adapter_application do
     Map.fetch!(%{server: :postgrex, desktop: :sediment}, Jidoka.Storage.target())
   end
@@ -79,16 +85,14 @@ defmodule Jidoka.StorageCase do
           "jidoka_auth_tokens",
           "jidoka_users",
           "jidoka_settings",
-          "jidoka_ingress_lifecycle_entries",
-          "jidoka_ingress_credentials",
-          "jidoka_ingress_items",
-          "jidoka_ingress_inboxes",
           "jidoka_chat_agent_bindings",
+          "jidoka_chat_memberships",
+          "jidoka_chat_room_settings",
+          "jidoka_chat_summaries",
+          "jidoka_chat_reply_work",
+          "jidoka_chat_message_mentions",
           "jidoka_chat_messages",
           "jidoka_chat_rooms",
-          "jidoka_messages",
-          "jidoka_session_requests",
-          "jidoka_sessions",
           "jidoka_storage_credentials",
           "jidoka_provider_credentials",
           "jidoka_inference_usage",

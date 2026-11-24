@@ -1,90 +1,244 @@
 defmodule Jidoka.Chat do
-  use Boundary, deps: [Jidoka.{Repo, Runtime, Storage}]
+  use Boundary, deps: [Jidoka.{Jido, Repo, Storage}]
 
-  @moduledoc "Reads stored chat rooms and transcripts."
+  @moduledoc """
+  Room operations for authenticated callers.
 
-  alias Jidoka.Chat.{Storage, Store}
+  Pass an authenticated user or a typed identity from trusted Agent execution.
+  For human requests, resolve eligible participants within the installation
+  before calling this API. An Agent can invite an identity with which it shares
+  active room membership. Results contain room views and portable messages.
+  """
 
-  @storage_resource Jidoka.Chat.Domain
+  alias Jido.Chat.Message
 
-  def create_room(_owner, _agent_ids, _attrs \\ %{}, _opts \\ []),
-    do: {:error, :agent_execution_unavailable}
+  alias Jidoka.Chat.{
+    Domain,
+    History,
+    NativeRuntime,
+    Posts,
+    Replies,
+    Rooms,
+    Storage,
+    Store,
+    Summaries
+  }
 
-  def post_message(_owner, _room_id, _post, _opts \\ []),
-    do: {:error, :agent_execution_unavailable}
+  @type principal :: {:human | :agent, String.t()} | %{id: String.t()} | String.t()
+  @type room_id :: String.t()
+  @type response_policy :: :always | :mentioned | :manual
+  @type room_settings :: %{
+          optional(:title) => String.t(),
+          optional(:access) => :invite_only | :open,
+          optional(:status) => :open | :closed
+        }
+  @type post :: %{
+          required(:text) => String.t(),
+          optional(:thread_id) => String.t() | nil,
+          optional(:reply_to_id) => String.t() | nil,
+          optional(:mentions) => [principal()]
+        }
 
-  @doc false
-  @spec delete_agent_records(String.t()) :: :ok | {:error, term()}
-  defdelegate delete_agent_records(agent_id), to: Store, as: :destroy_for_agent
+  @doc "Creates an independent group for up to 50 active participants."
+  @spec create_group(principal(), [principal()], room_settings()) ::
+          {:ok, map()} | {:error, atom()}
+  def create_group(caller, participants, attrs \\ %{}),
+    do: create(:group, caller, participants, attrs)
 
-  @doc "Returns one room when the caller owns it."
-  def get_room(owner, room_id) do
-    with {:ok, owner_id} <- owner_id(owner),
-         {:ok, room} <- owned_room(owner_id, room_id),
-         {:ok, bindings} <- Store.list_bindings(room.id) do
-      {:ok, room_view(room, bindings)}
+  @doc "Opens the DM for the complete set of two to four participants, including the caller."
+  @spec open_dm(principal(), [principal()], room_settings()) :: {:ok, map()} | {:error, atom()}
+  def open_dm(caller, participants, attrs \\ %{}), do: create(:dm, caller, participants, attrs)
+
+  @doc "Starts a private conversation with one Agent that the caller has permission to prompt."
+  def start_conversation(caller, agent_id, retry_key) do
+    with {:ok, _room} = result <- Rooms.start_conversation(caller, agent_id, retry_key) do
+      NativeRuntime.reconcile_runtime()
+      result
     end
   end
 
-  @doc "Returns the ordered shared transcript for one owned room."
-  def list_messages(owner, room_id, opts \\ []) do
-    with {:ok, owner_id} <- owner_id(owner),
-         {:ok, _room} <- owned_room(owner_id, room_id) do
-      Storage.list_messages(@storage_resource, room_id, opts)
+  defp create(kind, caller, participants, attrs) do
+    with {:ok, _room} = result <- Rooms.create(kind, caller, participants, attrs) do
+      NativeRuntime.reconcile_runtime()
+      result
     end
   end
 
-  @doc "Appends trusted history messages to one owned room."
-  @spec append_messages(term(), String.t(), [Jido.Chat.Message.t()]) ::
-          :ok | {:error, term()}
-  def append_messages(owner, room_id, messages) when is_list(messages) do
-    with {:ok, owner_id} <- owner_id(owner),
-         {:ok, _room} <- owned_room(owner_id, room_id),
-         :ok <- room_messages(room_id, messages) do
-      Enum.reduce_while(messages, :ok, fn message, :ok ->
-        case Storage.append_message(@storage_resource, message) do
-          {:ok, _message} -> {:cont, :ok}
-          {:error, _reason} = error -> {:halt, error}
-        end
-      end)
+  @doc "Creates a group with the caller and the supplied Agent IDs."
+  def create_room(caller, agent_ids, attrs \\ %{}, opts \\ [])
+
+  def create_room(caller, agent_ids, attrs, []) when is_list(agent_ids),
+    do: create_group(caller, Enum.map(agent_ids, &{:agent, &1}), attrs)
+
+  def create_room(_caller, _agent_ids, _attrs, _opts), do: {:error, :invalid_room}
+
+  @doc "Returns one room visible to the caller."
+  @spec get_room(principal(), room_id()) :: {:ok, map()} | {:error, atom()}
+  def get_room(caller, room_id) do
+    with {:ok, key} <- Rooms.principal(caller), do: Rooms.get(room_id, key)
+  end
+
+  @doc "Lists the caller's rooms with a cursor for the next page."
+  @spec list_rooms(principal(), keyword()) :: {:ok, map()} | {:error, atom()}
+  def list_rooms(caller, opts \\ []) do
+    with {:ok, key} <- Rooms.principal(caller), do: Rooms.list(key, opts)
+  end
+
+  @doc "Changes room settings if the caller owns the room and the revision matches."
+  @spec update_room(principal(), room_id(), pos_integer(), room_settings()) ::
+          {:ok, map()} | {:error, atom()}
+  def update_room(caller, room_id, revision, attrs) do
+    with {:ok, _room} = result <- Rooms.configure(room_id, caller, revision, attrs) do
+      NativeRuntime.reconcile_runtime()
+      Posts.notify_room(room_id)
+      result
     end
   end
 
-  def append_messages(_owner, _room_id, _messages), do: {:error, :invalid_room_messages}
+  @doc "Joins an open group."
+  def join_room(caller, room_id), do: Rooms.change(room_id, caller, caller, {:join, nil})
 
-  defp owned_room(owner_id, room_id) when is_binary(room_id) do
-    case Storage.get_room(@storage_resource, room_id) do
-      {:ok, %{owner_user_id: ^owner_id} = room} -> {:ok, room}
-      {:ok, nil} -> {:error, :room_not_found}
-      {:ok, _room} -> {:error, :room_not_found}
+  @doc "Adds a participant to a group or changes that participant's response policy."
+  def add_member(caller, room_id, participant, response_policy \\ nil) do
+    with {:ok, _room} = result <-
+           Rooms.change(room_id, caller, participant, {:join, response_policy}) do
+      Posts.notify_room(room_id)
+      result
+    end
+  end
+
+  @doc "Leaves a group."
+  def leave_room(caller, room_id), do: remove_member(caller, room_id, caller)
+
+  @doc "Removes a participant from a group."
+  def remove_member(caller, room_id, participant) do
+    with {:ok, key} <- Rooms.principal(participant),
+         {:ok, _room} = result <- Rooms.change(room_id, caller, participant, :leave) do
+      Phoenix.PubSub.broadcast(Jidoka.PubSub, Posts.topic(room_id, key), {:chat_changed, room_id})
+      result
+    end
+  end
+
+  @doc "Returns the ordered shared transcript visible to the caller."
+  def list_messages(caller, room_id, opts \\ []) do
+    with {:ok, key} <- Rooms.principal(caller),
+         {:ok, _room} <- Rooms.access(room_id, key) do
+      Storage.list_messages(Domain, room_id, opts)
+    end
+  end
+
+  @doc "Reads an exact message, a thread, participant activity, or bounded context."
+  @spec read_history(principal(), room_id(), tuple()) :: {:ok, term()} | {:error, atom()}
+  def read_history(caller, room_id, query) do
+    with {:ok, key} <- Rooms.principal(caller),
+         {:ok, _room} <- Rooms.access(room_id, key) do
+      History.read(room_id, key, query)
+    end
+  end
+
+  @doc "Returns a bounded batch of source messages for the next summary revision."
+  def summary_batch(caller, room_id, thread_id \\ nil) do
+    with {:ok, key} <- Rooms.principal(caller),
+         {:ok, _room} <- Rooms.access(room_id, key) do
+      Summaries.batch(room_id, thread_id)
+    end
+  end
+
+  @doc "Saves derived text from a summary batch under a room owner's authority."
+  def save_summary(caller, room_id, thread_id, revision, source_ids, text) do
+    with {:ok, key} <- Rooms.principal(caller),
+         {:ok, room} <- Rooms.get(room_id, key),
+         true <- Map.get(room, :owner, {:human, room.owner_user_id}) == Rooms.identity(key) do
+      Summaries.save(room_id, thread_id, revision, source_ids, text)
+    else
+      false -> {:error, :room_not_found}
       {:error, _reason} = error -> error
     end
   end
 
-  defp owned_room(_owner_id, _room_id), do: {:error, :room_not_found}
+  @doc "Commits a post under the caller's identity. An idempotency key permits safe retries."
+  @spec post_message(principal(), room_id(), post() | String.t(), keyword()) ::
+          {:ok, Message.t()} | {:error, atom()}
+  def post_message(caller, room_id, post, opts \\ []), do: Posts.post(caller, room_id, post, opts)
 
-  defp room_view(room, bindings) do
-    Map.put(
-      room,
-      :agents,
-      Enum.map(bindings, fn binding ->
-        %{
-          agent_id: binding.agent_id,
-          response_policy: binding.response_policy,
-          session_id: binding.session_id,
-          status: binding.status
-        }
+  @doc "Saves a prompt and queues one reply from the conversation's Agent."
+  defdelegate prompt(caller, room_id, agent_id, text, retry_key), to: Posts
+
+  @doc "Reads a durable turn outcome in a conversation owned by the caller."
+  def get_turn(caller, room_id, agent_id, turn_id) do
+    with {:ok, work} <- authorized_turn(caller, room_id, agent_id, turn_id) do
+      Replies.outcome(work)
+    end
+  end
+
+  @doc "Subscribes the calling process to changes to one accessible turn."
+  def subscribe_turn(caller, room_id, agent_id, turn_id) do
+    with {:ok, _work} <- authorized_turn(caller, room_id, agent_id, turn_id) do
+      Phoenix.PubSub.subscribe(Jidoka.PubSub, Replies.topic(turn_id))
+    end
+  end
+
+  @doc "Unsubscribes the calling process from a turn."
+  def unsubscribe_turn(turn_id),
+    do: Phoenix.PubSub.unsubscribe(Jidoka.PubSub, Replies.topic(turn_id))
+
+  @doc false
+  def authorized_turn(caller, room_id, agent_id, turn_id) do
+    with {:ok, key} <- Rooms.principal(caller),
+         {:ok, _room} <- Rooms.conversation(room_id, key, agent_id) do
+      Replies.work_for_turn(room_id, agent_id, turn_id)
+    end
+  end
+
+  @doc "Subscribes the calling process to room change notifications."
+  def subscribe(caller, room_id) do
+    with {:ok, key} <- Rooms.principal(caller),
+         {:ok, _room} <- Rooms.access(room_id, key) do
+      Phoenix.PubSub.subscribe(Jidoka.PubSub, Posts.topic(room_id, key))
+    end
+  end
+
+  @doc "Unsubscribes the calling process from room change notifications."
+  def unsubscribe(caller, room_id) do
+    with {:ok, key} <- Rooms.principal(caller),
+         do: Phoenix.PubSub.unsubscribe(Jidoka.PubSub, Posts.topic(room_id, key))
+  end
+
+  @doc false
+  def runtime_child, do: {NativeRuntime, []}
+
+  @doc false
+  def reply_work(:next), do: Replies.next()
+  def reply_work({:get, id}), do: Replies.get(id)
+  def reply_work({:earlier?, work}), do: Replies.earlier?(work)
+  def reply_work({:previous, work}), do: Replies.previous(work)
+  def reply_work({:prepare, id, session, previous}), do: Replies.prepare(id, session, previous)
+  def reply_work({:publish, work, outcome}), do: Replies.publish(work, outcome)
+  def reply_work({:cancel, work}), do: Replies.cancel(work)
+  def reply_work({:complete, work}), do: Replies.complete(work)
+  def reply_work({:defer, work}), do: Replies.defer(work)
+
+  @doc false
+  defdelegate delete_agent_records(agent_id), to: Store, as: :destroy_for_agent
+
+  @doc false
+  @spec append_messages(term(), room_id(), [Message.t()]) :: :ok | {:error, atom()}
+  def append_messages(owner, room_id, messages) when is_list(messages) do
+    with {:ok, "human:" <> owner_id} <- Rooms.principal(owner),
+         {:ok, %{owner_user_id: ^owner_id}} <- Rooms.access(room_id, "human:" <> owner_id),
+         true <- Enum.all?(messages, &match?(%Message{room_id: ^room_id}, &1)) do
+      Enum.reduce_while(messages, :ok, fn message, :ok ->
+        case Storage.append_message(Domain, message) do
+          {:ok, _message} -> {:cont, :ok}
+          {:error, _reason} = error -> {:halt, error}
+        end
       end)
-    )
+    else
+      {:error, _reason} = error -> error
+      false -> {:error, :invalid_room_messages}
+      _invalid -> {:error, :room_not_found}
+    end
   end
 
-  defp owner_id(%{id: id}) when is_binary(id) and id != "", do: {:ok, id}
-  defp owner_id(id) when is_binary(id) and id != "", do: {:ok, id}
-  defp owner_id(_owner), do: {:error, :invalid_room_owner}
-
-  defp room_messages(room_id, messages) do
-    if Enum.all?(messages, &match?(%Jido.Chat.Message{room_id: ^room_id}, &1)),
-      do: :ok,
-      else: {:error, :invalid_room_messages}
-  end
+  def append_messages(_owner, _room_id, _messages), do: {:error, :invalid_room_messages}
 end

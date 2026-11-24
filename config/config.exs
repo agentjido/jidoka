@@ -67,8 +67,6 @@ config :jidoka,
     Jidoka.Chat.Domain,
     Jidoka.Inference.Credentials.Domain,
     Jidoka.Inference.Usage.Domain,
-    Jidoka.Runtime.Ingress.Domain,
-    Jidoka.Runtime.Sessions.Domain,
     Jidoka.Settings.Domain,
     Jidoka.Storage.Credentials.Domain,
     Jidoka.Storage.Checkpoints.Domain

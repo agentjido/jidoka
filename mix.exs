@@ -63,7 +63,7 @@ defmodule Jidoka.MixProject do
     [
       # Jido packages
       {:jido,
-       github: "agentjido/jido", ref: "61b88366147e2e5007346ee0d4b13e25fadaa717", override: true},
+       github: "agentjido/jido", ref: "49d66869cc1ab7df0e61bf95980ee7278399fdc4", override: true},
       {:jido_vfs,
        github: "agentjido/jido_vfs",
        ref: "d8e473ca68c6e230f9aac2e63b9da47cc5382c0d",
@@ -78,7 +78,7 @@ defmodule Jidoka.MixProject do
        override: true},
       {:jido_chat,
        github: "agentjido/jido_chat",
-       ref: "5c211eb5c4b4152ec43b558c02226f57a2de61f9",
+       ref: "8c090dda9db552a01446de6705c7c92a29dc8492",
        override: true},
       {:jido_browser,
        github: "agentjido/jido_browser",

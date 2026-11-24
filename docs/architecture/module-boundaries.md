@@ -20,10 +20,14 @@ Platform boundaries have this direction:
 Product contexts have these allowed dependencies:
 
 - `Accounts` -> `Authentication`, `Repo`, `Storage`
-- `Agents` -> `Repo`, `Storage`
-- `Chat` -> `Repo`, `Runtime`, `Storage`
+- `Agents` -> `Chat`, `Repo`, `Storage`. The Chat history Action calls the
+  public Chat query at execution time.
+- `Chat` -> `Jido`, `Repo`, `Storage`. Chat owns room settings, membership,
+  committed history, and reply work. It projects these records into Jido Chat
+  Room Runtime values.
 - `Inference` -> `Repo`, `Settings`, `Storage`, `Vault`
-- `Runtime` -> `Agents`, `Jido`, `Repo`, `Storage`
+- `Runtime` -> `Agents`, `Chat`, `Jido`, `Storage`. The Chat reply worker
+  claims durable work through Chat and keeps Session and Turn handling in Runtime.
 - `Settings` -> `Repo`, `Storage`
 
 Workflow boundaries can compose public context APIs:
@@ -65,11 +69,13 @@ checks Web calls and aliases against the declared dependencies.
 the account resource inside the Link boundary. Browser password forms send
 their submissions to this adapter. Link calls the public backend APIs.
 Definition modules and storage stay in the `Agents` context.
-Runtime loads the exact saved revision through `Agents.load_definition/2`.
-Runtime owns the Inbox and Session resources, delivery, and instance lifecycle.
-The Inbox item ID is also the Jido Turn ID. Runtime saves the receipt and any
-Session changes in one transaction before it acknowledges the retained Jido
-result.
+`Jidoka.Application` supervises the single `Jidoka.Jido` instance.
+Chat runs Room Agents in its `chat` partition. Each Room activation loads
+membership and recent history from Ash with Jido checkpoints disabled.
+`Jidoka.Runtime` activates saved Agent revisions and runs Session Turns.
+Runtime saves Sessions under a separate key prefix in the Jido persistence
+store. One transaction advances the Session head and inserts an immutable
+block of Thread entries for the Turn.
 
 ## Export rules
 
@@ -80,8 +86,7 @@ reasons:
 - Capability metadata leaves `Agents` as JSON values. Executable targets stay
   inside the trusted catalog.
 - A framework requires the concrete resource module. Current examples are the
-  account resources and `Jidoka.Runtime.Sessions.Session`. Chat uses the Session
-  export for its Ash relationship.
+  account resources.
 - A framework requires a public entry point, such as the Link plug that
   handles authentication routes.
 - It is an infrastructure contract, such as `Jidoka.Storage.Database.Resource`
@@ -143,12 +148,3 @@ path.
 
 Test support uses ignored top-level boundaries, including `JidokaTest`. These
 boundaries cannot change the product dependency map.
-
-## Known external finding
-
-The local path dependency `jido_chat` exports `Jido.Chat.Runtime.Room` but its
-public macro expands to its private `Jido.Chat.Runtime.Room.Plugin` modules.
-Boundary reports four warnings when it compiles `Jidoka.Chat.LocalRoom` in a
-test or incremental compile. Jidoka has no `dirty_xrefs` or broad export for
-this finding. The fix belongs in `jido_chat`: its Runtime boundary must export
-the modules that its public Room macro emits.

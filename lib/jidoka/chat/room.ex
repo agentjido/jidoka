@@ -97,4 +97,14 @@ defmodule Jidoka.Chat.Room do
     create_timestamp :inserted_at
     update_timestamp :updated_at
   end
+
+  relationships do
+    has_one :settings, Jidoka.Chat.RoomSettings do
+      destination_attribute :room_id
+    end
+
+    has_many :memberships, Jidoka.Chat.Membership do
+      destination_attribute :room_id
+    end
+  end
 end

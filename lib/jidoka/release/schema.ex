@@ -2,40 +2,41 @@ defmodule Jidoka.Release.Schema do
   @moduledoc false
 
   @desktop_migration 20_261_031_143_257
+  @server_migration 20_261_031_143_250
   @definition_migration 20_261_123_200_000
-  @desktop_runtime_migration 20_261_124_021_933
-  @server_runtime_migration 20_261_124_021_934
+  @desktop_chat_history_migration 20_261_124_135_457
+  @server_chat_history_migration 20_261_124_135_458
+  @desktop_chat_rooms_migration 20_261_124_140_814
+  @server_chat_rooms_migration 20_261_124_140_815
+  @chat_search_migration 20_261_124_141_307
+  @desktop_chat_work_migration 20_261_124_141_308
+  @server_chat_work_migration 20_261_124_141_309
 
   @required_columns %{
     "jidoka_agent_revision" => ~w(agent_id version document restored_from inserted_at),
     "jidoka_auth_tokens" => ~w(jti subject expires_at purpose extra_data created_at updated_at),
     "jido_persistence_records" => ~w(key value write_token),
     "jidoka_chat_agent_bindings" =>
-      ~w(id room_id agent_id session_id participant_ref response_policy status inserted_at updated_at),
-    "jidoka_chat_messages" => ~w(id room_id sequence payload occurred_at_ms inserted_at),
+      ~w(id room_id agent_id participant_ref response_policy status inserted_at updated_at),
+    "jidoka_chat_messages" =>
+      ~w(id room_id sequence payload occurred_at_ms inserted_at thread_id reply_to_id author_key reply_author_key thread_activity_sequence thread_reply_count search_text),
+    "jidoka_chat_message_mentions" => ~w(room_id principal_key sequence message_id),
+    "jidoka_chat_memberships" => ~w(room_id principal_key active response_policy),
+    "jidoka_chat_room_settings" =>
+      ~w(room_id kind owner_key access definition_key participants revision),
+    "jidoka_chat_summaries" =>
+      ~w(room_id scope revision first_sequence last_sequence text sources),
+    "jidoka_chat_reply_work" =>
+      ~w(id room_id agent_id trigger_id scope sequence status retry_after session_id context failure),
     "jidoka_chat_rooms" =>
       ~w(id owner_user_id title status members metadata inserted_at updated_at),
     "jidoka_inference_usage" =>
       ~w(id operation provider model status duration_us input_tokens output_tokens total_tokens cache_read_tokens cache_write_tokens reasoning_tokens total_cost inserted_at),
-    "jidoka_ingress_credentials" =>
-      ~w(id agent_id token_hash token_prefix last_used_at revoked_at inserted_at updated_at),
-    "jidoka_ingress_items" =>
-      ~w(id agent_id signal_id signal_source signal_type signal_subject envelope state attempt_count available_at claim_id claimed_until failure_code failure_details received_at completed_at inserted_at updated_at definition_version sequence session_id delivery ack_pending),
-    "jidoka_ingress_lifecycle_entries" =>
-      ~w(id item_id transition from_state to_state reason metadata inserted_at),
-    "jidoka_ingress_inboxes" =>
-      ~w(agent_id status current_item_id lease_expires_at last_received_at last_delivered_at inserted_at updated_at definition_version target_version checkpoint_ready next_sequence),
-    "jidoka_messages" =>
-      ~w(id session_id position role payload refs request_id run_id status occurred_at_ms inserted_at),
-    "jidoka_session_requests" =>
-      ~w(id session_id agent_id idempotency_key input stream input_visibility caller_context state operation_id response failure_code failure_details published_at inserted_at updated_at acknowledged_at handoff),
     "jidoka_provider_credentials" => ~w(provider encrypted_api_key inserted_at updated_at),
     "jidoka_storage_credentials" =>
       ~w(name encrypted_access_key_id encrypted_secret_access_key encrypted_session_token inserted_at updated_at),
     "jidoka_settings" =>
       ~w(id scope_type scope_id key value schema_version updated_by inserted_at updated_at),
-    "jidoka_sessions" =>
-      ~w(id agent_id agent_stream_version agent_definition_version title status metadata last_message_at_ms closed_at inserted_at updated_at document revision),
     "jidoka_users" => ~w(id node_owner email name hashed_password inserted_at updated_at)
   }
 
@@ -81,7 +82,6 @@ defmodule Jidoka.Release.Schema do
         "id" => ["varchar"],
         "room_id" => ["varchar"],
         "agent_id" => ["varchar"],
-        "session_id" => ["varchar"],
         "participant_ref" => ["text"],
         "response_policy" => ["varchar"],
         "status" => ["varchar"],
@@ -106,78 +106,6 @@ defmodule Jidoka.Release.Schema do
         "inserted_at" => ["text"],
         "updated_at" => ["text"]
       },
-      "jidoka_ingress_credentials" => %{
-        "id" => ["varchar"],
-        "agent_id" => ["varchar"],
-        "token_hash" => ["blob"],
-        "token_prefix" => ["varchar"],
-        "last_used_at" => ["text"],
-        "revoked_at" => ["text"],
-        "inserted_at" => ["text"],
-        "updated_at" => ["text"]
-      },
-      "jidoka_ingress_items" => %{
-        "definition_version" => ["integer"],
-        "sequence" => ["integer"],
-        "session_id" => ["text"],
-        "delivery" => ["text"],
-        "ack_pending" => ["integer"],
-        "id" => ["varchar"],
-        "agent_id" => ["varchar"],
-        "signal_id" => ["varchar"],
-        "signal_source" => ["text"],
-        "signal_type" => ["varchar"],
-        "signal_subject" => ["text"],
-        "envelope" => ["text"],
-        "state" => ["varchar"],
-        "attempt_count" => ["integer"],
-        "available_at" => ["text"],
-        "claim_id" => ["varchar"],
-        "claimed_until" => ["text"],
-        "failure_code" => ["varchar"],
-        "failure_details" => ["text"],
-        "received_at" => ["text"],
-        "completed_at" => ["text"],
-        "inserted_at" => ["text"],
-        "updated_at" => ["text"]
-      },
-      "jidoka_ingress_lifecycle_entries" => %{
-        "id" => ["varchar"],
-        "item_id" => ["varchar"],
-        "transition" => ["varchar"],
-        "from_state" => ["varchar"],
-        "to_state" => ["varchar"],
-        "reason" => ["text"],
-        "metadata" => ["text"],
-        "inserted_at" => ["text"]
-      },
-      "jidoka_ingress_inboxes" => %{
-        "definition_version" => ["integer"],
-        "target_version" => ["integer"],
-        "checkpoint_ready" => ["integer"],
-        "next_sequence" => ["integer"],
-        "agent_id" => ["varchar"],
-        "status" => ["varchar"],
-        "current_item_id" => ["varchar"],
-        "lease_expires_at" => ["text"],
-        "last_received_at" => ["text"],
-        "last_delivered_at" => ["text"],
-        "inserted_at" => ["text"],
-        "updated_at" => ["text"]
-      },
-      "jidoka_messages" => %{
-        "id" => ["varchar"],
-        "session_id" => ["varchar"],
-        "position" => ["integer"],
-        "role" => ["varchar"],
-        "payload" => ["text"],
-        "refs" => ["text"],
-        "request_id" => ["varchar"],
-        "run_id" => ["varchar"],
-        "status" => ["varchar"],
-        "occurred_at_ms" => ["integer"],
-        "inserted_at" => ["text"]
-      },
       "jidoka_provider_credentials" => %{
         "provider" => ["varchar"],
         "encrypted_api_key" => ["blob"],
@@ -200,41 +128,6 @@ defmodule Jidoka.Release.Schema do
         "value" => ["text"],
         "schema_version" => ["integer"],
         "updated_by" => ["varchar"],
-        "inserted_at" => ["text"],
-        "updated_at" => ["text"]
-      },
-      "jidoka_session_requests" => %{
-        "id" => ["varchar"],
-        "session_id" => ["varchar"],
-        "agent_id" => ["varchar"],
-        "idempotency_key" => ["varchar"],
-        "input" => ["text"],
-        "stream" => ["integer"],
-        "input_visibility" => ["varchar"],
-        "caller_context" => ["text"],
-        "state" => ["varchar"],
-        "operation_id" => ["varchar"],
-        "response" => ["text"],
-        "failure_code" => ["varchar"],
-        "failure_details" => ["text"],
-        "published_at" => ["text"],
-        "inserted_at" => ["text"],
-        "updated_at" => ["text"],
-        "acknowledged_at" => ["text"],
-        "handoff" => ["varchar"]
-      },
-      "jidoka_sessions" => %{
-        "document" => ["text"],
-        "revision" => ["integer"],
-        "id" => ["varchar"],
-        "agent_id" => ["varchar"],
-        "agent_stream_version" => ["integer"],
-        "agent_definition_version" => ["integer"],
-        "title" => ["text"],
-        "status" => ["varchar"],
-        "metadata" => ["text"],
-        "last_message_at_ms" => ["integer"],
-        "closed_at" => ["text"],
         "inserted_at" => ["text"],
         "updated_at" => ["text"]
       },
@@ -289,7 +182,6 @@ defmodule Jidoka.Release.Schema do
         "id" => ["character varying"],
         "room_id" => ["character varying"],
         "agent_id" => ["character varying"],
-        "session_id" => ["character varying"],
         "participant_ref" => ["jsonb"],
         "response_policy" => ["character varying"],
         "status" => ["character varying"],
@@ -314,78 +206,6 @@ defmodule Jidoka.Release.Schema do
         "inserted_at" => ["timestamp without time zone"],
         "updated_at" => ["timestamp without time zone"]
       },
-      "jidoka_ingress_credentials" => %{
-        "id" => ["character varying"],
-        "agent_id" => ["character varying"],
-        "token_hash" => ["bytea"],
-        "token_prefix" => ["character varying"],
-        "last_used_at" => ["timestamp without time zone"],
-        "revoked_at" => ["timestamp without time zone"],
-        "inserted_at" => ["timestamp without time zone"],
-        "updated_at" => ["timestamp without time zone"]
-      },
-      "jidoka_ingress_items" => %{
-        "definition_version" => ["integer"],
-        "sequence" => ["bigint"],
-        "session_id" => ["character varying"],
-        "delivery" => ["jsonb"],
-        "ack_pending" => ["boolean"],
-        "id" => ["character varying"],
-        "agent_id" => ["character varying"],
-        "signal_id" => ["character varying"],
-        "signal_source" => ["text"],
-        "signal_type" => ["character varying"],
-        "signal_subject" => ["text"],
-        "envelope" => ["jsonb"],
-        "state" => ["character varying"],
-        "attempt_count" => ["integer"],
-        "available_at" => ["timestamp without time zone"],
-        "claim_id" => ["character varying"],
-        "claimed_until" => ["timestamp without time zone"],
-        "failure_code" => ["character varying"],
-        "failure_details" => ["jsonb"],
-        "received_at" => ["timestamp without time zone"],
-        "completed_at" => ["timestamp without time zone"],
-        "inserted_at" => ["timestamp without time zone"],
-        "updated_at" => ["timestamp without time zone"]
-      },
-      "jidoka_ingress_lifecycle_entries" => %{
-        "id" => ["character varying"],
-        "item_id" => ["character varying"],
-        "transition" => ["character varying"],
-        "from_state" => ["character varying"],
-        "to_state" => ["character varying"],
-        "reason" => ["text"],
-        "metadata" => ["jsonb"],
-        "inserted_at" => ["timestamp without time zone"]
-      },
-      "jidoka_ingress_inboxes" => %{
-        "definition_version" => ["integer"],
-        "target_version" => ["integer"],
-        "checkpoint_ready" => ["boolean"],
-        "next_sequence" => ["bigint"],
-        "agent_id" => ["character varying"],
-        "status" => ["character varying"],
-        "current_item_id" => ["character varying"],
-        "lease_expires_at" => ["timestamp without time zone"],
-        "last_received_at" => ["timestamp without time zone"],
-        "last_delivered_at" => ["timestamp without time zone"],
-        "inserted_at" => ["timestamp without time zone"],
-        "updated_at" => ["timestamp without time zone"]
-      },
-      "jidoka_messages" => %{
-        "id" => ["character varying"],
-        "session_id" => ["character varying"],
-        "position" => ["integer"],
-        "role" => ["character varying"],
-        "payload" => ["jsonb"],
-        "refs" => ["jsonb"],
-        "request_id" => ["character varying"],
-        "run_id" => ["character varying"],
-        "status" => ["character varying"],
-        "occurred_at_ms" => ["bigint"],
-        "inserted_at" => ["timestamp without time zone"]
-      },
       "jidoka_provider_credentials" => %{
         "provider" => ["character varying"],
         "encrypted_api_key" => ["bytea"],
@@ -408,41 +228,6 @@ defmodule Jidoka.Release.Schema do
         "value" => ["jsonb"],
         "schema_version" => ["bigint"],
         "updated_by" => ["character varying"],
-        "inserted_at" => ["timestamp without time zone"],
-        "updated_at" => ["timestamp without time zone"]
-      },
-      "jidoka_session_requests" => %{
-        "id" => ["character varying"],
-        "session_id" => ["character varying"],
-        "agent_id" => ["character varying"],
-        "idempotency_key" => ["character varying"],
-        "input" => ["text"],
-        "stream" => ["boolean"],
-        "input_visibility" => ["character varying"],
-        "caller_context" => ["jsonb"],
-        "state" => ["character varying"],
-        "operation_id" => ["character varying"],
-        "response" => ["jsonb"],
-        "failure_code" => ["character varying"],
-        "failure_details" => ["jsonb"],
-        "published_at" => ["timestamp without time zone"],
-        "inserted_at" => ["timestamp without time zone"],
-        "updated_at" => ["timestamp without time zone"],
-        "acknowledged_at" => ["timestamp without time zone"],
-        "handoff" => ["character varying"]
-      },
-      "jidoka_sessions" => %{
-        "document" => ["jsonb"],
-        "revision" => ["integer"],
-        "id" => ["character varying"],
-        "agent_id" => ["character varying"],
-        "agent_stream_version" => ["integer"],
-        "agent_definition_version" => ["integer"],
-        "title" => ["text"],
-        "status" => ["character varying"],
-        "metadata" => ["jsonb"],
-        "last_message_at_ms" => ["bigint"],
-        "closed_at" => ["timestamp without time zone"],
         "inserted_at" => ["timestamp without time zone"],
         "updated_at" => ["timestamp without time zone"]
       },
@@ -470,37 +255,8 @@ defmodule Jidoka.Release.Schema do
       "members" => ["{}"],
       "metadata" => ["{}"]
     },
-    "jidoka_ingress_items" => %{
-      "ack_pending" => ["false", "0"],
-      "state" => ["available"],
-      "attempt_count" => ["0"],
-      "failure_details" => ["{}"]
-    },
-    "jidoka_ingress_lifecycle_entries" => %{
-      "metadata" => ["{}"]
-    },
-    "jidoka_ingress_inboxes" => %{
-      "checkpoint_ready" => ["false", "0"],
-      "next_sequence" => ["1"],
-      "status" => ["active"]
-    },
-    "jidoka_messages" => %{
-      "refs" => ["{}"]
-    },
     "jidoka_settings" => %{
       "schema_version" => ["1"]
-    },
-    "jidoka_session_requests" => %{
-      "stream" => ["false", "0"],
-      "input_visibility" => ["visible"],
-      "state" => ["pending"],
-      "handoff" => ["session"]
-    },
-    "jidoka_sessions" => %{
-      "title" => ["New conversation"],
-      "status" => ["open"],
-      "metadata" => ["{}"],
-      "last_message_at_ms" => ["0"]
     },
     "jidoka_users" => %{
       "node_owner" => ["false", "0"]
@@ -518,34 +274,6 @@ defmodule Jidoka.Release.Schema do
                       {"jidoka_inference_usage", "cache_write_tokens"},
                       {"jidoka_inference_usage", "reasoning_tokens"},
                       {"jidoka_inference_usage", "total_cost"},
-                      {"jidoka_chat_agent_bindings", "session_id"},
-                      {"jidoka_ingress_credentials", "last_used_at"},
-                      {"jidoka_ingress_credentials", "revoked_at"},
-                      {"jidoka_ingress_items", "definition_version"},
-                      {"jidoka_ingress_items", "sequence"},
-                      {"jidoka_ingress_items", "session_id"},
-                      {"jidoka_ingress_items", "delivery"},
-                      {"jidoka_ingress_inboxes", "definition_version"},
-                      {"jidoka_ingress_inboxes", "target_version"},
-                      {"jidoka_sessions", "document"},
-                      {"jidoka_sessions", "revision"},
-                      {"jidoka_ingress_items", "signal_subject"},
-                      {"jidoka_ingress_items", "claim_id"},
-                      {"jidoka_ingress_items", "claimed_until"},
-                      {"jidoka_ingress_items", "failure_code"},
-                      {"jidoka_ingress_items", "completed_at"},
-                      {"jidoka_ingress_lifecycle_entries", "from_state"},
-                      {"jidoka_ingress_lifecycle_entries", "reason"},
-                      {"jidoka_ingress_inboxes", "current_item_id"},
-                      {"jidoka_ingress_inboxes", "lease_expires_at"},
-                      {"jidoka_ingress_inboxes", "last_received_at"},
-                      {"jidoka_ingress_inboxes", "last_delivered_at"},
-                      {"jidoka_session_requests", "operation_id"},
-                      {"jidoka_session_requests", "response"},
-                      {"jidoka_session_requests", "failure_code"},
-                      {"jidoka_session_requests", "published_at"},
-                      {"jidoka_session_requests", "acknowledged_at"},
-                      {"jidoka_sessions", "closed_at"},
                       {"jidoka_settings", "updated_by"},
                       {"jidoka_storage_credentials", "encrypted_session_token"},
                       {"jidoka_users", "name"}
@@ -557,22 +285,32 @@ defmodule Jidoka.Release.Schema do
     "jido_persistence_records" => ["key"],
     "jidoka_chat_agent_bindings" => ["id"],
     "jidoka_chat_messages" => ["id"],
+    "jidoka_chat_message_mentions" => ~w(room_id principal_key sequence),
+    "jidoka_chat_memberships" => ~w(room_id principal_key),
+    "jidoka_chat_room_settings" => ~w(room_id),
+    "jidoka_chat_summaries" => ~w(room_id scope revision),
+    "jidoka_chat_reply_work" => ~w(id),
     "jidoka_chat_rooms" => ["id"],
     "jidoka_inference_usage" => ["id"],
-    "jidoka_ingress_credentials" => ["id"],
-    "jidoka_ingress_items" => ["id"],
-    "jidoka_ingress_lifecycle_entries" => ["id"],
-    "jidoka_ingress_inboxes" => ["agent_id"],
-    "jidoka_messages" => ["id"],
     "jidoka_provider_credentials" => ["provider"],
     "jidoka_storage_credentials" => ["name"],
     "jidoka_settings" => ["id"],
-    "jidoka_session_requests" => ["id"],
-    "jidoka_sessions" => ["id"],
     "jidoka_users" => ["id"]
   }
 
   @required_indexes %{
+    "jidoka_chat_reply_work_ready_index" => %{
+      table: "jidoka_chat_reply_work",
+      tokens: ~w(status retry_after sequence)
+    },
+    "jidoka_chat_reply_work_scope_index" => %{
+      table: "jidoka_chat_reply_work",
+      tokens: ~w(room_id agent_id scope sequence)
+    },
+    "jidoka_chat_memberships_principal_index" => %{
+      table: "jidoka_chat_memberships",
+      tokens: ~w(principal_key active room_id)
+    },
     "jidoka_inference_usage_inserted_at_id_index" => %{
       table: "jidoka_inference_usage",
       tokens: ["inserted_at", "id"]
@@ -580,10 +318,6 @@ defmodule Jidoka.Release.Schema do
     "jidoka_chat_agent_bindings_room_agent_index" => %{
       table: "jidoka_chat_agent_bindings",
       tokens: ["unique", "room_id", "agent_id"]
-    },
-    "jidoka_chat_agent_bindings_session_index" => %{
-      table: "jidoka_chat_agent_bindings",
-      tokens: ["session_id"]
     },
     "jidoka_chat_messages_room_activity_index" => %{
       table: "jidoka_chat_messages",
@@ -593,73 +327,29 @@ defmodule Jidoka.Release.Schema do
       table: "jidoka_chat_messages",
       tokens: ["unique", "room_id", "sequence"]
     },
+    "jidoka_chat_messages_thread_sequence_index" => %{
+      table: "jidoka_chat_messages",
+      tokens: ["room_id", "thread_id", "sequence"]
+    },
+    "jidoka_chat_messages_threads_activity_index" => %{
+      table: "jidoka_chat_messages",
+      tokens: ["room_id", "thread_activity_sequence"]
+    },
+    "jidoka_chat_messages_author_sequence_index" => %{
+      table: "jidoka_chat_messages",
+      tokens: ["room_id", "author_key", "sequence"]
+    },
+    "jidoka_chat_messages_reply_author_sequence_index" => %{
+      table: "jidoka_chat_messages",
+      tokens: ["room_id", "reply_author_key", "sequence"]
+    },
     "jidoka_chat_rooms_owner_activity_index" => %{
       table: "jidoka_chat_rooms",
       tokens: ["owner_user_id", "updated_at"]
     },
-    "jidoka_ingress_credentials_agent_active_index" => %{
-      table: "jidoka_ingress_credentials",
-      tokens: ["agent_id", "revoked_at"]
-    },
-    "jidoka_ingress_credentials_token_hash_index" => %{
-      table: "jidoka_ingress_credentials",
-      tokens: ["unique", "token_hash"]
-    },
-    "jidoka_ingress_items_agent_id_sequence_index" => %{
-      table: "jidoka_ingress_items",
-      tokens: ["unique", "agent_id", "sequence"]
-    },
-    "jidoka_ingress_items_session_id_state_index" => %{
-      table: "jidoka_ingress_items",
-      tokens: ["session_id", "state"]
-    },
-    "jidoka_ingress_items_claim_index" => %{
-      table: "jidoka_ingress_items",
-      tokens: ["unique", "claim_id", "is not null"]
-    },
-    "jidoka_ingress_items_runnable_index" => %{
-      table: "jidoka_ingress_items",
-      tokens: ["state", "available_at", "agent_id"]
-    },
-    "jidoka_ingress_items_signal_identity_index" => %{
-      table: "jidoka_ingress_items",
-      tokens: ["unique", "agent_id", "signal_source", "signal_id"]
-    },
-    "jidoka_ingress_lifecycle_item_history_index" => %{
-      table: "jidoka_ingress_lifecycle_entries",
-      tokens: ["item_id", "inserted_at"]
-    },
-    "jidoka_messages_session_position_index" => %{
-      table: "jidoka_messages",
-      tokens: ["unique", "session_id", "position"]
-    },
-    "jidoka_messages_session_request_index" => %{
-      table: "jidoka_messages",
-      tokens: ["session_id", "request_id"]
-    },
-    "jidoka_session_requests_idempotency_index" => %{
-      table: "jidoka_session_requests",
-      tokens: ["unique", "session_id", "idempotency_key"]
-    },
-    "jidoka_session_requests_operation_index" => %{
-      table: "jidoka_session_requests",
-      tokens: ["unique", "operation_id", "where"]
-    },
-    "jidoka_session_requests_recovery_index" => %{
-      table: "jidoka_session_requests",
-      tokens: ["state", "inserted_at"]
-    },
     "jidoka_settings_unique_scope_key_index" => %{
       table: "jidoka_settings",
       tokens: ["unique", "scope_type", "scope_id", "key"]
-    },
-    "jidoka_sessions_agent_activity_index" => %{
-      table: "jidoka_sessions",
-      tokens: ["agent_id", "updated_at"]
-    },
-    "jidoka_sessions_agent_definition_index" => %{
-      table: "jidoka_sessions",
-      tokens: ["agent_id", "agent_definition_version"]
     },
     "jidoka_users_single_node_owner_index" => %{
       table: "jidoka_users",
@@ -700,34 +390,6 @@ defmodule Jidoka.Release.Schema do
       table: "jidoka_chat_rooms",
       tokens: ["status", "open", "closed"]
     },
-    "jidoka_ingress_items_attempt_count_nonnegative" => %{
-      table: "jidoka_ingress_items",
-      tokens: ["attempt_count", ">= 0"]
-    },
-    "jidoka_ingress_items_state" => %{
-      table: "jidoka_ingress_items",
-      tokens: ["state", "available", "claimed", "completed", "dead_letter", "discarded"]
-    },
-    "jidoka_ingress_inboxes_status" => %{
-      table: "jidoka_ingress_inboxes",
-      tokens: ["status", "active", "paused"]
-    },
-    "jidoka_messages_occurred_at_nonnegative" => %{
-      table: "jidoka_messages",
-      tokens: ["occurred_at_ms", ">= 0"]
-    },
-    "jidoka_messages_position_nonnegative" => %{
-      table: "jidoka_messages",
-      tokens: ["position", ">= 0"]
-    },
-    "jidoka_messages_role" => %{
-      table: "jidoka_messages",
-      tokens: ["role", "system", "user", "assistant", "tool"]
-    },
-    "jidoka_messages_status" => %{
-      table: "jidoka_messages",
-      tokens: ["status", "completed", "blocked", "failed"]
-    },
     "jidoka_settings_schema_version_positive" => %{
       table: "jidoka_settings",
       tokens: ["schema_version", "> 0"]
@@ -735,26 +397,6 @@ defmodule Jidoka.Release.Schema do
     "jidoka_settings_scope_type" => %{
       table: "jidoka_settings",
       tokens: ["scope_type", "system", "user"]
-    },
-    "jidoka_sessions_last_message_at_nonnegative" => %{
-      table: "jidoka_sessions",
-      tokens: ["last_message_at_ms", ">= 0"]
-    },
-    "jidoka_sessions_agent_definition_version_positive" => %{
-      table: "jidoka_sessions",
-      tokens: ["agent_definition_version", "> 0"]
-    },
-    "jidoka_sessions_agent_stream_version_positive" => %{
-      table: "jidoka_sessions",
-      tokens: ["agent_stream_version", "> 0"]
-    },
-    "jidoka_sessions_closed_at_status" => %{
-      table: "jidoka_sessions",
-      tokens: ["status", "open", "closed", "closed_at", "is null", "is not null"]
-    },
-    "jidoka_sessions_status" => %{
-      table: "jidoka_sessions",
-      tokens: ["status", "open", "closed"]
     }
   }
 
@@ -1046,12 +688,19 @@ defmodule Jidoka.Release.Schema do
     do:
       @desktop_migration in catalog.migration_versions and
         @definition_migration in catalog.migration_versions and
-        @desktop_runtime_migration in catalog.migration_versions
+        @desktop_chat_history_migration in catalog.migration_versions and
+        @desktop_chat_rooms_migration in catalog.migration_versions and
+        @chat_search_migration in catalog.migration_versions and
+        @desktop_chat_work_migration in catalog.migration_versions
 
   defp current_migration?(catalog, :server),
     do:
-      @definition_migration in catalog.migration_versions and
-        @server_runtime_migration in catalog.migration_versions
+      @server_migration in catalog.migration_versions and
+        @definition_migration in catalog.migration_versions and
+        @server_chat_history_migration in catalog.migration_versions and
+        @server_chat_rooms_migration in catalog.migration_versions and
+        @chat_search_migration in catalog.migration_versions and
+        @server_chat_work_migration in catalog.migration_versions
 
   defp normalize_type(type), do: type |> to_string() |> String.downcase() |> String.trim()
 

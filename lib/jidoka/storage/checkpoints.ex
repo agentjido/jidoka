@@ -2,11 +2,68 @@ defmodule Jidoka.Storage.Checkpoints do
   @moduledoc false
 
   alias Jidoka.Storage.Checkpoints.{Domain, Record}
+  alias Jidoka.Storage.Database
+  import Ecto.Query, only: [from: 2]
 
   @adapter {AshJido.Persistence.Adapter, resource: Record}
 
   @spec adapter() :: {module(), keyword()}
   def adapter, do: @adapter
+
+  def compare_and_swap_all(@adapter, writes) do
+    repo = Database.repo()
+
+    repo.transact(fn ->
+      Enum.reduce_while(writes, {:ok, :committed}, fn {key, expected, bytes}, success ->
+        case swap(repo, key, expected, bytes) do
+          :ok -> {:cont, success}
+          {:error, _reason} = error -> {:halt, error}
+        end
+      end)
+    end)
+    |> case do
+      {:ok, :committed} -> :ok
+      {:error, _reason} = error -> error
+    end
+  rescue
+    _error -> {:error, :checkpoint_transaction_failed}
+  end
+
+  def compare_and_swap_all({adapter, opts}, writes) do
+    if function_exported?(adapter, :compare_and_swap_all, 2) do
+      adapter.compare_and_swap_all(writes, opts)
+    else
+      {:error, :checkpoint_transaction_not_supported}
+    end
+  end
+
+  # A duplicate must report zero writes without raising inside the transaction.
+  defp swap(repo, key, :not_found, bytes) do
+    {count, _} =
+      repo.insert_all(Record, [%{key: key, value: bytes, write_token: write_token()}],
+        on_conflict: :nothing,
+        conflict_target: [:key]
+      )
+
+    swap_result(count)
+  end
+
+  defp swap(repo, key, expected, bytes) do
+    {column, value} =
+      case expected do
+        {:token, token} -> {:write_token, token}
+        bytes when is_binary(bytes) -> {:value, bytes}
+      end
+
+    query = from(record in Record, where: record.key == ^key and field(record, ^column) == ^value)
+    {count, _} = repo.update_all(query, set: [value: bytes, write_token: write_token()])
+    swap_result(count)
+  end
+
+  defp swap_result(1), do: :ok
+  defp swap_result(0), do: {:error, :conflict}
+
+  defp write_token, do: :crypto.strong_rand_bytes(16)
 
   @doc false
   @spec records() :: {:ok, [map()]} | {:error, term()}

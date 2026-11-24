@@ -10,7 +10,6 @@ defmodule Jidoka.Chat.AgentBinding do
     migration_types id: {:varchar, 255},
                     room_id: {:varchar, 255},
                     agent_id: {:varchar, 64},
-                    session_id: {:varchar, 255},
                     response_policy: {:varchar, 255},
                     status: {:varchar, 255}
 
@@ -21,10 +20,6 @@ defmodule Jidoka.Chat.AgentBinding do
                        updated_at: "nil"
 
     identity_index_names room_agent: "jidoka_chat_agent_bindings_room_agent_index"
-
-    custom_indexes do
-      index [:session_id], name: "jidoka_chat_agent_bindings_session_index"
-    end
 
     check_constraints do
       check_constraint :response_policy, "jidoka_chat_agent_bindings_response_policy",
@@ -36,7 +31,6 @@ defmodule Jidoka.Chat.AgentBinding do
 
     references do
       reference :room, on_delete: :delete
-      reference :session, on_delete: :nilify
     end
   end
 
@@ -47,7 +41,6 @@ defmodule Jidoka.Chat.AgentBinding do
     migration_types id: {:varchar, 255},
                     room_id: {:varchar, 255},
                     agent_id: {:varchar, 64},
-                    session_id: {:varchar, 255},
                     response_policy: {:varchar, 255},
                     status: {:varchar, 255}
 
@@ -59,13 +52,8 @@ defmodule Jidoka.Chat.AgentBinding do
 
     identity_index_names room_agent: "jidoka_chat_agent_bindings_room_agent_index"
 
-    custom_indexes do
-      index [:session_id], name: "jidoka_chat_agent_bindings_session_index"
-    end
-
     references do
       reference :room, on_delete: :delete
-      reference :session, on_delete: :nilify
     end
   end
 
@@ -77,7 +65,6 @@ defmodule Jidoka.Chat.AgentBinding do
         :id,
         :room_id,
         :agent_id,
-        :session_id,
         :participant_ref,
         :response_policy,
         :status
@@ -85,7 +72,7 @@ defmodule Jidoka.Chat.AgentBinding do
     end
 
     update :update do
-      accept [:session_id, :participant_ref, :response_policy, :status]
+      accept [:participant_ref, :response_policy, :status]
     end
 
     destroy :destroy do
@@ -110,7 +97,6 @@ defmodule Jidoka.Chat.AgentBinding do
       constraints max_length: 64
     end
 
-    attribute :session_id, :string, public?: true
     attribute :participant_ref, :map, allow_nil?: false, public?: true, default: %{}
 
     attribute :response_policy, :atom do
@@ -141,12 +127,6 @@ defmodule Jidoka.Chat.AgentBinding do
       destination_attribute :id
       define_attribute? false
       allow_nil? false
-    end
-
-    belongs_to :session, Jidoka.Runtime.Sessions.Session do
-      source_attribute :session_id
-      destination_attribute :id
-      define_attribute? false
     end
   end
 end

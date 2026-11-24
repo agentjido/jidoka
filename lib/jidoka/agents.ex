@@ -1,5 +1,5 @@
 defmodule Jidoka.Agents do
-  use Boundary, deps: [Jidoka.{Repo, Storage}]
+  use Boundary, deps: [Jidoka.{Chat, Repo, Storage}]
 
   @moduledoc "Defines and stores versioned Agent documents and their trusted capability references."
 

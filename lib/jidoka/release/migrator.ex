@@ -12,10 +12,6 @@ defmodule Jidoka.Release.Migrator do
   @required_queries [
     @agent_query,
     "SELECT jti, subject, expires_at, purpose, extra_data, created_at, updated_at FROM jidoka_auth_tokens WHERE 1 = 0",
-    "SELECT id, agent_id, token_hash, token_prefix, last_used_at, revoked_at, inserted_at, updated_at FROM jidoka_ingress_credentials WHERE 1 = 0",
-    "SELECT id, agent_id, signal_id, signal_source, signal_type, signal_subject, envelope, state, attempt_count, available_at, claim_id, claimed_until, failure_code, failure_details, received_at, completed_at, inserted_at, updated_at FROM jidoka_ingress_items WHERE 1 = 0",
-    "SELECT id, item_id, transition, from_state, to_state, reason, metadata, inserted_at FROM jidoka_ingress_lifecycle_entries WHERE 1 = 0",
-    "SELECT agent_id, status, current_item_id, lease_expires_at, last_received_at, last_delivered_at, inserted_at, updated_at FROM jidoka_ingress_inboxes WHERE 1 = 0",
     "SELECT provider, encrypted_api_key, inserted_at, updated_at FROM jidoka_provider_credentials WHERE 1 = 0",
     "SELECT name, encrypted_access_key_id, encrypted_secret_access_key, encrypted_session_token, inserted_at, updated_at FROM jidoka_storage_credentials WHERE 1 = 0",
     "SELECT id, scope_type, scope_id, key, value, schema_version, updated_by, inserted_at, updated_at FROM jidoka_settings WHERE 1 = 0",
