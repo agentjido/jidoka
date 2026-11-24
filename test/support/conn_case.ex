@@ -76,28 +76,6 @@ defmodule JidokaWeb.ConnCase do
     AshAuthentication.Strategy.action(strategy, :register, params)
   end
 
-  @doc "Completes the global onboarding state for tests that need the normal product."
-  def complete_global_onboarding do
-    model = "openai:gpt-5-mini"
-
-    with {:ok, _snapshot} <- Jidoka.Onboarding.start("Jido"),
-         {:ok, _snapshot} <-
-           Jidoka.Onboarding.record_scan(%{
-             source: :environment,
-             provider: "openai",
-             model: model
-           }),
-         {:ok, _snapshot} <- Jidoka.Onboarding.reconcile_owner(),
-         {:ok, snapshot} <- Jidoka.Onboarding.snapshot(),
-         {:ok, _snapshot} <- Jidoka.Onboarding.confirm_connection(snapshot.connection),
-         {:ok, _snapshot} <-
-           Jidoka.Onboarding.verify_connection(
-             available_models: fn _opts -> [model] end,
-             probe: fn ^model -> :ok end
-           ),
-         :ok <- Jidoka.Settings.put("onboarding.completed", true),
-         {:ok, _guide} <- Jidoka.Onboarding.guide() do
-      :ok
-    end
-  end
+  @doc "Sets the completion flag for tests that enter the product after setup."
+  def complete_global_onboarding, do: Jidoka.Settings.put("onboarding.completed", true)
 end

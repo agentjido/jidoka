@@ -9,6 +9,7 @@ defmodule JidokaLink.Catalog do
     Agents,
     Authentication,
     Chat,
+    ChatRooms,
     Discovery,
     Inference,
     Onboarding,
@@ -23,16 +24,16 @@ defmodule JidokaLink.Catalog do
     catalog: Discovery,
     agents: Agents,
     authentication: Authentication,
-    chat: Chat,
+    chat: [Chat, ChatRooms],
     inference: Inference,
     onboarding: Onboarding,
     subscriptions: SubscriptionCommands,
     system: System
   ]
 
-  @operations Enum.map(@groups, fn {name, module} ->
-                {name, module, Code.ensure_compiled!(module).operations()}
-              end)
+  @operations for {name, modules} <- @groups,
+                  module <- List.wrap(modules),
+                  do: {name, module, Code.ensure_compiled!(module).operations()}
 
   @registered for {name, _module, operations} <- @operations,
                   entry <- Keyword.get(operations, :published, []),
@@ -163,11 +164,11 @@ defmodule JidokaLink.Catalog do
     end
   end
 
-  defp execute(signal, %{grants: grants} = context) do
+  defp execute(signal, context) do
     entry = Map.fetch!(@by_message, {signal.type, signal.dataschema})
 
     with :ok <- check_event_stream(entry, context),
-         :ok <- authorize(entry, grants, signal.data) do
+         :ok <- authorize(entry, context, signal.data) do
       entry.group.run(entry.handler, signal.data, context)
     end
   end
@@ -183,12 +184,20 @@ defmodule JidokaLink.Catalog do
       for entry <- @search_entries,
           kind == nil or kind == entry.kind,
           check_event_stream(entry, context) == :ok,
-          is_nil(entry.target) or Enum.any?(entry.grant_ids, &MapSet.member?(authorized_ids, &1)),
+          discoverable?(entry, context, authorized_ids),
           Enum.all?(terms, &String.contains?(entry.searchable, &1)),
           do: entry.description
 
     {:ok, %{"items" => items}}
   end
+
+  defp discoverable?(%{target: nil}, _context, _authorized_ids), do: true
+
+  defp discoverable?(%{target: :principal, grant_ids: [id]}, context, _authorized_ids),
+    do: principal_granted?(context, id)
+
+  defp discoverable?(entry, _context, authorized_ids),
+    do: Enum.any?(entry.grant_ids, &MapSet.member?(authorized_ids, &1))
 
   defp check_event_stream(%{events?: true}, %{event_stream: stream}) when is_pid(stream), do: :ok
   defp check_event_stream(%{events?: true}, _context), do: {:error, :forbidden}
@@ -210,9 +219,13 @@ defmodule JidokaLink.Catalog do
     end
   end
 
-  defp authorize(%{target: nil}, _grants, _input), do: :ok
+  defp authorize(%{target: nil}, _context, _input), do: :ok
 
-  defp authorize(%{grant: grant, target: target}, grants, input) do
+  defp authorize(%{target: :principal, grant: id}, context, _input) do
+    if principal_granted?(context, id), do: :ok, else: {:error, :forbidden}
+  end
+
+  defp authorize(%{grant: grant, target: target}, %{grants: grants}, input) do
     case input do
       %{^target => value} when is_binary(value) and value != "" ->
         id = grant_id(grant, input)
@@ -225,6 +238,9 @@ defmodule JidokaLink.Catalog do
         {:error, :invalid_input}
     end
   end
+
+  defp principal_granted?(%{principal: {_kind, id}, grants: grants}, operation),
+    do: MapSet.member?(grants, {operation, id})
 
   defp grant_id({field, choices}, input), do: Map.get(choices, input[field])
   defp grant_id(id, _input), do: id

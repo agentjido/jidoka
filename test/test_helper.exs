@@ -4,6 +4,7 @@ Mimic.copy(Jido.AgentServer)
 Mimic.copy(Jidoka.Agents.Catalog)
 Mimic.copy(ReqLLM)
 Mimic.copy(Jidoka.Chat.Store)
+Mimic.copy(Jidoka.Settings)
 ExUnit.start()
 
 repo = Jidoka.Storage.repo()

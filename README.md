@@ -14,7 +14,7 @@ mix setup
 mix phx.server
 ```
 
-Open [localhost:4000](http://localhost:4000). Follow the first-run guide if
+Open [localhost:4000](http://localhost:4000). Follow the first-run setup if
 Jidoka opens it. Run `mix precommit` before you finish a change.
 
 Use advanced workflows only when the task explicitly calls for them.
@@ -41,8 +41,8 @@ requires Jido 2.4 and the separate `jido_ai` package.
 
 ## Provider credentials
 
-The first-run guide asks for a provider key only when it cannot use a compatible
-configured model. After setup, open `/settings` to replace or remove a key.
+During first-run setup, the owner can add a provider key. After setup, open
+`/settings` to replace or remove a key.
 Jidoka uses AshCloak to encrypt each key with AES-256-GCM before it writes the
 key to the selected database. The UI does not return a saved key to the browser.
 
@@ -67,13 +67,10 @@ releases do not depend on a terminal environment or `.env` file.
 
 ## Authentication
 
-Jidoka is single-user. The guided first-run flow registers the owner before it
-saves provider credentials. Setup opens the Agent definition workbench.
-Desktop and hosted
-artifacts use `/sign-in`. Both profiles use AshAuthentication password
-sessions. Their public routes and callback prefix are shared. Their strategy
-names stay separate so each profile can change independently. See
-[authentication profiles](docs/operations/authentication.md).
+Jidoka is single-user. The owner names the built-in Operator and connects a
+model during first run. Setup opens a private Chat with the Operator. Desktop and
+Hosted use `/sign-in`. Desktop uses the local device to start a session.
+Hosted uses a password. [Onboarding](docs/architecture/onboarding.md)
 
 ## Agent definition API
 
@@ -105,6 +102,30 @@ copies a historical document into a new revision.
 The Agent workbench at `/agents` supports blank definitions, JSON editing,
 and revision restore. See the [capability catalog](docs/architecture/capabilities.md)
 for prompt authoring and Plugin configuration.
+
+## Realms
+
+Use `Jidoka.create_realm/3`, `get_realm/1`, `list_realms/0`, and
+`update_realm/2` to manage Realm definitions in the database. The built-in
+`local-files` profile is the default. Existing Realms use this profile after
+migration and keep their file paths and access settings.
+
+Use `Jidoka.create_realm_profile/4`, `get_realm_profile/1`,
+`list_realm_profiles/0`, and `update_realm_profile/3` to manage named profiles.
+Select one with `Jidoka.create_realm("research", %{}, profile_id: "review")`.
+A local profile with `%{"access" => "read_only"}` limits every Realm that uses
+it to read access. Changes to a named profile apply to future opens and
+bindings. The built-in profile is fixed.
+
+`Jidoka.Realm.open/1` opens a host file handle. Trusted runtime code can use
+`Jidoka.Realm.binding/1` to supply a binding for an authorized Agent's named
+`:files` Realm. Files are stored under `$JIDO_HOME/realms/<id>`. Set
+`JIDO_HOME` to a persistent directory on a packaged Server.
+
+Closing a handle preserves the files. `Jidoka.archive_realm/1` blocks new
+opens and bindings. `Jidoka.restore_realm/1` makes the Realm available again.
+An issued handle or binding keeps its permissions until its consumer closes
+or discards it.
 
 ## Storage targets
 

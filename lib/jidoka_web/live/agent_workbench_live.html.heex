@@ -1,7 +1,13 @@
-<Layouts.app flash={@flash} current_scope={@current_scope}>
+<Layouts.app flash={@flash} current_scope={@current_scope} section={:agents}>
   <section class="mx-auto max-w-6xl p-6">
     <header class="mb-6 flex items-center justify-between gap-4">
-      <h1 class="text-2xl font-semibold">Agent definitions</h1>
+      <h1 class="text-2xl font-semibold">
+        {if(@selected && @selected["id"] == @operator_id,
+          do: @selected["document"]["name"],
+          else: "Agent definitions"
+        )}
+      </h1>
+      <.button :if={@selected} id="open-agent-chat" phx-click="open-chat">Open chat</.button>
       <.link
         patch={~p"/agents"}
         class="rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-content"
@@ -32,6 +38,7 @@
         </.form>
 
         <.form
+          :if={!@selected || @selected["id"] != @operator_id}
           for={@form}
           id="agent-definition-document"
           phx-submit="save-document"
@@ -53,6 +60,10 @@
           <.button>Save definition</.button>
         </.form>
 
+        <section :if={@selected && @selected["id"] == @operator_id} id="operator-definition">
+          <p>{@selected["document"]["description"]}</p>
+        </section>
+
         <section :if={@selected} aria-labelledby="definition-history-heading">
           <h2 id="definition-history-heading" class="font-semibold">Revision history</h2>
           <ul class="mt-2 divide-y divide-base-200">
@@ -63,7 +74,10 @@
             >
               <span>Revision {entry.definition_version}</span>
               <.button
-                :if={entry.definition_version != @selected["definition_version"]}
+                :if={
+                  @selected["id"] != @operator_id &&
+                    entry.definition_version != @selected["definition_version"]
+                }
                 phx-click="restore"
                 phx-value-version={entry.definition_version}
                 phx-value-base-version={@selected["stream_version"]}

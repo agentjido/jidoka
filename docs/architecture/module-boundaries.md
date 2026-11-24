@@ -15,7 +15,9 @@ Foundation boundaries do not depend on product contexts:
 Platform boundaries have this direction:
 
 - `Jido` depends on `Storage`.
-- `Workspaces` depends on `Storage`.
+- `Realm` depends on `Repo` and `Storage`. It owns Realm definitions and
+  host-side access to durable Realm files. Realm bindings use stored IDs
+  and host-selected storage. Agent Runtime owns the Agent lifecycle.
 
 Product contexts have these allowed dependencies:
 
@@ -32,8 +34,10 @@ Product contexts have these allowed dependencies:
 
 Workflow boundaries can compose public context APIs:
 
-- `Onboarding` verifies owner access and model configuration through the
-  public Accounts, Authentication, Inference, and Settings APIs.
+- `Onboarding` uses the public Accounts, Authentication, and Inference APIs
+  to check the owner and model. It saves the initial Operator revision through
+  Agents and the completion flag through Settings in one transaction on the
+  repository selected by Storage.
 - `Release`, `Startup`, and `System` can coordinate lower boundaries through
   narrow public operations. They must not call another context's `Store`,
   `Domain`, adapter, client implementation, or codec.
@@ -88,9 +92,10 @@ Workflow boundaries can compose public context APIs:
   The default middleware logs only operation IDs, Signal IDs, outgoing types,
   and reply correlation at debug level.
 
-`JidokaWeb` declares `JidokaLink` as its only application boundary dependency.
-Client boundaries depend on `JidokaLink` for backend access. The compiler
-checks Web calls and aliases against the declared dependencies.
+`JidokaWeb` is a top-level boundary. It can call the public exports of
+`JidokaLink`, its only application boundary dependency. Link calls the public
+`Jidoka` backend API. Boundary checks Web calls and aliases during compilation.
+`mix precommit` treats Boundary violations as compilation errors.
 `JidokaLink.BrowserAuth` provides the Phoenix authentication hooks and keeps
 the account resource inside the Link boundary. Browser password forms send
 their submissions to this adapter. Link calls the public backend APIs.
@@ -123,6 +128,10 @@ that the Agent can use with that operation.
       "chat.prompt": ["research"],
       "chat.turn": ["research"],
       "chat.cancel": ["research"],
+      "chat.rooms.list": ["automation-agent"],
+      "chat.rooms.get": ["room-id"],
+      "chat.history": ["room-id"],
+      "chat.post": ["room-id"],
       "subscriptions.subscribe": ["room-id"]
     }
   }
@@ -157,6 +166,23 @@ that the Agent can use with that operation.
   Use the Link catalog for the versioned Signal types and schemas. Link
   checks the Agent grant for each request. Chat checks room ownership
   and the room's target Agent. A turn read also checks its room and Agent.
+- Send `chat.rooms.list` to list rooms where the caller is an active member.
+  Grant this query against the caller's own Agent ID. Pass `next` as `after`
+  to get the next page. Send `chat.rooms.get` with `room_id` for the room
+  details and its active participants. Room reads and posts need a grant
+  for the room and active membership.
+- Send `chat.history` with `room_id` to read saved messages and thread
+  replies. The first page contains the latest messages. Pass `next` as
+  `before` for older pages. Each page is in message order. Save `resume`
+  from the latest page or a forward page. Pass it as `after` to read new
+  messages after `chat.changed` or after reconnect. An empty room also
+  returns `resume`. `next` continues in the direction of the current read.
+  Set `limit` to 1 through 50. A message has `truncated: true` when its text
+  exceeds 16,000 bytes.
+- Send `chat.post` with `room_id`, `text`, and `retry_key`. Reuse the same
+  key and content to get the saved `message_id`. Supply `reply_to_id` to
+  reply to a message or `mention_agent_ids` to mention Agents. The post
+  uses the authenticated caller as the author.
 - Send `jidoka.link.command.subscriptions.subscribe` with schema
   `urn:jidoka:link:subscriptions.subscribe:1` and data
   `{"event":"chat.changed","target":"room-id"}`. Link checks the grant and
@@ -252,6 +278,8 @@ path.
 - `Jidoka.Agents` owns preview, validation, capability discovery, and the
   definition lifecycle. `Jidoka.Agents.Store` owns the Ash resource and maps
   database results to public revision values.
+- Agents owns the built-in Operator definition and reserves the `operator`
+  ID for onboarding. [Onboarding](onboarding.md)
 - Jido validates portable definitions through its public APIs. The application
   starts no Agent pool for definition authoring.
 - The catalog lists trusted package references. External input selects an

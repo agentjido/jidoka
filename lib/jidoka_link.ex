@@ -40,7 +40,21 @@ defmodule JidokaLink do
   defsignal(chat(request), [:chat, request])
 
   @doc "Calls a published Chat operation and unwraps its Signal reply."
+  def chat(context, {:post, room_id, text, retry_key}),
+    do: chat(context, {:post, room_id, text, retry_key, %{}})
+
+  def chat(context, {:history, room_id}),
+    do: chat(context, {:history, room_id, %{}})
+
+  def chat(context, :list), do: chat(context, {:list, %{}})
+
   defsignal(chat(context, request), [context, :chat, request])
+
+  @doc "Finds published Link operations available to the caller."
+  defsignal(catalog(context, request), [context, :catalog, request])
+
+  @doc "Changes subscriptions on an open Link event stream."
+  defsignal(subscriptions(context, request), [context, :subscriptions, request])
 
   @doc "Calls an inference settings operation."
   defsignal(inference(request), [:inference, request])

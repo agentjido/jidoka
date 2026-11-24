@@ -10,16 +10,15 @@ defmodule Jidoka.Storage.ObjectStore do
     with :ok <- validate_options(opts),
          {:ok, bytes} <- to_bytes(content),
          {backend, backend_opts, key_prefix} <- configuration(),
-         digest <- digest(bytes),
-         key <- String.trim_trailing(key_prefix, "/") <> "/" <> digest,
-         :ok <- backend.put(backend_opts, key, bytes, opts) do
-      {:ok,
-       %Ref{
-         key: key,
-         digest: "sha256:" <> digest,
-         size: byte_size(bytes)
-       }}
+         ref <- reference(key_prefix, digest(bytes), byte_size(bytes)),
+         :ok <- backend.put(backend_opts, ref.key, bytes, opts) do
+      {:ok, ref}
     end
+  end
+
+  def get_by_digest(digest, size) when is_binary(digest) do
+    {_backend, _backend_opts, prefix} = configuration()
+    get(reference(prefix, digest, size))
   end
 
   @spec get(Ref.t(), keyword()) :: {:ok, binary()} | error()
@@ -91,7 +90,15 @@ defmodule Jidoka.Storage.ObjectStore do
 
   defp validate_ref(_ref), do: {:error, :invalid_reference}
 
-  defp digest(bytes) do
+  defp reference(prefix, digest, size) do
+    %Ref{
+      key: String.trim_trailing(prefix, "/") <> "/" <> digest,
+      digest: "sha256:" <> digest,
+      size: size
+    }
+  end
+
+  def digest(bytes) do
     bytes
     |> then(&:crypto.hash(:sha256, &1))
     |> Base.encode16(case: :lower)

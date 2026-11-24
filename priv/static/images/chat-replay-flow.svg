@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 280" role="img" aria-label="Mailbox replay flow from v1 sender through the compatibility adapter to the v2 mailbox">
+                      <defs>
+                        <linearGradient id="flow-bg" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#17242c"/><stop offset="1" stop-color="#241b29"/></linearGradient>
+                      </defs>
+                      <rect width="640" height="280" fill="url(#flow-bg)"/>
+                      <g fill="#202b33" stroke="#47606d" stroke-width="2">
+                        <rect x="48" y="91" width="142" height="98" rx="14"/>
+                        <rect x="249" y="72" width="142" height="136" rx="14" stroke="#8b4f85"/>
+                        <rect x="450" y="91" width="142" height="98" rx="14"/>
+                      </g>
+                      <g fill="none" stroke="#a86a9f" stroke-width="3"><path d="M190 140h59"/><path d="m239 131 10 9-10 9"/><path d="M391 140h59"/><path d="m440 131 10 9-10 9"/></g>
+                      <g fill="#f0f1f3" font-family="ui-sans-serif, system-ui" text-anchor="middle">
+                        <text x="119" y="132" font-size="17" font-weight="650">v1 sender</text><text x="119" y="158" fill="#a5a6af" font-size="14">legacy envelope</text>
+                        <text x="320" y="120" font-size="17" font-weight="650">Adapter</text><text x="320" y="147" fill="#dba1d5" font-size="14">normalize fields</text><text x="320" y="172" fill="#a5a6af" font-size="14">validate output</text>
+                        <text x="521" y="132" font-size="17" font-weight="650">v2 mailbox</text><text x="521" y="158" fill="#a5a6af" font-size="14">canonical event</text>
+                      </g>
+                    </svg>

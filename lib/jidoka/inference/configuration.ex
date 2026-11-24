@@ -64,12 +64,12 @@ defmodule Jidoka.Inference.Configuration do
 
   defp alias_key(_name), do: {:error, :invalid_model_role}
 
-  defp canonical_model(model) when is_binary(model) do
+  def canonical_model(model) when is_binary(model) do
     case LLMDB.parse(String.trim(model)) do
       {:ok, reference} -> {:ok, LLMDB.format(reference)}
       {:error, _reason} -> {:error, :invalid_model}
     end
   end
 
-  defp canonical_model(_model), do: {:error, :invalid_model}
+  def canonical_model(_model), do: {:error, :invalid_model}
 end

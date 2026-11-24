@@ -8,6 +8,15 @@ defmodule Jidoka.Runtime.SessionTurn do
   @ai_request "jido.ai.request"
   @ai_response "jido.ai.response"
 
+  def input(%Signal{
+        id: id,
+        type: @ai_request,
+        source: "/jidoka/chat",
+        data: %{input: [%{"type" => "text", "text" => text} | _parts]}
+      })
+      when is_binary(id) and id != "" and is_binary(text),
+      do: {:ok, text}
+
   def input(%Signal{id: id, data: data}) when is_binary(id) and id != "" and is_map(data) do
     case field(data, :input) do
       input when is_binary(input) -> {:ok, input}
@@ -24,7 +33,7 @@ defmodule Jidoka.Runtime.SessionTurn do
 
   def context(session, %Signal{}, :full), do: %{jidoka_session: Session.encode(session)}
 
-  def append(session, %Signal{id: id, type: @ai_request}, _input, %TurnResult{
+  def append(session, %Signal{id: id, type: @ai_request} = signal, input, %TurnResult{
         turn_id: id,
         reply: %Signal{type: @ai_response, data: data}
       })
@@ -34,7 +43,7 @@ defmodule Jidoka.Runtime.SessionTurn do
          true <- field(data, :thread_id) == session.thread.id,
          {:ok, entries} <- decode_entries(field(data, :session_entries), session.thread.rev),
          true <- field(data, :thread_rev) == session.thread.rev + length(entries) do
-      {:ok, Session.append(session, entries)}
+      {:ok, Session.append(session, saved_entries(entries, signal, input))}
     else
       _invalid -> {:error, :invalid_session_result}
     end
@@ -60,6 +69,20 @@ defmodule Jidoka.Runtime.SessionTurn do
   end
 
   def append(_session, _signal, _input, _turn), do: {:error, :invalid_session_result}
+
+  # The room retains the attachment. Save only the request context in the Session.
+  defp saved_entries(entries, %Signal{source: "/jidoka/chat", data: %{input: parts}}, text)
+       when is_list(parts) do
+    Enum.map(entries, fn
+      %Entry{payload: %{"role" => "user", "content" => _} = payload} = entry ->
+        %{entry | payload: Map.put(payload, "content", text)}
+
+      entry ->
+        entry
+    end)
+  end
+
+  defp saved_entries(entries, _signal, _input), do: entries
 
   defp message(role, text, turn_id) do
     %{kind: :message, payload: %{"role" => role, "text" => text}, refs: %{"turn_id" => turn_id}}

@@ -243,7 +243,8 @@ defmodule JidokaLinkTest.ContractTest do
   end
 
   test "an external caller cannot dispatch a local operation" do
-    data = %{"operation" => "onboarding.start", "args" => ["Forged"]}
+    operation = "onboarding.finish"
+    data = %{"operation" => operation, "args" => [nil, "Forged", "openai:gpt-5-mini"]}
 
     request =
       Signal.new!("jidoka.link.local.request", data,
@@ -255,12 +256,12 @@ defmodule JidokaLinkTest.ContractTest do
 
     assert {:ok,
             %Signal{data: %{"status" => "error", "error" => %{"code" => "unknown_operation"}}}} =
-             JidokaLink.handle(context([{"onboarding.start", "Forged"}]), decoded)
+             JidokaLink.handle(context([{operation, "Forged"}]), decoded)
 
     assert {:error, :invalid_context} =
              JidokaLink.handle({:in_process, Process.whereis(:init)}, decoded)
 
-    assert {:ok, %{snapshot: %{started_at: nil}}} = JidokaLink.onboarding(:guide)
+    assert {:ok, %{completed?: false, agent_id: nil}} = JidokaLink.onboarding({:status, nil})
   end
 
   defp context(grants), do: %{principal: {:agent, "link-client"}, grants: MapSet.new(grants)}

@@ -23,6 +23,9 @@ defmodule Jidoka.Inference do
   @doc "Lists catalog models available through configured ReqLLM providers."
   defdelegate available_models(), to: Catalog
 
+  @doc "Returns the canonical provider-qualified model reference."
+  defdelegate canonical_model(model), to: Configuration
+
   @doc "Saves a model alias in Settings."
   defdelegate configure_model(name, model, opts \\ []), to: Configuration, as: :put
 

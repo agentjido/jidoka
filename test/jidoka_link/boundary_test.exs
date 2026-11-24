@@ -13,8 +13,11 @@ defmodule JidokaLinkTest.BoundaryTest do
 
   test "Web has Link as its only application boundary dependency" do
     assert [%{opts: opts}] = :"Elixir.JidokaWeb".__info__(:attributes)[Boundary]
+    assert opts[:top_level?]
     assert opts[:deps] == [JidokaLink]
+    assert opts[:check][:out]
     assert opts[:check][:aliases]
+    assert Keyword.get(opts, :dirty_xrefs, []) == []
   end
 
   test "Link tests call the public boundary for all product behavior" do

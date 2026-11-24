@@ -25,12 +25,14 @@ import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/jidoka"
 import topbar from "../vendor/topbar"
 import "./jidoka-cup.js"
+import {ChatScroll} from "./chat.js"
+import {ChatEditor} from "./chat_editor.js"
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
 const liveSocket = new LiveSocket("/live", Socket, {
   longPollFallbackMs: 2500,
   params: {_csrf_token: csrfToken},
-  hooks: {...colocatedHooks},
+  hooks: {...colocatedHooks, ChatEditor, ChatScroll},
 })
 
 // Show progress bar on live navigation and form submits

@@ -5,7 +5,6 @@ defmodule JidokaTest.Integration.AgentDefinitionTest do
 
   alias JidokaTest.DefinitionFixtures
   alias JidokaTest.Integration.{Inference, LinkClient}
-  alias JidokaTest.LinkWebSocketFixture
 
   @agent_id "integration-agent"
   @agent_name "Integration Agent"
@@ -29,7 +28,7 @@ defmodule JidokaTest.Integration.AgentDefinitionTest do
       grants: MapSet.new(operations, &{&1, @agent_id})
     }
 
-    options = connection_options(transport, context)
+    options = LinkClient.connection_options(transport, context)
     assert {:ok, connection} = LinkClient.connect(options)
 
     signals = [
@@ -140,7 +139,4 @@ defmodule JidokaTest.Integration.AgentDefinitionTest do
     assert is_binary(message_id) and message_id != ""
     assert :ok = LinkClient.close(reconnected)
   end
-
-  defp connection_options(:in_process, context), do: {:in_process, context}
-  defp connection_options(:websocket, context), do: LinkWebSocketFixture.start!(context)
 end

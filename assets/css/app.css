@@ -4,8 +4,8 @@
 @import "tailwindcss" source(none);
 @import "phoenix-colocated/jidoka/colocated.css";
 @import "./jidoka_ui.css";
+@import "./chat.css";
 @import "./agent_workbench.css";
-@import "./onboarding.css";
 @source "../css";
 @source "../js";
 @source "../../lib/jidoka_web";

@@ -13,7 +13,6 @@ defmodule Jidoka.ApplicationTest do
     refute Enum.any?(children, &match?({Task, _operation}, &1))
 
     assert Jidoka.Storage.repo() in children
-    assert Jidoka.Onboarding.GuideSession in children
     refute Jidoka.Jido in children
     refute Process.whereis(Jidoka.Jido)
     assert is_pid(Process.whereis(JidokaWeb.Endpoint))

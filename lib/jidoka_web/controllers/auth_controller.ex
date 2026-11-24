@@ -3,11 +3,11 @@ defmodule JidokaWeb.AuthController do
   use AshAuthentication.Phoenix.Controller
 
   alias JidokaLink.BrowserAuth
+  alias JidokaWeb.Plugs.OnboardingGate
 
   @impl true
-  def success(conn, activity, user, _token) do
-    _reconciled = Link.onboarding(:reconcile_owner)
-    return_to = return_to(conn, activity, user)
+  def success(conn, _activity, user, _token) do
+    return_to = return_to(conn, user)
 
     conn
     |> configure_session(renew: true)
@@ -37,12 +37,12 @@ defmodule JidokaWeb.AuthController do
     |> redirect(to: Link.authentication(:sign_in_path))
   end
 
-  defp return_to(conn, _activity, user) do
+  defp return_to(conn, user) do
     if Link.authentication({:scope, user}) &&
          Link.onboarding({:access, :protected, user}) != :allow do
       ~p"/"
     else
-      get_session(conn, :return_to) || ~p"/agents"
+      get_session(conn, :return_to) || OnboardingGate.entry_path(user)
     end
   end
 end

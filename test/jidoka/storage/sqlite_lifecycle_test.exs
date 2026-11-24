@@ -14,7 +14,9 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
       20_261_124_135_457,
       20_261_124_140_814,
       20_261_124_141_307,
-      20_261_124_141_308
+      20_261_124_141_308,
+      20_261_124_211_630,
+      20_261_124_212_356
     ]
 
     setup do
@@ -239,6 +241,38 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
                ["other-root", nil, nil, nil, nil, 0, nil],
                ["other-reply", nil, nil, nil, nil, 0, nil]
              ]
+    end
+
+    test "Realm Profile migration preserves existing Realm definitions", context do
+      start_repo!(context.database)
+      unload_packaged_migration()
+
+      {profile_migration, previous} = List.pop_at(@migration_versions, -1)
+      assert ^previous = migrate!(to: List.last(previous))
+
+      config = Jason.encode!(%{"provider" => "local", "access" => "read_only"})
+      timestamp = "2026-11-24 20:00:00"
+
+      query!(
+        """
+        INSERT INTO jidoka_realms (id, config, archived, inserted_at, updated_at)
+        VALUES ('existing-realm', ?, 1, ?, ?)
+        """,
+        [config, timestamp, timestamp]
+      )
+
+      assert [^profile_migration] = migrate!()
+
+      assert [["existing-realm", "local-files", ^config, 1, ^timestamp, ^timestamp]] =
+               query!(
+                 "SELECT id, profile_id, config, archived, inserted_at, updated_at FROM jidoka_realms"
+               ).rows
+
+      assert [["Local files", "local", "read_write"]] =
+               query!("SELECT name, provider, config ->> 'access' FROM jidoka_realm_profiles").rows
+
+      assert [[_, _, "jidoka_realm_profiles", "profile_id", "id" | _]] =
+               query!("PRAGMA foreign_key_list('jidoka_realms')").rows
     end
 
     test "initial schema rolls back cleanly", context do

@@ -10,6 +10,7 @@ defmodule JidokaLink.Operations.Discovery do
             version: 1,
             description: "Find operations available to the caller.",
             target: nil,
+            facade: {:search, ["text"]},
             schema:
               Joi.object(
                 %{

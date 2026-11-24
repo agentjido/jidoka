@@ -20,6 +20,21 @@ defmodule JidokaLinkTest.ChatTest do
     :ok
   end
 
+  test "a local Agent DM uses one room and requires a saved Agent" do
+    caller = {:human, Ash.UUID.generate()}
+
+    assert {:error, :agent_not_found} =
+             JidokaLink.chat({:open_agent_dm, caller, "missing-agent"})
+
+    assert {:ok, %{rooms: [], next: nil}} = JidokaLink.chat({:list, caller, []})
+
+    assert {:ok, %{kind: :dm, id: id, direct_agent_id: @agent}} =
+             JidokaLink.chat({:open_agent_dm, caller, @agent})
+
+    assert {:ok, %{id: ^id}} = JidokaLink.chat({:open_agent_dm, caller, @agent})
+    assert {:ok, %{rooms: [%{id: ^id}], next: nil}} = JidokaLink.chat({:list, caller, []})
+  end
+
   test "a retried prompt has one turn and the reply survives reconnect" do
     Mimic.set_mimic_global()
 

@@ -50,7 +50,7 @@ defmodule JidokaWeb.Layouts do
     doc: "the label shown beside the brand mark"
 
   attr :brand_path, :string,
-    default: "/agents",
+    default: "/chat",
     doc: "the path opened from the brand"
 
   slot :navigation,
@@ -60,7 +60,10 @@ defmodule JidokaWeb.Layouts do
 
   def app(assigns) do
     ~H"""
-    <div :if={!@agent_workspace && !@onboarding && !@authentication} class="jidoka-utility-shell">
+    <div
+      :if={!@agent_workspace && !@onboarding && !@authentication}
+      class={["jidoka-utility-shell", @section == :chat && "jidoka-utility-shell-chat"]}
+    >
       <aside class="jidoka-utility-rail">
         <.link navigate={@brand_path} class="jidoka-brand" aria-label={"Open #{@brand_label}"}>
           <.brand_mark />
@@ -69,13 +72,51 @@ defmodule JidokaWeb.Layouts do
 
         <nav class="jidoka-utility-nav" aria-label="Application">
           <%= if @navigation == [] do %>
-            <.link navigate={~p"/agents"} class={@section == :agents && "selected"}>
+            <.link
+              navigate={~p"/chat"}
+              aria-current={@section == :chat && "page"}
+              aria-label="Chat"
+              title="Chat"
+            >
               <.icon name="hero-chat-bubble-left-right" class="size-4" />
+              <span class="jidoka-nav-label">Chat</span>
+            </.link>
+            <.link
+              navigate={~p"/agents"}
+              aria-current={@section == :agents && "page"}
+              aria-label="Agents"
+              title="Agents"
+            >
+              <.icon name="hero-cpu-chip" class="size-4" />
               <span class="jidoka-nav-label">Agents</span>
             </.link>
-            <.link navigate={~p"/settings"} class={@section == :settings && "selected"}>
+            <.link
+              navigate={~p"/settings"}
+              aria-current={@section == :settings && "page"}
+              aria-label="Settings"
+              title="Settings"
+            >
               <.icon name="hero-cog-6-tooth" class="size-4" />
               <span class="jidoka-nav-label">Settings</span>
+            </.link>
+            <div class="jidoka-utility-divider" aria-hidden="true"></div>
+            <.link
+              navigate={~p"/actions"}
+              aria-current={@section == :actions && "page"}
+              aria-label="Actions"
+              title="Actions"
+            >
+              <.icon name="hero-bolt" class="size-4" />
+              <span class="jidoka-nav-label">Actions</span>
+            </.link>
+            <.link
+              navigate={~p"/system"}
+              aria-current={@section == :system && "page"}
+              aria-label="System"
+              title="System"
+            >
+              <.icon name="hero-server-stack" class="size-4" />
+              <span class="jidoka-nav-label">System</span>
             </.link>
           <% else %>
             {render_slot(@navigation)}
@@ -131,7 +172,7 @@ defmodule JidokaWeb.Layouts do
 
     ~H"""
     <details id={@id} class="jidoka-profile">
-      <summary>
+      <summary aria-label={"Profile for #{@profile_name}"}>
         <span class="jidoka-profile-avatar">{String.first(@profile_name)}</span>
         <strong>{@profile_name}</strong>
         <.icon name="hero-chevron-up-down" class="size-3" />

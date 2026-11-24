@@ -4,10 +4,18 @@ defmodule Jidoka.Onboarding.Access do
   alias Jidoka.Accounts
   alias Jidoka.Accounts.User
 
-  @type surface :: :mcp | :onboarding | :owner_mutation | :protected | :registration | :scan
+  @type surface ::
+          :local_registration
+          | :mcp
+          | :onboarding
+          | :owner_mutation
+          | :protected
+          | :registration
+          | :scan
   @type denial ::
           :access_denied
           | :already_complete
+          | :local_device_required
           | :owner_required
           | :registration_closed
           | :setup_required
@@ -46,6 +54,12 @@ defmodule Jidoka.Onboarding.Access do
 
   def decide(:registration, false, false, _user, profile) when profile in [:desktop, :hosted],
     do: :allow
+
+  def decide(:local_registration, completed?, owner_registered?, user, :desktop),
+    do: decide(:registration, completed?, owner_registered?, user, :desktop)
+
+  def decide(:local_registration, _completed?, _owner_registered?, _user, :hosted),
+    do: {:deny, :local_device_required}
 
   def decide(:scan, true, _owner_registered?, _user, profile)
       when profile in [:desktop, :hosted],

@@ -47,7 +47,7 @@ defmodule JidokaLink.Operations.Chat do
       id: "chat.turn",
       kind: "query",
       version: 1,
-      description: "Read the durable outcome of an Agent turn in a private conversation.",
+      description: "Read the durable outcome of an Agent turn requested by the caller.",
       target: "agent_id",
       facade: {:turn, @turn_fields},
       schema: @turn_schema
@@ -56,7 +56,7 @@ defmodule JidokaLink.Operations.Chat do
       id: "chat.cancel",
       kind: "command",
       version: 1,
-      description: "Cancel a queued or active turn in a private conversation.",
+      description: "Cancel a queued or active Agent turn requested by the caller.",
       target: "agent_id",
       facade: {:cancel, @turn_fields},
       schema: @turn_schema
@@ -74,6 +74,7 @@ defmodule JidokaLink.Operations.Chat do
         get: 2,
         list: 2,
         history: 3,
+        attachment_limits: 0,
         subscribe: 2,
         unsubscribe: 2
       ]
@@ -96,8 +97,9 @@ defmodule JidokaLink.Operations.Chat do
              input["agent_id"],
              input["text"],
              input["retry_key"]
-           ) do
-      {:ok, %{"turn_id" => id}}
+           ),
+         {:ok, turn} <- Jidoka.get_chat_turn(caller, input["room_id"], input["agent_id"], id) do
+      {:ok, %{"turn_id" => id, "message_id" => turn.message_id}}
     else
       error -> public_error(error)
     end
@@ -153,8 +155,11 @@ defmodule JidokaLink.Operations.Chat do
 
   defp public_error({:error, _reason}), do: {:error, %{"code" => "operation_failed"}}
 
-  def local({:open_agent_dm, caller, id}),
-    do: Jidoka.open_chat_dm(caller, [caller, {:agent, id}])
+  def local({:open_agent_dm, caller, id}) do
+    with {:ok, _revision} <- Jidoka.get_agent_definition(id) do
+      Jidoka.open_chat_dm(caller, [caller, {:agent, id}])
+    end
+  end
 
   def local({:create_group, caller, title}),
     do: Jidoka.create_chat_group(caller, [], %{title: title})
@@ -170,6 +175,8 @@ defmodule JidokaLink.Operations.Chat do
 
   def local({:history, caller, room_id, query}),
     do: Jidoka.read_chat_history(caller, room_id, query)
+
+  def local(:attachment_limits), do: Jidoka.chat_attachment_limits()
 
   def local({:subscribe, caller, room_id}), do: Jidoka.subscribe_chat(caller, room_id)
   def local({:unsubscribe, caller, room_id}), do: Jidoka.unsubscribe_chat(caller, room_id)

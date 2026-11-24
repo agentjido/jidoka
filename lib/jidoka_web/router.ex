@@ -75,8 +75,12 @@ defmodule JidokaWeb.Router do
   scope "/", JidokaWeb do
     pipe_through [:browser, :setup_complete]
 
+    get "/chat/:room/messages/:message/attachments/:attachment", ChatAttachmentController, :show
+
     live_session :authenticated,
                  BrowserAuth.live_session_opts({JidokaWeb.LiveUserAuth, :live_user_required}) do
+      live "/chat", ChatLive, :index
+      live "/chat/:room", ChatLive, :show
       live "/agents", AgentWorkbenchLive, :index
       live "/agents/:agent", AgentWorkbenchLive, :show
       live "/actions", ActionWorkbenchLive, :index
@@ -94,6 +98,15 @@ defmodule JidokaWeb.Router do
     # you can use Plug.BasicAuth to set up some basic authentication
     # as long as you are also using SSL (which you should anyway).
     import Phoenix.LiveDashboard.Router
+
+    scope "/dev", JidokaWeb do
+      pipe_through :browser
+
+      live_session :chat_component_preview,
+                   BrowserAuth.live_session_opts({JidokaWeb.LiveUserAuth, :live_optional_user}) do
+        live "/chat-components", ChatPreviewLive, :index
+      end
+    end
 
     scope "/dev" do
       pipe_through :browser

@@ -48,7 +48,15 @@ defmodule JidokaLink.Operations.Agents do
   def operations do
     [
       published: @published,
-      local: [list: 0, actions: 0, history: 1, create_document: 1, restore: 3, test_action: 3]
+      local: [
+        list: 0,
+        actions: 0,
+        history: 1,
+        create_document: 1,
+        restore: 3,
+        test_action: 3,
+        operator_id: 0
+      ]
     ]
   end
 
@@ -74,6 +82,7 @@ defmodule JidokaLink.Operations.Agents do
   end
 
   def local(:list), do: Jidoka.list_agent_definitions()
+  def local(:operator_id), do: Jidoka.operator_id()
   def local(:actions), do: Jidoka.actions()
   def local({:history, id}), do: Jidoka.agent_definition_history(id)
   def local({:create_document, document}), do: Jidoka.create_agent(document)
@@ -112,7 +121,12 @@ defmodule JidokaLink.Operations.Agents do
   end
 
   defp revision_result({:error, code})
-       when code in [:agent_not_found, :agent_already_exists, :agent_identity_mismatch] do
+       when code in [
+              :agent_not_found,
+              :agent_already_exists,
+              :agent_identity_mismatch,
+              :reserved_agent
+            ] do
     {:error, %{"code" => Atom.to_string(code)}}
   end
 

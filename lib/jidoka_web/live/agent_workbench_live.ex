@@ -5,7 +5,7 @@ defmodule JidokaWeb.AgentWorkbenchLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    {:ok, assign(socket, :page_title, "Agent definitions")}
+    {:ok, assign(socket, page_title: "Agent definitions", operator_id: Link.agents(:operator_id))}
   end
 
   @impl true
@@ -27,6 +27,20 @@ defmodule JidokaWeb.AgentWorkbenchLive do
   end
 
   @impl true
+  def handle_event(
+        "open-chat",
+        _params,
+        %{assigns: %{selected: %{"id" => id}, current_scope: scope}} = socket
+      ) do
+    with {:ok, context} <- BrowserAuth.chat_context(scope, "chat.rooms.open_dm", id),
+         {:ok, %{"room_id" => room_id}} <- Link.chat(context, {:open_dm, id}) do
+      {:noreply, push_navigate(socket, to: ~p"/chat/#{room_id}")}
+    else
+      {:error, _reason} ->
+        {:noreply, put_flash(socket, :error, "The Chat room could not be opened.")}
+    end
+  end
+
   def handle_event("create-blank", %{"definition" => %{"id" => id}}, socket) do
     with {:ok, context} <- BrowserAuth.agent_context(socket.assigns.current_scope, id),
          {:ok, %{"id" => saved_id}} <- Link.agents(context, {:create_blank, id, id}) do
@@ -118,6 +132,9 @@ defmodule JidokaWeb.AgentWorkbenchLive do
 
   defp show_error(socket, {:agent_stream_conflict, _}),
     do: put_flash(socket, :error, "This definition changed. Reload it before you save.")
+
+  defp show_error(socket, reason) when reason in [:reserved_agent, %{"code" => "reserved_agent"}],
+    do: put_flash(socket, :error, "This Agent ID is reserved for the built-in Operator.")
 
   defp show_error(socket, _reason),
     do: put_flash(socket, :error, "The definition could not be saved.")

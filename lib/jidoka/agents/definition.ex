@@ -17,20 +17,27 @@ defmodule Jidoka.Agents.Definition do
          :ok <- check_json(fields, []),
          {:ok, id} <- identity(fields["id"]),
          {:ok, template} <- initial_definition(fields["template"], id, catalog),
-         {:ok, encoded} <- Codec.encode(template, catalog: catalog.registry) do
+         {:ok, _document, _capabilities} = result <-
+           from_definition(id, template, fields, catalog) do
+      result
+    else
+      {:error, %{issues: _}} = error -> error
+      _ -> invalid(["template"], :invalid_template, "Select an exact Agent template.")
+    end
+  end
+
+  def from_definition(id, definition, fields, catalog) do
+    with {:ok, encoded} <- Codec.encode(definition, catalog: catalog.registry) do
       document = %{
         "type" => @type_name,
         "version" => 1,
         "id" => id,
-        "name" => template.name,
-        "description" => template.description || "",
+        "name" => definition.name,
+        "description" => definition.description || "",
         "definition" => encoded
       }
 
       update(document, fields, "capabilities", catalog)
-    else
-      {:error, %{issues: _}} = error -> error
-      _ -> invalid(["template"], :invalid_template, "Select an exact Agent template.")
     end
   end
 

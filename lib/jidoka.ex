@@ -14,10 +14,8 @@ defmodule Jidoka do
       Inference.Usage.StreamTracker,
       Jido,
       Onboarding,
-      Onboarding.Access,
-      Onboarding.GuideAgent,
-      Onboarding.ScanResult,
-      Onboarding.Snapshot,
+      Realm,
+      Realm.Handle,
       Release,
       Repo.Postgres,
       Repo.Sqlite,
@@ -27,14 +25,46 @@ defmodule Jidoka do
       Storage,
       Storage.Resource,
       System,
-      Vault,
-      Workspaces,
-      Workspaces.Handle
+      Vault
     ]
 
   @moduledoc """
   The transport-neutral public API for Jidoka.
   """
+
+  alias Jidoka.Onboarding
+
+  @doc "Creates a durable Realm definition."
+  defdelegate create_realm(id, config \\ %{}, opts \\ []), to: Jidoka.Realm, as: :create
+
+  @doc "Creates a reusable Realm Profile."
+  defdelegate create_realm_profile(id, name, provider, config \\ %{}),
+    to: Jidoka.Realm,
+    as: :create_profile
+
+  @doc "Reads a Realm Profile."
+  defdelegate get_realm_profile(id), to: Jidoka.Realm, as: :get_profile
+
+  @doc "Lists Realm Profiles."
+  defdelegate list_realm_profiles(), to: Jidoka.Realm, as: :list_profiles
+
+  @doc "Updates a named Realm Profile for future opens and bindings."
+  defdelegate update_realm_profile(id, name, config), to: Jidoka.Realm, as: :update_profile
+
+  @doc "Reads a durable Realm definition."
+  defdelegate get_realm(id), to: Jidoka.Realm, as: :get
+
+  @doc "Lists all Realm definitions, including archived Realms."
+  defdelegate list_realms(), to: Jidoka.Realm, as: :list
+
+  @doc "Replaces the configuration for future Realm opens and bindings."
+  defdelegate update_realm(id, config), to: Jidoka.Realm, as: :update
+
+  @doc "Archives a Realm and preserves its files."
+  defdelegate archive_realm(id), to: Jidoka.Realm, as: :archive
+
+  @doc "Restores access to an archived Realm."
+  defdelegate restore_realm(id), to: Jidoka.Realm, as: :restore
 
   @doc "Stores the first revision of an Agent definition."
   @spec create_agent(map()) :: {:ok, Jidoka.Agents.revision()} | {:error, term()}
@@ -66,6 +96,30 @@ defmodule Jidoka do
   @spec restore_agent(String.t(), pos_integer(), keyword()) ::
           {:ok, Jidoka.Agents.revision()} | {:error, term()}
   defdelegate restore_agent(id, version, opts), to: Jidoka.Agents, as: :restore
+
+  @doc "Returns the reserved ID of the built-in Operator."
+  defdelegate operator_id(), to: Jidoka.Agents
+
+  @doc "Returns the first-run setup status for the caller."
+  defdelegate onboarding_status(user), to: Onboarding, as: :status
+
+  @doc "Checks whether the caller can use a first-run surface."
+  defdelegate onboarding_access(surface, user), to: Onboarding, as: :access
+
+  @doc "Lists text model choices for first-run setup."
+  defdelegate scan_onboarding_models(user, opts), to: Onboarding, as: :scan
+
+  @doc "Lists provider status for the owner during setup."
+  defdelegate onboarding_providers(user), to: Onboarding, as: :providers
+
+  @doc "Saves a provider credential during owner setup."
+  defdelegate put_onboarding_credential(user, provider, key), to: Onboarding, as: :put_credential
+
+  @doc "Claims the owner on a local device. The caller verifies local access."
+  defdelegate claim_local_owner(name, email), to: Onboarding
+
+  @doc "Verifies the selected model and installs the Operator."
+  defdelegate finish_onboarding(user, name, model, opts), to: Onboarding, as: :finish
 
   @doc """
   Searches Agent templates, capabilities, and available models.
@@ -188,6 +242,11 @@ defmodule Jidoka do
   @doc "Reads the outcome of a turn in a private conversation."
   defdelegate get_chat_turn(caller, room_id, agent_id, turn_id), to: Jidoka.Chat, as: :get_turn
 
+  @doc "Reads status for Agent replies in an accessible thread."
+  defdelegate chat_thread_reply_status(caller, room_id, root_id),
+    to: Jidoka.Chat,
+    as: :thread_reply_status
+
   defdelegate subscribe_chat_turn(caller, room_id, agent_id, turn_id),
     to: Jidoka.Chat,
     as: :subscribe_turn
@@ -228,6 +287,9 @@ defmodule Jidoka do
     to: Jidoka.Chat,
     as: :list_messages
 
+  @doc "Returns the file count and byte limits for one Chat post."
+  defdelegate chat_attachment_limits(), to: Jidoka.Chat, as: :attachment_limits
+
   @doc """
   Reads Chat history for a room owner or a trusted Agent identity.
 
@@ -235,9 +297,12 @@ defmodule Jidoka do
   `{:thread, root_id, opts}`, `{:threads, opts}`, `{:timeline, opts}`, and
   `{:activity, kind, opts}`. Activity kinds are `:authored`, `:replies`, and `:mentions`.
   Page options accept `:limit` and a returned cursor as `:before` or `:after`.
+  The `{:room, opts}` query includes replies in every thread and returns a resume cursor.
   Activity queries also accept `:thread_id`. Use a cursor with the query that returned it.
   Context queries return at most 20 history excerpts with up to 4,000 bytes of history text.
   Search uses `{:search, terms, opts}` with optional thread, author, time, and cursor filters.
+  Use `{:message_view, id}` for the full message text and attachment details.
+  Use `{:attachment, message_id, attachment_id}` to read the bytes of an attachment.
   """
   defdelegate read_chat_history(principal, room_id, query), to: Jidoka.Chat, as: :read_history
 

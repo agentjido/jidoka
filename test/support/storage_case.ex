@@ -50,9 +50,6 @@ defmodule Jidoka.StorageCase do
 
     unless Process.whereis(repo), do: ExUnit.Callbacks.start_supervised!(repo)
 
-    unless Process.whereis(Jidoka.Onboarding.GuideSession),
-      do: ExUnit.Callbacks.start_supervised!(Jidoka.Onboarding.GuideSession)
-
     case Application.fetch_env!(:jidoka, :storage).target do
       :server ->
         pid = Ecto.Adapters.SQL.Sandbox.start_owner!(repo, shared: not tags[:async])
@@ -61,10 +58,6 @@ defmodule Jidoka.StorageCase do
       :desktop ->
         reset_sqlite!(repo)
         on_exit(fn -> if Process.whereis(repo), do: reset_sqlite!(repo) end)
-    end
-
-    if not tags[:async] do
-      {:ok, _guide} = Jidoka.Onboarding.reset_guide()
     end
 
     :ok
@@ -97,10 +90,17 @@ defmodule Jidoka.StorageCase do
           "jidoka_provider_credentials",
           "jidoka_inference_usage",
           "jidoka_agent_revision",
+          "jidoka_realms",
           "jido_persistence_records"
         ] do
       Ecto.Adapters.SQL.query!(repo, "DELETE FROM #{table}", [])
     end
+
+    Ecto.Adapters.SQL.query!(
+      repo,
+      "DELETE FROM jidoka_realm_profiles WHERE id <> 'local-files'",
+      []
+    )
 
     :ok
   end

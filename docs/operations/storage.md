@@ -68,6 +68,7 @@ The Desktop data-root lifecycle is:
 ```text
 $JIDO_HOME/
   state/jidoka.sqlite3
+  realms/
   stores/seaweedfs/
   cache/lumis/
   backups/
@@ -77,6 +78,10 @@ Do not remove `stores/seaweedfs` while object references remain in SQL. The
 current SQLite backup command does not include SeaweedFS object data. A full
 Desktop recovery set must keep the SQL backup, the SeaweedFS data, and the
 required Keychain keys together.
+
+Realm definitions are part of the SQL backup. Back up the `realms/`
+directory with the database to preserve Realm files. On a packaged Server,
+set `JIDO_HOME` to a persistent directory before opening local Realms.
 
 Local development uses PostgreSQL by default. `mix setup` creates and
 migrates `jidoka_dev`. Standard Mix tests use SQLite. Production builds must

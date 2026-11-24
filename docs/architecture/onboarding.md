@@ -1,33 +1,42 @@
 # Onboarding architecture
 
-The first-run guide registers the owner and verifies the selected model.
-After successful verification, it records completion and opens `/agents`.
-The owner can then create the first Agent definition.
+First run opens `/`. The owner can change the display name of the built-in
+Operator and select a model. The form starts with `Jido` as the display name.
+`operator` is the fixed Agent ID. Setup opens the Operator's private Chat
+after it saves the Agent. The owner can send a message from that screen.
 
 ## Ownership
 
 | Fact | Owner |
 | --- | --- |
-| Current setup step and setup messages | The transient Onboarding Guide Agent |
+| Draft name, chosen model, and progress | `JidokaWeb.OnboardingLive` |
 | Owner identity | Accounts |
-| Encrypted provider credentials and model aliases | Inference |
-| Current model selection and verification | The transient Onboarding Guide Agent |
-| Durable setup completion | The `onboarding.completed` setting |
-| Saved definitions | Agents |
+| Encrypted provider keys and model aliases | Inference |
+| Operator code definition and saved revision | Agents |
+| Completion rules | Onboarding |
+| Durable completion | The `onboarding.completed` setting |
 
-The Guide Session keeps setup state in memory across browser reconnects.
-A process restart can lose transient steps. The durable completion flag
-controls access after setup. Keep the registration profile and owner access
-checks at the entry point.
+The browser uses the local `JidokaLink.onboarding/1` and Chat operations, and
+the Link browser authentication adapter. Link calls the public `Jidoka` API. Desktop
+shows the local owner claim and can discover models before sign-in. Hosted
+requires the owner to sign in before discovery. An owner session is required
+to see provider status, save a key, or finish setup.
 
-## Model verification
+## Verification and recovery
 
-Onboarding uses `Jidoka.Inference.scan/1` for findings, model choices, and
-a recommendation. It offers models with known chat support or unknown
-capabilities. The owner selects and confirms a model. Onboarding sends a short
-text request to the selected model and records verification in the Guide Agent. A failed
-probe keeps the owner on the setup page. The owner can retry or select
-another model. A retry after successful verification reuses that result.
+Inference finds available models and can recommend one from the existing
+model aliases. Setup filters the model list for text support. Onboarding
+verifies the selected provider-qualified model with a short text request.
+The owner can retry or select a different model when the request fails.
 
-The owner can manage model aliases on the Settings page. Existing
-`models.<alias>` values apply to scan recommendations.
+Onboarding serializes finish requests. It writes the initial Operator
+revision and completion flag in one transaction through the selected
+repository. The revision stores the name and model. The Inference vault
+stores the keys. A retry after completion returns the same ID. An existing
+different definition at `operator` causes a conflict and keeps setup open.
+Agents reserves the ID and the code definition for setup. Chat uses the
+saved revision when the Operator receives a Turn.
+
+An existing installation with a completion flag and no saved Operator
+still opens `/agents`. A factory reset still uses the existing fresh database
+procedure. [Storage operations](../operations/storage.md)

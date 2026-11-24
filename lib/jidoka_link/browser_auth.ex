@@ -37,6 +37,14 @@ defmodule JidokaLink.BrowserAuth do
   def agent_context(scope, agent_id),
     do: JidokaLink.authentication({:agent_context, scope, agent_id})
 
+  @doc "Builds a grant for one Chat operation from the authenticated browser owner scope."
+  def chat_context(scope, operation, target),
+    do: JidokaLink.authentication({:chat_context, scope, operation, target})
+
+  @doc "Builds catalog grants from a visible Chat room and its Agents."
+  def chat_catalog_context(scope, room_id),
+    do: JidokaLink.authentication({:chat_catalog_context, scope, room_id})
+
   @doc "Returns the path and password confirmation requirement for a browser form."
   def password_form(action), do: JidokaLink.authentication({:password_form, action})
 

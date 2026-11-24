@@ -67,6 +67,7 @@ config :jidoka,
     Jidoka.Chat.Domain,
     Jidoka.Inference.Credentials.Domain,
     Jidoka.Inference.Usage.Domain,
+    Jidoka.Realm.Domain,
     Jidoka.Settings.Domain,
     Jidoka.Storage.Credentials.Domain,
     Jidoka.Storage.Checkpoints.Domain
@@ -95,6 +96,8 @@ config :llm_db,
     ollama: [name: "Ollama", base_url: "http://127.0.0.1:11434/v1", models: %{}],
     vllm: [name: "vLLM", base_url: "http://127.0.0.1:8000/v1", models: %{}]
   }
+
+config :req_llm, warn_unverified_models: false
 
 config :spark, :formatter,
   remove_parens?: true,

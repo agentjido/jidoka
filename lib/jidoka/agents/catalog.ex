@@ -47,7 +47,10 @@ defmodule Jidoka.Agents.Catalog do
         Keyword.get(@settings, :entries, [])
 
     registry =
-      Enum.map(entries, &Map.take(&1, [:id, :vsn, :target]))
+      [
+        Jidoka.Agents.Operator.catalog_entry()
+        | Enum.map(entries, &Map.take(&1, [:id, :vsn, :target]))
+      ]
       |> then(&Registry.Manifest.new!(__MODULE__, :jidoka, &1))
       |> List.wrap()
       |> Registry.new!()

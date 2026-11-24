@@ -70,6 +70,36 @@ defmodule Jidoka.Chat.Replies do
     |> result()
   end
 
+  def thread_status(room_id, root_id, caller) do
+    thread = "thread:" <> root_id
+
+    ReplyWork
+    |> Ash.Query.filter(
+      room_id == ^room_id and (trigger_id == ^root_id or scope == ^thread) and
+        (status in [:pending, :prepared] or not is_nil(failure))
+    )
+    |> Ash.Query.sort(sequence: :desc, id: :asc)
+    |> Ash.Query.limit(50)
+    |> Ash.Query.load(:trigger)
+    |> Ash.read(@opts)
+    |> case do
+      {:ok, work} -> {:ok, Enum.map(work, &thread_status_view(&1, caller))}
+      {:error, _reason} -> {:error, :chat_storage_error}
+    end
+  end
+
+  defp thread_status_view(work, caller) do
+    {:ok, outcome} = outcome(work)
+
+    %{
+      id: work.id,
+      agent_id: work.agent_id,
+      message_id: work.trigger_id,
+      status: outcome.status,
+      owned?: work.trigger.author_key == caller
+    }
+  end
+
   def next do
     now = System.system_time(:millisecond)
 
@@ -195,10 +225,7 @@ defmodule Jidoka.Chat.Replies do
     with {:ok, saved} <- result do
       notify_turn(saved)
 
-      if is_nil(saved.failure) do
-        Posts.notify_room(saved.room_id)
-        Posts.notify_native(saved.room_id, reply_id(saved.id))
-      end
+      if is_nil(saved.failure), do: Posts.notify_native(saved.room_id, reply_id(saved.id))
     end
 
     result
@@ -207,6 +234,8 @@ defmodule Jidoka.Chat.Replies do
   def topic(id), do: "chat_turn:" <> id
 
   defp notify_turn(work) do
+    Posts.notify_room(work.room_id)
+
     Phoenix.PubSub.broadcast(
       Jidoka.PubSub,
       topic(work.id),

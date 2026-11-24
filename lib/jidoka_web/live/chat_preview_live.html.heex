@@ -1,0 +1,402 @@
+<Layouts.app flash={@flash} current_scope={@current_scope} section={:chat}>
+  <div id="chat-component-preview" class="chat-preview">
+    <div class="chat-preview-heading">
+      <div>
+        <h1>Chat components</h1>
+        <p>Seeded examples for room messages, requests, and panels.</p>
+      </div>
+      <.link navigate={~p"/chat"} class="chat-thread-link">Open Chat</.link>
+    </div>
+    <div class="chat-preview-grid">
+      <section class="chat-preview-room" aria-label="Room example">
+        <Room.header title="Operations room" members={@members}>
+          <:actions>
+            <Room.search id="preview-search" form={@search_form} preview>
+              <ul class="chat-search-results">
+                <li><.link href="#preview-analysis">Scout · Schema replay plan</.link></li>
+              </ul>
+            </Room.search>
+          </:actions>
+          <:member_form>
+            <details id="preview-room-details" class="chat-room-description">
+              <summary>Room details</summary>
+              <p>Review mailbox failures and coordinate safe retries.</p>
+            </details>
+          </:member_form>
+        </Room.header>
+        <div class="chat-preview-messages">
+          <button id="preview-load-history" class="chat-load-history" type="button" disabled>
+            <.icon name="hero-arrow-up" class="size-4" /> Load earlier messages
+          </button>
+          <Room.divider label="Today" />
+
+          <Message.row
+            id="preview-agent-message"
+            author="Jido"
+            kind={:agent}
+            role="Lead Agent"
+            time="10:42"
+            text="I found three failed ingress items. Scout is checking the schema and Relay is checking retry safety."
+          >
+            <:actions>
+              <Message.action_menu
+                id="preview-agent-actions"
+                actions={["Reply", "React", "Open thread", "Retry", "Continue"]}
+              />
+            </:actions>
+            <Activity.disclosure
+              id="preview-activity"
+              title="Worked for 56s"
+              detail="2 Agents"
+              open
+            >
+              <Activity.steps steps={[
+                {"Scout", "Classified three failures", :done},
+                {"Relay", "Checked retry safety", :done}
+              ]} />
+            </Activity.disclosure>
+          </Message.row>
+
+          <Message.row
+            id="preview-scout-message"
+            author="Scout"
+            kind={:agent}
+            role="Analysis Agent"
+            time="10:43"
+            text="Two failures are model timeouts. The third item has a schema mismatch."
+          >
+            <Activity.disclosure
+              id="preview-analysis"
+              title="Full analysis"
+              detail="3 findings"
+              icon="hero-document-magnifying-glass"
+              open
+            >
+              <RichText.markdown text={@analysis} />
+              <Evidence.image
+                id="preview-inline-image"
+                src={~p"/images/chat-replay-flow.svg"}
+                alt="The v1 sender passes an event through the adapter to the v2 mailbox."
+                caption="Mailbox replay flow"
+              />
+              <Evidence.unfurl
+                id="preview-link-unfurl"
+                url="https://hexdocs.pm/mdex/MDEx.html"
+                domain="hexdocs.pm"
+                title="MDEx — CommonMark for Elixir"
+                description="Markdown rendering with Phoenix integration and Lumis syntax highlighting."
+              />
+            </Activity.disclosure>
+            <div class="chat-attachments">
+              <Evidence.attachment
+                id="preview-file"
+                name="schema-diff.md"
+                description="Markdown · 4 KB"
+              >
+                <p>Add a sender ID and normalize the event version before replay.</p>
+              </Evidence.attachment>
+              <Evidence.attachment
+                id="preview-image-attachment"
+                name="mailbox-snapshot.png"
+                description="Image · 640 × 280"
+                image_src={~p"/images/chat-replay-flow.svg"}
+              >
+                <Evidence.image
+                  id="preview-attachment-image"
+                  src={~p"/images/chat-replay-flow.svg"}
+                  alt="Three stages of the mailbox replay"
+                  caption="Mailbox snapshot"
+                />
+              </Evidence.attachment>
+            </div>
+            <.link id="preview-workspace-link" href="#preview-workspace" class="chat-thread-link">
+              <.icon name="hero-rectangle-group" class="size-4" /> Open workspace
+            </.link>
+            <Evidence.sources id="preview-sources" sources={@sources} />
+            <Activity.disclosure
+              id="preview-issues"
+              title="2 checks did not finish"
+              icon="hero-exclamation-circle"
+              tone={:issue}
+              open
+            >
+              <Activity.steps steps={[
+                {"Validator", "Replay archived v1 event", :failed},
+                {"Backfill", "Scan older events", :canceled}
+              ]} />
+            </Activity.disclosure>
+          </Message.row>
+
+          <Room.event>Scout inspected 12 mailbox events and attached the evidence.</Room.event>
+
+          <Message.row
+            id="preview-read-message"
+            author="You"
+            kind={:human}
+            time="10:44"
+            receipt="Read"
+            text="Relay, retry the timeouts. Maya and Devon, check the sender."
+          >
+            <:actions>
+              <Message.action_menu
+                id="preview-person-actions"
+                actions={["Reply", "Edit", "Delete"]}
+              />
+            </:actions>
+          </Message.row>
+          <Message.row
+            id="preview-failed-message"
+            author="You"
+            kind={:human}
+            time="10:45"
+            state={:failed}
+            receipt="Failed to send"
+            text="I will check the archived sender logs."
+          >
+            <:footer>
+              <span>Connection lost</span>
+              <button type="button" disabled class="chat-thread-link">Retry</button>
+            </:footer>
+          </Message.row>
+
+          <div
+            id="preview-unread"
+            class="chat-unread-divider"
+            role="separator"
+            aria-label="Two new messages"
+          >
+            <span>2 new messages</span>
+          </div>
+          <Message.row
+            id="preview-reply-context"
+            author="Relay"
+            kind={:agent}
+            role="Operations Agent"
+            time="10:45"
+            text="Both timeouts were safe to retry. I used the original idempotency keys."
+          >
+            <:reply_context>Relay, retry the timeouts.</:reply_context>
+          </Message.row>
+          <Message.row
+            id="preview-thread-message"
+            author="Maya Chen"
+            kind={:human}
+            role="Operator"
+            time="10:46"
+            text="I found the schema mismatch. The sender still uses v1."
+          >
+            <:footer>
+              <Message.thread_link id="preview-thread-link" count={2} href="#preview-thread" />
+              <Message.reaction label="acknowledgement" count={1} />
+            </:footer>
+          </Message.row>
+          <Room.event icon="hero-check-circle">Relay received two delivery receipts.</Room.event>
+
+          <Message.row
+            id="preview-result-message"
+            author="Jido"
+            kind={:agent}
+            time="10:48"
+            text="All three items have an owner."
+          >
+            <Request.result
+              id="preview-action-card"
+              title="Mailbox status"
+              state="Live"
+              rows={[
+                {"Model timeouts", "Relay completed both retries", 2},
+                {"Schema mismatch", "Maya and Devon are checking it", 1}
+              ]}
+              action="Open mailbox"
+            />
+          </Message.row>
+
+          <Message.row id="preview-permission-message" author="Jido" kind={:agent} time="10:49">
+            <Request.card
+              id="preview-permission"
+              title="Permission required"
+              subject="Post retry summary to #ops-incidents"
+              state="Action needed"
+              actions={["Allow once", "Deny"]}
+            >
+              <p>Relay needs permission to send the retry report outside this room.</p>
+              <Request.facts entries={[
+                {"Agent", "Relay"},
+                {"Action", "Post retry summary"},
+                {"Destination", "#ops-incidents"},
+                {"Data", "Event IDs and retry results"}
+              ]} />
+            </Request.card>
+          </Message.row>
+
+          <Message.row id="preview-decision-message" author="Jido" kind={:agent} time="10:49">
+            <Request.card
+              id="preview-decision"
+              title="1 pending decision"
+              subject="24-hour compatibility window"
+              state="Review"
+              actions={["Approve 24 hours", "Keep paused"]}
+            >
+              <Activity.disclosure
+                id="preview-decision-activity"
+                title="Waiting for your decision"
+                detail="Relay"
+                icon="hero-clock"
+                open
+              >
+                <Activity.steps steps={[{"Relay", "Compatibility window required", :blocked}]} />
+              </Activity.disclosure>
+            </Request.card>
+            <Request.card
+              id="preview-decision-outcome"
+              title="Decision recorded"
+              subject="Keep Relay paused"
+              state="Resolved"
+              actions={[]}
+              open={false}
+            >
+              <p>Maya recorded the decision at 10:53. Relay remains paused.</p>
+            </Request.card>
+          </Message.row>
+
+          <div id="preview-latest" class="chat-preview-latest">
+            <Message.typing name="Jido" />
+            <.link id="preview-new-messages" href="#preview-latest" class="chat-thread-link">
+              New messages <.icon name="hero-arrow-down" class="size-4" />
+            </.link>
+          </div>
+        </div>
+
+        <Composer.editor
+          id="preview-composer"
+          form={@composer}
+          label="Message Operations room"
+          operator="Jido"
+          preview
+        >
+          <:context>
+            <Room.event icon="hero-ellipsis-horizontal">Maya is typing</Room.event>
+            <div id="preview-compose-reply" class="chat-reply-context">
+              <.icon name="hero-arrow-uturn-left" class="size-4" /> Replying to Jido
+              <button type="button" aria-label="Cancel reply" disabled><.icon
+                name="hero-x-mark"
+                class="size-4"
+              /></button>
+            </div>
+            <div id="preview-attachment-chips" class="chat-attachment-chips">
+              <Composer.chip label="schema-diff.md" />
+              <Composer.chip label="mailbox-snapshot.png" icon="hero-photo" />
+            </div>
+          </:context>
+          <:add>
+            <Composer.add_menu id="preview-add-menu" agents={["Jido", "Scout", "Relay"]} />
+          </:add>
+        </Composer.editor>
+      </section>
+
+      <div class="chat-preview-panels">
+        <Thread.panel id="preview-thread" title="Schema mismatch" reply_count={2}>
+          <div class="chat-preview-panel-body">
+            <Message.row
+              id="preview-thread-root"
+              author="Maya Chen"
+              kind={:human}
+              time="10:46"
+              text="The sender still uses v1."
+            />
+            <Message.row
+              id="preview-thread-reply"
+              author="Devon Lee"
+              kind={:human}
+              time="10:47"
+              text="The current deploy accepts v2 only. I can keep v1 compatible for 24 hours."
+            />
+            <Message.row
+              id="preview-thread-agent-reply"
+              author="Jido"
+              kind={:agent}
+              time="10:48"
+              text="I paused Relay until we have a decision."
+            />
+          </div>
+          <Thread.outcome id="preview-thread-outcome" status="Jido posted a summary to the room." />
+          <Composer.editor
+            id="preview-thread-composer"
+            form={@thread_composer}
+            label="Reply in thread"
+            preview
+          />
+        </Thread.panel>
+        <Thread.panel id="preview-workspace" title="Workspace" label="Room panel">
+          <div class="chat-preview-panel-body">
+            <.icon name="hero-rectangle-group" class="chat-workspace-icon size-6" />
+            <h3>Room artifacts</h3>
+            <p>Files and results generated by Agents appear here.</p>
+          </div>
+        </Thread.panel>
+        <section
+          id="preview-responding"
+          class="chat-thread-panel"
+          aria-labelledby="preview-responding-title"
+        >
+          <header class="chat-panel-header">
+            <h2 id="preview-responding-title">Response in progress</h2>
+          </header>
+          <Message.row
+            id="preview-streaming-message"
+            author="Jido"
+            kind={:agent}
+            state={:streaming}
+            text="I am checking the last retry"
+          />
+          <Composer.editor
+            id="preview-waiting-composer"
+            form={@waiting_composer}
+            label="Message Operations room"
+            responding
+            preview
+          >
+            <:context>
+              <Composer.queued id="preview-queue" text="Check the last retry." />
+            </:context>
+          </Composer.editor>
+        </section>
+        <section
+          id="preview-message-states"
+          class="chat-thread-panel"
+          aria-labelledby="preview-message-states-title"
+        >
+          <header class="chat-panel-header">
+            <h2 id="preview-message-states-title">Message states</h2>
+          </header>
+          <Message.row
+            id="preview-stopped-message"
+            author="Jido"
+            kind={:agent}
+            state={:stopped}
+            text="Two items are ready for replay."
+          />
+          <Message.row
+            id="preview-edit-message"
+            author="You"
+            kind={:human}
+            state={:edited}
+            text="Use the archived sender logs."
+          >
+            <:reply_context>Editing your message</:reply_context>
+          </Message.row>
+          <Message.row
+            id="preview-sending-message"
+            author="You"
+            kind={:human}
+            receipt="Sending"
+            text="The log is attached."
+          >
+            <:footer><Composer.chip label="retry-trace.log" /></:footer>
+          </Message.row>
+          <Room.event icon="hero-arrow-path">Retrying response</Room.event>
+        </section>
+      </div>
+    </div>
+  </div>
+</Layouts.app>

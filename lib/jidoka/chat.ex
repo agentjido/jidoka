@@ -13,6 +13,7 @@ defmodule Jidoka.Chat do
   alias Jido.Chat.Message
 
   alias Jidoka.Chat.{
+    Attachments,
     Domain,
     History,
     NativeRuntime,
@@ -33,11 +34,15 @@ defmodule Jidoka.Chat do
           optional(:status) => :open | :closed
         }
   @type post :: %{
-          required(:text) => String.t(),
+          optional(:text) => String.t(),
           optional(:thread_id) => String.t() | nil,
           optional(:reply_to_id) => String.t() | nil,
-          optional(:mentions) => [principal()]
+          optional(:mentions) => [principal()],
+          optional(:attachments) => [%{filename: String.t(), bytes: binary()}]
         }
+
+  @doc "Returns the file count and byte limits for one Chat post."
+  defdelegate attachment_limits(), to: Attachments, as: :limits
 
   @doc "Creates an independent group for up to 50 active participants."
   @spec create_group(principal(), [principal()], room_settings()) ::
@@ -167,7 +172,20 @@ defmodule Jidoka.Chat do
   @doc "Reads a durable turn outcome in a conversation owned by the caller."
   def get_turn(caller, room_id, agent_id, turn_id) do
     with {:ok, work} <- authorized_turn(caller, room_id, agent_id, turn_id) do
-      Replies.outcome(work)
+      with {:ok, outcome} <- Replies.outcome(work),
+           do: {:ok, Map.put(outcome, :message_id, work.trigger_id)}
+    end
+  end
+
+  @doc "Reads pending and failed reply status for a thread in an accessible room."
+  def thread_reply_status(caller, room_id, root_id) do
+    with {:ok, key} <- Rooms.principal(caller),
+         {:ok, _room} <- Rooms.access(room_id, key),
+         {:ok, %{thread_id: nil}} <- History.read(room_id, key, {:message, root_id}) do
+      Replies.thread_status(room_id, root_id, key)
+    else
+      {:ok, _reply} -> {:error, :thread_not_found}
+      {:error, _reason} = error -> error
     end
   end
 
@@ -185,8 +203,14 @@ defmodule Jidoka.Chat do
   @doc false
   def authorized_turn(caller, room_id, agent_id, turn_id) do
     with {:ok, key} <- Rooms.principal(caller),
-         {:ok, _room} <- Rooms.conversation(room_id, key, agent_id) do
-      Replies.work_for_turn(room_id, agent_id, turn_id)
+         {:ok, _room} <- Rooms.access(room_id, key),
+         {:ok, work} <- Replies.work_for_turn(room_id, agent_id, turn_id),
+         {:ok, message} <- History.read(room_id, key, {:message, work.trigger_id}),
+         true <- {message.actor.kind, message.actor.id} == Rooms.identity(key) do
+      {:ok, work}
+    else
+      false -> {:error, :room_not_found}
+      {:error, _reason} = error -> error
     end
   end
 

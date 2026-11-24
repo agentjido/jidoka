@@ -3,7 +3,39 @@ defmodule Jidoka.Agents do
 
   @moduledoc "Defines and stores versioned Agent documents and their trusted capability references."
 
-  alias Jidoka.Agents.{Catalog, Definition, Store}
+  alias Jidoka.Agents.{Catalog, Definition, Operator, Store}
+
+  @operator_id "operator"
+
+  @doc "Returns the reserved ID of the built-in Operator."
+  def operator_id, do: @operator_id
+
+  @doc "Returns the saved Operator revision."
+  def operator do
+    with {:ok, revision} <- get(@operator_id) do
+      if Operator.document?(revision.document),
+        do: {:ok, revision},
+        else: {:error, :operator_conflict}
+    end
+  end
+
+  @doc "Stores the first Operator revision from its code definition."
+  def install_operator(name, model) do
+    fields = %{"name" => name, "model" => model}
+
+    with {:ok, document, _} <-
+           Definition.from_definition(
+             @operator_id,
+             Jido.Agent.definition(Operator),
+             fields,
+             Catalog.open()
+           ) do
+      case Store.create(document) do
+        {:error, :agent_already_exists} -> {:error, :operator_conflict}
+        result -> result
+      end
+    end
+  end
 
   @type capability_reference ::
           String.t()
@@ -74,21 +106,25 @@ defmodule Jidoka.Agents do
   end
 
   def create(input) do
-    with {:ok, document, _capabilities} <- Definition.validate(input, Catalog.open()) do
+    with {:ok, document, _capabilities} <- Definition.validate(input, Catalog.open()),
+         :ok <- authorable_document(document) do
       Store.create(document)
     end
   end
 
   def revise(id, input, opts) do
-    with {:ok, expected} <- expected_version(opts),
+    with :ok <- authorable_id(id),
+         {:ok, expected} <- expected_version(opts),
          {:ok, document, _capabilities} <- Definition.validate(input, Catalog.open()),
-         :ok <- same_identity(id, document["id"]) do
+         :ok <- same_identity(id, document["id"]),
+         :ok <- authorable_document(document) do
       Store.revise(id, document, expected)
     end
   end
 
   def restore(id, version, opts) when is_integer(version) and version > 0 do
     with {:ok, id} <- Definition.identity(id),
+         :ok <- authorable_id(id),
          {:ok, expected} <- expected_version(opts),
          {:ok, _} <- Store.head(id) do
       Store.restore(id, version, expected)
@@ -139,4 +175,13 @@ defmodule Jidoka.Agents do
 
   defp same_identity(id, id), do: :ok
   defp same_identity(_id, _document_id), do: {:error, :agent_identity_mismatch}
+
+  defp authorable_id(@operator_id), do: {:error, :reserved_agent}
+  defp authorable_id(_id), do: :ok
+
+  defp authorable_document(document) do
+    if Operator.document?(document),
+      do: {:error, :reserved_agent},
+      else: authorable_id(document["id"])
+  end
 end

@@ -18,7 +18,12 @@ defmodule JidokaTest.Integration.LinkClient.WebSocket do
     end
   end
 
-  def receive_event(socket, timeout), do: receive_frame(socket, :link_event, timeout)
+  def receive_event(socket, timeout) do
+    case receive_frame(socket, :link_event, timeout) do
+      {:error, :link_timeout} -> {:error, :event_timeout}
+      result -> result
+    end
+  end
 
   @impl true
   def handle_frame({:text, json}, owner) do

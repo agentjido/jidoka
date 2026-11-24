@@ -28,7 +28,6 @@ defmodule Jidoka.Application do
       {AshAuthentication.Supervisor, otp_app: :jidoka},
       {DNSCluster, query: Application.get_env(:jidoka, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Jidoka.PubSub},
-      Jidoka.Onboarding.GuideSession,
       # Owns the telemetry handler for completed ReqLLM streams.
       Jidoka.Inference.Usage.StreamTracker,
       JidokaLink.MCP,

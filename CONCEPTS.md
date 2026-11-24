@@ -7,6 +7,12 @@ learnings; direct edits are fine. Glossary only, not a spec or catch-all.
 
 ## Agent authoring
 
+### Operator
+
+The built-in Agent for a Jidoka installation. The owner sets its display name
+and connects a model during setup. The default name is `Jido`. Its stored
+Agent ID is `operator`.
+
 ### Agent Definition
 
 The canonical JSON document for a stable Agent ID. It contains product

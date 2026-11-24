@@ -9,8 +9,10 @@ defmodule JidokaLinkTest.LocalFacadeTest do
 
     assert Enum.any?(servers, &match?(%{id: :ollama, models: []}, &1))
     assert is_list(JidokaLink.inference(:providers))
-    assert {:ok, %{snapshot: %{started_at: nil}}} = JidokaLink.onboarding(:guide)
-    assert {:ok, %{started_at: %DateTime{}}} = JidokaLink.onboarding({:start, "Desk"})
+
+    assert {:ok, %{completed?: false, default_name: "Jido", owner?: false}} =
+             JidokaLink.onboarding({:status, nil})
+
     assert "/sign-in" = JidokaLink.authentication(:sign_in_path)
     assert nil == JidokaLink.authentication({:scope, nil})
 

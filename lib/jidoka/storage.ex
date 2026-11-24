@@ -11,7 +11,7 @@ defmodule Jidoka.Storage do
   object-store implementation.
   """
 
-  alias Jidoka.Storage.{Checkpoints, Credentials, Database, Filesystems, S3}
+  alias Jidoka.Storage.{Checkpoints, Credentials, Database, Filesystems, ObjectStore, S3}
 
   @storage Application.compile_env!(:jidoka, :storage)
 
@@ -81,4 +81,15 @@ defmodule Jidoka.Storage do
   @doc false
   @spec workspace_options() :: {:ok, keyword()} | {:error, term()}
   def workspace_options, do: Filesystems.workspace_options()
+
+  @doc false
+  defdelegate object_digest(bytes), to: ObjectStore, as: :digest
+
+  @doc false
+  def put_object(bytes) do
+    with {:ok, _ref} <- ObjectStore.put(bytes), do: :ok
+  end
+
+  @doc false
+  defdelegate get_object(digest, size), to: ObjectStore, as: :get_by_digest
 end

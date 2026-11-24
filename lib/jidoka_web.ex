@@ -1,7 +1,8 @@
 defmodule JidokaWeb do
   use Boundary,
+    top_level?: true,
     deps: [JidokaLink],
-    check: [aliases: true],
+    check: [in: true, out: true, aliases: true],
     exports: [Endpoint]
 
   @moduledoc """

@@ -479,6 +479,8 @@ defmodule Jidoka.Chat.Rooms do
       {:ok,
        Map.merge(base_view(room), %{
          kind: settings.kind,
+         direct_agent_id: direct_agent_id(settings),
+         prompt_agent_id: settings.participants["target_agent_id"],
          owner: identity(settings.owner_key),
          access: settings.access,
          revision: settings.revision,
@@ -496,6 +498,15 @@ defmodule Jidoka.Chat.Rooms do
       {:ok, Map.merge(base_view(room), %{kind: :legacy, agents: agents})}
     end
   end
+
+  defp direct_agent_id(%RoomSettings{
+         kind: :dm,
+         participants: %{"keys" => ["agent:" <> id, "human:" <> _]} = participants
+       })
+       when not is_map_key(participants, "target_agent_id"),
+       do: id
+
+  defp direct_agent_id(_settings), do: nil
 
   defp base_view(room), do: Map.take(room, [:id, :title, :owner_user_id, :status, :metadata])
 

@@ -17,6 +17,7 @@ defmodule JidokaLink.Operations.SubscriptionCommands do
         {"event",
          %{"chat.changed" => "subscriptions.subscribe", "chat.turn.changed" => "chat.turn"}},
       events?: true,
+      facade: {:subscribe_room, ["event", "target"]},
       schema:
         Joi.union([
           Joi.object(
@@ -44,6 +45,7 @@ defmodule JidokaLink.Operations.SubscriptionCommands do
       description: "Remove a subscription from the current connection.",
       target: nil,
       events?: true,
+      facade: {:unsubscribe, ["subscription_id"]},
       schema: Joi.object(%{"subscription_id" => @required_text}, unrecognized_keys: :error)
     )
   ]

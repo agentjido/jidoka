@@ -1,11 +1,15 @@
 defmodule JidokaTest.Integration.LinkClient do
   @moduledoc "Sends Link Signal batches and reads JSON replies and events."
 
-  use Boundary, top_level?: true, deps: [JidokaLink], check: [aliases: true]
+  use Boundary,
+    top_level?: true,
+    deps: [JidokaLink, JidokaTest.LinkWebSocketFixture],
+    check: [aliases: true]
 
   alias Jido.Signal
   alias Jido.Signal.Codec
   alias JidokaTest.Integration.LinkClient.WebSocket
+  alias JidokaTest.LinkWebSocketFixture
 
   def signal(kind, operation, data, version \\ 1) do
     Signal.new!("jidoka.link.#{kind}.#{operation}", data,
@@ -13,6 +17,9 @@ defmodule JidokaTest.Integration.LinkClient do
       dataschema: "urn:jidoka:link:#{operation}:#{version}"
     )
   end
+
+  def connection_options(:in_process, context), do: {:in_process, context}
+  def connection_options(:websocket, context), do: LinkWebSocketFixture.start!(context)
 
   def connect({:in_process, context}), do: JidokaLink.open_events(context)
 

@@ -4,7 +4,7 @@ defmodule Jidoka.Chat.History do
   require Ash.Query
 
   alias Jido.Chat.Message
-  alias Jidoka.Chat.{Domain, MessageMention, RoomMessage, Search, Summaries}
+  alias Jidoka.Chat.{Attachments, Domain, MessageMention, RoomMessage, Search, Summaries}
 
   @read_opts [domain: Domain, authorize?: false]
   @page_size 20
@@ -12,6 +12,7 @@ defmodule Jidoka.Chat.History do
   @history_bytes 4_000
   @trigger_bytes 4_000
   @excerpt_bytes 1_000
+  @room_message_bytes 16_000
 
   def read(room_id, _principal, {:message, id}) do
     with {:ok, record} <- get(room_id, id) do
@@ -20,7 +21,18 @@ defmodule Jidoka.Chat.History do
     end
   end
 
+  def read(room_id, _principal, {:message_view, id}) do
+    with {:ok, record} <- get(room_id, id), do: {:ok, excerpt(record, :full)}
+  end
+
+  def read(room_id, principal, {:attachment, message_id, attachment_id}) do
+    with {:ok, message} <- read(room_id, principal, {:message, message_id}) do
+      Attachments.fetch(message, attachment_id)
+    end
+  end
+
   def read(room_id, _principal, {:timeline, opts}), do: page(room_id, :timeline, opts)
+  def read(room_id, _principal, {:room, opts}), do: page(room_id, :room, opts)
   def read(room_id, _principal, {:search, terms, opts}), do: Search.read(room_id, terms, opts)
 
   def read(room_id, principal, {:threads, opts}) do
@@ -177,10 +189,28 @@ defmodule Jidoka.Chat.History do
       next = if remaining != [], do: cursor(List.last(page), scope)
       page = if direction == :before, do: Enum.reverse(page), else: page
 
-      {:ok,
-       %{messages: Enum.map(page, &page_excerpt(&1, scope)), next: next, direction: direction}}
+      result = %{
+        messages: Enum.map(page, &page_excerpt(&1, scope)),
+        next: next,
+        direction: direction
+      }
+
+      {:ok, with_resume_cursor(result, room_id, scope, page, position)}
     end
   end
+
+  defp with_resume_cursor(result, room_id, :room, page, position) do
+    sequence =
+      case List.last(page) do
+        %{sequence: sequence} -> sequence
+        nil when result.direction == :after -> position
+        nil -> 0
+      end
+
+    Map.put(result, :resume, encode_cursor(room_id, :room, sequence))
+  end
+
+  defp with_resume_cursor(result, _room_id, _scope, _page, _position), do: result
 
   defp options(opts, allowed) do
     if Keyword.keyword?(opts) and Keyword.keys(opts) -- allowed == [] do
@@ -215,7 +245,8 @@ defmodule Jidoka.Chat.History do
 
     with {:ok, bytes} <- Base.url_decode64(cursor, padding: false),
          {:ok, [1, ^room_id, ^key, sequence]} <- Jason.decode(bytes),
-         true <- is_integer(sequence) and sequence in 1..9_223_372_036_854_775_807 do
+         true <- is_integer(sequence) and sequence in 0..9_223_372_036_854_775_807,
+         true <- sequence != 0 or scope == :room do
       {:ok, direction, sequence}
     else
       _invalid -> {:error, :invalid_history_cursor}
@@ -286,6 +317,7 @@ defmodule Jidoka.Chat.History do
     end
   end
 
+  defp filter_scope(query, :room), do: query
   defp filter_scope(query, :timeline), do: Ash.Query.filter(query, is_nil(thread_id))
   defp filter_scope(query, {:thread, id}), do: Ash.Query.filter(query, thread_id == ^id)
 
@@ -330,11 +362,16 @@ defmodule Jidoka.Chat.History do
         do: record.thread_activity_sequence,
         else: record.sequence
 
-    [1, record.room_id, cursor_scope(scope), position]
+    encode_cursor(record.room_id, scope, position)
+  end
+
+  defp encode_cursor(room_id, scope, position) do
+    [1, room_id, cursor_scope(scope), position]
     |> Jason.encode!()
     |> Base.url_encode64(padding: false)
   end
 
+  defp cursor_scope(:room), do: ["room"]
   defp cursor_scope(:timeline), do: ["timeline"]
   defp cursor_scope(:threads), do: ["threads"]
   defp cursor_scope({kind, key}), do: [Atom.to_string(kind), key]
@@ -406,8 +443,8 @@ defmodule Jidoka.Chat.History do
 
   defp excerpt(record, limit \\ @excerpt_bytes) do
     message = Message.from_map(record.payload)
-    full_text = Message.fallback_text(message)
-    text = utf8_prefix(full_text, limit)
+    full_text = Attachments.text(message)
+    text = if limit == :full, do: full_text, else: utf8_prefix(full_text, limit)
 
     %{
       id: record.id,
@@ -416,12 +453,25 @@ defmodule Jidoka.Chat.History do
       reply_to_id: record.reply_to_id,
       author: %{kind: message.actor.kind, id: message.actor.id},
       text: text,
+      timestamp: record_timestamp(record),
+      attachments: Attachments.describe(message),
       truncated?: byte_size(text) < byte_size(full_text)
     }
   end
 
+  defp record_timestamp(%{occurred_at_ms: milliseconds}) do
+    case DateTime.from_unix(milliseconds, :millisecond) do
+      {:ok, time} -> DateTime.to_iso8601(time)
+      {:error, _reason} -> nil
+    end
+  end
+
+  defp record_timestamp(_record), do: nil
+
+  defp page_excerpt(record, :timeline), do: thread_excerpt(record)
   defp page_excerpt(record, :threads), do: thread_excerpt(record)
   defp page_excerpt(record, {:threads, _principal}), do: thread_excerpt(record)
+  defp page_excerpt(record, :room), do: excerpt(record, @room_message_bytes)
   defp page_excerpt(record, _scope), do: excerpt(record)
 
   defp thread_excerpt(record) do

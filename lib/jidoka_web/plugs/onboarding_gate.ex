@@ -2,6 +2,7 @@ defmodule JidokaWeb.Plugs.OnboardingGate do
   @moduledoc false
 
   @behaviour Plug
+  use JidokaWeb, :verified_routes
 
   import Phoenix.Controller, only: [redirect: 2]
   import Plug.Conn
@@ -27,7 +28,7 @@ defmodule JidokaWeb.Plugs.OnboardingGate do
 
       {:deny, :already_complete} ->
         conn
-        |> redirect(to: completed_entry_path(conn))
+        |> redirect(to: entry_path(conn.assigns[:current_user]))
         |> halt()
 
       {:deny, _reason} ->
@@ -49,9 +50,20 @@ defmodule JidokaWeb.Plugs.OnboardingGate do
     end
   end
 
-  defp completed_entry_path(conn) do
-    if Link.authentication({:scope, conn.assigns[:current_user]}),
-      do: "/agents",
-      else: Link.authentication(:sign_in_path)
+  def entry_path(nil), do: Link.authentication(:sign_in_path)
+
+  def entry_path(user) do
+    case Link.onboarding({:status, user}) do
+      {:ok, %{completed?: false}} -> ~p"/"
+      {:ok, %{agent_id: id}} when is_binary(id) -> operator_path(user, id)
+      _status -> ~p"/agents"
+    end
+  end
+
+  def operator_path(user, id) do
+    case Link.chat({:open_agent_dm, user, id}) do
+      {:ok, room} -> ~p"/chat/#{room.id}"
+      {:error, _reason} -> ~p"/agents/#{id}"
+    end
   end
 end

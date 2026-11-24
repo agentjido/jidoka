@@ -1,20 +1,22 @@
 defmodule Jidoka.Chat.Posts do
   @moduledoc false
 
-  alias Jido.Chat.Message
-  alias Jidoka.Chat.{Domain, NativeRuntime, NativeStorage, Replies, Rooms, Storage}
+  alias Jido.Chat.{Content, Message}
+  alias Jidoka.Chat.{Attachments, Domain, NativeRuntime, NativeStorage, Replies, Rooms, Storage}
 
-  @post_fields [:text, :thread_id, :reply_to_id, :mentions]
+  @post_fields [:text, :thread_id, :reply_to_id, :mentions, :attachments]
   @max_text_bytes 16_000
 
   def post(caller, room_id, text, opts) when is_binary(text),
     do: post(caller, room_id, %{text: text}, opts)
 
   def post(caller, room_id, attrs, opts) when is_binary(room_id) and is_map(attrs) do
+    files = Map.get(attrs, :attachments, [])
+
     with {:ok, key} <- Rooms.principal(caller),
          {:ok, id} <- message_id(room_id, key, opts),
          {:ok, message} <- message(room_id, key, id, attrs) do
-      commit(message, key, :post)
+      commit(message, key, :post, files)
     end
   end
 
@@ -25,20 +27,21 @@ defmodule Jidoka.Chat.Posts do
     with {:ok, key} <- Rooms.principal(caller),
          {:ok, id} <- message_id({room_id, :prompt}, key, idempotency_key: retry_key),
          {:ok, message} <- message(room_id, key, id, %{text: text}) do
-      commit(message, key, {:prompt, agent_id})
+      commit(message, key, {:prompt, agent_id}, [])
     end
   end
 
   def prompt(_caller, _room_id, _agent_id, _text, _retry_key), do: {:error, :invalid_chat_post}
 
-  defp commit(%Message{room_id: room_id} = message, key, delivery) do
+  defp commit(%Message{room_id: room_id} = message, key, delivery, files) do
     with {:ok, {result, notification}} <-
            Rooms.transact(room_id, fn ->
              with {:ok, room} <- lock_room(room_id, key, delivery),
                   {:ok, existing} <- Storage.get_message(Domain, message.id),
                   {:ok, members} <- Rooms.active_members(room.id),
                   {:ok, committed} <- Storage.append_message(Domain, message),
-                  {:ok, result} <- enqueue(committed, members, existing, delivery) do
+                  {:ok, result} <- enqueue(committed, members, existing, delivery),
+                  :ok <- store_attachments(existing, files) do
                notification =
                  if is_nil(existing) or delivery == :post,
                    do: {committed.id, recipients(room, members)}
@@ -55,6 +58,9 @@ defmodule Jidoka.Chat.Posts do
       {:ok, result}
     end
   end
+
+  defp store_attachments(nil, files), do: Attachments.store(files)
+  defp store_attachments(%Message{}, _files), do: :ok
 
   defp lock_room(id, key, :post), do: Rooms.lock_for_post(id, key)
   defp lock_room(id, key, {:prompt, agent_id}), do: Rooms.lock_for_prompt(id, key, agent_id)
@@ -88,12 +94,14 @@ defmodule Jidoka.Chat.Posts do
 
   defp message(room_id, key, id, attrs) do
     {kind, author} = Rooms.identity(key)
-    text = Map.get(attrs, :text)
+    text = Map.get(attrs, :text, "")
     thread = Map.get(attrs, :thread_id)
     parent = Map.get(attrs, :reply_to_id)
 
     with true <- Map.keys(attrs) -- @post_fields == [],
-         true <- valid_text?(text) and valid_link?(thread) and valid_link?(parent),
+         true <- valid_link?(thread) and valid_link?(parent),
+         {:ok, attachments} <- Attachments.prepare(Map.get(attrs, :attachments, [])),
+         true <- valid_text?(text, attachments),
          {:ok, mentions} <- mentions(Map.get(attrs, :mentions, [])) do
       {:ok,
        Message.new(%{
@@ -101,7 +109,8 @@ defmodule Jidoka.Chat.Posts do
          room_id: room_id,
          actor: %{id: author, kind: kind},
          role: if(kind == :human, do: :user, else: :assistant),
-         content: text,
+         content:
+           if(String.trim(text) == "", do: attachments, else: [Content.text(text) | attachments]),
          thread_id: thread,
          reply_to_id: parent,
          metadata: %{"mentions" => mentions}
@@ -111,10 +120,10 @@ defmodule Jidoka.Chat.Posts do
     end
   end
 
-  defp valid_text?(text),
+  defp valid_text?(text, attachments),
     do:
-      is_binary(text) and byte_size(text) in 1..@max_text_bytes and String.valid?(text) and
-        not String.contains?(text, <<0>>) and String.trim(text) != ""
+      is_binary(text) and byte_size(text) <= @max_text_bytes and String.valid?(text) and
+        not String.contains?(text, <<0>>) and (attachments != [] or String.trim(text) != "")
 
   defp valid_link?(nil), do: true
   defp valid_link?(id), do: is_binary(id) and byte_size(id) in 1..255 and String.valid?(id)

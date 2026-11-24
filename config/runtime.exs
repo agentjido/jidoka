@@ -206,6 +206,10 @@ if config_env() == :prod do
           For example: ecto://USER:PASS@HOST/DATABASE
           """
 
+      if data_root = System.get_env("JIDO_HOME") do
+        config :jidoka, :data_root, data_root
+      end
+
       maybe_ipv6 = if System.get_env("ECTO_IPV6") in ~w(true 1), do: [:inet6], else: []
 
       config :jidoka, Jidoka.Repo.Postgres,

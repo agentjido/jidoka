@@ -67,18 +67,6 @@ defmodule JidokaWeb.AuthenticationTest do
   end
 
   test "a loopback local claim creates the owner and returns to onboarding", %{conn: conn} do
-    model = "openai:gpt-5-mini"
-    assert {:ok, _snapshot} = Jidoka.Onboarding.start("Jido")
-
-    assert {:ok, snapshot} =
-             Jidoka.Onboarding.record_scan(%{
-               source: :environment,
-               provider: "openai",
-               model: model
-             })
-
-    assert {:ok, _snapshot} = Jidoka.Onboarding.confirm_connection(snapshot.connection)
-
     conn =
       post(conn, "/auth/local-device/claim", %{
         "owner" => %{"name" => "Local Owner", "email" => "local-owner@example.test"}
@@ -90,26 +78,8 @@ defmodule JidokaWeb.AuthenticationTest do
     assert owner.name == "Local Owner"
     assert to_string(owner.email) == "local-owner@example.test"
 
-    assert {:ok, snapshot} = Jidoka.Onboarding.snapshot()
-    assert snapshot.phase == :provisioning
-    assert snapshot.owner_registered?
-  end
-
-  test "a loopback local claim opens provider setup when no model was found", %{conn: conn} do
-    assert {:ok, _snapshot} = Jidoka.Onboarding.start("Jido")
-    assert {:ok, _snapshot} = Jidoka.Onboarding.record_scan(nil)
-
-    conn =
-      post(conn, "/auth/local-device/claim", %{
-        "owner" => %{"name" => "Local Owner", "email" => "local-owner@example.test"}
-      })
-
-    assert redirected_to(conn) == ~p"/"
-    assert %Jidoka.Accounts.User{} = conn.assigns.current_user
-    assert {:ok, snapshot} = Jidoka.Onboarding.snapshot()
-    assert snapshot.phase == :connection_required
-    assert snapshot.owner_registered?
-    assert snapshot.connection == nil
+    assert {:ok, %{completed?: false, owner_registered?: true, owner?: true}} =
+             JidokaLink.onboarding({:status, conn.assigns.current_user})
   end
 
   test "the local claim rejects a non-loopback request", %{conn: conn} do

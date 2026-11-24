@@ -1,0 +1,433 @@
+<Layouts.app flash={@flash} current_scope={@current_scope} section={:chat}>
+  <div
+    class="jidoka-chat"
+    data-conversation={to_string(not is_nil(@room))}
+    data-sidebar-open={to_string(@sidebar_open?)}
+  >
+    <button
+      :if={@room}
+      type="button"
+      id="chat-toggle-sidebar"
+      class="jidoka-chat-toggle"
+      aria-controls="chat-sidebar"
+      aria-expanded={to_string(@sidebar_open?)}
+      phx-click="toggle-sidebar"
+    >
+      <.icon name={if(@sidebar_open?, do: "hero-x-mark", else: "hero-bars-3")} class="size-4" />
+      {if(@sidebar_open?, do: "Hide conversations", else: "Show conversations")}
+    </button>
+    <aside id="chat-sidebar" class="jidoka-chat-sidebar" aria-label="Chat navigation">
+      <.link patch={~p"/chat"} class="jidoka-chat-sidebar-title">Chat</.link>
+
+      <section aria-labelledby="chat-rooms-title">
+        <div class="jidoka-chat-section">
+          <h2 id="chat-rooms-title">Rooms</h2>
+          <button
+            type="button"
+            id="chat-new-room"
+            class="jidoka-chat-icon-button"
+            title="New room"
+            aria-label="New room"
+            aria-expanded={@sidebar_form == :room}
+            phx-click="show-room-form"
+          >
+            <.icon name="hero-plus" class="size-4" />
+          </button>
+        </div>
+        <.form
+          :if={@sidebar_form == :room}
+          for={@group_form}
+          id="chat-create-room"
+          phx-submit="create-room"
+          class="jidoka-chat-sidebar-form"
+        >
+          <.input field={@group_form[:title]} label="Room name" maxlength="200" required />
+          <.button variant="primary">Create room</.button>
+        </.form>
+        <nav id="chat-rooms" phx-update="stream" aria-labelledby="chat-rooms-title">
+          <p id="chat-rooms-empty" class="jidoka-chat-list-empty hidden only:block">
+            No rooms yet.
+          </p>
+          <.link
+            :for={{dom_id, room} <- @streams.rooms}
+            id={dom_id}
+            patch={~p"/chat/#{room.id}"}
+            aria-current={room.active? && "page"}
+            class="jidoka-chat-item"
+          >
+            <.icon name="hero-hashtag" class="size-4 shrink-0" />
+            <span class="truncate">{room.title}</span>
+          </.link>
+        </nav>
+      </section>
+
+      <section aria-labelledby="chat-dms-title">
+        <div class="jidoka-chat-section">
+          <h2 id="chat-dms-title">Direct messages</h2>
+          <button
+            :if={@agent_names != %{}}
+            type="button"
+            id="chat-new-dm"
+            class="jidoka-chat-icon-button"
+            title="New direct message"
+            aria-label="New direct message"
+            aria-expanded={@sidebar_form == :dm}
+            phx-click="show-dm-form"
+          >
+            <.icon name="hero-plus" class="size-4" />
+          </button>
+        </div>
+        <.form
+          :if={@sidebar_form == :dm}
+          for={@direct_form}
+          id="chat-open-dm"
+          phx-submit="open-direct-message"
+          class="jidoka-chat-sidebar-form"
+        >
+          <.input
+            field={@direct_form[:agent]}
+            type="select"
+            label="Agent"
+            options={agent_options(@agent_names)}
+            prompt="Select an Agent"
+            required
+          />
+          <.button variant="primary">Open Chat</.button>
+        </.form>
+        <button
+          :if={@operator}
+          type="button"
+          id="chat-operator"
+          class="jidoka-chat-item jidoka-chat-operator"
+          aria-current={operator_dm?(@room, @operator) && "page"}
+          phx-click="open-operator"
+        >
+          <span class="jidoka-chat-agent-icon">
+            <.icon name="hero-sparkles" class="size-3.5" />
+          </span>
+          <span class="truncate">{@operator.name}</span>
+          <span class="jidoka-chat-built-in">Built-in</span>
+        </button>
+        <nav id="chat-direct-messages" phx-update="stream" aria-labelledby="chat-dms-title">
+          <p :if={!@operator} id="chat-dms-empty" class="jidoka-chat-list-empty hidden only:block">
+            No direct messages yet.
+          </p>
+          <.link
+            :for={{dom_id, room} <- @streams.direct_messages}
+            id={dom_id}
+            patch={~p"/chat/#{room.id}"}
+            aria-current={room.active? && "page"}
+            class="jidoka-chat-item"
+          >
+            <.icon name="hero-chat-bubble-left" class="size-4 shrink-0" />
+            <span class="truncate">{room_title(room, @agent_names)}</span>
+          </.link>
+        </nav>
+      </section>
+
+      <button
+        :if={@room_cursor}
+        id="chat-more-rooms"
+        type="button"
+        phx-click="more-rooms"
+        class="jidoka-chat-more"
+      >
+        Load more conversations <.icon name="hero-chevron-down" class="size-3.5" />
+      </button>
+    </aside>
+
+    <div :if={!@room} id="chat-empty" class="jidoka-chat-empty">
+      <span class="jidoka-chat-empty-icon">
+        <.icon name="hero-chat-bubble-left-right" class="size-6" />
+      </span>
+      <h1>Open a conversation</h1>
+      <p>Choose a conversation from the sidebar or start a new one.</p>
+      <div class="jidoka-chat-empty-actions">
+        <.button id="chat-empty-new-room" variant="primary" phx-click="show-room-form">
+          New room
+        </.button>
+        <.button :if={@agent_names != %{}} id="chat-empty-new-dm" phx-click="show-dm-form">
+          New direct message
+        </.button>
+      </div>
+    </div>
+
+    <section :if={@room} id="chat-conversation" class="jidoka-chat-conversation">
+      <Room.header
+        title={room_title(@room, @agent_names)}
+        kind={@room.kind}
+        members={room_members(@room, @current_scope.user, @agent_names)}
+      >
+        <:actions>
+          <button
+            :if={@room.kind == :dm && length(@room.agents) == 1}
+            id="chat-start-private"
+            type="button"
+            phx-click="start-private-chat"
+            class="chat-room-icon-button"
+            aria-label="Start a new private chat"
+            title="Start a new private chat"
+          >
+            <.icon name="hero-pencil-square" class="size-5" />
+          </button>
+          <Room.search id="chat-search" form={@search_form} searched={not is_nil(@search_results)}>
+            <p :if={@search_results == false} class="chat-transcript-empty">
+              No matching messages.
+            </p>
+            <ul
+              :if={@search_results == true}
+              id="chat-search-results"
+              phx-update="stream"
+              class="chat-search-results"
+            >
+              <li :for={{dom_id, message} <- @streams.search_hits} id={dom_id}>
+                <button
+                  type="button"
+                  phx-click="show-full-message"
+                  phx-value-id={message["message_id"]}
+                >
+                  <strong>{search_author(message["author"], @current_scope.user, @agent_names)}</strong>
+                  <span>{message["text"]}</span>
+                </button>
+              </li>
+            </ul>
+            <button
+              :if={@search_cursor}
+              id="chat-more-search-results"
+              type="button"
+              class="chat-thread-link"
+              phx-click="more-search-results"
+            >
+              More results
+            </button>
+          </Room.search>
+          <details id="chat-link-catalog" class="chat-room-catalog" open={@catalog_searched?}>
+            <summary aria-label="Find Link operations" title="Find Link operations">
+              <.icon name="hero-code-bracket" class="size-5" />
+            </summary>
+            <div class="chat-room-popover">
+              <.form
+                for={@catalog_form}
+                id="chat-link-catalog-form"
+                phx-submit="search-link-operations"
+              >
+                <.input
+                  field={@catalog_form[:terms]}
+                  type="search"
+                  label="Find Link operations"
+                  maxlength="200"
+                />
+                <.button>Find operations</.button>
+              </.form>
+              <ul
+                :if={@catalog_searched?}
+                id="chat-link-operations"
+                phx-update="stream"
+                class="chat-search-results"
+              >
+                <li
+                  id="chat-link-operations-empty"
+                  class="chat-transcript-empty hidden only:block"
+                >
+                  No matching operations.
+                </li>
+                <li :for={{id, entry} <- @streams.link_operations} id={id}>
+                  <strong>{entry["id"]}</strong>
+                  <p>{entry["description"]}</p>
+                </li>
+              </ul>
+            </div>
+          </details>
+        </:actions>
+        <:member_form :if={@available_agents != []}>
+          <.form
+            for={@member_form}
+            id="chat-add-agent"
+            phx-submit="add-agent"
+            class="chat-member-form"
+          >
+            <.input
+              field={@member_form[:agent]}
+              type="select"
+              label="Agent"
+              options={@available_agents}
+              prompt="Select an Agent"
+              required
+            />
+            <.button>Add to room</.button>
+          </.form>
+        </:member_form>
+      </Room.header>
+
+      <section
+        :if={@full_message}
+        id="chat-full-message"
+        class="chat-full-message"
+        aria-label="Full message"
+      >
+        <button
+          type="button"
+          phx-click="close-full-message"
+          class="chat-panel-close"
+          aria-label="Close full message"
+        >
+          <.icon name="hero-x-mark" class="size-5" />
+        </button>
+        <Message.row
+          id="chat-full-message-content"
+          author={author(@full_message.author, @current_scope.user, @agent_names)}
+          kind={@full_message.author.kind}
+          text={@full_message.text}
+          timestamp={@full_message.timestamp}
+        >
+          <Attachments.list
+            id="chat-full-message-attachments"
+            room_id={@room.id}
+            message_id={@full_message.id}
+            items={@full_message.attachments}
+          />
+        </Message.row>
+      </section>
+
+      <Thread.conversation
+        active={not is_nil(@thread_id)}
+        return_to={~p"/chat/#{@room.id}"}
+        reply_count={@root && @root.reply_count}
+      >
+        <div
+          id="chat-scroll"
+          class="chat-scroll"
+          phx-hook="ChatScroll"
+          data-room-id={@room.id}
+          data-chat-scope={@thread_id || @room.id}
+        >
+          <.button :if={@older} id="chat-older" phx-click="older" class="chat-load-history">
+            <.icon name="hero-arrow-up" class="size-4" /> Load earlier messages
+          </.button>
+
+          <Message.row
+            :if={@root}
+            id="chat-thread-root"
+            author={author(@root.author, @current_scope.user, @agent_names)}
+            kind={@root.author.kind}
+            text={@root.text}
+            timestamp={@root.timestamp}
+            truncated={@root.truncated?}
+          >
+            <:footer :if={@root.truncated?}>
+              <button
+                type="button"
+                class="chat-thread-link"
+                phx-click="show-full-message"
+                phx-value-id={@root.id}
+              >
+                Read full message
+              </button>
+            </:footer>
+            <Attachments.list
+              id="chat-thread-root-attachments"
+              room_id={@room.id}
+              message_id={@root.id}
+              items={@root.attachments}
+            />
+          </Message.row>
+
+          <div id="chat-transcript" phx-update="stream" class="chat-transcript">
+            <p id="chat-transcript-empty" class="chat-transcript-empty hidden only:block">
+              <%= if @room.kind == :dm && !@thread_id do %>
+                Send a message to start the conversation.
+              <% else %>
+                <%= if @reply_statuses == [] do %>
+                  No messages yet.
+                <% end %>
+              <% end %>
+            </p>
+            <Message.row
+              :for={{dom_id, message} <- @streams.messages}
+              id={dom_id}
+              author={author(message.author, @current_scope.user, @agent_names)}
+              kind={message.author.kind}
+              text={message.text}
+              timestamp={message.timestamp}
+              truncated={message.truncated?}
+            >
+              <:footer :if={!@thread_id || message.truncated?}>
+                <Message.thread_link
+                  :if={!@thread_id}
+                  id={"chat-thread-#{message.id}"}
+                  patch={~p"/chat/#{@room.id}?#{%{thread: message.id}}"}
+                  count={Map.get(message, :reply_count, 0)}
+                />
+                <button
+                  :if={message.truncated?}
+                  type="button"
+                  class="chat-thread-link"
+                  phx-click="show-full-message"
+                  phx-value-id={message.id}
+                >
+                  Read full message
+                </button>
+              </:footer>
+              <Attachments.list
+                id={"#{dom_id}-attachments"}
+                room_id={@room.id}
+                message_id={message.id}
+                items={message.attachments}
+              />
+            </Message.row>
+          </div>
+        </div>
+
+        <ul
+          :if={@reply_statuses != []}
+          id="chat-reply-statuses"
+          role="status"
+          class="chat-reply-statuses"
+        >
+          <li :for={reply <- @reply_statuses} id={"chat-turn-#{reply["turn_id"]}"}>
+            <.icon
+              name={
+                if(reply["status"] == "pending",
+                  do: "hero-clock",
+                  else: "hero-information-circle"
+                )
+              }
+              class="size-4 shrink-0"
+            />
+            <span>
+              {Map.get(@agent_names, reply["agent_id"], reply["agent_id"])}
+              {reply_status_label(reply["status"])}
+            </span>
+            <button
+              :if={reply["status"] == "pending" && reply["owned"]}
+              id={"chat-stop-#{reply["turn_id"]}"}
+              type="button"
+              class="chat-thread-link"
+              phx-click="stop-reply"
+              phx-value-turn={reply["turn_id"]}
+              phx-value-agent={reply["agent_id"]}
+            >
+              Stop reply
+            </button>
+          </li>
+        </ul>
+
+        <p :if={@room.status == :closed} class="chat-transcript-empty">This room is closed.</p>
+        <Composer.editor
+          :if={@room.status == :open}
+          id="chat-post"
+          form={@post_form}
+          label={compose_label(@room, @agent_names, @thread_id)}
+          submit="post"
+          change="validate-post"
+          text_required={@uploads.attachments.entries == []}
+          mention_options={mention_options(@room, @agent_names)}
+          operator={if(operator_member?(@room, @operator), do: @operator.name)}
+        >
+          <:context><Attachments.pending upload={@uploads.attachments} /></:context>
+          <:add><Attachments.picker upload={@uploads.attachments} /></:add>
+        </Composer.editor>
+      </Thread.conversation>
+    </section>
+  </div>
+</Layouts.app>

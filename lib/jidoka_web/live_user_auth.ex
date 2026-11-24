@@ -4,6 +4,7 @@ defmodule JidokaWeb.LiveUserAuth do
   import Phoenix.Component
 
   alias JidokaLink, as: Link
+  alias JidokaWeb.Plugs.OnboardingGate
 
   def on_mount(:live_user_required, _params, _session, socket) do
     case Link.authentication({:scope, socket.assigns[:current_user]}) do
@@ -27,10 +28,7 @@ defmodule JidokaWeb.LiveUserAuth do
   def on_mount(:live_no_user, _params, _session, socket) do
     case Link.authentication({:scope, socket.assigns[:current_user]}) do
       %{user: user} ->
-        path =
-          if Link.onboarding({:access, :protected, user}) == :allow, do: "/agents", else: "/"
-
-        {:halt, Phoenix.LiveView.redirect(socket, to: path)}
+        {:halt, Phoenix.LiveView.redirect(socket, to: OnboardingGate.entry_path(user))}
 
       nil ->
         if socket.assigns[:live_action] == :register and
