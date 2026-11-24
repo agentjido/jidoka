@@ -99,6 +99,8 @@ defmodule Jidoka.MixProject do
       {:jido_memory,
        github: "agentjido/jido_memory", ref: "83927cdd0f34b3569843e99848fa40b20dab498b"},
       {:arbor_mcp, "== 2.0.0-rc.7"},
+      {:arbor_acp, "== 1.0.0-rc.4"},
+      {:websockex, "~> 0.5"},
       {:jsv, "~> 0.26.2", override: true},
       {:req_llm, "~> 1.30"},
       {:zoi, "~> 0.19.0", override: true},

@@ -1,5 +1,5 @@
 defmodule JidokaLink do
-  use Boundary, top_level?: true, deps: [Jidoka], exports: [BrowserAuth]
+  use Boundary, top_level?: true, deps: [Jidoka], exports: [BrowserAuth, MCP, ACP, A2A]
 
   @moduledoc """
   The client boundary for the Jidoka backend.
@@ -14,7 +14,8 @@ defmodule JidokaLink do
   """
 
   alias Jido.Signal
-  alias JidokaLink.{Catalog, Middleware}
+  alias Jido.Signal.Codec
+  alias JidokaLink.{Catalog, Middleware, Subscriptions}
   alias JidokaLink.Signals.LocalRequest
 
   import JidokaLink.Facade, only: [defsignal: 2]
@@ -22,7 +23,8 @@ defmodule JidokaLink do
   @type grant :: {operation_id :: String.t(), target_id :: String.t()}
   @type context :: %{
           required(:principal) => {:human | :agent | :peer, String.t()},
-          required(:grants) => MapSet.t(grant())
+          required(:grants) => MapSet.t(grant()),
+          optional(:event_stream) => pid()
         }
 
   @doc "Calls an in-process Agent or Action workbench operation."
@@ -30,6 +32,12 @@ defmodule JidokaLink do
 
   @doc "Calls a published Agent operation and unwraps its Signal reply."
   defsignal(agents(context, request), [context, :agents, request])
+
+  @doc "Calls a Chat operation."
+  defsignal(chat(request), [:chat, request])
+
+  @doc "Calls a published Chat operation and unwraps its Signal reply."
+  defsignal(chat(context, request), [context, :chat, request])
 
   @doc "Calls an inference settings operation."
   defsignal(inference(request), [:inference, request])
@@ -56,9 +64,9 @@ defmodule JidokaLink do
 
   def handle(_context, _request), do: {:error, :invalid_signal}
 
-  defp handle_request(%{principal: {kind, principal_id}, grants: %MapSet{} = grants}, signal)
+  defp handle_request(%{principal: {kind, principal_id}, grants: %MapSet{}} = context, signal)
        when kind in [:human, :agent, :peer] and is_binary(principal_id) and principal_id != "" do
-    dispatch(signal, grants)
+    dispatch(signal, context)
   end
 
   defp handle_request({:in_process, caller}, signal) when caller == self() do
@@ -66,6 +74,32 @@ defmodule JidokaLink do
   end
 
   defp handle_request(_context, _request), do: {:error, :invalid_context}
+
+  @doc "Opens a Link event stream owned by the calling process."
+  def open_events(%{principal: principal, grants: %MapSet{}} = context) do
+    with {:ok, stream} <- Subscriptions.start_link(principal) do
+      {:ok, Map.put(context, :event_stream, stream)}
+    end
+  end
+
+  @doc "Closes the event stream owned by the calling process."
+  def close_events(%{event_stream: _stream} = context), do: Subscriptions.close(context)
+
+  @doc "Decodes a JSON Signal, handles it, and encodes the reply."
+  def handle_json(context, json) do
+    with {:ok, %Signal{} = signal} <- Codec.deserialize(json),
+         {:ok, reply} <- handle(context, signal) do
+      Codec.serialize(reply)
+    else
+      _other -> {:error, :invalid_signal}
+    end
+  end
+
+  @doc "Encodes a mailbox event for the current Link stream."
+  def event_json(%{event_stream: stream}, {:jidoka_link_event, stream, %Signal{} = event}),
+    do: Codec.serialize(event)
+
+  def event_json(_context, _message), do: :ignore
 
   defp dispatch(signal, access) do
     case Catalog.run(signal, access) do

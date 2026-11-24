@@ -15,6 +15,11 @@ defmodule JidokaWeb.Endpoint do
     websocket: [connect_info: [session: @session_options]],
     longpoll: [connect_info: [session: @session_options]]
 
+  socket "/link", JidokaWeb.LinkSocket,
+    auth_token: true,
+    websocket: [check_origin: true, max_frame_size: 1_048_576],
+    longpoll: false
+
   # Serve at "/" the static files from "priv/static" directory.
   #
   # When code reloading is disabled (e.g., in production),

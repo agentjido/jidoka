@@ -24,4 +24,17 @@ defmodule JidokaLinkTest.LocalFacadeTest do
     assert {:error, %{"code" => "unknown_operation"}} = JidokaLink.agents({:get, "one"})
     assert {:error, %{"code" => "invalid_input"}} = JidokaLink.inference(:scan)
   end
+
+  test "Chat subscriptions use the process that called the facade" do
+    caller = {:human, "link-owner"}
+
+    assert {:ok, %{id: room_id}} = JidokaLink.chat({:create_group, caller, "Link room"})
+    assert :ok = JidokaLink.chat({:subscribe, caller, room_id})
+
+    assert {:ok, _post} =
+             JidokaLink.chat({:post, caller, room_id, %{text: "Through Link"}, "first-post"})
+
+    assert_receive {:chat_changed, ^room_id}
+    assert :ok = JidokaLink.chat({:unsubscribe, caller, room_id})
+  end
 end

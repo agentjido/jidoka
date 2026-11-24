@@ -4,6 +4,7 @@ defmodule JidokaLink.Operations.Authentication do
   alias Jidoka.Accounts
   alias Jidoka.Accounts.{Scope, User}
   alias Jidoka.{Authentication, Onboarding}
+  alias JidokaLink.ExternalAccess
 
   @agent_operations ~w(agents.get agents.create agents.revise)
 
@@ -17,6 +18,7 @@ defmodule JidokaLink.Operations.Authentication do
         password_registration?: 0,
         local_device?: 0,
         scope: 1,
+        external_context: 1,
         agent_context: 2,
         password_form: 1,
         claim_local_owner: 3,
@@ -33,6 +35,7 @@ defmodule JidokaLink.Operations.Authentication do
   def local(:local_device?), do: Authentication.local_device_authentication?()
   def local({:scope, %User{} = user}), do: Scope.for_user(user)
   def local({:scope, _user}), do: nil
+  def local({:external_context, token}), do: ExternalAccess.context(token)
 
   def local({:agent_context, %Scope{user: %User{id: user_id, node_owner: true}}, agent_id})
       when is_binary(agent_id) do

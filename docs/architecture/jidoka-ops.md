@@ -1,5 +1,9 @@
 # JidokaOps
 
+This document describes the earlier Ops design. See
+[External Link clients](module-boundaries.md#external-link-clients) for the
+current MCP endpoint and JidokaLink.
+
 `JidokaOps` is the curated operation boundary for Agents and machine clients.
 It owns operation discovery, principal and surface policy, and dispatch. It
 does not own backend state or business rules.

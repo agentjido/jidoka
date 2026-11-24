@@ -30,6 +30,9 @@ defmodule JidokaWeb.Router do
     plug JidokaWeb.Plugs.OnboardingGate, surface: :protected
   end
 
+  forward "/api/mcp", JidokaLink.MCP
+  forward "/api/a2a", JidokaLink.A2A
+
   scope "/", alias: false do
     pipe_through :browser
 

@@ -58,9 +58,9 @@ Workflow boundaries can compose public context APIs:
 - Configure Signal middleware with `:jidoka, :link_middleware` in
   `config/config.exs`. Each module implements `call(direction, signal)` and
   returns a Signal. Link runs the list in order for each inbound Signal and
-  each outbound reply. Use an empty list to disable middleware. The default
-  middleware logs only operation IDs, Signal IDs, reply types, and reply
-  correlation at debug level.
+  each outbound reply or event. Use an empty list to disable middleware.
+  The default middleware logs only operation IDs, Signal IDs, outgoing types,
+  and reply correlation at debug level.
 
 `JidokaWeb` declares `JidokaLink` as its only application boundary dependency.
 Client boundaries depend on `JidokaLink` for backend access. The compiler
@@ -76,6 +76,94 @@ membership and recent history from Ash with Jido checkpoints disabled.
 Runtime saves Sessions under a separate key prefix in the Jido persistence
 store. One transaction advances the Session head and inserts an immutable
 block of Thread entries for the Turn.
+
+## External Link clients
+
+Set `JIDOKA_LINK_CLIENTS` to a JSON array of Agent credentials. Each credential
+has an `id`, a secret `token` of 32 to 512 bytes, and a `grants` object. Each
+key in `grants` is a Link operation ID. Each value lists the exact target IDs
+that the Agent can use with that operation.
+
+```json
+[
+  {
+    "id": "automation-agent",
+    "token": "<generated-secret>",
+    "grants": {
+      "agents.get": ["research"],
+      "agents.create": ["research"],
+      "agents.revise": ["research"],
+      "chat.start": ["research"],
+      "chat.prompt": ["research"],
+      "chat.turn": ["research"],
+      "chat.cancel": ["research"],
+      "subscriptions.subscribe": ["room-id"]
+    }
+  }
+]
+```
+
+- Connect to `/link/websocket` and offer the `phoenix` subprotocol and
+  `base64url.bearer.phx.<token>`. Encode the token as unpadded Base64URL for this
+  header. Send one structured-mode Jido Signal JSON object per text frame.
+  Link owns JSON encoding and decoding. JidokaWeb owns the connection and
+  moves frames between the client and Link.
+- Send `chat.start` with `agent_id` to open a fresh private conversation.
+  Send `chat.prompt` with `agent_id`, `room_id`, `text`, and `retry_key`.
+  Reuse the same key and text to get the same `turn_id`. Send `chat.turn`
+  with `agent_id`, `room_id`, and `turn_id` to read the saved outcome. It
+  reports `pending`, `completed` with a reply, `failed` with an error, or
+  `cancelled`. Send `chat.cancel` with the same three IDs to cancel a queued
+  or active turn. `chat.turn` returns the saved outcome after reconnect.
+  Supply an optional `retry_key` in `chat.start` to reuse the same room for
+  the same caller and target Agent.
+  Use the Link catalog for the versioned Signal types and schemas. Link
+  checks the Agent grant for each request. Chat checks room ownership
+  and the room's target Agent. A turn read also checks its room and Agent.
+- Send `jidoka.link.command.subscriptions.subscribe` with schema
+  `urn:jidoka:link:subscriptions.subscribe:1` and data
+  `{"event":"chat.changed","target":"room-id"}`. Link checks the grant and
+  Chat membership. The reply contains a `subscription_id`.
+  Link sends `jidoka.link.event.chat.changed` with that ID and the room ID.
+- To watch a turn, use the same subscribe command with
+  `{"event":"chat.turn.changed","target":"agent-id","room_id":"room-id","turn_id":"turn-id"}`.
+  Link checks the `chat.turn` grant for the target Agent and access to that
+  turn. When the turn completes, fails, or is cancelled, Link sends
+  `jidoka.link.event.chat.turn.changed` with schema
+  `urn:jidoka:link:chat.turn.changed:1` and the subscription, room, Agent,
+  and turn IDs. Subscribe before the first `chat.turn` read so a change
+  during that read can wake the client. Read `chat.turn` again after the
+  event or after reconnect. The event carries IDs and is not replayed.
+- Send `jidoka.link.command.subscriptions.unsubscribe` with schema
+  `urn:jidoka:link:subscriptions.unsubscribe:1` and data containing
+  `subscription_id`. Each connection supports up to 64 subscriptions. They
+  end when the connection closes. Subscribe again after reconnecting.
+- Connect an MCP client to `/api/mcp` over Streamable HTTP. Supply the token
+  in the `Authorization: Bearer` header. Link lists the Agent operations
+  on the MCP adapter's allowlist that the configured Agent has grants to use.
+  Each tool call uses the Link Signal catalog and middleware.
+- Launch an ACP v1 stdio bridge with `JIDOKA_LINK_URL` set to the native Link
+  WebSocket URL, `JIDOKA_LINK_TOKEN` set to the client token, and
+  `JIDOKA_ACP_AGENT_ID` set to a granted target Agent. From a compiled checkout,
+  configure the ACP client to launch this command:
+
+  ```sh
+  mix run --no-start --no-compile -e 'case JidokaLink.ACP.run() do :ok -> :ok; {:error, reason} -> IO.inspect(:stderr, reason, []); System.halt(1) end'
+  ```
+
+  The bridge supports new sessions, text prompts, and cancellation. Session
+  IDs are private Chat rooms. A new bridge process starts with new ACP
+  sessions. ACP session reload and history replay are outside this adapter's
+  current scope. [ACP v1](https://agentclientprotocol.com/protocol/v1/session-setup)
+- For A2A v1 JSON-RPC, use `/api/a2a/<agent-id>` and send the same bearer
+  token in the `Authorization` header. Get the Agent Card from
+  `/api/a2a/<agent-id>/.well-known/agent-card.json`. The adapter supports
+  text `SendMessage`, `GetTask`, and `CancelTask`. Set `returnImmediately`
+  to `true` to get a task ID without waiting for a reply. Retrying an initial
+  message with the same `messageId` and text reuses its room and task. Use
+  the returned `contextId` for the next message. The adapter returns one
+  task per turn. Task listing, streaming, and push updates are outside the
+  current scope. [A2A v1](https://a2a-protocol.org/latest/specification/)
 
 ## Export rules
 

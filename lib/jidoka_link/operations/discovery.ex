@@ -22,5 +22,5 @@ defmodule JidokaLink.Operations.Discovery do
 
   def operations, do: [published: [@search]]
 
-  def run(:search, input, grants), do: Catalog.search(input, grants)
+  def run(:search, input, context), do: Catalog.search(input, context)
 end

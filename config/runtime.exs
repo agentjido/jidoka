@@ -1,5 +1,12 @@
 import Config
 
+if clients = System.get_env("JIDOKA_LINK_CLIENTS") do
+  case JSON.decode(clients) do
+    {:ok, clients} when is_list(clients) -> config :jidoka, :link_clients, clients
+    _other -> raise "JIDOKA_LINK_CLIENTS must be a JSON array"
+  end
+end
+
 storage = Application.fetch_env!(:jidoka, :storage)
 
 s3_endpoint = System.get_env("JIDOKA_S3_ENDPOINT") || System.get_env("AWS_ENDPOINT_URL_S3")

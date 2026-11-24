@@ -32,6 +32,8 @@ defmodule JidokaLink.Operation do
       handler: handler,
       description: Keyword.fetch!(opts, :description),
       target: Keyword.fetch!(opts, :target),
+      grant: Keyword.get(opts, :grant, id),
+      events?: Keyword.get(opts, :events?, false),
       facade: Keyword.get(opts, :facade)
     }
   end

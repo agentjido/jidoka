@@ -3,10 +3,12 @@ defmodule JidokaLinkTest.BoundaryTest do
 
   alias JidokaLink.BrowserAuth
 
-  test "Link exports its root and browser authentication adapter" do
+  test "Link exports its root and framework adapters" do
     assert [%{opts: opts}] = JidokaLink.__info__(:attributes)[Boundary]
     assert opts[:top_level?]
-    assert Enum.map(opts[:exports], &Module.concat(JidokaLink, &1)) == [BrowserAuth]
+
+    assert Enum.map(opts[:exports], &Module.concat(JidokaLink, &1)) ==
+             [BrowserAuth, JidokaLink.MCP, JidokaLink.ACP, JidokaLink.A2A]
   end
 
   test "Web has Link as its only application boundary dependency" do
@@ -17,22 +19,43 @@ defmodule JidokaLinkTest.BoundaryTest do
 
   test "Link tests call the public boundary for all product behavior" do
     for file <- Path.wildcard(Path.join(__DIR__, "**/*.{ex,exs}")) do
-      ast = file |> File.read!() |> Code.string_to_quoted!(file: file)
-
-      {_, references} =
-        Macro.prewalk(ast, [], fn
-          {:__aliases__, _, parts} = node, acc ->
-            {node, [Enum.drop_while(parts, &(&1 == :"Elixir")) | acc]}
-
-          node, acc ->
-            {node, acc}
-        end)
-
-      assert Enum.filter(references, &backend_reference?/1) == [], file
+      assert Enum.filter(aliases_in(file), &backend_reference?/1) == [], file
     end
   end
 
+  test "protocol adapters do not call backend modules or Link operation handlers" do
+    root = Path.expand("../../lib/jidoka_link", __DIR__)
+    entry_points = Enum.map(~w(mcp acp a2a), &Path.join(root, &1 <> ".ex"))
+    support_modules = Path.wildcard(Path.join(root, "{mcp,acp,a2a,adapters}/**/*.ex"))
+
+    for file <- entry_points ++ support_modules do
+      assert Enum.filter(aliases_in(file), &protocol_backend_reference?/1) == [], file
+    end
+  end
+
+  defp aliases_in(file) do
+    ast = file |> File.read!() |> Code.string_to_quoted!(file: file)
+
+    {_, references} =
+      Macro.prewalk(ast, [], fn
+        {:__aliases__, _, parts} = node, acc ->
+          {node, [Enum.drop_while(parts, &(&1 == :"Elixir")) | acc]}
+
+        node, acc ->
+          {node, acc}
+      end)
+
+    references
+  end
+
+  defp protocol_backend_reference?([root | _]) when root in [:Jidoka, :JidokaWeb], do: true
+  defp protocol_backend_reference?([:JidokaLink, :Operations | _]), do: true
+  defp protocol_backend_reference?(_reference), do: false
+
   defp backend_reference?([:JidokaLink, :BrowserAuth]), do: false
+  defp backend_reference?([:JidokaLink, :MCP]), do: false
+  defp backend_reference?([:JidokaLink, :ACP]), do: false
+  defp backend_reference?([:JidokaLink, :A2A]), do: false
   defp backend_reference?([:JidokaLink, _module | _]), do: true
   defp backend_reference?([:Jidoka, :StorageCase]), do: false
   defp backend_reference?([root | _]) when root in [:Jidoka, :JidokaWeb], do: true

@@ -1,7 +1,7 @@
 defmodule Jidoka.Application do
   use Boundary,
     top_level?: true,
-    deps: [Jidoka, JidokaWeb]
+    deps: [Jidoka, JidokaLink, JidokaWeb]
 
   # See https://elixir.hexdocs.pm/Application.html
   # for more information on OTP Applications
@@ -31,6 +31,7 @@ defmodule Jidoka.Application do
       Jidoka.Onboarding.GuideSession,
       # Owns the telemetry handler for completed ReqLLM streams.
       Jidoka.Inference.Usage.StreamTracker,
+      JidokaLink.MCP,
       {Jidoka.Startup, []},
       jido_instance(),
       chat_runtime(),
