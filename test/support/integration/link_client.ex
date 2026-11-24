@@ -5,6 +5,7 @@ defmodule JidokaTest.Integration.LinkClient do
 
   alias Jido.Signal
   alias Jido.Signal.Codec
+  alias JidokaTest.Integration.LinkClient.WebSocket
 
   def signal(kind, operation, data, version \\ 1) do
     Signal.new!("jidoka.link.#{kind}.#{operation}", data,
@@ -13,17 +14,35 @@ defmodule JidokaTest.Integration.LinkClient do
     )
   end
 
-  def batch(context, signals) when is_list(signals) do
-    with {:ok, frame} <- Codec.serialize(signals),
-         {:ok, reply} <- JidokaLink.handle_json(context, frame) do
-      JSON.decode(reply)
+  def connect({:in_process, context}), do: JidokaLink.open_events(context)
+
+  def connect({:websocket, url, token}) do
+    id = make_ref()
+    socket = ExUnit.Callbacks.start_supervised!({WebSocket, {url, token, self()}}, id: id)
+    {:ok, {:websocket, socket, id}}
+  end
+
+  def close({:websocket, _socket, id}), do: ExUnit.Callbacks.stop_supervised(id)
+  def close(context), do: JidokaLink.close_events(context)
+
+  def batch(connection, signals) when is_list(signals) do
+    with {:ok, frame} <- Codec.serialize(signals) do
+      exchange(connection, frame)
     end
   end
 
-  defdelegate open_events(context), to: JidokaLink
-  defdelegate close_events(context), to: JidokaLink
+  defp exchange({:websocket, socket, _id}, frame), do: WebSocket.batch(socket, frame)
 
-  def receive_event(%{event_stream: stream} = context, timeout \\ 5_000) do
+  defp exchange(context, frame) do
+    with {:ok, reply} <- JidokaLink.handle_json(context, frame), do: JSON.decode(reply)
+  end
+
+  def receive_event(connection, timeout \\ 5_000)
+
+  def receive_event({:websocket, socket, _id}, timeout),
+    do: WebSocket.receive_event(socket, timeout)
+
+  def receive_event(%{event_stream: stream} = context, timeout) do
     receive do
       {:jidoka_link_event, ^stream, _signal} = message ->
         with {:ok, json} <- JidokaLink.event_json(context, message), do: JSON.decode(json)

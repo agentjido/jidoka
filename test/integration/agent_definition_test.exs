@@ -1,19 +1,27 @@
 defmodule JidokaTest.Integration.AgentDefinitionTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case,
+    async: false,
+    parameterize: [%{transport: :in_process}, %{transport: :websocket}]
 
   alias JidokaTest.DefinitionFixtures
-  alias JidokaTest.Integration.LinkClient
+  alias JidokaTest.Integration.{Inference, LinkClient}
+  alias JidokaTest.LinkWebSocketFixture
 
   @agent_id "integration-agent"
   @agent_name "Integration Agent"
-  @prompt "What is the fixture word?"
-  @reply "The fixture word is cedar."
+  @prompt "Reply with exactly this word: cedar."
 
   setup tags do
     Jidoka.StorageCase.setup_sandbox(tags)
   end
 
-  test "a defined Agent answers a prompt and Link can read its saved reply" do
+  setup {Inference, :setup}
+
+  @tag model_replies: [{@prompt, "cedar"}]
+  test "a defined Agent answers a prompt and Link can read its saved reply", %{
+    transport: transport,
+    inference: inference
+  } do
     operations = ~w(agents.create agents.get agents.revise chat.start chat.prompt chat.turn)
 
     context = %{
@@ -21,13 +29,16 @@ defmodule JidokaTest.Integration.AgentDefinitionTest do
       grants: MapSet.new(operations, &{&1, @agent_id})
     }
 
+    options = connection_options(transport, context)
+    assert {:ok, connection} = LinkClient.connect(options)
+
     signals = [
       LinkClient.signal(:command, "chat.start", %{"agent_id" => @agent_id}),
       LinkClient.signal(:command, "agents.create", %{"id" => @agent_id, "name" => @agent_name}),
       LinkClient.signal(:query, "agents.get", %{"id" => @agent_id})
     ]
 
-    assert {:ok, [missing, created, fetched] = replies} = LinkClient.batch(context, signals)
+    assert {:ok, [missing, created, fetched] = replies} = LinkClient.batch(connection, signals)
 
     assert Enum.map(replies, & &1["linkreplyto"]) == Enum.map(signals, & &1.id)
     assert %{"status" => "error", "error" => %{"code" => "agent_not_found"}} = missing["data"]
@@ -46,10 +57,12 @@ defmodule JidokaTest.Integration.AgentDefinitionTest do
     assert fetched["data"] == created["data"]
 
     document =
-      DefinitionFixtures.document(@agent_id, @agent_name, %{
-        "id" => "fixture/ai-session",
-        "vsn" => 1
-      })
+      DefinitionFixtures.document(
+        @agent_id,
+        @agent_name,
+        %{"id" => "fixture/ai-session", "vsn" => 1},
+        %{"model" => inference.model}
+      )
 
     signals = [
       LinkClient.signal(:command, "agents.revise", %{
@@ -60,11 +73,9 @@ defmodule JidokaTest.Integration.AgentDefinitionTest do
       LinkClient.signal(:command, "chat.start", %{"agent_id" => @agent_id})
     ]
 
-    assert {:ok, [revised, conversation]} = LinkClient.batch(context, signals)
+    assert {:ok, [revised, conversation]} = LinkClient.batch(connection, signals)
     assert %{"status" => "ok", "result" => %{"stream_version" => 2}} = revised["data"]
     assert %{"status" => "ok", "result" => %{"room_id" => room_id}} = conversation["data"]
-
-    assert {:ok, connection} = LinkClient.open_events(context)
 
     prompt =
       LinkClient.signal(:command, "chat.prompt", %{
@@ -90,7 +101,6 @@ defmodule JidokaTest.Integration.AgentDefinitionTest do
     assert %{"status" => "ok", "result" => %{"subscription_id" => subscription_id}} =
              subscription["data"]
 
-    stub_model()
     Jidoka.StorageCase.start_chat_runtime!()
 
     assert {:ok,
@@ -103,9 +113,10 @@ defmodule JidokaTest.Integration.AgentDefinitionTest do
                 "turn_id" => ^turn_id,
                 "subscription_id" => ^subscription_id
               }
-            }} = LinkClient.receive_event(connection)
+            }} = LinkClient.receive_event(connection, inference.event_timeout)
 
-    assert :ok = LinkClient.close_events(connection)
+    assert :ok = LinkClient.close(connection)
+    assert {:ok, reconnected} = LinkClient.connect(options)
 
     read =
       LinkClient.signal(:query, "chat.turn", %{
@@ -114,41 +125,22 @@ defmodule JidokaTest.Integration.AgentDefinitionTest do
         "turn_id" => turn_id
       })
 
-    assert {:ok, [turn]} = LinkClient.batch(context, [read])
+    assert {:ok, [turn]} = LinkClient.batch(reconnected, [read])
 
     assert %{
              "status" => "ok",
              "result" => %{
                "turn_id" => ^turn_id,
                "status" => "completed",
-               "reply" => %{"text" => @reply, "message_id" => message_id}
+               "reply" => %{"text" => reply_text, "message_id" => message_id}
              }
            } = turn["data"]
 
+    assert reply_text =~ ~r/\bcedar\b/i
     assert is_binary(message_id) and message_id != ""
+    assert :ok = LinkClient.close(reconnected)
   end
 
-  defp stub_model do
-    Mimic.set_mimic_global()
-
-    Mimic.stub(ReqLLM, :generate_text, fn model, context, _options ->
-      prompt_parts =
-        for %{role: :user, content: parts} <- ReqLLM.Context.to_list(context),
-            %{type: :text, text: text} when is_binary(text) <- parts,
-            do: text
-
-      if Enum.any?(prompt_parts, &String.contains?(&1, @prompt)) do
-        {:ok,
-         %ReqLLM.Response{
-           id: Jido.Id.uuid7(),
-           model: model,
-           context: context,
-           finish_reason: :stop,
-           message: ReqLLM.Context.assistant(@reply)
-         }}
-      else
-        {:error, :unexpected_fixture_prompt}
-      end
-    end)
-  end
+  defp connection_options(:in_process, context), do: {:in_process, context}
+  defp connection_options(:websocket, context), do: LinkWebSocketFixture.start!(context)
 end

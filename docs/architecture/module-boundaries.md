@@ -47,13 +47,32 @@ Workflow boundaries can compose public context APIs:
   the operation ID, Signal version, target field, and optional Elixir
   selector and argument fields. The declaration creates the Jido Signal
   definition used to validate requests and describe the operation in search.
-- Run Signal integration scenarios with `mix test test/integration`.
+- Run Signal integration scenarios with
+  `MIX_TEST_PARTITION=_signal_integration mix test test/integration`.
+  This uses a separate test database. If startup reports `reset_required`,
+  use a new partition name to create a database with the current schema.
   Use `JidokaTest.Integration.LinkClient.signal/3` to build version 1 Signals
-  and `LinkClient.batch/2` to send the list. The client uses the public Link
-  JSON API and returns the decoded replies in request order.
+  and `LinkClient.batch/2` to send the list. The client supports in-process
+  calls to the public Link JSON API and authenticated WebSocket connections
+  to `/link/websocket`. Both modes return decoded replies in request order.
   Use test helpers to prepare fixtures and start the required processes.
   Assert client-visible behavior through Link replies and events. Use context
   tests to verify internal storage and runtime invariants.
+  Model scenarios use `setup {Inference, :setup}` to select the model. Give
+  each scenario a `model_replies` tag with its prompt and reply pairs for
+  offline runs. Set `JIDOKA_INTEGRATION_MODEL` to a `provider:model-id` to run
+  the same scenarios with a live model through Jidoka Inference.
+  For LM Studio, use a model ID from its `/v1/models` endpoint.
+
+  ```sh
+  MIX_TEST_PARTITION=_signal_integration \
+    JIDOKA_INTEGRATION_MODEL='lmstudio:MODEL_ID' mix test test/integration
+  ```
+
+  LM Studio uses `http://127.0.0.1:1234/v1` by default. Set
+  `JIDOKA_INTEGRATION_LMSTUDIO_URL` to use a different base URL. Set
+  `LMSTUDIO_API_KEY` if the local API requires a key. Load the model before
+  the run so each reply fits within the runtime's 30-second turn wait.
 - Keep one Elixir facade function per feature and call it with an operation
   selector. For example, `JidokaLink.agents(context, {:get, id})` uses the
   published Agent declaration to build a Signal. Add a declaration and a
