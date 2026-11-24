@@ -1,6 +1,7 @@
 defmodule JidokaWeb do
   use Boundary,
-    deps: [Jidoka],
+    deps: [JidokaLink],
+    check: [aliases: true],
     exports: [Endpoint]
 
   @moduledoc """
@@ -31,6 +32,7 @@ defmodule JidokaWeb do
       import Plug.Conn
       import Phoenix.Controller
       import Phoenix.LiveView.Router
+      alias JidokaLink, as: Link
     end
   end
 
@@ -47,6 +49,7 @@ defmodule JidokaWeb do
       use Gettext, backend: JidokaWeb.Gettext
 
       import Plug.Conn
+      alias JidokaLink, as: Link
 
       unquote(verified_routes())
     end
@@ -93,6 +96,7 @@ defmodule JidokaWeb do
 
       # Common modules used in templates
       alias Phoenix.LiveView.JS
+      alias JidokaLink, as: Link
       alias JidokaWeb.Layouts
 
       # Routes generation with the ~p sigil

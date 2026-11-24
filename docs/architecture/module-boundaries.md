@@ -35,9 +35,36 @@ Workflow boundaries can compose public context APIs:
   `Domain`, adapter, client implementation, or codec.
 - `Jidoka.Application` is a top-level composition boundary. It can start only
   exported OTP children and framework surfaces.
+- `JidokaLink` is a top-level client boundary. The contract suite in
+  `test/jidoka_link` acts as a client of `JidokaLink`.
+  Register each feature explicitly in the Link catalog. Keep its operation
+  declarations, Joi schemas, handlers, and response maps in the feature
+  module under `lib/jidoka_link/operations`. A published declaration fixes
+  the operation ID, Signal version, target field, and optional Elixir
+  selector and argument fields. The declaration creates the Jido Signal
+  definition used to validate requests and describe the operation in search.
+- Keep one Elixir facade function per feature and call it with an operation
+  selector. For example, `JidokaLink.agents(context, {:get, id})` uses the
+  published Agent declaration to build a Signal. Add a declaration and a
+  handler in the feature module when you add an operation to an existing
+  feature. The facade calls `JidokaLink.handle/2` for each request. Published
+  operations check caller grants. Local operations declare their selector and
+  argument count, accept Elixir values, and run in the calling process. The
+  facade supplies the in-process context separately from the Signal.
+- Configure Signal middleware with `:jidoka, :link_middleware` in
+  `config/config.exs`. Each module implements `call(direction, signal)` and
+  returns a Signal. Link runs the list in order for each inbound Signal and
+  each outbound reply. Use an empty list to disable middleware. The default
+  middleware logs only operation IDs, Signal IDs, reply types, and reply
+  correlation at debug level.
 
-Phoenix routes, LiveViews, and other product entry points use the public
-`Jidoka` API. Definition modules and storage stay in the `Agents` context.
+`JidokaWeb` declares `JidokaLink` as its only application boundary dependency.
+Client boundaries depend on `JidokaLink` for backend access. The compiler
+checks Web calls and aliases against the declared dependencies.
+`JidokaLink.BrowserAuth` provides the Phoenix authentication hooks and keeps
+the account resource inside the Link boundary. Browser password forms send
+their submissions to this adapter. Link calls the public backend APIs.
+Definition modules and storage stay in the `Agents` context.
 Runtime loads the exact saved revision through `Agents.load_definition/2`.
 Runtime owns the Inbox and Session resources, delivery, and instance lifecycle.
 The Inbox item ID is also the Jido Turn ID. Runtime saves the receipt and any
@@ -55,6 +82,8 @@ reasons:
 - A framework requires the concrete resource module. Current examples are the
   account resources and `Jidoka.Runtime.Sessions.Session`. Chat uses the Session
   export for its Ash relationship.
+- A framework requires a public entry point, such as the Link plug that
+  handles authentication routes.
 - It is an infrastructure contract, such as `Jidoka.Storage.Database.Resource`
   or one of the selected Repo modules.
 - It is an OTP child that `Jidoka.Application` must start.

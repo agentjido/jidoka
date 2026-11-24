@@ -3,14 +3,11 @@ defmodule JidokaWeb.LocalDeviceController do
 
   use JidokaWeb, :controller
 
-  alias Jidoka.Accounts.User
+  alias JidokaLink.BrowserAuth
 
   def claim(conn, %{"owner" => %{"name" => name, "email" => email}}) do
-    with :ok <- require_local_device(conn),
-         {:ok, %{owner: %User{} = owner}} <- Jidoka.Onboarding.claim_local_owner(name, email),
-         {:ok, owner} <- put_session_token(owner) do
-      JidokaWeb.AuthController.success(conn, {:local_device, :claim}, owner, nil)
-    else
+    case BrowserAuth.claim_local_owner(conn, name, email) do
+      {:ok, owner} -> JidokaWeb.AuthController.success(conn, {:local_device, :claim}, owner, nil)
       {:error, reason} -> claim_failure(conn, reason)
     end
   end
@@ -18,11 +15,10 @@ defmodule JidokaWeb.LocalDeviceController do
   def claim(conn, _params), do: claim_failure(conn, :invalid_owner)
 
   def sign_in(conn, _params) do
-    with :ok <- require_local_device(conn),
-         {:ok, %User{} = owner} <- Jidoka.Accounts.owner(),
-         {:ok, owner} <- put_session_token(owner) do
-      JidokaWeb.AuthController.success(conn, {:local_device, :sign_in}, owner, nil)
-    else
+    case BrowserAuth.sign_in_local_owner(conn) do
+      {:ok, owner} when not is_nil(owner) ->
+        JidokaWeb.AuthController.success(conn, {:local_device, :sign_in}, owner, nil)
+
       {:ok, nil} ->
         conn
         |> put_flash(:error, "Finish local setup before you sign in.")
@@ -31,34 +27,7 @@ defmodule JidokaWeb.LocalDeviceController do
       {:error, _reason} ->
         conn
         |> put_flash(:error, "Jidoka could not start the local session.")
-        |> redirect(to: Jidoka.Authentication.sign_in_path())
-    end
-  end
-
-  defp require_local_device(conn) do
-    with true <- local_device_profile?(),
-         true <- loopback?(conn.remote_ip) do
-      :ok
-    else
-      false -> {:error, :local_device_required}
-    end
-  end
-
-  defp local_device_profile? do
-    :jidoka
-    |> Application.fetch_env!(:authentication)
-    |> Map.fetch!(:profile)
-    |> Kernel.==(:desktop)
-  end
-
-  defp loopback?({127, _b, _c, _d}), do: true
-  defp loopback?({0, 0, 0, 0, 0, 0, 0, 1}), do: true
-  defp loopback?(_remote_ip), do: false
-
-  defp put_session_token(owner) do
-    case AshAuthentication.Jwt.token_for_user(owner) do
-      {:ok, token, _claims} -> {:ok, Ash.Resource.put_metadata(owner, :token, token)}
-      :error -> {:error, :session_token_failed}
+        |> redirect(to: Link.authentication(:sign_in_path))
     end
   end
 

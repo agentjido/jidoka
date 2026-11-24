@@ -39,6 +39,8 @@ defmodule JidokaWeb.Layouts do
     default: false,
     doc: "whether to render the focused onboarding shell"
 
+  attr :authentication, :boolean, default: false, doc: "whether to render the sign-in shell"
+
   attr :section, :atom,
     default: nil,
     doc: "the selected section in the compact application shell"
@@ -58,7 +60,7 @@ defmodule JidokaWeb.Layouts do
 
   def app(assigns) do
     ~H"""
-    <div :if={!@agent_workspace && !@onboarding} class="jidoka-utility-shell">
+    <div :if={!@agent_workspace && !@onboarding && !@authentication} class="jidoka-utility-shell">
       <aside class="jidoka-utility-rail">
         <.link navigate={@brand_path} class="jidoka-brand" aria-label={"Open #{@brand_label}"}>
           <.brand_mark />
@@ -100,6 +102,10 @@ defmodule JidokaWeb.Layouts do
       {render_slot(@inner_block)}
     </main>
 
+    <main :if={@authentication} class="jidoka-auth-page">
+      {render_slot(@inner_block)}
+    </main>
+
     <.flash_group flash={@flash} />
     """
   end
@@ -133,7 +139,7 @@ defmodule JidokaWeb.Layouts do
       <div class="jidoka-profile-menu">
         <nav>
           <.link navigate={~p"/settings"}>Settings</.link>
-          <.link href={Jidoka.Authentication.sign_out_path()}>Sign out</.link>
+          <.link href={Link.authentication(:sign_out_path)}>Sign out</.link>
         </nav>
         <div class="jidoka-profile-option">
           <span>Appearance</span>

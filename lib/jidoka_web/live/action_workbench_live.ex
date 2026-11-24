@@ -5,7 +5,7 @@ defmodule JidokaWeb.ActionWorkbenchLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    actions = Enum.filter(Jidoka.actions(), & &1["workbench_testable"])
+    actions = Enum.filter(Link.agents(:actions), & &1["workbench_testable"])
 
     socket =
       socket
@@ -47,10 +47,8 @@ defmodule JidokaWeb.ActionWorkbenchLive do
     with {:ok, input} <- decode_json_object(input_json, "Action input"),
          {:ok, state} <- decode_json_object(state_json, "State before"),
          {:ok, result} <-
-           Jidoka.test_action(
-             %{"id" => action["id"], "vsn" => action["vsn"]},
-             input,
-             state
+           Link.agents(
+             {:test_action, %{"id" => action["id"], "vsn" => action["vsn"]}, input, state}
            ) do
       {:noreply,
        socket
@@ -72,7 +70,7 @@ defmodule JidokaWeb.ActionWorkbenchLive do
   end
 
   defp agents do
-    case Jidoka.list_agent_definitions() do
+    case Link.agents(:list) do
       {:ok, agents} -> agents
       {:error, _reason} -> []
     end

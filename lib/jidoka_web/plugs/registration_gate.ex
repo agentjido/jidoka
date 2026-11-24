@@ -6,6 +6,8 @@ defmodule JidokaWeb.Plugs.RegistrationGate do
   import Phoenix.Controller, only: [put_flash: 3, redirect: 2]
   import Plug.Conn
 
+  alias JidokaLink, as: Link
+
   @impl Plug
   def init(opts), do: opts
 
@@ -14,7 +16,7 @@ defmodule JidokaWeb.Plugs.RegistrationGate do
     if registration_request?(conn), do: gate_registration(conn), else: conn
   end
 
-  if Jidoka.Authentication.local_device_authentication?() do
+  if Link.authentication(:local_device?) do
     defp gate_registration(conn) do
       conn
       |> put_flash(:error, "Create the owner from local setup.")
@@ -23,25 +25,25 @@ defmodule JidokaWeb.Plugs.RegistrationGate do
     end
   else
     defp gate_registration(conn) do
-      case Jidoka.Onboarding.access(:registration, conn.assigns[:current_user]) do
+      case Link.onboarding({:access, :registration, conn.assigns[:current_user]}) do
         :allow ->
           conn
 
         {:deny, _reason} ->
           conn
           |> put_flash(:error, "The owner account already exists.")
-          |> redirect(to: Jidoka.Authentication.sign_in_path())
+          |> redirect(to: Link.authentication(:sign_in_path))
           |> halt()
       end
     end
   end
 
   defp registration_request?(%Plug.Conn{method: "GET", request_path: path}) do
-    path == Jidoka.Authentication.register_path()
+    path == Link.authentication(:register_path)
   end
 
   defp registration_request?(%Plug.Conn{method: "POST", request_path: path}) do
-    String.starts_with?(path, Jidoka.Authentication.auth_routes_prefix() <> "/") and
+    String.starts_with?(path, Link.authentication(:auth_routes_prefix) <> "/") and
       String.ends_with?(path, "/register")
   end
 

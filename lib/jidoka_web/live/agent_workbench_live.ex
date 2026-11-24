@@ -1,6 +1,8 @@
 defmodule JidokaWeb.AgentWorkbenchLive do
   use JidokaWeb, :live_view
 
+  alias JidokaLink.BrowserAuth
+
   @impl true
   def mount(_params, _session, socket) do
     {:ok, assign(socket, :page_title, "Agent definitions")}
@@ -8,8 +10,8 @@ defmodule JidokaWeb.AgentWorkbenchLive do
 
   @impl true
   def handle_params(params, _uri, socket) do
-    with {:ok, definitions} <- Jidoka.list_agent_definitions(),
-         {:ok, selected, history} <- select(params["agent"]) do
+    with {:ok, definitions} <- Link.agents(:list),
+         {:ok, selected, history} <- select(params["agent"], socket.assigns.current_scope) do
       {:noreply,
        socket
        |> assign(selected: selected, history: history, form: definition_form(selected))
@@ -26,22 +28,21 @@ defmodule JidokaWeb.AgentWorkbenchLive do
 
   @impl true
   def handle_event("create-blank", %{"definition" => %{"id" => id}}, socket) do
-    with {:ok, preview} <- Jidoka.preview_agent_definition({:new, %{"id" => id}}),
-         {:ok, saved} <- Jidoka.create_agent(preview.document) do
-      {:noreply, push_patch(socket, to: ~p"/agents/#{saved.id}")}
+    with {:ok, context} <- BrowserAuth.agent_context(socket.assigns.current_scope, id),
+         {:ok, %{"id" => saved_id}} <- Link.agents(context, {:create_blank, id, id}) do
+      {:noreply, push_patch(socket, to: ~p"/agents/#{saved_id}")}
     else
       {:error, reason} -> {:noreply, show_error(socket, reason)}
     end
   end
 
   def handle_event("save-document", %{"definition" => attrs}, socket) do
-    with {:ok, raw} <- Jason.decode(attrs["document"] || ""),
-         {:ok, preview} <- Jidoka.preview_agent_definition({:document, raw}),
-         {:ok, saved} <- save(socket.assigns.selected, preview.document, attrs["base_version"]) do
+    with {:ok, document} <- Jason.decode(attrs["document"] || ""),
+         {:ok, id} <- save(socket.assigns, document, attrs["base_version"]) do
       {:noreply,
        socket
        |> put_flash(:info, "Definition saved.")
-       |> push_patch(to: ~p"/agents/#{saved.id}")}
+       |> push_patch(to: ~p"/agents/#{id}")}
     else
       {:error, reason} ->
         {:noreply, socket |> assign(:form, to_form(attrs, as: :definition)) |> show_error(reason)}
@@ -49,10 +50,10 @@ defmodule JidokaWeb.AgentWorkbenchLive do
   end
 
   def handle_event("restore", %{"version" => version, "base-version" => base}, socket) do
-    with %{id: id} <- socket.assigns.selected,
+    with %{"id" => id} <- socket.assigns.selected,
          {version, ""} <- Integer.parse(version),
          {base, ""} <- Integer.parse(base),
-         {:ok, restored} <- Jidoka.restore_agent(id, version, expected_stream_version: base) do
+         {:ok, restored} <- Link.agents({:restore, id, version, base}) do
       {:noreply,
        socket
        |> put_flash(:info, "Definition restored as revision #{restored.definition_version}.")
@@ -63,11 +64,12 @@ defmodule JidokaWeb.AgentWorkbenchLive do
     end
   end
 
-  defp select(nil), do: {:ok, nil, []}
+  defp select(nil, _scope), do: {:ok, nil, []}
 
-  defp select(id) do
-    with {:ok, definition} <- Jidoka.get_agent_definition(id),
-         {:ok, history} <- Jidoka.agent_definition_history(id) do
+  defp select(id, scope) do
+    with {:ok, context} <- BrowserAuth.agent_context(scope, id),
+         {:ok, definition} <- Link.agents(context, {:get, id}),
+         {:ok, history} <- Link.agents({:history, id}) do
       {:ok, definition, history}
     end
   end
@@ -77,18 +79,25 @@ defmodule JidokaWeb.AgentWorkbenchLive do
   defp definition_form(definition) do
     to_form(
       %{
-        "document" => Jason.encode!(definition.document, pretty: true),
-        "base_version" => to_string(definition.stream_version)
+        "document" => Jason.encode!(definition["document"], pretty: true),
+        "base_version" => to_string(definition["stream_version"])
       },
       as: :definition
     )
   end
 
-  defp save(nil, document, _base), do: Jidoka.create_agent(document)
+  defp save(%{selected: nil}, document, _base) do
+    with {:ok, saved} <- Link.agents({:create_document, document}), do: {:ok, saved.id}
+  end
 
-  defp save(%{id: id}, document, base) when is_binary(base) do
-    case Integer.parse(base) do
-      {version, ""} -> Jidoka.revise_agent(id, document, expected_stream_version: version)
+  defp save(%{selected: %{"id" => id}, current_scope: scope}, document, base)
+       when is_binary(base) do
+    with {version, ""} when version > 0 <- Integer.parse(base),
+         {:ok, context} <- BrowserAuth.agent_context(scope, id),
+         {:ok, _saved} <- Link.agents(context, {:revise, id, document, version}) do
+      {:ok, id}
+    else
+      {:error, _reason} = error -> error
       _ -> {:error, :invalid_version}
     end
   end
@@ -97,6 +106,15 @@ defmodule JidokaWeb.AgentWorkbenchLive do
 
   defp show_error(socket, %{issues: [%{message: message} | _]}),
     do: put_flash(socket, :error, message)
+
+  defp show_error(socket, %{"issues" => [%{"message" => message} | _]}),
+    do: put_flash(socket, :error, message)
+
+  defp show_error(socket, %{
+         "code" => "agent_stream_conflict",
+         "current_stream_version" => version
+       }),
+       do: show_error(socket, {:agent_stream_conflict, version})
 
   defp show_error(socket, {:agent_stream_conflict, _}),
     do: put_flash(socket, :error, "This definition changed. Reload it before you save.")

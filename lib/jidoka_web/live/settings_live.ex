@@ -8,7 +8,7 @@ defmodule JidokaWeb.SettingsLive do
       |> assign(:page_title, "Models")
       |> assign(
         :local_model_servers,
-        Jidoka.scan_inference(mode: :local, refresh?: false).local_servers
+        Link.inference({:scan, [mode: :local, refresh?: false]}).local_servers
       )
       |> assign(:scanning, connected?(socket))
       |> assign(:alias_form, alias_form())
@@ -75,7 +75,7 @@ defmodule JidokaWeb.SettingsLive do
 
   @impl true
   def handle_event("save-credential", %{"api_key" => api_key, "provider" => provider}, socket) do
-    case Jidoka.put_inference_provider_credential(provider, api_key) do
+    case Link.inference({:put_credential, provider, api_key}) do
       :ok ->
         {:noreply,
          socket
@@ -91,7 +91,7 @@ defmodule JidokaWeb.SettingsLive do
   end
 
   def handle_event("remove-credential", %{"provider" => provider}, socket) do
-    case Jidoka.delete_inference_provider_credential(provider) do
+    case Link.inference({:delete_credential, provider}) do
       :ok ->
         {:noreply,
          socket
@@ -108,7 +108,7 @@ defmodule JidokaWeb.SettingsLive do
         %{"model_alias" => %{"name" => name, "model" => model} = params},
         socket
       ) do
-    case Jidoka.put_inference_model_alias(name, model) do
+    case Link.inference({:put_alias, name, model}) do
       :ok ->
         {:noreply,
          socket
@@ -125,7 +125,7 @@ defmodule JidokaWeb.SettingsLive do
   end
 
   def handle_event("remove-model-alias", %{"name" => name}, socket) do
-    case Jidoka.delete_inference_model_alias(name) do
+    case Link.inference({:delete_alias, name}) do
       :ok ->
         {:noreply, socket |> load_aliases() |> put_flash(:info, "Model alias removed.")}
 
@@ -157,7 +157,7 @@ defmodule JidokaWeb.SettingsLive do
   defp alias_error(_reason), do: "Jidoka could not save the model alias."
 
   defp load_aliases(socket) do
-    case Jidoka.inference_model_aliases() do
+    case Link.inference(:aliases) do
       {:ok, aliases} ->
         rows = for {name, model} <- Enum.sort(aliases), do: %{id: name, model: model}
 
@@ -173,7 +173,7 @@ defmodule JidokaWeb.SettingsLive do
   end
 
   defp load_credentials(socket) do
-    assign(socket, :providers, Jidoka.inference_provider_statuses())
+    assign(socket, :providers, Link.inference(:providers))
   end
 
   defp configured_providers(providers),
@@ -185,7 +185,7 @@ defmodule JidokaWeb.SettingsLive do
     socket
     |> assign(:scanning, true)
     |> start_async(:scan_local_models, fn ->
-      Jidoka.scan_inference(mode: :local).local_servers
+      Link.inference({:scan, [mode: :local]}).local_servers
     end)
   end
 

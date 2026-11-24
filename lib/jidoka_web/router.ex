@@ -1,13 +1,15 @@
 defmodule JidokaWeb.Router do
   use JidokaWeb, :router
-  use AshAuthentication.Phoenix.Router
+  import AshAuthentication.Phoenix.Router, only: [auth_routes: 3]
+  alias JidokaLink.BrowserAuth
 
-  @auth_routes_prefix Jidoka.Authentication.auth_routes_prefix()
-  @sign_in_path Jidoka.Authentication.sign_in_path()
-  @sign_out_path Jidoka.Authentication.sign_out_path()
-  @register_route if(Jidoka.Authentication.password_registration?(),
-                    do: Jidoka.Authentication.register_path()
+  @auth_routes_prefix Link.authentication(:auth_routes_prefix)
+  @sign_in_path Link.authentication(:sign_in_path)
+  @sign_out_path Link.authentication(:sign_out_path)
+  @register_route if(Link.authentication(:password_registration?),
+                    do: Link.authentication(:register_path)
                   )
+  @sign_out_session %{"overrides" => [JidokaWeb.AuthOverrides], "sign_out_path" => @sign_out_path}
 
   pipeline :browser do
     plug :accepts, ["html"]
@@ -16,7 +18,7 @@ defmodule JidokaWeb.Router do
     plug :put_root_layout, html: {JidokaWeb.Layouts, :root}
     plug :protect_from_forgery
     plug :put_secure_browser_headers
-    plug :load_from_session
+    plug BrowserAuth, :load_session
     plug JidokaWeb.Plugs.RegistrationGate
   end
 
@@ -28,23 +30,32 @@ defmodule JidokaWeb.Router do
     plug JidokaWeb.Plugs.OnboardingGate, surface: :protected
   end
 
-  scope "/", JidokaWeb do
+  scope "/", alias: false do
     pipe_through :browser
 
-    post "/auth/local-device/claim", LocalDeviceController, :claim
-    post "/auth/local-device/sign-in", LocalDeviceController, :sign_in
+    post "/auth/local-device/claim", JidokaWeb.LocalDeviceController, :claim
+    post "/auth/local-device/sign-in", JidokaWeb.LocalDeviceController, :sign_in
 
-    auth_routes AuthController, Jidoka.Accounts.User, path: @auth_routes_prefix
-    sign_out_route AuthController, @sign_out_path, overrides: [JidokaWeb.AuthOverrides]
+    auth_routes JidokaWeb.AuthController, [],
+      path: @auth_routes_prefix,
+      strategy_router_plug: BrowserAuth
 
-    sign_in_route(
-      path: @sign_in_path,
-      live_view: JidokaWeb.SignInLive,
-      register_path: @register_route,
-      auth_routes_prefix: @auth_routes_prefix,
-      overrides: [JidokaWeb.AuthOverrides],
-      on_mount: [{JidokaWeb.LiveUserAuth, :live_no_user}]
-    )
+    delete @sign_out_path, JidokaWeb.AuthController, :sign_out, as: :auth
+
+    live_session :auth_sign_out,
+      session: {BrowserAuth, :auth_session, [@sign_out_session]},
+      on_mount: BrowserAuth do
+      live @sign_out_path, AshAuthentication.Phoenix.SignOutLive, :sign_out, as: :auth_sign_out
+    end
+
+    live_session :auth_sign_in,
+                 BrowserAuth.live_session_opts({JidokaWeb.LiveUserAuth, :live_no_user}) do
+      live @sign_in_path, JidokaWeb.SignInLive, :sign_in, as: :auth
+
+      if @register_route do
+        live @register_route, JidokaWeb.SignInLive, :register, as: :auth_register
+      end
+    end
   end
 
   scope "/", JidokaWeb do
@@ -52,8 +63,8 @@ defmodule JidokaWeb.Router do
 
     get "/onboarding", PageController, :legacy_onboarding
 
-    ash_authentication_live_session :onboarding,
-      on_mount: {JidokaWeb.LiveUserAuth, :live_optional_user} do
+    live_session :onboarding,
+                 BrowserAuth.live_session_opts({JidokaWeb.LiveUserAuth, :live_optional_user}) do
       live "/", OnboardingLive, :index
     end
   end
@@ -61,8 +72,8 @@ defmodule JidokaWeb.Router do
   scope "/", JidokaWeb do
     pipe_through [:browser, :setup_complete]
 
-    ash_authentication_live_session :authenticated,
-      on_mount: {JidokaWeb.LiveUserAuth, :live_user_required} do
+    live_session :authenticated,
+                 BrowserAuth.live_session_opts({JidokaWeb.LiveUserAuth, :live_user_required}) do
       live "/agents", AgentWorkbenchLive, :index
       live "/agents/:agent", AgentWorkbenchLive, :show
       live "/actions", ActionWorkbenchLive, :index

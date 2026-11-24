@@ -1,36 +1,19 @@
 defmodule JidokaWeb.SignInLive do
   @moduledoc false
 
-  use AshAuthentication.Phoenix.Overrides.Overridable,
-    root_class: "CSS class for the root `div` element.",
-    sign_in_id: "Element ID for the `SignIn` LiveComponent."
+  use JidokaWeb, :live_view
 
-  use AshAuthentication.Phoenix.Web, :live_view
-
-  alias AshAuthentication.Phoenix.Components
-  alias JidokaWeb.Layouts
+  alias JidokaLink.BrowserAuth
 
   @impl true
-  def mount(_params, session, socket) do
-    overrides =
-      Map.get(session, "overrides", [AshAuthentication.Phoenix.Overrides.Default])
-
-    socket =
-      socket
-      |> assign(overrides: overrides)
-      |> assign_new(:otp_app, fn -> nil end)
-      |> assign(:path, session["path"] || "/")
-      |> assign(:reset_path, session["reset_path"])
-      |> assign(:register_path, session["register_path"])
-      |> assign(:current_tenant, session["tenant"])
-      |> assign(:resources, session["resources"])
-      |> assign(:context, session["context"] || %{})
-      |> assign(:auth_routes_prefix, session["auth_routes_prefix"])
-      |> assign(:gettext_fn, session["gettext_fn"])
-      |> assign(:local_device?, local_device_profile?())
-      |> assign(:development_owner, development_owner())
-
-    {:ok, socket}
+  def mount(_params, _session, socket) do
+    {:ok,
+     assign(socket,
+       form: to_form(%{}, as: :user),
+       password_form: BrowserAuth.password_form(socket.assigns.live_action),
+       local_device?: Link.authentication(:local_device?),
+       development_owner: development_owner()
+     )}
   end
 
   @impl true
@@ -39,7 +22,7 @@ defmodule JidokaWeb.SignInLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <div class={override_for(@overrides, :root_class)}>
+    <Layouts.app flash={@flash} current_scope={@current_scope} authentication>
       <div class="jidoka-auth-appearance">
         <Layouts.theme_toggle />
       </div>
@@ -66,22 +49,64 @@ defmodule JidokaWeb.SignInLive do
         <button type="submit" class="jidoka-auth-submit">Continue on this device</button>
       </form>
 
-      <.live_component
-        :if={!@local_device?}
-        module={Components.SignIn}
-        otp_app={@otp_app}
-        live_action={@live_action}
-        path={@path}
-        auth_routes_prefix={@auth_routes_prefix}
-        resources={@resources}
-        reset_path={@reset_path}
-        register_path={@register_path}
-        id={override_for(@overrides, :sign_in_id, "sign-in")}
-        overrides={@overrides}
-        current_tenant={@current_tenant}
-        context={@context}
-        gettext_fn={@gettext_fn}
-      />
+      <div :if={!@local_device?} class="jidoka-auth-shell">
+        <div class="jidoka-auth-panel">
+          <.form
+            for={@form}
+            id="password-auth"
+            action={@password_form.path}
+            method="post"
+            class="jidoka-auth-form"
+          >
+            <.input
+              field={@form[:email]}
+              type="email"
+              label="Email"
+              autocomplete="username"
+              class="jidoka-auth-input"
+              required
+            />
+            <.input
+              field={@form[:password]}
+              type="password"
+              label="Password"
+              autocomplete={
+                if(@live_action == :register, do: "new-password", else: "current-password")
+              }
+              class="jidoka-auth-input"
+              required
+            />
+            <.input
+              :if={@password_form.confirmation?}
+              field={@form[:password_confirmation]}
+              type="password"
+              label="Confirm password"
+              autocomplete="new-password"
+              class="jidoka-auth-input"
+              required
+            />
+            <button type="submit" class="jidoka-auth-submit">
+              {if(@live_action == :register, do: "Continue", else: "Sign in")}
+            </button>
+          </.form>
+          <nav class="jidoka-auth-links">
+            <.link
+              :if={@live_action == :register}
+              href={Link.authentication(:sign_in_path)}
+              class="jidoka-auth-link"
+            >
+              Sign in instead
+            </.link>
+            <.link
+              :if={@live_action == :sign_in}
+              href={Link.authentication(:register_path)}
+              class="jidoka-auth-link"
+            >
+              Create an account
+            </.link>
+          </nav>
+        </div>
+      </div>
 
       <aside
         :if={!@local_device? && @live_action == :sign_in && @development_owner}
@@ -97,7 +122,7 @@ defmodule JidokaWeb.SignInLive do
           <dd>{@development_owner.password}</dd>
         </dl>
       </aside>
-    </div>
+    </Layouts.app>
     """
   end
 
@@ -114,12 +139,5 @@ defmodule JidokaWeb.SignInLive do
       _not_configured ->
         nil
     end
-  end
-
-  defp local_device_profile? do
-    :jidoka
-    |> Application.fetch_env!(:authentication)
-    |> Map.fetch!(:profile)
-    |> Kernel.==(:desktop)
   end
 end

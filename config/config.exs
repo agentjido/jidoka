@@ -76,6 +76,8 @@ config :jidoka,
   ecto_repos: [storage.repo],
   generators: [timestamp_type: :utc_datetime]
 
+config :jidoka, :link_middleware, [JidokaLink.Middleware.Logging]
+
 config :jidoka, Jidoka.Storage.ObjectStore,
   backend: Jidoka.Storage.ObjectStore.Backend.VFS,
   backend_opts: [filesystem: :objects],

@@ -3,6 +3,8 @@ defmodule JidokaWeb.AuthenticationTest do
 
   import Phoenix.LiveViewTest
 
+  alias JidokaLink.BrowserAuth
+
   @moduletag authenticated: false
 
   test "authentication uses neutral public routes" do
@@ -137,6 +139,73 @@ defmodule JidokaWeb.AuthenticationTest do
     assert {:ok, view, _html} = live(conn, ~p"/agents")
     assert has_element?(view, "#agent-definitions")
     assert has_element?(view, "#create-blank-definition")
+  end
+
+  test "the password strategy reaches the authentication callback through Link", %{conn: conn} do
+    %{path: path} = BrowserAuth.password_form(:sign_in)
+
+    conn =
+      post(conn, path, %{
+        "user" => %{"email" => "missing@example.test", "password" => "invalid-password"}
+      })
+
+    assert redirected_to(conn) == ~p"/sign-in"
+
+    assert Phoenix.Flash.get(conn.assigns.flash, :error) ==
+             "The email or password is not correct."
+  end
+
+  test "the password registration form posts to Link with password confirmation" do
+    password_form = %{BrowserAuth.password_form(:register) | confirmation?: true}
+
+    form =
+      render_component(&JidokaWeb.SignInLive.render/1, %{
+        current_scope: nil,
+        development_owner: nil,
+        flash: %{},
+        form: Phoenix.Component.to_form(%{}, as: :user),
+        live_action: :register,
+        local_device?: false,
+        password_form: password_form
+      })
+      |> LazyHTML.from_fragment()
+      |> LazyHTML.query_by_id("password-auth")
+
+    assert LazyHTML.attribute(form, "action") == [password_form.path]
+    assert LazyHTML.attribute(form, "method") == ["post"]
+    assert LazyHTML.attribute(form, "phx-submit") == []
+    assert Enum.count(LazyHTML.query(form, "input[name='_csrf_token']")) == 1
+    assert Enum.count(LazyHTML.query(form, "input[name='user[password_confirmation]']")) == 1
+  end
+
+  test "a password form POST through Link starts a browser session", %{conn: conn} do
+    {:ok, user} = JidokaWeb.ConnCase.register_incomplete_user()
+    :ok = JidokaWeb.ConnCase.complete_global_onboarding()
+    %{path: path} = BrowserAuth.password_form(:sign_in)
+
+    conn =
+      post(conn, path, %{
+        "user" => %{
+          "email" => to_string(user.email),
+          "password" => "correct horse battery staple"
+        }
+      })
+
+    assert redirected_to(conn) == ~p"/agents"
+    assert {:ok, _view, _html} = live(recycle(conn), ~p"/agents")
+  end
+
+  test "sign-out requires confirmation and clears the browser session", %{conn: conn} do
+    conn = JidokaWeb.ConnCase.register_and_log_in_user(conn)
+
+    assert {:ok, view, _html} = live(conn, ~p"/sign-out")
+    assert has_element?(view, "form[action='/sign-out']")
+    assert {:ok, _view, _html} = live(conn, ~p"/agents")
+
+    conn = delete(conn, ~p"/sign-out")
+
+    assert redirected_to(conn) == ~p"/sign-in"
+    assert {:error, {:redirect, %{to: "/sign-in"}}} = live(recycle(conn), ~p"/agents")
   end
 
   test "the sign-in callback sends an incomplete desktop account to the first-run entry", %{

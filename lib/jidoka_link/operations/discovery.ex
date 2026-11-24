@@ -1,0 +1,26 @@
+defmodule JidokaLink.Operations.Discovery do
+  @moduledoc false
+
+  alias Jido.Joi
+  alias JidokaLink.{Catalog, Operation}
+
+  @search Operation.published(__ENV__, :search,
+            id: "catalog.search",
+            kind: "query",
+            version: 1,
+            description: "Find operations available to the caller.",
+            target: nil,
+            schema:
+              Joi.object(
+                %{
+                  "kind" => Joi.enum(["command", "query"]) |> Joi.optional(),
+                  "text" => Joi.string() |> Joi.max(200) |> Joi.optional()
+                },
+                unrecognized_keys: :error
+              )
+          )
+
+  def operations, do: [published: [@search]]
+
+  def run(:search, input, grants), do: Catalog.search(input, grants)
+end

@@ -63,10 +63,10 @@
             >
               <span>Revision {entry.definition_version}</span>
               <.button
-                :if={entry.definition_version != @selected.definition_version}
+                :if={entry.definition_version != @selected["definition_version"]}
                 phx-click="restore"
                 phx-value-version={entry.definition_version}
-                phx-value-base-version={@selected.stream_version}
+                phx-value-base-version={@selected["stream_version"]}
               >
                 Restore
               </.button>

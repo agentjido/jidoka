@@ -38,8 +38,8 @@
         <.link
           href={
             if(@snapshot.owner_registered?,
-              do: Jidoka.Authentication.sign_in_path(),
-              else: Jidoka.Authentication.register_path()
+              do: Link.authentication(:sign_in_path),
+              else: Link.authentication(:register_path)
             )
           }
           class="jidoka-button primary"
@@ -312,7 +312,7 @@
               <p>An owner account already exists. Sign in on this device to continue.</p>
               <.link
                 id="owner-sign-in"
-                href={Jidoka.Authentication.sign_in_path()}
+                href={Link.authentication(:sign_in_path)}
                 class="jidoka-button primary"
               >
                 Sign in

@@ -6,8 +6,7 @@ defmodule JidokaWeb.Plugs.OnboardingGate do
   import Phoenix.Controller, only: [redirect: 2]
   import Plug.Conn
 
-  alias Jidoka.Accounts.User
-  alias Jidoka.Onboarding
+  alias JidokaLink, as: Link
 
   @surfaces [:onboarding, :protected]
 
@@ -22,7 +21,7 @@ defmodule JidokaWeb.Plugs.OnboardingGate do
 
   @impl Plug
   def call(conn, :onboarding) do
-    case Onboarding.access(:onboarding, conn.assigns[:current_user]) do
+    case Link.onboarding({:access, :onboarding, conn.assigns[:current_user]}) do
       :allow ->
         conn
 
@@ -33,13 +32,13 @@ defmodule JidokaWeb.Plugs.OnboardingGate do
 
       {:deny, _reason} ->
         conn
-        |> redirect(to: Jidoka.Authentication.sign_in_path())
+        |> redirect(to: Link.authentication(:sign_in_path))
         |> halt()
     end
   end
 
   def call(conn, :protected) do
-    case Onboarding.access(:protected, conn.assigns[:current_user]) do
+    case Link.onboarding({:access, :protected, conn.assigns[:current_user]}) do
       :allow ->
         conn
 
@@ -50,6 +49,9 @@ defmodule JidokaWeb.Plugs.OnboardingGate do
     end
   end
 
-  defp completed_entry_path(%Plug.Conn{assigns: %{current_user: %User{}}}), do: "/agents"
-  defp completed_entry_path(_conn), do: Jidoka.Authentication.sign_in_path()
+  defp completed_entry_path(conn) do
+    if Link.authentication({:scope, conn.assigns[:current_user]}),
+      do: "/agents",
+      else: Link.authentication(:sign_in_path)
+  end
 end

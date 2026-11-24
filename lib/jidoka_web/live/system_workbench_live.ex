@@ -17,7 +17,7 @@ defmodule JidokaWeb.SystemWorkbenchLive do
      |> put_flash(:info, "System health refreshed.")}
   end
 
-  defp load_health(socket), do: assign(socket, :health, Jidoka.system_health())
+  defp load_health(socket), do: assign(socket, :health, Link.system_health())
 
   defp health_label(value) when is_atom(value), do: value |> Atom.to_string() |> health_label()
   defp health_label(value) when is_binary(value), do: String.replace(value, "_", " ")
