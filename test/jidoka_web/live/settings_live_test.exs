@@ -110,6 +110,28 @@ defmodule JidokaWeb.SettingsLiveTest do
     assert has_element?(view, "#provider-openai", "Not configured")
   end
 
+  test "lists an environment key for a catalog gateway and makes its models available", %{
+    conn: conn
+  } do
+    env = Map.take(System.get_env(), ["LLM_API_KEY", "LLMAPI_API_KEY"])
+
+    on_exit(fn ->
+      for name <- ["LLM_API_KEY", "LLMAPI_API_KEY"], do: restore_env(name, env[name])
+    end)
+
+    System.delete_env("LLM_API_KEY")
+    System.put_env("LLMAPI_API_KEY", "catalog-gateway-test-key")
+
+    {:ok, view, html} = live(conn, ~p"/settings")
+
+    assert has_element?(view, "#provider-llmapi", "Environment override")
+    assert has_element?(view, "#provider-llmapi", "LLMAPI_API_KEY")
+    refute has_element?(view, "#provider-llmapi-form")
+    refute html =~ "catalog-gateway-test-key"
+
+    assert "llmapi:gpt-4o-mini" in Jidoka.Inference.available_models()
+  end
+
   defp restore_env(name, nil), do: System.delete_env(name)
   defp restore_env(name, value), do: System.put_env(name, value)
 

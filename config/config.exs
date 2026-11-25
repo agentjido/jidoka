@@ -7,6 +7,8 @@
 # General application configuration
 import Config
 
+config :req_llm, load_dotenv: config_env() == :dev
+
 build_target =
   case {config_env(), config_target()} do
     {:dev, :host} ->

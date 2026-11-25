@@ -53,17 +53,18 @@ Turso database. Account `credential-vault-key-v1` protects provider keys with
 AshCloak and derives the authentication token signing key. A backup needs both
 keys before it can expose a provider key.
 
-Set a provider environment variable to override a saved credential. Supported
-variables are `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GOOGLE_API_KEY`, and
-`GROQ_API_KEY`. A Server release also requires `JIDOKA_VAULT_KEY` as a Base64
-encoded 32-byte key. For example:
+Set a provider environment variable to override a saved credential.
+Settings shows the variable name and its source. A Server release also
+requires `JIDOKA_VAULT_KEY` as a Base64 encoded 32-byte key. For example:
 
 ```sh
 openssl rand -base64 32
 ```
 
-Development can continue to use the local `.env` file. Packaged Desktop
-releases do not depend on a terminal environment or `.env` file.
+In development, `mix phx.server` loads the local `.env` file at startup.
+Restart Phoenix after you change this file. A variable in the launch
+environment takes priority over a variable in the file. Use Settings to
+save provider keys in packaged Desktop releases.
 
 ## Authentication
 

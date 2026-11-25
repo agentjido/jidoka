@@ -1,7 +1,7 @@
 defmodule Jidoka.Inference.Catalog do
   @moduledoc false
 
-  alias Jidoka.Inference.Scanner
+  alias Jidoka.Inference.{Credentials, Scanner}
 
   @spec available_models(keyword()) :: [String.t()]
   def available_models(opts \\ []) do
@@ -49,6 +49,19 @@ defmodule Jidoka.Inference.Catalog do
     end
   end
 
+  def gateway_providers do
+    for %{id: id, catalog_only: false, runtime: %{auth: %{type: "bearer", env: [_ | _] = env}}} <-
+          LLMDB.providers(),
+        not match?({:ok, _module}, ReqLLM.provider(id)),
+        models = gateway_models(id),
+        models != [],
+        do: {id, env, models}
+  end
+
+  defp gateway_models(id) do
+    Enum.filter(LLMDB.models(id), &ReqLLM.ProviderDispatch.executable?/1)
+  end
+
   defp humanize(id) do
     id
     |> Atom.to_string()
@@ -57,7 +70,7 @@ defmodule Jidoka.Inference.Catalog do
   end
 
   defp available_references(opts) do
-    resolver = Keyword.get(opts, :available_models, &ReqLLM.available_models/1)
+    resolver = Keyword.get(opts, :available_models, &configured_models/1)
     models = resolver.([])
 
     references =
@@ -67,5 +80,17 @@ defmodule Jidoka.Inference.Catalog do
           do: reference
 
     Enum.uniq(references)
+  end
+
+  defp configured_models(opts) do
+    sources = Credentials.configured_sources()
+
+    gateway_specs =
+      for {id, _env, models} <- gateway_providers(),
+          Map.has_key?(sources, id),
+          model <- models,
+          do: LLMDB.format({id, model.id})
+
+    ReqLLM.available_models(opts) ++ gateway_specs
   end
 end

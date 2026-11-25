@@ -8,6 +8,18 @@ defmodule Jidoka.Inference.Credentials do
   @type source :: :environment | :stored | :missing | :unknown
 
   defp providers do
+    adapter_providers() ++
+      Enum.map(Catalog.gateway_providers(), fn {id, env_vars, models} ->
+        %{
+          id: id,
+          name: Catalog.provider_name(id),
+          env_vars: env_vars,
+          model_count: length(models)
+        }
+      end)
+  end
+
+  defp adapter_providers do
     keys =
       for id <- ReqLLM.Providers.list(),
           env_var = ReqLLM.Providers.get_env_key(id),
@@ -24,7 +36,12 @@ defmodule Jidoka.Inference.Credentials do
       |> Map.new(fn {id, env_var} -> {env_var, id} end)
 
     Enum.map(keys, fn {id, env_var} ->
-      %{id: id, name: Catalog.provider_name(id), env_var: if(owners[env_var] == id, do: env_var)}
+      %{
+        id: id,
+        name: Catalog.provider_name(id),
+        env_vars: if(owners[env_var] == id, do: [env_var], else: []),
+        model_count: id |> LLMDB.models() |> length()
+      }
     end)
   end
 
@@ -34,11 +51,10 @@ defmodule Jidoka.Inference.Credentials do
   def statuses do
     stored = stored_providers()
 
-    Enum.map(ordered_providers(), fn %{id: id} = provider ->
-      Map.merge(provider, %{
-        model_count: id |> LLMDB.models() |> length(),
-        source: source(provider, stored)
-      })
+    Enum.map(ordered_providers(), fn provider ->
+      provider
+      |> Map.drop([:env_vars])
+      |> Map.merge(%{env_var: display_env_var(provider), source: source(provider, stored)})
     end)
   end
 
@@ -162,9 +178,13 @@ defmodule Jidoka.Inference.Credentials do
     end
   end
 
-  defp environment_key(%{env_var: nil}), do: nil
+  defp display_env_var(%{env_vars: env_vars}) do
+    Enum.find(env_vars, &present_env/1) || List.first(env_vars)
+  end
 
-  defp environment_key(%{env_var: env_var}) do
+  defp environment_key(%{env_vars: env_vars}), do: Enum.find_value(env_vars, &present_env/1)
+
+  defp present_env(env_var) do
     case System.get_env(env_var) do
       key when is_binary(key) and key != "" -> key
       _other -> nil
