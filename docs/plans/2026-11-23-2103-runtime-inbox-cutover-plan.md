@@ -96,7 +96,7 @@ The proposed endpoint accepts a complete Jido Signal. A future provider-specific
 ### Sources
 
 - The user's request to fold the old Ingress feature into Runtime and the preceding webhook routing discussion.
-- [Prior Runtime plan](2026-11-23-2009-agent-runtime-refactor-plan.md) · [Runtime concepts](../../CONCEPTS.md#agent-runtime) · [Storage cutover](../operations/storage.md#agent-runtime-cutover)
+- [Prior Runtime plan](2026-11-23-2009-agent-runtime-refactor-plan.md) · [Runtime concepts](../inbox/CONCEPTS.md#agent-runtime) · [Storage cutover](../operations/storage.md#agent-runtime-cutover)
 
 ## Planning Contract
 

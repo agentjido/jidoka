@@ -231,7 +231,7 @@ Out of scope:
 ### Sources
 
 - [Jidoka README](../../README.md)
-- [Jidoka concepts](../../CONCEPTS.md)
+- [Jidoka concepts](../inbox/CONCEPTS.md)
 - [Module boundaries](../architecture/module-boundaries.md)
 - [Onboarding architecture](../architecture/onboarding.md)
 - [Chat component mockup](../design-spikes/chat-component-mockup.html)

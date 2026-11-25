@@ -32,7 +32,7 @@ This is a web application written using the Phoenix web framework.
 - Test discovery, validation, persistence, conflict handling, and restore
   through the public API. Keep test coverage for both storage targets.
 - Search `docs/solutions/` for related architecture and storage findings.
-  `CONCEPTS.md` defines shared product terms.
+  `docs/inbox/CONCEPTS.md` defines shared product terms.
 - Follow `docs/architecture/module-boundaries.md` when you add a namespace,
   export, or cross-context call.
 - Follow `docs/architecture/onboarding.md` when you change first-run routing,
