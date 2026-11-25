@@ -3,13 +3,9 @@ defmodule JidokaWeb.AgentWorkbenchLive.Components do
 
   use JidokaWeb, :html
 
+  alias JidokaWeb.Markdown
+
   @themes [light: "github_light", dark: "github_dark"]
-  @syntax_highlight [
-    engine: :lumis,
-    opts: [
-      formatter: {:html_multi_themes, themes: @themes, default_theme: "light-dark()"}
-    ]
-  ]
 
   attr :status, :atom, required: true
 
@@ -357,12 +353,7 @@ defmodule JidokaWeb.AgentWorkbenchLive.Components do
   end
 
   defp render_markdown(markdown) do
-    options = [
-      extension: [strikethrough: true, table: true, tasklist: true],
-      syntax_highlight: @syntax_highlight
-    ]
-
-    case MDEx.to_html(markdown, options) do
+    case Markdown.to_html(markdown) do
       {:ok, html} -> Phoenix.HTML.raw(html)
       {:error, _reason} -> Phoenix.HTML.html_escape(markdown)
     end

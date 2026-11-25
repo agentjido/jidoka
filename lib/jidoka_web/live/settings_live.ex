@@ -1,6 +1,9 @@
 defmodule JidokaWeb.SettingsLive do
   use JidokaWeb, :live_view
 
+  alias JidokaLink.BrowserAuth
+  alias JidokaWeb.HostAuth
+
   @impl true
   def mount(_params, _session, socket) do
     socket =
@@ -12,6 +15,11 @@ defmodule JidokaWeb.SettingsLive do
       )
       |> assign(:scanning, connected?(socket))
       |> assign(:alias_form, alias_form())
+      |> assign(:link_credential_form, link_credential_form(%{"transport" => "mcp"}))
+      |> assign(:link_credential_token, nil)
+      |> assign(:link_grants, Link.authentication({:link_grants, "mcp"}))
+      |> assign(:sign_in_providers, sign_in_providers(socket))
+      |> load_link_credentials()
       |> load_aliases()
       |> load_credentials()
 
@@ -74,6 +82,51 @@ defmodule JidokaWeb.SettingsLive do
   end
 
   @impl true
+  def handle_event("change-link-credential", %{"link_credential" => params}, socket) do
+    {:noreply,
+     assign(socket,
+       link_credential_form: link_credential_form(params),
+       link_grants: Link.authentication({:link_grants, params["transport"]})
+     )}
+  end
+
+  def handle_event("issue-link-credential", %{"link_credential" => params}, socket) do
+    with true <- current_owner?(socket),
+         {:ok, grants} <- parse_grants(params["grants"]),
+         input <- Map.put(params, "grants", grants),
+         {:ok, credential} <-
+           Link.authentication({:issue_link_credential, socket.assigns.current_scope, input}) do
+      {:noreply,
+       socket
+       |> assign(:link_credential_token, credential.token)
+       |> load_link_credentials()}
+    else
+      _other ->
+        {:noreply,
+         put_flash(
+           socket,
+           :error,
+           "Could not issue the Link credential. Check the grants and your sign-in."
+         )}
+    end
+  end
+
+  def handle_event("hide-link-credential", _params, socket),
+    do: {:noreply, assign(socket, :link_credential_token, nil)}
+
+  def handle_event("revoke-link-credential", %{"id" => id}, socket) do
+    with true <- current_owner?(socket),
+         :ok <- Link.authentication({:revoke_link_credential, socket.assigns.current_scope, id}) do
+      {:noreply,
+       socket
+       |> assign(:link_credential_token, nil)
+       |> load_link_credentials()
+       |> put_flash(:info, "Link credential revoked.")}
+    else
+      _other -> {:noreply, put_flash(socket, :error, "Could not revoke the Link credential.")}
+    end
+  end
+
   def handle_event("save-credential", %{"api_key" => api_key, "provider" => provider}, socket) do
     case Link.inference({:put_credential, provider, api_key}) do
       :ok ->
@@ -151,6 +204,49 @@ defmodule JidokaWeb.SettingsLive do
   end
 
   defp alias_form(params \\ %{}), do: to_form(params, as: :model_alias)
+
+  defp link_credential_form(params), do: to_form(params, as: :link_credential)
+
+  defp current_owner?(socket),
+    do: HostAuth.live_owner?(socket.assigns) or BrowserAuth.live_owner?(socket.assigns)
+
+  defp sign_in_providers(socket) do
+    if socket.assigns.jidoka_prefix == "" and is_nil(socket.assigns[:jidoka_binding_id]),
+      do: BrowserAuth.providers(),
+      else: []
+  end
+
+  defp load_link_credentials(socket) do
+    credentials =
+      case Link.authentication({:list_link_credentials, socket.assigns.current_scope}) do
+        {:ok, records} -> Enum.sort_by(records, & &1.label)
+        {:error, _reason} -> []
+      end
+
+    stream(socket, :link_credentials, credentials, reset: true)
+  end
+
+  defp parse_grants(text) when is_binary(text) and byte_size(text) <= 20_000 do
+    text
+    |> String.split("\n", trim: true)
+    |> Enum.reduce_while({:ok, %{}}, fn line, {:ok, grants} ->
+      case String.split(line, ~r/\s+/, parts: 2, trim: true) do
+        [operation, target] ->
+          {:cont, {:ok, Map.update(grants, operation, [target], &[target | &1])}}
+
+        [] ->
+          {:cont, {:ok, grants}}
+
+        _other ->
+          {:halt, {:error, :invalid_grant}}
+      end
+    end)
+  end
+
+  defp parse_grants(_text), do: {:error, :invalid_grant}
+
+  defp provider_name("github"), do: "GitHub"
+  defp provider_name("google"), do: "Google"
 
   defp alias_error(:invalid_model_role), do: "Enter a name such as quick-chat."
   defp alias_error(:invalid_model), do: "Enter a model ID with its provider."

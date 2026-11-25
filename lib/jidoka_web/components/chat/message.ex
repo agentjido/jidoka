@@ -53,10 +53,13 @@ defmodule JidokaWeb.Chat.Message do
           :if={@text != ""}
           class={["chat-message-content", @state == :streaming && "chat-message-streaming"]}
         >
-          <%= if @truncated do %>
-            <p class="whitespace-pre-wrap">{@text}…</p>
-          <% else %>
-            <RichText.markdown text={@text} />
+          <%= cond do %>
+            <% @state == :streaming -> %>
+              <p class="whitespace-pre-wrap">{@text}</p>
+            <% @truncated -> %>
+              <p class="whitespace-pre-wrap">{@text}…</p>
+            <% true -> %>
+              <RichText.markdown text={@text} />
           <% end %>
           <span :if={@state == :streaming} class="chat-streaming-caret" aria-hidden="true"></span>
         </div>

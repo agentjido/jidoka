@@ -1,75 +1,79 @@
-# Authentication profiles
+# Set up Jidoka authentication
 
-Jidoka has one user resource and two compile-selected authentication profiles.
-The Desktop and Server releases share web routes. They do not share strategy
-names.
+Each installation has one Jidoka owner. Browser sign-in and owner-issued Link
+credentials use that same owner ID. Existing owners keep their accounts and
+Chat access when they upgrade. Apply the database migrations before you start
+the new code.
 
-## Current first version
+## Standalone development
 
-Both profiles use an AshAuthentication password strategy and browser sessions.
-Registration marks the first principal as the `node_owner`. A partial unique
-database index prevents two node owners even if two registration requests run
-at the same time. Desktop uses the node owner as its only user. This is an
-application rule, not a database rule that prevents other users. Hosted can add
-other users later.
+1. Run `mix setup` for a new checkout. Start Phoenix with `mix phx.server`.
+2. Go to `http://localhost:4000/sign-in` and request an email for
+   `owner@jidoka.test`. Set `JIDOKA_OWNER_EMAIL` before startup to use another
+   address on a fresh install. Use the saved owner address on an existing install.
+3. Open [the local mailbox](http://localhost:4000/dev/mailbox). Open the message,
+   follow its link, and select **Sign in**. The first successful confirmation
+   uses the link. Finish setup at `/`.
 
-The global `onboarding.completed` setting gates the product. Before setup completes, Jidoka
-allows only onboarding, registration, sign-in, sign-out, authentication
-callbacks, required static assets, and development diagnostics. Protected
-LiveViews redirect to `/onboarding`. MCP returns `setup_required` and does not
-disclose owner data. Registration closes as soon as the owner exists.
+Development uses Swoosh's local mail adapter. The packaged Desktop app uses
+its local-device sign-in.
 
-Desktop permits the unauthenticated system scan because the packaged service is
-bound to loopback. Hosted deployments require an authenticated owner before the
-scan. The current hosted registration flow does not prove that the first
-claimant is an operator. Deploy a hosted instance only behind an operator-owned
-access control until a separate bootstrap proof is available.
+## Hosted deployment
 
-The profiles use these paths:
+| Setting | Value |
+| --- | --- |
+| `JIDOKA_AUTH_ORIGIN` | Public HTTPS origin for this installation, with no path. Use loopback HTTP for local development. |
+| `JIDOKA_OWNER_EMAIL` | Owner email to provision on a fresh install. This setting closes password registration. |
+| `JIDOKA_AUTH_MAIL_FROM` | Sender address verified with Postmark. |
+| `JIDOKA_POSTMARK_API_KEY` | Mail delivery credential. |
+| `JIDOKA_GITHUB_CLIENT_ID`, `JIDOKA_GITHUB_CLIENT_SECRET` | GitHub OAuth App credentials. |
+| `JIDOKA_GOOGLE_CLIENT_ID`, `JIDOKA_GOOGLE_CLIENT_SECRET` | Google OAuth web client credentials. |
 
-| Artifact | Strategy | Sign in | Registration | Auth callback prefix |
-| --- | --- | --- | --- | --- |
-| Desktop | `desktop_password` | `/sign-in` | `/register` | `/auth` |
-| Hosted | `hosted_password` | `/sign-in` | `/register` | `/auth` |
+Set the origin, owner email, and mail settings before you expose a fresh
+installation. Existing owners can continue to sign in with their password.
+Magic Link sign-in uses the saved owner email.
 
-All workbench and settings LiveViews require both an authenticated session and
-complete global onboarding. Jidoka stores every issued session token and
-requires the token to exist in the token table.
+Register callbacks for each installation's origin. Append
+`/auth/user/github/callback` in GitHub and `/auth/user/google/callback` in
+Google. Use exact callbacks. A GitHub OAuth App can register up to ten
+redirect URIs. Give each independent installation its own OAuth client and
+secret. Deployments under the same operator can share a client if the operator
+controls all registered origins and manages the secret for every deployment.
+[GitHub registration](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app) ·
+[Google web client registration](https://developers.google.com/identity/protocols/oauth2/web-server#creatingcred)
 
-The MCP endpoint uses separate bearer tokens. `JidokaOps.MCP.Authentication`
-issues and revokes these tokens. A valid MCP token must:
+Sign in by email or password. Open **Settings** and link each configured
+provider. You can then use the linked account on `/sign-in`. Jidoka uses the
+stable ID from the provider to find the owner. The sign-in address at the
+provider can differ from the owner's email.
 
-- resolve to the stored `owner` user;
-- remain present in `jidoka_auth_tokens`;
-- have the `mcp:catalog:read` scope;
-- name the compile-selected Desktop or hosted profile.
+Keep client secrets in the deployment secret store. Filter authorization
+headers and OAuth callback query strings from proxy logs.
 
-Send the token only in `Authorization: Bearer <token>`. Jidoka does not accept
-MCP tokens in a query parameter. Missing, invalid, expired, wrong-scope, and
-revoked tokens all receive the same HTTP 401 response. The MCP handler receives
-the authenticated `Jidoka.Accounts.Scope`. It still publishes only catalog
-list, search, and detail tools.
+## Phoenix host
 
-The token signing key is derived from the Jidoka vault root key with a separate
-HMAC context. Desktop receives this root key from its menu application. A
-hosted release must supply `JIDOKA_VAULT_KEY` through its normal secret
-configuration.
+Add `jidoka_routes "/jidoka", auth: PickleWeb.JidokaAuth`. The host
+validates its own session. The adapter supplies the verified host account ID.
+Jidoka uses an explicit binding to resolve that account to the Jidoka owner.
+See [the Pickle integration](embedded.md) for the adapter and migration.
 
-## Planned separation
+## Connect a Link client
 
-Keep the shared `Jidoka.Accounts.User`, `Jidoka.Accounts.Token`, and
-`Jidoka.Accounts.Scope` contracts. Change each profile independently:
+In **Settings**, select the protocol, enter a label, and give each operation
+an exact target. Put one `operation target` pair on each line. For example,
+`agents.get research` lets an MCP credential read the `research` Agent.
+Copy the credential when Jidoka displays it. The credential expires in 30 days.
+You can revoke it from the same screen. To rotate it, issue a replacement,
+update the client, and revoke the old credential.
 
-- Desktop can replace `desktop_password` with a local bootstrap token that the
-  menu application creates and opens in the browser. Its policy can trust only
-  a loopback-bound service and the local owner account.
-- Hosted can replace `hosted_password` with OIDC, magic link, passkey, or
-  another remote strategy. Its policy must fail closed and can later add
-  tenant, role, and Agent access checks.
-- API authentication stays separate from browser authentication. The current
-  MCP principal is the single stored `owner` user. Its current access policy is
-  the exact `mcp:catalog:read` bearer scope for the compiled profile.
+| Client | Connection |
+| --- | --- |
+| MCP | Send `Authorization: Bearer <credential>` on each request to `/api/mcp`. Use a client that accepts a bearer header. |
+| A2A | Send the same header with an A2A credential for Agent Card and task requests under `/api/a2a`. |
+| Native Link | Use a Link credential in the existing Phoenix bearer subprotocol at `/link/websocket`. |
+| ACP | Set `JIDOKA_LINK_URL` to the native WebSocket URL and set `JIDOKA_LINK_TOKEN` to a Link credential for the stdio bridge. Set `JIDOKA_ACP_AGENT_ID` for the Agent to use. |
 
-Do not branch on the storage adapter inside controllers or LiveViews. Add the
-new behavior to the compile-selected profile in `Jidoka.Authentication`, then
-compile the correct profile into its artifact.
+Add `/jidoka` before these paths on a mounted Phoenix host. Existing machine
+clients can continue to use their configured `JIDOKA_LINK_CLIENTS` entries.
+Their Agent IDs and exact grants still apply. A browser session, email link,
+or provider access token does not act as a Link credential.

@@ -189,7 +189,9 @@ defmodule JidokaWeb.ActionWorkbenchLive do
     if vsn == 1, do: slug, else: "#{slug}-v#{vsn}"
   end
 
-  defp action_path(action), do: ~p"/actions/#{action_slug(action)}"
+  defp action_path(assigns, action),
+    do: JidokaWeb.path(assigns, ~p"/actions/#{action_slug(action)}")
+
   defp action_dom_id(action), do: "action-#{action_slug(action)}"
   defp usage_dom_id(agent), do: "action-usage-#{agent.id}"
 end

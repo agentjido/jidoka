@@ -34,19 +34,20 @@ defmodule Jidoka.Chat.Posts do
   def prompt(_caller, _room_id, _agent_id, _text, _retry_key), do: {:error, :invalid_chat_post}
 
   defp commit(%Message{room_id: room_id} = message, key, delivery, files) do
-    with {:ok, {result, notification}} <-
+    with {:ok, {result, notification, reply_work_added?}} <-
            Rooms.transact(room_id, fn ->
              with {:ok, room} <- lock_room(room_id, key, delivery),
                   {:ok, existing} <- Storage.get_message(Domain, message.id),
                   {:ok, members} <- Rooms.active_members(room.id),
                   {:ok, committed} <- Storage.append_message(Domain, message),
-                  {:ok, result} <- enqueue(committed, members, existing, delivery),
+                  {:ok, result, reply_work_added?} <-
+                    enqueue(committed, members, existing, delivery),
                   :ok <- store_attachments(existing, files) do
                notification =
                  if is_nil(existing) or delivery == :post,
                    do: {committed.id, recipients(room, members)}
 
-               {:ok, {result, notification}}
+               {:ok, {result, notification, reply_work_added?}}
              end
            end) do
       if notification do
@@ -54,6 +55,8 @@ defmodule Jidoka.Chat.Posts do
         notify(room_id, recipients)
         notify_native(room_id, message_id)
       end
+
+      if reply_work_added?, do: Replies.notify_available()
 
       {:ok, result}
     end
@@ -82,15 +85,16 @@ defmodule Jidoka.Chat.Posts do
     end
   end
 
-  defp enqueue(message, _members, %Message{}, :post), do: {:ok, message}
-  defp enqueue(message, [], nil, :post), do: {:ok, message}
+  defp enqueue(message, _members, %Message{}, :post), do: {:ok, message, false}
 
   defp enqueue(message, members, nil, :post) do
-    with :ok <- Replies.enqueue(message, members), do: {:ok, message}
+    with {:ok, added?} <- Replies.enqueue(message, members), do: {:ok, message, added?}
   end
 
-  defp enqueue(message, _members, existing, {:prompt, agent_id}),
-    do: Replies.enqueue_prompt(message, agent_id, existing)
+  defp enqueue(message, _members, existing, {:prompt, agent_id}) do
+    with {:ok, id} <- Replies.enqueue_prompt(message, agent_id, existing),
+         do: {:ok, id, is_nil(existing)}
+  end
 
   defp message(room_id, key, id, attrs) do
     {kind, author} = Rooms.identity(key)

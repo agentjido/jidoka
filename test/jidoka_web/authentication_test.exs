@@ -73,13 +73,13 @@ defmodule JidokaWeb.AuthenticationTest do
       })
 
     assert redirected_to(conn) == ~p"/"
-    assert %Jidoka.Accounts.User{} = conn.assigns.current_user
+    assert %Jidoka.Accounts.User{} = conn.assigns.jidoka_user
     assert {:ok, owner} = Jidoka.Accounts.owner()
     assert owner.name == "Local Owner"
     assert to_string(owner.email) == "local-owner@example.test"
 
     assert {:ok, %{completed?: false, owner_registered?: true, owner?: true}} =
-             JidokaLink.onboarding({:status, conn.assigns.current_user})
+             JidokaLink.onboarding({:status, conn.assigns.jidoka_user})
   end
 
   test "the local claim rejects a non-loopback request", %{conn: conn} do
@@ -100,7 +100,7 @@ defmodule JidokaWeb.AuthenticationTest do
     conn = post(conn, "/auth/local-device/sign-in", %{})
 
     assert redirected_to(conn) == ~p"/"
-    assert conn.assigns.current_user.id == owner.id
+    assert conn.assigns.jidoka_user.id == owner.id
   end
 
   test "an authenticated session can open protected LiveViews", %{conn: conn} do
@@ -134,8 +134,11 @@ defmodule JidokaWeb.AuthenticationTest do
         development_owner: nil,
         flash: %{},
         form: Phoenix.Component.to_form(%{}, as: :user),
+        jidoka_prefix: "",
         live_action: :register,
         local_device?: false,
+        magic_link?: false,
+        providers: [],
         password_form: password_form
       })
       |> LazyHTML.from_fragment()

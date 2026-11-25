@@ -14,12 +14,18 @@ defmodule Jidoka.Release.Schema do
   @realms_migration 20_261_124_211_630
   @server_realm_profiles_migration 20_261_124_212_355
   @desktop_realm_profiles_migration 20_261_124_212_356
+  @server_auth_migration 20_261_125_154_625
+  @desktop_auth_migration 20_261_125_154_626
 
   @required_columns %{
     "jidoka_agent_revision" => ~w(agent_id version document restored_from inserted_at),
     "jidoka_realms" => ~w(id profile_id config archived inserted_at updated_at),
     "jidoka_realm_profiles" => ~w(id name provider config inserted_at updated_at),
     "jidoka_auth_tokens" => ~w(jti subject expires_at purpose extra_data created_at updated_at),
+    "jidoka_identity_bindings" =>
+      ~w(id strategy subject user_id access_token access_token_expires_at refresh_token revoked_at inserted_at),
+    "jidoka_link_credentials" =>
+      ~w(id owner_id binding_id label transport grants digest expires_at revoked_at inserted_at),
     "jido_persistence_records" => ~w(key value write_token),
     "jidoka_chat_agent_bindings" =>
       ~w(id room_id agent_id participant_ref response_policy status inserted_at updated_at),
@@ -289,6 +295,8 @@ defmodule Jidoka.Release.Schema do
     "jidoka_realms" => ["id"],
     "jidoka_realm_profiles" => ["id"],
     "jidoka_auth_tokens" => ["jti"],
+    "jidoka_identity_bindings" => ["id"],
+    "jidoka_link_credentials" => ["id"],
     "jido_persistence_records" => ["key"],
     "jidoka_chat_agent_bindings" => ["id"],
     "jidoka_chat_messages" => ["id"],
@@ -306,6 +314,14 @@ defmodule Jidoka.Release.Schema do
   }
 
   @required_indexes %{
+    "jidoka_identity_bindings_unique_subject_index" => %{
+      table: "jidoka_identity_bindings",
+      tokens: ~w(unique strategy subject)
+    },
+    "jidoka_identity_bindings_one_per_namespace_index" => %{
+      table: "jidoka_identity_bindings",
+      tokens: ~w(unique user_id strategy)
+    },
     "jidoka_realms_profile_id_index" => %{
       table: "jidoka_realms",
       tokens: ["profile_id"]
@@ -704,7 +720,8 @@ defmodule Jidoka.Release.Schema do
         @chat_search_migration in catalog.migration_versions and
         @desktop_chat_work_migration in catalog.migration_versions and
         @realms_migration in catalog.migration_versions and
-        @desktop_realm_profiles_migration in catalog.migration_versions
+        @desktop_realm_profiles_migration in catalog.migration_versions and
+        @desktop_auth_migration in catalog.migration_versions
 
   defp current_migration?(catalog, :server),
     do:
@@ -715,7 +732,8 @@ defmodule Jidoka.Release.Schema do
         @chat_search_migration in catalog.migration_versions and
         @server_chat_work_migration in catalog.migration_versions and
         @realms_migration in catalog.migration_versions and
-        @server_realm_profiles_migration in catalog.migration_versions
+        @server_realm_profiles_migration in catalog.migration_versions and
+        @server_auth_migration in catalog.migration_versions
 
   defp normalize_type(type), do: type |> to_string() |> String.downcase() |> String.trim()
 

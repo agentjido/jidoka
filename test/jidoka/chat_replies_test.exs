@@ -13,16 +13,7 @@ defmodule Jidoka.ChatRepliesTest do
     start_supervised!(Jidoka.Jido)
     Mimic.set_mimic_global()
 
-    stub(ReqLLM, :generate_text, fn model, context, _options ->
-      {:ok,
-       %ReqLLM.Response{
-         id: Jido.Id.uuid7(),
-         model: model,
-         context: context,
-         finish_reason: :stop,
-         message: ReqLLM.Context.assistant("A retained answer")
-       }}
-    end)
+    stub_reply("A retained answer")
 
     document =
       JidokaTest.DefinitionFixtures.document(@agent, "Chat helper", %{
@@ -106,6 +97,59 @@ defmodule Jidoka.ChatRepliesTest do
     assert room_id == other_room.id
   end
 
+  test "a post wakes the idle worker and a restart recovers a deferred prompt" do
+    Mimic.set_mimic_global()
+    stub_reply("Reply ready.")
+    start_supervised!(Jidoka.Jido)
+
+    document =
+      JidokaTest.DefinitionFixtures.document(@agent, "Chat helper", %{
+        "id" => "fixture/ai-session",
+        "vsn" => 1
+      })
+
+    assert {:ok, _agent} = Jidoka.create_agent(document)
+    assert {:ok, %{id: room}} = Jidoka.open_chat_dm(@human, [@human, {:agent, @agent}])
+    assert :ok = Jidoka.subscribe_chat(@human, room)
+    assert :ok = Chat.subscribe_reply_work()
+
+    child = Runtime.chat_reply_child()
+    worker = start_supervised!(child)
+    {timer, _token, 60_000} = :sys.get_state(worker)
+    remaining = Process.read_timer(timer)
+    assert is_integer(remaining) and remaining > 30_000
+
+    assert {:ok, root} =
+             Jidoka.post_chat_message(@human, room, "First", idempotency_key: "first")
+
+    assert_receive :chat_reply_work_available
+    assert_receive {:chat_changed, ^room}
+    assert_receive {:chat_changed, ^room}, 5_000
+
+    assert {:ok, %{messages: [%{text: "Reply ready."}]}} =
+             Jidoka.read_chat_history(@human, room, {:thread, root.id, []})
+
+    assert {:ok, %{id: root_id}} =
+             Jidoka.post_chat_message(@human, room, "First", idempotency_key: "first")
+
+    assert root_id == root.id
+    refute_receive :chat_reply_work_available, 0
+
+    assert :ok = stop_supervised(ChatReplies)
+    assert {:ok, %{id: conversation}} = Jidoka.start_chat_conversation(@human, @agent)
+    assert {:ok, turn} = Jidoka.prompt_chat(@human, conversation, @agent, "Next", "next")
+    assert_receive :chat_reply_work_available
+    assert {:ok, queued} = Chat.reply_work({:get, turn})
+    assert {:ok, _deferred} = Chat.reply_work({:defer, queued})
+    assert :ok = Jidoka.subscribe_chat_turn(@human, conversation, @agent, turn)
+
+    start_supervised!(child)
+    assert_receive {:chat_turn_changed, ^conversation, @agent, ^turn}, 5_000
+
+    assert {:ok, %{status: :completed, reply: %{text: "Reply ready."}}} =
+             Jidoka.get_chat_turn(@human, conversation, @agent, turn)
+  end
+
   test "cancels queued work after membership removal" do
     assert {:ok, room} = Jidoka.create_chat_group(@human, [{:agent, @agent}])
 
@@ -170,5 +214,18 @@ defmodule Jidoka.ChatRepliesTest do
              Jido.Exec.run(action, %{params | idempotency_key: "explicit"}, %{agent_id: @agent})
 
     assert {:ok, %{agent_id: ^receiver}} = Chat.reply_work(:next)
+  end
+
+  defp stub_reply(text) do
+    stub(ReqLLM, :generate_text, fn model, context, _options ->
+      {:ok,
+       %ReqLLM.Response{
+         id: Jido.Id.uuid7(),
+         model: model,
+         context: context,
+         finish_reason: :stop,
+         message: ReqLLM.Context.assistant(text)
+       }}
+    end)
   end
 end

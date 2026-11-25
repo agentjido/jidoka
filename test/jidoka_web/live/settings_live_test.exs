@@ -36,6 +36,29 @@ defmodule JidokaWeb.SettingsLiveTest do
     assert has_element?(view, "#local-model-lmstudio", "Not running")
   end
 
+  test "issues a credential once and revokes it from Settings", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/settings")
+
+    view
+    |> form("#link-credential-form",
+      link_credential: %{
+        label: "Standalone client",
+        transport: "mcp",
+        grants: "agents.create settings-fixture"
+      }
+    )
+    |> render_submit()
+
+    assert has_element?(view, "#issued-link-credential code")
+    assert has_element?(view, "#link-credential-list article", "Standalone client")
+    view |> element("#issued-link-credential button", "Hide") |> render_click()
+    refute has_element?(view, "#issued-link-credential")
+
+    view |> element("#link-credential-list button", "Revoke") |> render_click()
+    assert has_element?(view, "#link-credential-list article", "Revoked")
+    refute has_element?(view, "#link-credential-list button", "Revoke")
+  end
+
   test "refreshes the local server list with local detection", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/settings")
     render_async(view)
@@ -100,7 +123,9 @@ defmodule JidokaWeb.SettingsLiveTest do
     |> form("#provider-openai-form", %{provider: "openai", api_key: "sk-replacement"})
     |> render_submit()
 
-    assert {:ok, "sk-replacement", :application} = ReqLLM.Keys.get(:openai)
+    assert [api_key: "sk-replacement"] =
+             Jidoka.Inference.Credentials.request_options("openai:gpt-5-mini", [])
+
     refute render(view) =~ "sk-replacement"
 
     view

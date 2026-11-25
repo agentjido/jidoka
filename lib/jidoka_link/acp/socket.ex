@@ -42,8 +42,14 @@ defmodule JidokaLink.ACP.Socket do
     opts = Keyword.put(opts, :extra_headers, [{"sec-websocket-protocol", subprotocol}])
 
     case WebSockex.start_link(url, __MODULE__, %{requests: %{}, watchers: %{}}, opts) do
-      {:ok, _pid} = connected -> connected
-      {:error, _details} -> {:error, :link_connection_failed}
+      {:ok, _pid} = connected ->
+        connected
+
+      {:error, %WebSockex.RequestError{code: code}} when code in [401, 403] ->
+        {:error, :link_credential_rejected}
+
+      {:error, _details} ->
+        {:error, :link_connection_failed}
     end
   end
 

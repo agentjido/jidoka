@@ -13,8 +13,6 @@ defmodule Jidoka.Storage do
 
   alias Jidoka.Storage.{Checkpoints, Credentials, Database, Filesystems, ObjectStore, S3}
 
-  @storage Application.compile_env!(:jidoka, :storage)
-
   @type health :: %{
           enabled: boolean(),
           bucket: String.t(),
@@ -23,7 +21,7 @@ defmodule Jidoka.Storage do
 
   @doc "Returns the storage target compiled into this artifact."
   @spec target() :: :desktop | :server
-  def target, do: @storage.target
+  defdelegate target(), to: Database
 
   @doc "Checks object-storage availability without changing it."
   @spec health() :: {:ok, health()} | {:error, term()}

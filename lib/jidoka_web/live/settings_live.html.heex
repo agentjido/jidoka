@@ -1,4 +1,9 @@
-<Layouts.app flash={@flash} current_scope={@current_scope} section={:settings}>
+<Layouts.app
+  jidoka_prefix={@jidoka_prefix}
+  flash={@flash}
+  current_scope={@current_scope}
+  section={:settings}
+>
   <div id="settings" class="jidoka-settings">
     <header class="jidoka-settings-header">
       <div>
@@ -6,10 +11,90 @@
         <h1>Models and providers</h1>
         <p>Connect the services that Agents can use.</p>
       </div>
-      <.link navigate={~p"/agents"} class="jidoka-button">
+      <.link navigate={JidokaWeb.path(assigns, ~p"/agents")} class="jidoka-button">
         <.icon name="hero-arrow-left" class="size-4" /> Agents
       </.link>
     </header>
+
+    <section :if={@sign_in_providers != []} id="sign-in-providers" class="jidoka-settings-section">
+      <header>
+        <h2>Sign-in providers</h2>
+      </header>
+      <div class="jidoka-settings-section-body">
+        <.form
+          :for={provider <- @sign_in_providers}
+          for={%{}}
+          id={"link-sign-in-" <> provider}
+          action={JidokaWeb.path(assigns, "/auth/providers/" <> provider <> "/link")}
+          method="post"
+        >
+          <button type="submit" class="jidoka-button">Link {provider_name(provider)}</button>
+        </.form>
+      </div>
+    </section>
+
+    <section id="link-credentials" class="jidoka-settings-section">
+      <header>
+        <h2>Link credentials</h2>
+      </header>
+      <div class="jidoka-settings-section-body">
+        <.form
+          for={@link_credential_form}
+          id="link-credential-form"
+          phx-change="change-link-credential"
+          phx-submit="issue-link-credential"
+        >
+          <.input
+            field={@link_credential_form[:label]}
+            type="text"
+            label="Label"
+            maxlength="100"
+            required
+          />
+          <.input
+            field={@link_credential_form[:transport]}
+            type="select"
+            label="Protocol"
+            options={[{"MCP", "mcp"}, {"A2A", "a2a"}, {"Link WebSocket or ACP", "link"}]}
+          />
+          <.input
+            field={@link_credential_form[:grants]}
+            type="textarea"
+            label="Grant one operation and target per line"
+            placeholder="agents.get my-agent"
+            required
+          />
+          <p>Available operations: {Enum.join(@link_grants, ", ")}</p>
+          <p>Credentials expire after 30 days.</p>
+          <button type="submit" class="jidoka-button">Issue credential</button>
+        </.form>
+        <div :if={@link_credential_token} id="issued-link-credential">
+          <p>Copy this credential now. Jidoka shows it once.</p>
+          <code class="break-all">{@link_credential_token}</code>
+          <button type="button" phx-click="hide-link-credential" class="jidoka-button">Hide</button>
+        </div>
+        <div id="link-credential-list" phx-update="stream" class="jidoka-model-list">
+          <article :for={{dom_id, credential} <- @streams.link_credentials} id={dom_id}>
+            <p>
+              {credential.label} · {credential.transport} · {Calendar.strftime(
+                credential.expires_at,
+                "%Y-%m-%d"
+              )}
+            </p>
+            <p :if={credential.revoked_at}>Revoked</p>
+            <button
+              :if={is_nil(credential.revoked_at)}
+              type="button"
+              phx-click="revoke-link-credential"
+              phx-value-id={credential.id}
+              class="jidoka-button"
+            >
+              Revoke
+            </button>
+          </article>
+        </div>
+      </div>
+    </section>
 
     <section id="local-models" class="jidoka-settings-section">
       <header>

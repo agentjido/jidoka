@@ -189,7 +189,15 @@ defmodule JidokaLink.Operations.ChatRooms do
     )
   ]
 
-  def operations, do: [published: @published]
+  def operations do
+    [published: @published, local: [operator_reply_status: 2]]
+  end
+
+  def local({:operator_reply_status, caller, room_id}) do
+    with {:ok, statuses} <- Jidoka.chat_operator_reply_status(caller, room_id) do
+      {:ok, %{"replies" => Enum.map(statuses, &reply_status_view/1)}}
+    end
+  end
 
   def run(:create_room, %{"title" => title}, %{principal: caller}) do
     case Jidoka.create_chat_group(caller, [], %{title: title}) do

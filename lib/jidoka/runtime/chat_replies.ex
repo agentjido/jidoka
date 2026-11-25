@@ -2,6 +2,7 @@ defmodule Jidoka.Runtime.ChatReplies do
   @moduledoc false
 
   use GenServer
+  require Logger
 
   alias Jido.{Session, Signal}
   alias Jidoka.{Chat, Runtime}
@@ -9,48 +10,111 @@ defmodule Jidoka.Runtime.ChatReplies do
 
   @max_entries 64
   @max_session_bytes 64_000
+  @recovery_interval_ms 60_000
+  @storage_retry_ms 5_000
 
   def start_link(opts), do: GenServer.start_link(__MODULE__, opts, name: __MODULE__)
 
   @impl true
   def init(_opts) do
-    send(self(), :poll)
-    {:ok, nil}
+    :ok = Chat.subscribe_reply_work()
+    {:ok, nil, {:continue, :drain}}
   end
 
   @impl true
-  def handle_info(:poll, state) do
-    delay = if process_next() == :processed, do: 25, else: 1_000
-    Process.send_after(self(), :poll, delay)
-    {:noreply, state}
+  def handle_continue(:drain, nil), do: {:noreply, schedule(next_delay())}
+
+  @impl true
+  def handle_info(:chat_reply_work_available, {_timer, _token, 0} = state), do: {:noreply, state}
+
+  def handle_info(:chat_reply_work_available, {timer, _token, _delay}) do
+    Process.cancel_timer(timer)
+    {:noreply, schedule(0)}
+  end
+
+  def handle_info({:drain, token}, {_timer, token, _delay}) do
+    {:noreply, schedule(next_delay())}
+  end
+
+  def handle_info({:drain, _stale}, state), do: {:noreply, state}
+
+  defp schedule(delay) do
+    token = make_ref()
+    {Process.send_after(self(), {:drain, token}, delay), token, delay}
+  end
+
+  defp next_delay do
+    case process_next() do
+      :processed -> 0
+      :retry -> 0
+      :idle -> recovery_delay()
+      _unavailable -> @storage_retry_ms
+    end
+  end
+
+  defp recovery_delay do
+    # The timer also finds work if a writer stopped before it could broadcast.
+    case Chat.reply_work(:next_retry_at) do
+      {:ok, nil} ->
+        @recovery_interval_ms
+
+      {:ok, deadline} ->
+        (deadline - System.system_time(:millisecond)) |> max(0) |> min(@recovery_interval_ms)
+
+      {:error, _reason} ->
+        @storage_retry_ms
+    end
   end
 
   def process_next do
     with {:ok, %{id: id, agent_id: agent_id}} <- Chat.reply_work(:next) do
       :global.trans({{__MODULE__, agent_id}, self()}, fn ->
+        now = System.system_time(:millisecond)
+
         case Chat.reply_work({:get, id}) do
-          {:ok, %{status: status} = work} when status != :done ->
+          {:ok, %{status: status, retry_after: retry_after} = work}
+          when status != :done and retry_after <= now ->
             case process_work(work) do
               {:ok, _work} ->
                 :processed
 
-              {:error, _reason} ->
-                with {:ok, %{status: status} = current} when status != :done <-
-                       Chat.reply_work({:get, work.id}) do
-                  Chat.reply_work({:defer, current})
-                end
+              {:error, reason} ->
+                Logger.debug(fn ->
+                  "Chat reply deferred for #{agent_id}: #{retry_reason(reason)}"
+                end)
 
-                :retry
+                with {:ok, %{status: status} = current} when status != :done <-
+                       Chat.reply_work({:get, work.id}),
+                     {:ok, _deferred} <- Chat.reply_work({:defer, current}) do
+                  :retry
+                else
+                  {:ok, _closed} -> :processed
+                  {:error, _reason} -> :unavailable
+                end
             end
 
-          _other ->
+          {:ok, _other} ->
             :idle
+
+          {:error, _reason} ->
+            :unavailable
         end
       end)
     else
-      _other -> :idle
+      {:ok, nil} -> :idle
+      {:error, _reason} -> :unavailable
     end
   end
+
+  defp retry_reason(reason) when is_atom(reason), do: Atom.to_string(reason)
+
+  defp retry_reason(%{code: :changed_reference, details: %{module: module}}) when is_atom(module),
+    do: "changed_reference (#{inspect(module)})"
+
+  defp retry_reason(%{type: type}) when is_atom(type), do: Atom.to_string(type)
+  defp retry_reason(%{code: code}) when is_atom(code), do: Atom.to_string(code)
+  defp retry_reason({tag, _detail}) when is_atom(tag), do: Atom.to_string(tag)
+  defp retry_reason(_reason), do: "unknown"
 
   defp process_work(%{status: :published} = work) do
     with :ok <- acknowledge(work), do: Chat.reply_work({:complete, work})

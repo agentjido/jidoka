@@ -28,7 +28,9 @@ defmodule Jidoka.Agents.Operator.Reasoning do
             context
             |> Plugin.prepared_tools()
             |> Toolset.names()
-            |> Enum.filter(&(&1 in ["remember_note", "recall_note", "inspect_system"]))
+            |> Enum.filter(
+              &(&1 in ["remember_note", "recall_note", "inspect_system", "run_inventory_lua"])
+            )
 
           update_in(request.tool_policy, fn policy ->
             %{

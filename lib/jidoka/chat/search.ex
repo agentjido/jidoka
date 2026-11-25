@@ -3,7 +3,7 @@ defmodule Jidoka.Chat.Search do
 
   alias Jidoka.Chat.{History, Rooms}
 
-  @target Application.compile_env!(:jidoka, :storage).target
+  @target Application.compile_env(:jidoka, [:storage, :target], :server)
   @max_sequence 9_223_372_036_854_775_807
 
   if @target == :desktop do

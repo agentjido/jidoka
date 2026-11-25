@@ -1,11 +1,11 @@
 defmodule Jidoka.Accounts do
   use Boundary,
-    deps: [Jidoka.{Authentication, Repo, Storage}],
+    deps: [Jidoka.{Authentication, Mailer, Repo, Storage}],
     exports: [Scope, Token, User]
 
   @moduledoc "Owner account state."
 
-  alias Jidoka.Accounts.{Store, User}
+  alias Jidoka.Accounts.{AccessStore, Store, User}
 
   @doc "Returns the single owner account when it exists."
   @spec owner() :: {:ok, User.t() | nil} | {:error, :accounts_storage_error}
@@ -20,6 +20,67 @@ defmodule Jidoka.Accounts do
   @spec claim_local_owner(String.t(), String.t()) ::
           {:ok, User.t()} | {:error, :accounts_storage_error | :invalid_owner | :owner_exists}
   def claim_local_owner(name, email), do: Store.claim_local_owner(name, email)
+
+  @doc "Provisions the configured owner when the request gives that email."
+  def provision_owner_for_email(email) when is_binary(email) do
+    with configured when is_binary(configured) <- Application.get_env(:jidoka, :owner_email),
+         true <- String.downcase(configured) == String.downcase(String.trim(email)),
+         {:ok, nil} <- owner() do
+      Store.claim_local_owner("Owner", configured)
+    else
+      _other -> :ok
+    end
+  end
+
+  @doc "Binds a verified host account to the installation owner from trusted code."
+  def bind_host_owner(namespace, subject, email)
+      when is_binary(namespace) and is_binary(subject) and is_binary(email) do
+    with {:ok, %User{id: id, email: owner_email}} <- ensure_owner(email),
+         true <- String.downcase(to_string(owner_email)) == String.downcase(email) do
+      AccessStore.bind("host:" <> namespace, subject, id)
+    else
+      _other -> {:error, :owner_binding_failed}
+    end
+  end
+
+  defp ensure_owner(email) do
+    case owner() do
+      {:ok, nil} ->
+        case Store.claim_local_owner("Owner", email) do
+          {:error, :owner_exists} -> owner()
+          result -> result
+        end
+
+      result ->
+        result
+    end
+  end
+
+  @doc false
+  def resolve_host_owner(namespace, subject) when is_binary(namespace),
+    do: AccessStore.resolve("host:" <> namespace, subject)
+
+  @doc "Withdraws a host binding and denies further use of credentials it issued."
+  def revoke_host_owner(namespace, subject) when is_binary(namespace) and is_binary(subject),
+    do: AccessStore.revoke_binding("host:" <> namespace, subject)
+
+  @doc false
+  def issue_link_credential(owner_id, binding_id, label, transport, grants),
+    do: AccessStore.issue(owner_id, binding_id, label, transport, grants)
+
+  @doc false
+  def list_link_credentials(owner_id, binding_id), do: AccessStore.list(owner_id, binding_id)
+
+  @doc false
+  def revoke_link_credential(owner_id, binding_id, id),
+    do: AccessStore.revoke(owner_id, binding_id, id)
+
+  @doc false
+  def authenticate_link_credential(token, transport),
+    do: AccessStore.authenticate(token, transport)
+
+  @doc false
+  def link_credential_active?(id), do: AccessStore.active?(id)
 
   @doc "Changes the display name for one user."
   @spec set_name(User.t(), String.t()) ::

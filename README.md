@@ -21,6 +21,14 @@ Use advanced workflows only when the task explicitly calls for them.
 [Storage operations](docs/operations/storage.md) and
 [macOS Desktop packaging](rel/app/README.md) cover those procedures.
 
+## Embed in a Phoenix application
+
+Add the Jidoka runtime child to your application and mount its routes with
+`jidoka_routes "/jidoka"`. Your Phoenix endpoint serves the routes and
+LiveViews. Jidoka uses a separate PostgreSQL database and a pinned migration
+version.
+See the [Pickle integration guide](docs/operations/embedded.md).
+
 ## Jido packages
 
 `mix setup` installs the pinned Jido packages.
@@ -71,7 +79,11 @@ save provider keys in packaged Desktop releases.
 Jidoka is single-user. The owner names the built-in Operator and connects a
 model during first run. Setup opens a private Chat with the Operator. Desktop and
 Hosted use `/sign-in`. Desktop uses the local device to start a session.
-Hosted uses a password. [Onboarding](docs/architecture/onboarding.md)
+Standalone development can use a one-use link from `/dev/mailbox`.
+Hosted installations can enable email links, GitHub, and Google. An embedded
+Phoenix app can use its own sign-in and bind its authorized account to the
+Jidoka owner. The owner can issue scoped Link credentials from Settings.
+[Authentication guide](docs/operations/authentication.md)
 
 ## Agent definition API
 
@@ -103,6 +115,18 @@ copies a historical document into a new revision.
 The Agent workbench at `/agents` supports blank definitions, JSON editing,
 and revision restore. See the [capability catalog](docs/architecture/capabilities.md)
 for prompt authoring and Plugin configuration.
+
+### Build an Agent from the Operator chat
+
+Set `JIDOKA_OPERATOR_AGENT_IDS` to a comma-separated list of exact Agent IDs
+when you start Jidoka. For a local example, run
+`JIDOKA_OPERATOR_AGENT_IDS=notes-summarizer mix phx.server`.
+
+In `/agents/operator`, ask the Operator to create and start Notes Summarizer.
+The `build-agent` skill uses JidokaLink to save a chat Agent and start its
+saved revision. The Agent uses the Operator's model unless you select a
+different one. After the Operator reports that the Agent is active, open a
+new direct message with Notes Summarizer.
 
 ## Realms
 

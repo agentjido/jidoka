@@ -4,7 +4,9 @@ defmodule Jidoka.MixProject do
   def project do
     [
       app: :jidoka,
-      version: "0.1.0",
+      version: "1.0.0",
+      description: "Agent authoring, runtime, and chat for Phoenix applications.",
+      package: package(),
       elixir: "~> 1.19",
       elixirc_paths: elixirc_paths(Mix.env()),
       start_permanent: Mix.env() == :prod,
@@ -13,6 +15,14 @@ defmodule Jidoka.MixProject do
       deps: deps(),
       compilers: [:boundary, :phoenix_live_view] ++ Mix.compilers(),
       listeners: [Phoenix.CodeReloader]
+    ]
+  end
+
+  defp package do
+    [
+      files:
+        ~w(lib priv/gettext priv/repo priv/skills priv/static mix.exs README.md LICENSE* docs/operations/embedded.md),
+      links: %{"Source" => "https://github.com/mikehostetler/jidoka_v5"}
     ]
   end
 
@@ -31,8 +41,7 @@ defmodule Jidoka.MixProject do
     case build_target() do
       :server -> [jidoka_server: [applications: [jidoka: :permanent]]]
       :desktop -> [jidoka_desktop: [applications: [jidoka: :permanent]]]
-      :host -> []
-      target -> Mix.raise("unsupported MIX_TARGET=#{inspect(target)}; expected desktop or server")
+      _target -> []
     end
   end
 
@@ -42,7 +51,30 @@ defmodule Jidoka.MixProject do
   def application do
     [
       mod: {Jidoka.Application, []},
-      extra_applications: [:logger, :runtime_tools]
+      extra_applications: [:logger, :runtime_tools],
+      env: [
+        {Jidoka.Storage.ObjectStore,
+         [
+           backend: Jidoka.Storage.ObjectStore.Backend.VFS,
+           backend_opts: [filesystem: :objects],
+           key_prefix: "objects/sha256"
+         ]},
+        ash_domains: [
+          Jidoka.Accounts.Domain,
+          Jidoka.Agents.Domain,
+          Jidoka.Chat.Domain,
+          Jidoka.Inference.Credentials.Domain,
+          Jidoka.Inference.Usage.Domain,
+          Jidoka.Realm.Domain,
+          Jidoka.Settings.Domain,
+          Jidoka.Storage.Credentials.Domain,
+          Jidoka.Storage.Checkpoints.Domain
+        ],
+        link_middleware: [JidokaLink.Middleware.Logging],
+        link_clients: [],
+        operator_agent_ids: [],
+        operator_link: JidokaLink
+      ]
     ]
   end
 
@@ -60,6 +92,10 @@ defmodule Jidoka.MixProject do
   #
   # Type `mix help deps` for examples and options.
   defp deps do
+    # Standalone releases build assets on an explicit target. The Hex package
+    # built on :host ships the compiled output instead of the build dependencies.
+    asset_envs = if Mix.target() == :host, do: [:dev, :test], else: [:dev, :test, :prod]
+
     [
       # Jido packages
       {:jido,
@@ -101,6 +137,7 @@ defmodule Jidoka.MixProject do
       {:arbor_mcp, "== 2.0.0-rc.7"},
       {:arbor_acp, "== 1.0.0-rc.4"},
       {:websockex, "~> 0.5"},
+      {:websock_adapter, "~> 0.6"},
       {:jsv, "~> 0.26.2", override: true},
       {:req_llm, "~> 1.30"},
       {:zoi, "~> 0.19.0", override: true},
@@ -139,12 +176,13 @@ defmodule Jidoka.MixProject do
       {:lumis_wasm_elixir, "~> 0.26.6"},
 
       # Assets
-      {:esbuild, "~> 0.10", runtime: Mix.env() == :dev},
-      {:tailwind, "~> 0.5", runtime: Mix.env() == :dev},
+      {:esbuild, "~> 0.10", only: asset_envs, runtime: Mix.env() == :dev},
+      {:tailwind, "~> 0.5", only: asset_envs, runtime: Mix.env() == :dev},
       {:heroicons,
        github: "tailwindlabs/heroicons",
        tag: "v2.2.0",
        sparse: "optimized",
+       only: asset_envs,
        app: false,
        compile: false,
        depth: 1},
@@ -152,6 +190,7 @@ defmodule Jidoka.MixProject do
        github: "saadeghi/daisyui",
        tag: "v5.5.20",
        sparse: "packages/bundle",
+       only: asset_envs,
        app: false,
        compile: false,
        depth: 1},

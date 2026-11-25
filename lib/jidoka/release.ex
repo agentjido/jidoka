@@ -1,6 +1,6 @@
 defmodule Jidoka.Release do
   use Boundary,
-    deps: [Jidoka.{Agents, Storage}]
+    deps: [Jidoka.{Agents, Migrator, Storage}]
 
   @moduledoc "Commands that run from a packaged Jidoka release without Mix."
 
@@ -85,7 +85,6 @@ defmodule Jidoka.Release do
   end
 
   defp require_desktop! do
-    target = Application.fetch_env!(:jidoka, :storage).target
-    if target != :desktop, do: raise("command requires the Desktop artifact")
+    if Jidoka.Storage.target() != :desktop, do: raise("command requires the Desktop artifact")
   end
 end

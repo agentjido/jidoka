@@ -6,8 +6,8 @@ defmodule Jidoka.Chat.Store do
   alias Jidoka.Chat.AgentBinding
 
   @domain Jidoka.Chat.Domain
-  @storage Application.compile_env!(:jidoka, :storage)
-  @read_lock if(@storage.target == :server, do: [lock: "FOR UPDATE"], else: [])
+  @target Application.compile_env(:jidoka, [:storage, :target], :server)
+  @read_lock if(@target == :server, do: [lock: "FOR UPDATE"], else: [])
 
   def create_binding(attrs) when is_map(attrs) do
     with {:ok, existing} <- binding(attrs[:room_id], attrs[:agent_id]) do

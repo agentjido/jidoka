@@ -4,7 +4,7 @@ defmodule JidokaWeb.ChatAttachmentController do
   def show(conn, %{"room" => room, "message" => message, "attachment" => attachment}) do
     query = {:attachment, message, attachment}
 
-    case Link.chat({:history, conn.assigns[:current_user], room, query}) do
+    case Link.chat({:history, conn.assigns[:jidoka_user], room, query}) do
       {:ok, file} ->
         conn
         |> put_resp_header("cache-control", "private, no-store")

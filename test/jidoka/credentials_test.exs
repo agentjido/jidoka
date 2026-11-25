@@ -5,6 +5,7 @@ defmodule Jidoka.Inference.CredentialsTest do
   import Mimic
 
   alias Jidoka.Inference
+  alias Jidoka.Inference.Credentials
   alias Jidoka.Inference.Credentials.{Domain, ProviderCredential}
   alias Jidoka.Inference.Scanner
   alias Jidoka.Vault
@@ -44,11 +45,17 @@ defmodule Jidoka.Inference.CredentialsTest do
     :ok
   end
 
-  test "encrypts a stored provider key and loads it into ReqLLM" do
+  test "encrypts a stored provider key and supplies it on Jidoka requests without changing host configuration" do
     api_key = "sk-test-openai-secret"
 
     assert :ok = Inference.put_provider_credential("openai", api_key)
-    assert {:ok, ^api_key, :application} = ReqLLM.Keys.get(:openai)
+    Application.put_env(:req_llm, :openai_api_key, "host-key")
+    assert [api_key: ^api_key] = Credentials.request_options("openai:gpt-4o-mini", [])
+
+    assert [api_key: "explicit-key"] =
+             Credentials.request_options("openai:gpt-4o-mini", api_key: "explicit-key")
+
+    assert {:ok, "host-key", :application} = ReqLLM.Keys.get(:openai)
 
     assert %{source: :stored} =
              Enum.find(Inference.provider_statuses(), &(&1.id == :openai))
@@ -72,7 +79,8 @@ defmodule Jidoka.Inference.CredentialsTest do
     assert :binary.match(encrypted, api_key) == :nomatch
 
     assert :ok = Inference.delete_provider_credential("openai")
-    assert {:error, _message} = ReqLLM.Keys.get(:openai)
+    assert [] = Credentials.request_options("openai:gpt-4o-mini", [])
+    assert {:ok, "host-key", :application} = ReqLLM.Keys.get(:openai)
   end
 
   test "a process environment key has priority over a stored key" do
@@ -89,7 +97,7 @@ defmodule Jidoka.Inference.CredentialsTest do
              Enum.find(Inference.provider_statuses(), &(&1.id == :groq))
   end
 
-  test "sync reloads all stored keys from one vault snapshot" do
+  test "startup checks the saved keys without setting global provider keys" do
     assert :ok = Inference.put_provider_credential("openai", "stored-openai-key")
     assert :ok = Inference.put_provider_credential("anthropic", "stored-anthropic-key")
 
@@ -97,8 +105,10 @@ defmodule Jidoka.Inference.CredentialsTest do
     Application.delete_env(:req_llm, ReqLLM.Keys.config_key(:anthropic))
 
     assert :ok = Inference.sync_credentials()
-    assert {:ok, "stored-openai-key", :application} = ReqLLM.Keys.get(:openai)
-    assert {:ok, "stored-anthropic-key", :application} = ReqLLM.Keys.get(:anthropic)
+    assert "stored-openai-key" = Credentials.discovery_key(:openai)
+    assert "stored-anthropic-key" = Credentials.discovery_key(:anthropic)
+    assert {:error, _message} = ReqLLM.Keys.get(:openai)
+    assert {:error, _message} = ReqLLM.Keys.get(:anthropic)
   end
 
   test "imports process environment keys into the encrypted vault" do
@@ -167,7 +177,7 @@ defmodule Jidoka.Inference.CredentialsTest do
     refute Map.has_key?(statuses, :amazon_bedrock)
 
     assert :ok = Inference.put_provider_credential("lmstudio", "local-key")
-    assert {:ok, "local-key", :application} = ReqLLM.Keys.get(:lmstudio)
+    assert "local-key" = Credentials.discovery_key(:lmstudio)
   end
 
   test "keeps a saved vLLM key separate from the shared OpenAI environment variable" do
@@ -191,7 +201,7 @@ defmodule Jidoka.Inference.CredentialsTest do
 
     assert :ok = Inference.put_provider_credential("vllm", "local-key")
     assert {:ok, [:openai]} = Inference.import_environment_credentials()
-    assert {:ok, "local-key", :application} = ReqLLM.Keys.get(:vllm)
+    assert "local-key" = Credentials.discovery_key(:vllm)
     assert {:ok, "hosted-key", :system} = ReqLLM.Keys.get(:openai)
 
     assert %{local_llms: [%{id: :vllm, ready: true, models: ["custom-model"]}]} = scan.()

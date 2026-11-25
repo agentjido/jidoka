@@ -3,9 +3,13 @@ defmodule Jidoka.Accounts.Scope do
 
   alias Jidoka.Accounts.User
 
-  defstruct [:user, :profile]
+  defstruct [:user, :profile, :binding_id]
 
-  @type t :: %__MODULE__{user: User.t(), profile: :desktop | :hosted}
+  @type t :: %__MODULE__{
+          user: User.t(),
+          profile: :desktop | :hosted,
+          binding_id: String.t() | nil
+        }
 
   @spec for_user(User.t()) :: t()
   def for_user(%User{} = user) do

@@ -114,6 +114,22 @@ defmodule JidokaLink.Catalog do
 
   def operation_id(%Signal{}), do: nil
 
+  @doc false
+  def grant_target(operation) do
+    Enum.find_value(@search_entries, fn entry ->
+      if operation in entry.grant_ids, do: entry.target
+    end)
+  end
+
+  @doc false
+  def grant_ids do
+    @search_entries
+    |> Enum.filter(& &1.target)
+    |> Enum.flat_map(& &1.grant_ids)
+    |> Enum.uniq()
+    |> Enum.sort()
+  end
+
   def request_signal(operation_id, data, source) do
     case Map.fetch(@by_operation, operation_id) do
       {:ok, signal} -> {:ok, new_signal(signal, data, source)}

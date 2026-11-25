@@ -20,7 +20,7 @@ defmodule Jidoka.StorageTest do
   test "the Resource, application, Jido, and migration path use the selected Repo" do
     repo = Jidoka.Storage.repo()
 
-    assert repo in Jidoka.Application.children()
+    assert repo in Jidoka.Supervisor.children()
 
     assert %Jido.Persistence.Config{store: {AshJido.Persistence.Adapter, resource: Record}} =
              Jidoka.Jido.__jido_persistence__()

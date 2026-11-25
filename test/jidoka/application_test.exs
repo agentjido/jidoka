@@ -4,12 +4,15 @@ defmodule Jidoka.ApplicationTest do
   alias Jidoka.Startup
 
   test "the endpoint follows the synchronous startup gate" do
-    children = Jidoka.Application.children()
+    children = Jidoka.Supervisor.children()
     startup_index = Enum.find_index(children, &match?({Startup, _opts}, &1))
-    endpoint_index = Enum.find_index(children, &(&1 == JidokaWeb.Endpoint))
 
     assert is_integer(startup_index)
-    assert endpoint_index == startup_index + 1
+    refute JidokaWeb.Endpoint in children
+
+    assert [{Jidoka.Supervisor, _opts}, JidokaWeb.Endpoint] =
+             Enum.take(Jidoka.Application.children(), -2)
+
     refute Enum.any?(children, &match?({Task, _operation}, &1))
 
     assert Jidoka.Storage.repo() in children

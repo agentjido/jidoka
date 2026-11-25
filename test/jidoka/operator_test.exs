@@ -12,7 +12,7 @@ defmodule Jidoka.OperatorTest do
     Mimic.set_mimic_global()
     caller = self()
 
-    Mimic.expect(ReqLLM, :generate_text, 6, fn model, context, opts ->
+    Mimic.expect(ReqLLM, :stream_text, 6, fn model, context, opts ->
       {:ok, resolved} = ReqLLM.model(model)
 
       send(
@@ -25,29 +25,22 @@ defmodule Jidoka.OperatorTest do
           %{role: :user, content: parts} ->
             prompt = Enum.map_join(parts, & &1.text)
 
-            {tool, arguments} =
+            {id, script} =
               if String.contains?(prompt, "Where is the notebook?") do
-                {"recall_note", %{key: "notebook"}}
+                {"recall_note", ~s|return recall_note("notebook")|}
               else
-                {"remember_note", %{key: "notebook", text: @note}}
+                {"remember_note", ~s|return remember_note("notebook", "#{@note}")|}
               end
 
-            call = ReqLLM.ToolCall.new(tool, tool, Jason.encode!(arguments))
+            call = ReqLLM.ToolCall.new(id, "run_lua", Jason.encode!(%{script: script}))
             {:tool_calls, ReqLLM.Context.assistant("", tool_calls: [call])}
 
-          %{role: :tool, tool_call_id: call, metadata: %{tool_output: output}} ->
-            send(caller, {:tool_result, call, output})
+          %{role: :tool, tool_call_id: call, metadata: %{tool_output: %{"text" => output}}} ->
+            send(caller, {:tool_result, call, JSON.decode!(output)})
             {:stop, ReqLLM.Context.assistant("Done.")}
         end
 
-      {:ok,
-       %ReqLLM.Response{
-         id: Jido.Id.uuid7(),
-         model: model,
-         context: context,
-         finish_reason: reason,
-         message: message
-       }}
+      JidokaTest.InferenceStream.reply(model, context, reason, message)
     end)
 
     assert {:ok, owner} = JidokaWeb.ConnCase.register_incomplete_user()

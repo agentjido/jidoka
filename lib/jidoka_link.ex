@@ -15,13 +15,17 @@ defmodule JidokaLink do
 
   alias Jido.Signal
   alias Jido.Signal.Codec
-  alias JidokaLink.{Catalog, Middleware, Subscriptions}
+  alias JidokaLink.{Catalog, ExternalAccess, ManagedAccess, Middleware, Subscriptions}
   alias JidokaLink.Signals.LocalRequest
 
   import JidokaLink.Facade, only: [defsignal: 2]
 
   @max_batch_size 100
   @default_codec_payload_bytes 10_000_000
+  @operator_room_queries ~w(chat.rooms.get chat.history chat.message.get chat.search)
+  @operator_provisioning_operations ~w(agents.create_chat agents.activate agents.status)
+  @operator_private_agent_operations @operator_provisioning_operations ++
+                                       ~w(agents.create agents.revise)
 
   @type grant :: {operation_id :: String.t(), target_id :: String.t()}
   @type context :: %{
@@ -70,13 +74,64 @@ defmodule JidokaLink do
 
   @doc "Reads one inventory page for an admitted Operator DM turn."
   def operator_inventory(section, offset) do
-    context = %{
-      principal: {:agent, "operator"},
-      grants: MapSet.new([{"system.inventory", "operator"}])
-    }
-
-    call_facade(context, :system, {:inventory, section, offset})
+    operator_call(nil, "system.inventory", %{"section" => section, "offset" => offset})
   end
+
+  @doc "Calls a published operation under the built-in Operator's Link identity."
+  def operator_call(room_id, operation, input) when is_binary(operation) and is_map(input) do
+    context = operator_context(room_id, operation, input)
+
+    with {:ok, signal} <- Catalog.request_signal(operation, input, "/jidoka/link/operator") do
+      unwrap_reply(context, signal)
+    end
+  end
+
+  defp operator_context(room_id, operation, input) do
+    principal = {:agent, "operator"}
+
+    grants =
+      ExternalAccess.grants_for("operator")
+      |> operator_agent_grants(room_id, operation)
+      |> MapSet.put({"system.inventory", "operator"})
+      |> MapSet.put({"chat.rooms.list", "operator"})
+
+    grants =
+      if is_binary(room_id) do
+        MapSet.union(grants, MapSet.new(["chat.post" | @operator_room_queries], &{&1, room_id}))
+      else
+        grants
+      end
+
+    # Earlier Operator history tools could read any room the Operator belongs to.
+    grants =
+      case input do
+        %{"room_id" => target} when operation in @operator_room_queries and target != room_id ->
+          case Jidoka.get_chat_room(principal, target) do
+            {:ok, _room} -> MapSet.put(grants, {operation, target})
+            {:error, _reason} -> grants
+          end
+
+        _other ->
+          grants
+      end
+
+    %{principal: principal, grants: grants}
+  end
+
+  defp operator_agent_grants(grants, room_id, operation)
+       when operation in ["catalog.search" | @operator_private_agent_operations] do
+    if Jidoka.operator_owner_room?(room_id) do
+      for id <- Application.fetch_env!(:jidoka, :operator_agent_ids),
+          op <- @operator_provisioning_operations,
+          id != Jidoka.operator_id(),
+          into: grants,
+          do: {op, id}
+    else
+      MapSet.reject(grants, fn {op, _target} -> op in @operator_private_agent_operations end)
+    end
+  end
+
+  defp operator_agent_grants(grants, _room_id, _operation), do: grants
 
   @doc "Handles one request and returns a Signal that refers to the request ID."
   @spec handle(context() | {:in_process, pid()}, Signal.t()) ::
@@ -111,6 +166,16 @@ defmodule JidokaLink do
 
   @doc "Closes the event stream owned by the calling process."
   def close_events(%{event_stream: _stream} = context), do: Subscriptions.close(context)
+  def close_events(_context), do: :ok
+
+  @doc false
+  def credential_active?(context), do: ManagedAccess.active?(context)
+
+  @doc false
+  def watch_credential(context), do: ManagedAccess.watch(context)
+
+  @doc false
+  def watch_host_binding(id), do: ManagedAccess.watch_binding(id)
 
   @doc "Returns the maximum number of Signals in one JSON batch."
   @spec max_batch_size() :: pos_integer()

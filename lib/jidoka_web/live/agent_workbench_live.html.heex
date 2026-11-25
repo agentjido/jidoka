@@ -1,4 +1,9 @@
-<Layouts.app flash={@flash} current_scope={@current_scope} section={:agents}>
+<Layouts.app
+  jidoka_prefix={@jidoka_prefix}
+  flash={@flash}
+  current_scope={@current_scope}
+  section={:agents}
+>
   <section class="mx-auto max-w-6xl p-6">
     <header class="mb-6 flex items-center justify-between gap-4">
       <h1 class="text-2xl font-semibold">
@@ -9,7 +14,7 @@
       </h1>
       <.button :if={@selected} id="open-agent-chat" phx-click="open-chat">Open chat</.button>
       <.link
-        patch={~p"/agents"}
+        patch={JidokaWeb.path(assigns, ~p"/agents")}
         class="rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-content"
       >New definition</.link>
     </header>
@@ -24,8 +29,12 @@
         <.link
           :for={{dom_id, entry} <- @streams.definitions}
           id={dom_id}
-          navigate={if(entry.id == @operator_id, do: ~p"/agents/operator")}
-          patch={if(entry.id != @operator_id, do: ~p"/agents/#{entry.id}")}
+          navigate={
+            if(entry.id == @operator_id, do: JidokaWeb.path(assigns, ~p"/agents/operator"))
+          }
+          patch={
+            if(entry.id != @operator_id, do: JidokaWeb.path(assigns, ~p"/agents/#{entry.id}"))
+          }
           class="block rounded px-3 py-2 hover:bg-base-200"
         >
           {entry.document["name"]}

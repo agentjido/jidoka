@@ -1,11 +1,16 @@
-<Layouts.app flash={@flash} current_scope={@current_scope} section={:chat}>
+<Layouts.app
+  jidoka_prefix={@jidoka_prefix}
+  flash={@flash}
+  current_scope={@current_scope}
+  section={:chat}
+>
   <div id="chat-component-preview" class="chat-preview">
     <div class="chat-preview-heading">
       <div>
         <h1>Chat components</h1>
         <p>Seeded examples for room messages, requests, and panels.</p>
       </div>
-      <.link navigate={~p"/chat"} class="chat-thread-link">Open Chat</.link>
+      <.link navigate={JidokaWeb.path(assigns, ~p"/chat")} class="chat-thread-link">Open Chat</.link>
     </div>
     <div class="chat-preview-grid">
       <section class="chat-preview-room" aria-label="Room example">
@@ -75,7 +80,7 @@
               <RichText.markdown text={@analysis} />
               <Evidence.image
                 id="preview-inline-image"
-                src={~p"/images/chat-replay-flow.svg"}
+                src={JidokaWeb.path(assigns, ~p"/images/chat-replay-flow.svg")}
                 alt="The v1 sender passes an event through the adapter to the v2 mailbox."
                 caption="Mailbox replay flow"
               />
@@ -99,11 +104,11 @@
                 id="preview-image-attachment"
                 name="mailbox-snapshot.png"
                 description="Image · 640 × 280"
-                image_src={~p"/images/chat-replay-flow.svg"}
+                image_src={JidokaWeb.path(assigns, ~p"/images/chat-replay-flow.svg")}
               >
                 <Evidence.image
                   id="preview-attachment-image"
-                  src={~p"/images/chat-replay-flow.svg"}
+                  src={JidokaWeb.path(assigns, ~p"/images/chat-replay-flow.svg")}
                   alt="Three stages of the mailbox replay"
                   caption="Mailbox snapshot"
                 />

@@ -1,7 +1,7 @@
 defmodule Jidoka.Inference do
   use Boundary,
     deps: [Jidoka.{Repo, Settings, Storage, Vault}],
-    exports: [Assessment, Usage.StreamTracker]
+    exports: [Assessment, Client, Usage.StreamTracker]
 
   @moduledoc """
   Manages model selection, connections, provider credentials, and inference usage.

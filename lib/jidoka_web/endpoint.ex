@@ -12,8 +12,8 @@ defmodule JidokaWeb.Endpoint do
   ]
 
   socket "/live", Phoenix.LiveView.Socket,
-    websocket: [connect_info: [session: @session_options]],
-    longpoll: [connect_info: [session: @session_options]]
+    websocket: [connect_info: [session: {__MODULE__, :session_options, []}]],
+    longpoll: [connect_info: [session: {__MODULE__, :session_options, []}]]
 
   socket "/link", JidokaWeb.LinkSocket,
     auth_token: true,
@@ -57,4 +57,7 @@ defmodule JidokaWeb.Endpoint do
   plug Plug.Head
   plug Plug.Session, @session_options
   plug JidokaWeb.Router
+
+  @doc false
+  def session_options, do: @session_options
 end

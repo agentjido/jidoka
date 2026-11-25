@@ -110,7 +110,7 @@ defmodule Jidoka.Release.Migrator do
     migrations = Ecto.Migrator.migrations(repo, path)
     pending = pending_versions(migrations)
 
-    with :ok <- reject_legacy_agent_schema(repo, &Ecto.Adapters.SQL.query/3),
+    with :ok <- reject_legacy_migration_schema(repo),
          {:ok, backup} <- prepare_backup(repo, pending, opts) do
       migrate_prepared(repo, path, pending, backup, opts)
     else
@@ -172,12 +172,30 @@ defmodule Jidoka.Release.Migrator do
   end
 
   defp run_migrations(repo, path, opts) do
-    runner = Keyword.get(opts, :runner, &Ecto.Migrator.run(&1, &2, :up, all: true))
+    runner = Keyword.get(opts, :runner, &run_target_migrations/2)
 
     case runner.(repo, path) do
       versions when is_list(versions) -> {:ok, versions}
       {:error, _reason} = error -> error
       other -> {:error, {:invalid_migration_result, other}}
+    end
+  end
+
+  defp run_target_migrations(repo, path) do
+    if desktop?() do
+      Ecto.Migrator.run(repo, path, :up, all: true)
+    else
+      Jidoka.Migrator.migrate_postgres(repo, path, :up, Jidoka.Migrator.current_version())
+    end
+  end
+
+  defp reject_legacy_migration_schema(repo) do
+    if desktop?() do
+      reject_legacy_agent_schema(repo, &Ecto.Adapters.SQL.query/3)
+    else
+      if Jidoka.Migrator.legacy_postgres_schema?(repo),
+        do: {:error, {:schema_check_failed, :reset_required}},
+        else: :ok
     end
   end
 
@@ -260,7 +278,7 @@ defmodule Jidoka.Release.Migrator do
   end
 
   defp check_integrity(repo, query) do
-    case Application.fetch_env!(:jidoka, :storage).target do
+    case Jidoka.Storage.target() do
       :server ->
         :ok
 
@@ -273,7 +291,7 @@ defmodule Jidoka.Release.Migrator do
   end
 
   defp desktop? do
-    Application.fetch_env!(:jidoka, :storage).target == :desktop
+    Jidoka.Storage.target() == :desktop
   end
 
   defp maybe_put(options, _key, nil), do: options

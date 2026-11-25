@@ -69,12 +69,20 @@ defmodule Jidoka.StorageCase do
     ExUnit.Callbacks.start_supervised!(Jidoka.Runtime.chat_reply_child())
   end
 
+  @doc "Creates the owner for a storage or protocol test."
+  def create_test_owner! do
+    {:ok, owner} = Jidoka.Accounts.claim_local_owner("Owner", "owner@jidoka.test")
+    owner
+  end
+
   defp adapter_application do
     Map.fetch!(%{server: :postgrex, desktop: :sediment}, Jidoka.Storage.target())
   end
 
   defp reset_sqlite!(repo) do
     for table <- [
+          "jidoka_link_credentials",
+          "jidoka_identity_bindings",
           "jidoka_auth_tokens",
           "jidoka_users",
           "jidoka_settings",

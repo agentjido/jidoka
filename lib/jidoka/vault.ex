@@ -24,7 +24,7 @@ defmodule Jidoka.Vault do
   @version 1
   @key_filename ".credential_vault_key"
   @authentication_tokens_context "jidoka/authentication/tokens/v1"
-  @storage_target Application.compile_env!(:jidoka, :storage).target
+  @storage_target Application.compile_env(:jidoka, [:storage, :target], :server)
 
   @type key_purpose :: :authentication_tokens
 

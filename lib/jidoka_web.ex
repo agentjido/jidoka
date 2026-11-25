@@ -3,7 +3,7 @@ defmodule JidokaWeb do
     top_level?: true,
     deps: [JidokaLink],
     check: [in: true, out: true, aliases: true],
-    exports: [Endpoint]
+    exports: [Endpoint, HostAuth, Routes]
 
   @moduledoc """
   The entrypoint for defining your web interface, such
@@ -24,6 +24,9 @@ defmodule JidokaWeb do
   """
 
   def static_paths, do: ~w(assets fonts images favicon.ico robots.txt)
+
+  @doc false
+  defdelegate path(context, path), to: JidokaWeb.Routes
 
   def router do
     quote do
@@ -108,7 +111,7 @@ defmodule JidokaWeb do
   def verified_routes do
     quote do
       use Phoenix.VerifiedRoutes,
-        endpoint: JidokaWeb.Endpoint,
+        endpoint: JidokaWeb.Routes,
         router: JidokaWeb.Router,
         statics: JidokaWeb.static_paths()
     end

@@ -13,6 +13,8 @@ defmodule Jidoka do
       Inference.Assessment,
       Inference.Usage.StreamTracker,
       Jido,
+      Mailer,
+      Migrator,
       Onboarding,
       Realm,
       Realm.Handle,
@@ -33,6 +35,12 @@ defmodule Jidoka do
   """
 
   alias Jidoka.Onboarding
+
+  @doc "Binds the authorized account of a Phoenix host to the owner."
+  defdelegate bind_host_owner(namespace, subject, owner_email), to: Jidoka.Accounts
+
+  @doc "Withdraws host access and all Link credentials issued through that binding."
+  defdelegate revoke_host_owner(namespace, subject), to: Jidoka.Accounts
 
   @doc "Creates a durable Realm definition."
   defdelegate create_realm(id, config \\ %{}, opts \\ []), to: Jidoka.Realm, as: :create
@@ -69,6 +77,15 @@ defmodule Jidoka do
   @doc "Stores the first revision of an Agent definition."
   @spec create_agent(map()) :: {:ok, Jidoka.Agents.revision()} | {:error, term()}
   defdelegate create_agent(document), to: Jidoka.Agents, as: :create
+
+  @doc "Builds and stores the first revision of a basic chat Agent."
+  defdelegate create_chat_agent(fields), to: Jidoka.Agents, as: :create_chat
+
+  @doc "Starts a saved Agent revision and waits for Runtime readiness."
+  defdelegate activate_agent(id, opts), to: Jidoka.Runtime
+
+  @doc "Reads the Agent's saved revision and current Runtime residency."
+  defdelegate agent_runtime_status(id), to: Jidoka.Runtime, as: :agent_status
 
   @doc "Reads the current stored revision of an Agent definition."
   @spec get_agent_definition(String.t()) :: {:ok, Jidoka.Agents.revision()} | {:error, term()}
@@ -250,6 +267,11 @@ defmodule Jidoka do
     to: Jidoka.Chat,
     as: :thread_reply_status
 
+  @doc "Reads reply status in a private Operator room."
+  defdelegate chat_operator_reply_status(caller, room_id),
+    to: Jidoka.Chat,
+    as: :operator_reply_status
+
   defdelegate subscribe_chat_turn(caller, room_id, agent_id, turn_id),
     to: Jidoka.Chat,
     as: :subscribe_turn
@@ -284,6 +306,37 @@ defmodule Jidoka do
 
   defdelegate subscribe_chat(caller, room_id), to: Jidoka.Chat, as: :subscribe
   defdelegate unsubscribe_chat(caller, room_id), to: Jidoka.Chat, as: :unsubscribe
+
+  @doc "Subscribes the owner to live reply text in a private Operator room."
+  defdelegate subscribe_chat_reply_progress(caller, room_id),
+    to: Jidoka.Chat,
+    as: :subscribe_reply_progress
+
+  @doc "Unsubscribes the calling process from live reply text."
+  defdelegate unsubscribe_chat_reply_progress(caller, room_id),
+    to: Jidoka.Chat,
+    as: :unsubscribe_reply_progress
+
+  @doc "Reads saved Lua calls for a message in the caller's private Operator chat."
+  def operator_lua_calls(caller, room_id, message_id) do
+    with {:ok, {session_id, turn_id}} <-
+           Jidoka.Chat.operator_reply_session(caller, room_id, message_id) do
+      Jidoka.Runtime.lua_calls(session_id, turn_id)
+    end
+  end
+
+  @doc false
+  def operator_owner_room?(room_id) when is_binary(room_id) do
+    with {:ok, %{id: owner}} <- Jidoka.Accounts.owner(),
+         {:ok, %{kind: :dm, owner: {:human, ^owner}, agents: [%{agent_id: "operator"}]}} <-
+           Jidoka.Chat.get_room({:human, owner}, room_id) do
+      true
+    else
+      _unavailable -> false
+    end
+  end
+
+  def operator_owner_room?(_room_id), do: false
 
   @doc "Returns the ordered shared transcript visible to the caller."
   defdelegate list_chat_messages(owner, room_id, opts \\ []),

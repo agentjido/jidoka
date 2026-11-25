@@ -42,8 +42,10 @@ Workflow boundaries can compose public context APIs:
 - `Release`, `Startup`, and `System` can coordinate lower boundaries through
   narrow public operations. They must not call another context's `Store`,
   `Domain`, adapter, client implementation, or codec.
-- `Jidoka.Application` is a top-level composition boundary. It can start only
-  exported OTP children and framework surfaces.
+- `Jidoka.Supervisor` starts the runtime and its exported OTP children. The
+  standalone application starts this supervisor and `JidokaWeb.Endpoint`.
+  A host application adds the supervisor to its own tree and mounts
+  `JidokaWeb.Routes` in its router.
 - `JidokaLink` is a top-level client boundary. The contract suite in
   `test/jidoka_link` acts as a client of `JidokaLink`.
   Register each feature explicitly in the Link catalog. Keep its operation
@@ -101,7 +103,7 @@ Workflow boundaries can compose public context APIs:
 the account resource inside the Link boundary. Browser password forms send
 their submissions to this adapter. Link calls the public backend APIs.
 Definition modules and storage stay in the `Agents` context.
-`Jidoka.Application` supervises the single `Jidoka.Jido` instance.
+`Jidoka.Supervisor` supervises the single `Jidoka.Jido` instance.
 Chat runs Room Agents in its `chat` partition. Each Room activation loads
 membership and recent history from Ash with Jido checkpoints disabled.
 `Jidoka.Runtime` activates saved Agent revisions and runs Session Turns.

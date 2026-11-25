@@ -45,6 +45,12 @@ defmodule Jidoka.Agents.Catalog do
             Operator.InspectSystem,
             "Inspect Jidoka inventory"
           ),
+          entry(
+            "action",
+            "jidoka/agents/operator/run-inventory-lua",
+            Operator.RunLua,
+            "Run Lua as a JidokaLink client"
+          ),
           entry("schema", "jidoka/schemas/empty-state", Jido.Joi.object(%{})),
           entry("atom", "jido.chat/commands/send-message", Jido.Chat.SendMessage),
           entry(

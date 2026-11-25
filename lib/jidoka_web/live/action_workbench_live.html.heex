@@ -1,4 +1,9 @@
-<Layouts.app flash={@flash} current_scope={@current_scope} section={:actions}>
+<Layouts.app
+  jidoka_prefix={@jidoka_prefix}
+  flash={@flash}
+  current_scope={@current_scope}
+  section={:actions}
+>
   <div id="action-workbench" class="space-y-4">
     <header class="rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm">
       <p class="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-primary">
@@ -25,7 +30,7 @@
           <.link
             :for={{dom_id, action} <- @streams.actions}
             id={dom_id}
-            patch={action_path(action)}
+            patch={action_path(assigns, action)}
             class={[
               "block rounded-lg px-3 py-2.5 transition hover:bg-base-200",
               @selected_action && @selected_action["id"] == action["id"] &&
@@ -166,7 +171,7 @@
             <.link
               :for={{dom_id, agent} <- @streams.usage}
               id={dom_id}
-              navigate={~p"/agents/#{agent.id}"}
+              navigate={JidokaWeb.path(assigns, ~p"/agents/#{agent.id}")}
               class="flex items-center justify-between gap-3 p-4 transition hover:bg-base-200/60"
             >
               <div>

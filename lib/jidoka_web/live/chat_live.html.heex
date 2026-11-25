@@ -1,4 +1,9 @@
-<Layouts.app flash={@flash} current_scope={@current_scope} section={:chat}>
+<Layouts.app
+  jidoka_prefix={@jidoka_prefix}
+  flash={@flash}
+  current_scope={@current_scope}
+  section={:chat}
+>
   <div
     id={if(@live_action == :operator, do: "operator-chat", else: "chat")}
     class="jidoka-chat"
@@ -18,7 +23,7 @@
       {if(@sidebar_open?, do: "Hide conversations", else: "Show conversations")}
     </button>
     <aside id="chat-sidebar" class="jidoka-chat-sidebar" aria-label="Chat navigation">
-      <.link patch={~p"/chat"} class="jidoka-chat-sidebar-title">Chat</.link>
+      <.link patch={JidokaWeb.path(assigns, ~p"/chat")} class="jidoka-chat-sidebar-title">Chat</.link>
 
       <section aria-labelledby="chat-rooms-title">
         <div class="jidoka-chat-section">
@@ -52,7 +57,7 @@
           <.link
             :for={{dom_id, room} <- @streams.rooms}
             id={dom_id}
-            patch={~p"/chat/#{room.id}"}
+            patch={JidokaWeb.path(assigns, ~p"/chat/#{room.id}")}
             aria-current={room.active? && "page"}
             class="jidoka-chat-item"
           >
@@ -98,7 +103,7 @@
         <.link
           :if={@operator}
           id="chat-operator"
-          patch={~p"/agents/operator"}
+          patch={JidokaWeb.path(assigns, ~p"/agents/operator")}
           class="jidoka-chat-item jidoka-chat-operator"
           aria-current={operator_dm?(@room, @operator) && "page"}
         >
@@ -115,7 +120,7 @@
           <.link
             :for={{dom_id, room} <- @streams.direct_messages}
             id={dom_id}
-            patch={~p"/chat/#{room.id}"}
+            patch={JidokaWeb.path(assigns, ~p"/chat/#{room.id}")}
             aria-current={room.active? && "page"}
             class="jidoka-chat-item"
           >
@@ -281,6 +286,7 @@
           timestamp={@full_message.timestamp}
         >
           <Attachments.list
+            jidoka_prefix={@jidoka_prefix}
             id="chat-full-message-attachments"
             room_id={@room.id}
             message_id={@full_message.id}
@@ -325,6 +331,7 @@
               </button>
             </:footer>
             <Attachments.list
+              jidoka_prefix={@jidoka_prefix}
               id="chat-thread-root-attachments"
               room_id={@room.id}
               message_id={@root.id}
@@ -351,13 +358,27 @@
               timestamp={message.timestamp}
               truncated={message.truncated?}
             >
-              <:footer :if={!@thread_id || message.truncated?}>
+              <:footer :if={
+                (!@thread_id && !flat_conversation?(@room)) || message.truncated? ||
+                  operator_lua_message?(@room, message, @current_scope.user)
+              }>
                 <Message.thread_link
-                  :if={!@thread_id}
+                  :if={!@thread_id && !flat_conversation?(@room)}
                   id={"chat-thread-#{message.id}"}
                   patch={conversation_path(assigns, @room.id, %{thread: message.id})}
                   count={Map.get(message, :reply_count, 0)}
                 />
+                <button
+                  :if={operator_lua_message?(@room, message, @current_scope.user)}
+                  id={"chat-show-lua-#{message.id}"}
+                  type="button"
+                  class="chat-thread-link"
+                  phx-click="show-lua-calls"
+                  phx-value-id={message.id}
+                  aria-controls="chat-lua-calls"
+                >
+                  <.icon name="hero-code-bracket" class="size-4" /> Lua calls
+                </button>
                 <button
                   :if={message.truncated?}
                   type="button"
@@ -369,6 +390,7 @@
                 </button>
               </:footer>
               <Attachments.list
+                jidoka_prefix={@jidoka_prefix}
                 id={"#{dom_id}-attachments"}
                 room_id={@room.id}
                 message_id={message.id}
@@ -376,6 +398,14 @@
               />
             </Message.row>
           </div>
+          <Message.row
+            :if={@reply_preview && @reply_preview.text != ""}
+            id="chat-reply-preview"
+            author={Map.get(@agent_names, "operator", "Operator")}
+            kind={:agent}
+            state={:streaming}
+            text={@reply_preview.text}
+          />
         </div>
 
         <ul
@@ -412,6 +442,7 @@
           </li>
         </ul>
 
+        <LuaCalls.panel :if={@lua_calls} inspection={@lua_calls} />
         <p :if={@room.status == :closed} class="chat-transcript-empty">This room is closed.</p>
         <Composer.editor
           :if={@room.status == :open}

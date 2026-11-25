@@ -140,7 +140,7 @@ defmodule JidokaWeb.ChatLiveTest do
   end
 
   @tag authenticated: false
-  test "The Operator calls ReadChatHistory from its dedicated Chat", %{conn: conn} do
+  test "The Operator reads an accessible room through Lua and Link", %{conn: conn} do
     Mimic.set_mimic_global()
     caller = self()
     model = "openai:gpt-5-mini"
@@ -157,7 +157,7 @@ defmodule JidokaWeb.ChatLiveTest do
     assert {:ok, _message} =
              JidokaLink.chat({:post, owner, history_room, %{text: note}, "field-note"})
 
-    Mimic.expect(ReqLLM, :generate_text, 2, fn model, context, opts ->
+    Mimic.expect(ReqLLM, :stream_text, 2, fn model, context, opts ->
       messages = ReqLLM.Context.to_list(context)
 
       {reason, message} =
@@ -168,8 +168,12 @@ defmodule JidokaWeb.ChatLiveTest do
             call =
               ReqLLM.ToolCall.new(
                 "read-field-notes",
-                "read_chat_history",
-                Jason.encode!(%{room_id: history_room, view: "timeline", limit: 1})
+                "run_lua",
+                Jason.encode!(%{
+                  script: """
+                  return assert(call("chat.history", {room_id = "#{history_room}", limit = 1}))
+                  """
+                })
               )
 
             {:tool_calls, ReqLLM.Context.assistant("", tool_calls: [call])}
@@ -181,14 +185,7 @@ defmodule JidokaWeb.ChatLiveTest do
             {:stop, ReqLLM.Context.assistant(reply)}
         end
 
-      {:ok,
-       %ReqLLM.Response{
-         id: Jido.Id.uuid7(),
-         model: model,
-         context: context,
-         finish_reason: reason,
-         message: message
-       }}
+      JidokaTest.InferenceStream.reply(model, context, reason, message)
     end)
 
     conn =
@@ -199,27 +196,87 @@ defmodule JidokaWeb.ChatLiveTest do
 
     view
     |> form("#chat-post",
-      post: %{text: "Use read_chat_history to find the latest note in room #{history_room}."}
+      post: %{text: "Find the latest note in room #{history_room}."}
     )
     |> render_submit()
 
-    assert "/agents/operator?thread=" <> root = assert_patch(view)
+    refute_patched(view)
     assert :ok = JidokaLink.chat({:subscribe, owner, dm})
     Jidoka.StorageCase.start_chat_runtime!()
 
-    assert_receive {:offered_tools,
-                    ["read_chat_history", "remember_note", "recall_note", "inspect_system"]},
-                   5_000
+    assert_receive {:offered_tools, ["run_lua", "load_skill"]}, 5_000
 
     assert_receive {:history_result, "read-field-notes", result}, 5_000
     assert result =~ note
     assert_receive {:chat_changed, ^dm}, 5_000
 
-    assert {:ok, %{messages: [%{id: reply_id, author: %{id: "operator"}, text: ^note}]}} =
-             JidokaLink.chat({:history, owner, dm, {:thread, root, []}})
+    assert {:ok, %{messages: [_, %{id: reply_id, author: %{id: "operator"}, text: ^note}]}} =
+             JidokaLink.chat({:history, owner, dm, {:room, []}})
 
     assert_push_event(view, "chat:updated", %{room_id: ^dm, last_message_id: ^reply_id})
     assert has_element?(view, "#operator-chat #messages-#{reply_id}", note)
+  end
+
+  @tag authenticated: false
+  test "shows Operator text during a stream and replaces it with the saved reply", %{conn: conn} do
+    Mimic.set_mimic_global()
+    caller = self()
+    model = "openai:gpt-5-mini"
+
+    Mimic.expect(ReqLLM, :stream_text, fn model, context, _opts ->
+      first = [
+        ReqLLM.StreamChunk.thinking("Private reasoning"),
+        ReqLLM.StreamChunk.text("**The first line.**")
+      ]
+
+      last =
+        Stream.map([" The last line."], fn text ->
+          send(caller, {:stream_waiting, self()})
+
+          receive do
+            :complete_stream -> ReqLLM.StreamChunk.text(text)
+          after
+            5_000 -> raise "The test did not release the model stream"
+          end
+        end)
+
+      JidokaTest.InferenceStream.response(model, context, Stream.concat(first, last))
+    end)
+
+    {:ok, owner} = register_incomplete_user()
+
+    assert {:ok, %{agent_id: "operator"}} =
+             Jidoka.finish_onboarding(owner, "The Operator", model, probe: fn ^model -> :ok end)
+
+    conn =
+      conn |> init_test_session(%{}) |> AshAuthentication.Phoenix.Plug.store_in_session(owner)
+
+    assert {:ok, %{id: room}} = JidokaLink.chat({:open_agent_dm, owner, "operator"})
+    {:ok, view, _html} = live(conn, ~p"/agents/operator")
+    view |> form("#chat-post", post: %{text: "Reply in two parts."}) |> render_submit()
+    refute_patched(view)
+    assert has_element?(view, "#chat-transcript .chat-message", "Reply in two parts.")
+    refute has_element?(view, "#chat-thread-root")
+    assert :ok = JidokaLink.chat({:subscribe, owner, room})
+    Jidoka.StorageCase.start_chat_runtime!()
+
+    assert_receive {:stream_waiting, model_worker}, 5_000
+    assert has_element?(view, "#chat-reply-preview", "**The first line.**")
+    refute has_element?(view, "#chat-reply-preview", "Private reasoning")
+
+    assert {:ok, %{messages: [%{text: "Reply in two parts."}]}} =
+             JidokaLink.chat({:history, owner, room, {:room, []}})
+
+    send(model_worker, :complete_stream)
+    assert_receive {:chat_changed, ^room}, 5_000
+
+    assert {:ok, %{messages: [_, %{id: reply_id, text: "**The first line.** The last line."}]}} =
+             JidokaLink.chat({:history, owner, room, {:room, []}})
+
+    assert_push_event(view, "chat:updated", %{room_id: ^room, last_message_id: ^reply_id})
+    refute has_element?(view, "#chat-reply-preview")
+    assert has_element?(view, "#chat-transcript #messages-#{reply_id} strong", "The first line.")
+    assert has_element?(view, "#chat-transcript #messages-#{reply_id}", "The last line.")
   end
 
   describe "Operator conversations" do
@@ -251,12 +308,9 @@ defmodule JidokaWeb.ChatLiveTest do
       assert "/agents/operator?room=" <> room_id = assert_patch(view)
       refute room_id == dm_id
       view |> form("#chat-post", post: %{text: @private_prompt}) |> render_submit()
-      thread_path = assert_patch(view)
-
-      %{"room" => ^room_id, "thread" => root_id} =
-        thread_path |> URI.parse() |> Map.fetch!(:query) |> URI.decode_query()
-
-      assert URI.parse(thread_path).path == "/agents/operator"
+      refute_patched(view)
+      assert has_element?(view, "#chat-transcript .chat-message", @private_prompt)
+      refute has_element?(view, "#chat-transcript a[href*='thread=']")
       assert has_element?(view, "#chat-reply-statuses li", "Private Operator is working")
       assert :ok = JidokaLink.chat({:subscribe, owner, room_id})
       Jidoka.StorageCase.start_chat_runtime!()
@@ -264,14 +318,22 @@ defmodule JidokaWeb.ChatLiveTest do
 
       context = %{principal: {:human, owner.id}, grants: MapSet.new([{"chat.history", room_id}])}
 
-      assert {:ok, %{"messages" => [%{"message_id" => reply_id, "text" => reply}]}} =
-               JidokaLink.chat(context, {:history, room_id, %{"thread_id" => root_id}})
+      assert {:ok,
+              %{
+                "messages" => [
+                  %{"message_id" => root_id, "text" => @private_prompt},
+                  %{"message_id" => reply_id, "text" => reply}
+                ]
+              }} = JidokaLink.chat(context, {:history, room_id})
 
       assert String.trim(reply) == @private_reply
       assert_push_event(view, "chat:updated", %{room_id: ^room_id, last_message_id: ^reply_id})
       assert has_element?(view, "#messages-#{reply_id}", @private_reply)
 
-      {:ok, reopened, _html} = live(conn, thread_path)
+      legacy_path = ~p"/agents/operator?#{%{room: room_id, thread: root_id}}"
+      {:ok, reopened, _html} = live(conn, legacy_path)
+      assert has_element?(reopened, "#chat-transcript #messages-#{root_id}", @private_prompt)
+      refute has_element?(reopened, "#chat-thread-root")
       assert has_element?(reopened, "#operator-chat #messages-#{reply_id}", @private_reply)
       refute has_element?(reopened, "#chat-reply-statuses")
     end

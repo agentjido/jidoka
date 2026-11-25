@@ -44,7 +44,7 @@ defmodule Jidoka.Storage.CredentialsTest do
     System.put_env("AWS_SECRET_ACCESS_KEY", "shared-secret")
     System.put_env("AWS_SESSION_TOKEN", "shared-session")
 
-    assert :ok = Credentials.sync(enabled: true)
+    assert :ok = Credentials.sync(enabled: true, environment: :standalone)
 
     assert {:ok,
             %{
@@ -106,7 +106,7 @@ defmodule Jidoka.Storage.CredentialsTest do
     System.put_env("AWS_ACCESS_KEY_ID", "aws-access")
     System.put_env("AWS_SECRET_ACCESS_KEY", "aws-secret")
 
-    assert :ok = Credentials.sync(enabled: true)
+    assert :ok = Credentials.sync(enabled: true, environment: :standalone)
 
     assert {:ok,
             %{access_key_id: "aws-access", secret_access_key: "aws-secret", session_token: nil}} =
@@ -114,6 +114,19 @@ defmodule Jidoka.Storage.CredentialsTest do
 
     assert is_nil(System.get_env("AWS_ACCESS_KEY_ID"))
     assert is_nil(System.get_env("AWS_SECRET_ACCESS_KEY"))
+  end
+
+  test "shared runtime preserves both credential families" do
+    System.put_env("AWS_ACCESS_KEY_ID", "host-access")
+    System.put_env("AWS_SECRET_ACCESS_KEY", "host-secret")
+    assert {:error, :object_store_credentials_missing} = Credentials.sync(enabled: true)
+
+    System.put_env("JIDOKA_S3_ACCESS_KEY_ID", "jidoka-access")
+    System.put_env("JIDOKA_S3_SECRET_ACCESS_KEY", "jidoka-secret")
+    assert :ok = Credentials.sync(enabled: true)
+    assert {:ok, %{access_key_id: "jidoka-access"}} = Credentials.fetch()
+    assert System.get_env("AWS_SECRET_ACCESS_KEY") == "host-secret"
+    assert System.get_env("JIDOKA_S3_SECRET_ACCESS_KEY") == "jidoka-secret"
   end
 
   test "uses stored credentials when the environment is empty" do

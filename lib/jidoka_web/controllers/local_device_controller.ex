@@ -22,12 +22,12 @@ defmodule JidokaWeb.LocalDeviceController do
       {:ok, nil} ->
         conn
         |> put_flash(:error, "Finish local setup before you sign in.")
-        |> redirect(to: ~p"/")
+        |> redirect(to: JidokaWeb.path(conn, ~p"/"))
 
       {:error, _reason} ->
         conn
         |> put_flash(:error, "Jidoka could not start the local session.")
-        |> redirect(to: Link.authentication(:sign_in_path))
+        |> redirect(to: JidokaWeb.path(conn, Link.authentication(:sign_in_path)))
     end
   end
 
@@ -44,6 +44,6 @@ defmodule JidokaWeb.LocalDeviceController do
 
     conn
     |> put_flash(:error, message)
-    |> redirect(to: ~p"/")
+    |> redirect(to: JidokaWeb.path(conn, ~p"/"))
   end
 end

@@ -180,17 +180,15 @@ defmodule Jidoka.OnboardingTest do
     Mimic.set_mimic_global()
     test = self()
 
-    Mimic.stub(ReqLLM, :generate_text, fn model, context, _opts ->
+    Mimic.stub(ReqLLM, :stream_text, fn model, context, _opts ->
       send(test, {:operator_request, model, ReqLLM.Context.to_list(context)})
 
-      {:ok,
-       %ReqLLM.Response{
-         id: Jido.Id.uuid7(),
-         model: model,
-         context: context,
-         finish_reason: :stop,
-         message: ReqLLM.Context.assistant("Hello from Operator")
-       }}
+      JidokaTest.InferenceStream.reply(
+        model,
+        context,
+        :stop,
+        ReqLLM.Context.assistant("Hello from Operator")
+      )
     end)
 
     assert {:ok, %{agent_id: @operator}} =

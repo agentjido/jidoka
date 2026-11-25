@@ -34,16 +34,19 @@ defmodule JidokaLink.MCP.Handler do
   def handle_call_tool(name, arguments, state) do
     with {:ok, context, items} <- catalog(),
          %{"type" => type, "dataschema" => schema} <- Enum.find(items, &(&1["id"] == name)),
-         {:ok, %Signal{data: reply}} <- request(context, type, schema, arguments) do
+         {:ok, %Signal{data: reply}} <- request(context, type, schema, arguments),
+         true <- JidokaLink.credential_active?(context) do
       {:ok, tool_result(reply), state}
     else
       nil -> {:error, Arbor.MCP.Error.protocol_error(-32602, "Unknown tool"), state}
+      false -> {:error, "Link credential expired or was revoked", state}
       {:error, _reason} -> {:error, "Link request failed", state}
     end
   end
 
   defp catalog do
     with %{application_context: %{principal: _principal} = context} <- Context.current(),
+         true <- JidokaLink.credential_active?(context),
          {:ok, signal} <- Catalog.request_signal("catalog.search", %{}, "/jidoka/link/mcp"),
          {:ok, %Signal{data: %{"result" => %{"items" => items}}}} <-
            JidokaLink.handle(context, signal) do

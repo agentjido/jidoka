@@ -12,11 +12,11 @@ defmodule Jidoka.Storage.Credentials do
         Application.get_env(:jidoka, Jidoka.Storage.S3, [])[:enabled] || false
       )
 
-    if enabled?, do: do_sync(), else: :ok
+    if enabled?, do: do_sync(Keyword.get(opts, :environment, :jidoka)), else: :ok
   end
 
-  defp do_sync do
-    case environment_credentials() do
+  defp do_sync(environment) do
+    case environment_credentials(environment) do
       {:ok, credentials, environment_names} ->
         with {:ok, _credential} <-
                Store.put(
@@ -24,7 +24,7 @@ defmodule Jidoka.Storage.Credentials do
                  credentials.secret_access_key,
                  credentials.session_token
                ) do
-          Enum.each(environment_names, &System.delete_env/1)
+          if environment == :standalone, do: Enum.each(environment_names, &System.delete_env/1)
           :ok
         end
 
@@ -58,7 +58,9 @@ defmodule Jidoka.Storage.Credentials do
     end
   end
 
-  defp environment_credentials do
+  defp environment_credentials(:jidoka), do: credential_set("JIDOKA_S3")
+
+  defp environment_credentials(:standalone) do
     case credential_set("JIDOKA_S3") do
       :missing -> credential_set("AWS")
       result -> result

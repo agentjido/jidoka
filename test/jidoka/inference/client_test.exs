@@ -30,8 +30,8 @@ defmodule Jidoka.Inference.ClientTest do
     :ok
   end
 
-  test "Jido selects a complete client and accepts a per-action override" do
-    assert Selection.client!() == Client
+  test "Jidoka's inference client implements the complete Jido interface" do
+    assert Selection.client!(%{jido_ai_inference_client: Client}) == Client
 
     override = Jido.AI.InferenceClient.ReqLLM
     selected = Selection.client!(%{jido_ai_inference_client: override})
@@ -128,6 +128,53 @@ defmodule Jidoka.Inference.ClientTest do
     assert {:ok, records} = Inference.list_usage()
     assert length(records) == 4
     assert Enum.all?(records, &match?(%{status: :error, total_tokens: nil}, &1))
+  end
+
+  test "encodes persisted reasoning and the matching tool result in a streamed continuation" do
+    model = "openai:gpt-6-luna"
+    call = ReqLLM.ToolCall.new("call_inventory", "run_lua", ~s({"script":"return 1"}))
+
+    assistant = %{
+      ReqLLM.Context.assistant("", tool_calls: [call])
+      | reasoning_details: [
+          %{
+            "index" => 0,
+            "provider" => "openai",
+            "format" => "openai-responses-v1",
+            "encrypted?" => true,
+            "signature" => "fixture",
+            "provider_data" => %{"id" => "rs_inventory"}
+          }
+        ]
+    }
+
+    context =
+      ReqLLM.Context.new([
+        ReqLLM.Context.user("Read the inventory."),
+        assistant,
+        ReqLLM.Context.tool_result_message("run_lua", "call_inventory", %{"text" => "1"})
+      ])
+
+    expect(ReqLLM, :stream_text, fn ^model, context, _opts ->
+      assert {:ok, request} =
+               ReqLLM.Providers.OpenAI.ResponsesAPI.attach_stream(
+                 %LLMDB.Model{provider: :openai, id: "gpt-6-luna"},
+                 context,
+                 [api_key: "fixture", provider_options: [store: false]],
+                 nil
+               )
+
+      assert %{"input" => [_, reasoning, call, result]} = Jason.decode!(request.body)
+
+      assert %{"type" => "reasoning", "id" => "rs_inventory", "encrypted_content" => "fixture"} =
+               reasoning
+
+      assert %{"type" => "function_call", "call_id" => "call_inventory"} = call
+      assert %{"type" => "function_call_output", "call_id" => "call_inventory"} = result
+      {:error, :offline_fixture}
+    end)
+
+    assert {:error, :offline_fixture} = Client.stream_text(model, context, [])
   end
 
   test "records the resolved model for inline model requests" do

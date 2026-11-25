@@ -29,7 +29,8 @@ import {ChatScroll} from "./chat.js"
 import {ChatEditor} from "./chat_editor.js"
 
 const csrfToken = document.querySelector("meta[name='csrf-token']").getAttribute("content")
-const liveSocket = new LiveSocket("/live", Socket, {
+const livePath = document.querySelector("meta[name=jidoka-live-path]").content
+const liveSocket = new LiveSocket(livePath, Socket, {
   longPollFallbackMs: 2500,
   params: {_csrf_token: csrfToken},
   hooks: {...colocatedHooks, ChatEditor, ChatScroll},

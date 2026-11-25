@@ -1,4 +1,9 @@
-<Layouts.app flash={@flash} current_scope={@current_scope} onboarding>
+<Layouts.app
+  jidoka_prefix={@jidoka_prefix}
+  flash={@flash}
+  current_scope={@current_scope}
+  onboarding
+>
   <section
     id="onboarding"
     class="mx-auto w-full max-w-lg pt-6 sm:pt-16"
@@ -20,7 +25,7 @@
 
     <div :if={is_nil(@setup)} id="onboarding-unavailable" class="space-y-3" role="alert">
       <p>Jidoka could not load setup.</p>
-      <.link href={~p"/"} class="underline underline-offset-4">Try again</.link>
+      <.link href={JidokaWeb.path(assigns, ~p"/")} class="underline underline-offset-4">Try again</.link>
     </div>
 
     <div :if={@setup} class="rounded-2xl border border-base-300 bg-base-100 p-5 shadow-sm sm:p-7">
@@ -30,7 +35,7 @@
           <.form
             for={@owner_form}
             id="owner-registration-form"
-            action={~p"/auth/local-device/claim"}
+            action={JidokaWeb.path(assigns, ~p"/auth/local-device/claim")}
             method="post"
           >
             <.input

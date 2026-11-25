@@ -23,8 +23,10 @@ defmodule JidokaTest.Integration.Inference do
       fixture_reply(model, context, replies)
     end)
 
-    Mimic.stub(ReqLLM, :stream_text, fn _model, _context, _options ->
-      {:error, :streaming_fixture_unavailable}
+    Mimic.stub(ReqLLM, :stream_text, fn model, context, _options ->
+      with {:ok, reply} <- fixture_reply(model, context, replies) do
+        JidokaTest.InferenceStream.reply(model, context, reply.finish_reason, reply.message)
+      end
     end)
 
     %{model: @fixture_model, event_timeout: 5_000}

@@ -23,72 +23,97 @@ defmodule JidokaWeb.OperatorInventoryLiveTest do
     %{conn: conn, owner: owner}
   end
 
-  test "lists Agents and Actions through Link from the Operator DM", %{conn: conn, owner: owner} do
+  test "discovers Link schemas and applies the Operator's configured grants", %{
+    conn: conn,
+    owner: owner
+  } do
     caller = self()
+    assert {:ok, %{id: allowed}} = Link.chat({:create_group, owner, "Allowed room"})
+    assert {:ok, %{id: denied}} = Link.chat({:create_group, owner, "Other room"})
+    assert {:ok, %{id: hidden}} = Link.chat({:create_group, owner, "Hidden room"})
+    assert {:ok, _room} = Link.chat({:add_agent, owner, allowed, "operator"})
+    assert {:ok, _room} = Link.chat({:add_agent, owner, denied, "operator"})
+    previous = Application.fetch_env!(:jidoka, :link_clients)
+    on_exit(fn -> Application.put_env(:jidoka, :link_clients, previous) end)
 
-    assert {:ok, _revision} =
-             Jidoka.create_agent(
-               JidokaTest.DefinitionFixtures.document(@agent, "Inventory Agent")
-             )
+    Application.put_env(:jidoka, :link_clients, [
+      %{"id" => "operator", "grants" => %{"chat.post" => [allowed]}}
+    ])
 
-    Mimic.expect(ReqLLM, :generate_text, 2, fn model, context, opts ->
-      results = Enum.filter(ReqLLM.Context.to_list(context), &(&1.role == :tool))
+    script = """
+    local page = assert(call("chat.rooms.list", {limit = 10}))
+    local room_ids = {}
+    for _, room in ipairs(page.rooms) do table.insert(room_ids, room.room_id) end
+    local found = assert(call("catalog.search", {text = "chat.post"}))
+    local op = found.items[1]
+    assert(op.id == "chat.post" and op.input_schema.properties.retry_key ~= nil)
+    local _, denied = call(op.id, {room_id = "#{denied}", text = "Forbidden", retry_key = "test"})
+    local _, invalid = call(op.id, {room_id = "#{allowed}", text = "No retry key"})
+    local _, unknown = call("authentication.agent_context", {})
+    local posted = assert(call(op.id, {
+      room_id = "#{allowed}", text = "Posted through Lua", retry_key = "test",
+      options = {mention_agent_ids = {"inventory-agent"}}
+    }))
+    return {room_ids = room_ids, denied = denied, invalid = invalid, unknown = unknown,
+            message_id = posted.message_id}
+    """
 
-      case results do
-        [] ->
-          send(caller, {:inventory_tools, Enum.map(opts[:tools], & &1.name)})
+    Mimic.expect(ReqLLM, :stream_text, 2, fn model, context, opts ->
+      {reason, message} =
+        case Enum.find(ReqLLM.Context.to_list(context), &(&1.role == :tool)) do
+          nil ->
+            messages = ReqLLM.Context.to_list(context)
 
-          calls = [
-            ReqLLM.ToolCall.new("agents", "inspect_system", ~s({"section":"agents"})),
-            ReqLLM.ToolCall.new("actions", "inspect_system", ~s({"section":"actions","offset":0}))
-          ]
+            system =
+              for %{role: :system, content: parts} <- messages, part <- parts, do: part.text
 
-          response(model, context, :tool_calls, ReqLLM.Context.assistant("", tool_calls: calls))
+            send(caller, {:operator_setup, Enum.map(opts[:tools], & &1.name), Enum.join(system)})
+            call = ReqLLM.ToolCall.new("link", "run_lua", JSON.encode!(%{script: script}))
+            {:tool_calls, ReqLLM.Context.assistant("", tool_calls: [call])}
 
-        results ->
-          for %{tool_call_id: id, metadata: %{tool_output: output}} <- results do
-            send(caller, {:inventory_result, id, output})
-          end
+          %{metadata: %{tool_output: %{"text" => result}}} ->
+            send(caller, {:link_result, JSON.decode!(result)})
+            {:stop, ReqLLM.Context.assistant("Posted.")}
+        end
 
-          ids =
-            for %{metadata: %{tool_output: %{"items" => items}}} <- results,
-                %{"id" => id} <- items,
-                id in [@agent, @action],
-                do: id
-
-          response(model, context, :stop, ReqLLM.Context.assistant(Enum.join(ids, ", ")))
-      end
+      JidokaTest.InferenceStream.reply(model, context, reason, message)
     end)
 
-    assert {:ok, %{id: dm_id}} = Link.chat({:open_agent_dm, owner, "operator"})
     {:ok, view, _html} = live(conn, ~p"/agents/operator")
-
-    view
-    |> form("#chat-post", post: %{text: "List the Agents and Actions available in Jidoka."})
-    |> render_submit()
-
-    assert "/agents/operator?thread=" <> root = assert_patch(view)
-    assert :ok = Link.chat({:subscribe, owner, dm_id})
+    view |> form("#chat-post", post: %{text: "Post to the allowed room."}) |> render_submit()
     Jidoka.StorageCase.start_chat_runtime!()
 
-    assert_receive {:inventory_tools, tool_names}, 5_000
-    assert "inspect_system" in tool_names
-    assert_receive {:inventory_result, "agents", %{"items" => agents}}, 5_000
-    assert %{"id" => @agent, "name" => "Inventory Agent", "definition_version" => 1} in agents
-    assert %{"id" => "operator", "name" => "The Operator", "definition_version" => 1} in agents
-    assert_receive {:inventory_result, "actions", %{"items" => actions}}, 5_000
-    assert Enum.any?(actions, &match?(%{"id" => @action, "vsn" => 1}, &1))
-    assert_receive {:chat_changed, ^dm_id}, 5_000
+    assert_receive {:operator_setup, ["run_lua", "load_skill"], system}, 5_000
+    assert system =~ "under your own Operator identity"
+    assert system =~ "Jidoka Live"
+    assert system =~ ~s|call("chat.rooms.list", {limit = 10})|
 
-    assert {:ok, %{messages: [%{id: reply_id, author: %{id: "operator"}}]}} =
-             Link.chat({:history, owner, dm_id, {:thread, root, []}})
+    for operation <- ~w(catalog.search system.inventory chat.rooms.list chat.rooms.get
+                         chat.history chat.search chat.message.get agents.get) do
+      assert system =~ operation
+    end
 
-    assert_push_event(view, "chat:updated", %{room_id: ^dm_id, last_message_id: ^reply_id})
-    assert has_element?(view, "#operator-chat #messages-#{reply_id}", @agent)
-    assert has_element?(view, "#operator-chat #messages-#{reply_id}", @action)
+    assert_receive {:link_result,
+                    %{
+                      "room_ids" => room_ids,
+                      "denied" => "forbidden",
+                      "invalid" => "invalid_input",
+                      "unknown" => "unknown_operation",
+                      "message_id" => id
+                    }},
+                   5_000
+
+    assert allowed in room_ids
+    assert denied in room_ids
+    refute hidden in room_ids
+
+    assert {:ok, %{messages: [%{id: ^id, text: "Posted through Lua", author: %{id: "operator"}}]}} =
+             Link.chat({:history, owner, allowed, {:room, []}})
+
+    assert {:ok, %{messages: []}} = Link.chat({:history, owner, denied, {:room, []}})
   end
 
-  test "does not offer the inventory tool to The Operator in a group chat", %{
+  test "offers the same single Lua tool in a group chat", %{
     conn: conn,
     owner: owner
   } do
@@ -110,10 +135,143 @@ defmodule JidokaWeb.OperatorInventoryLiveTest do
     assert :ok = Link.chat({:subscribe, owner, room_id})
     Jidoka.StorageCase.start_chat_runtime!()
 
-    assert_receive {:group_tools, tool_names}, 5_000
-    assert "read_chat_history" in tool_names
-    refute "inspect_system" in tool_names
+    assert_receive {:group_tools, ["run_lua"]}, 5_000
     assert_receive {:chat_changed, ^room_id}, 5_000
+    refute has_element?(view, "button[phx-click=show-lua-calls]")
+    refute has_element?(view, "#chat-lua-calls")
+
+    assert {:ok, %{messages: [%{id: message_id} | _]}} =
+             Link.chat({:history, owner, room_id, {:room, []}})
+
+    assert {:error, :room_not_found} =
+             Link.chat({:operator_lua_calls, owner, room_id, message_id})
+  end
+
+  test "shows Lua inventory JSON after a full-length Operator DM with history", %{
+    conn: conn,
+    owner: owner
+  } do
+    caller = self()
+
+    assert {:ok, _revision} =
+             Jidoka.create_agent(
+               JidokaTest.DefinitionFixtures.document(@agent, "Inventory Agent")
+             )
+
+    assert {:ok, %{id: dm_id}} = Link.chat({:open_agent_dm, owner, "operator"})
+
+    for index <- 1..3 do
+      assert {:ok, _message} =
+               Link.chat(
+                 {:post, {:agent, "operator"}, dm_id, %{text: String.duplicate("History. ", 100)},
+                  "inventory-history-#{index}"}
+               )
+    end
+
+    ending = "\nRead to the end ✓"
+    request = "Use Lua to combine an Agent ID with an Action ID.\n"
+    prompt = String.pad_trailing(request, 16_000 - byte_size(ending), "x") <> ending
+
+    script = """
+    local agents = assert(call("system.inventory", {section = "agents", offset = 0}))
+    local actions = assert(call("system.inventory", {section = "actions", offset = 0}))
+    for _, action in ipairs(actions.items) do
+      if action.id == "#{@action}" then
+        return {agent = agents.items[1].id, action = action.id}
+      end
+    end
+    return "Action missing."
+    """
+
+    invalid_script = "local ="
+
+    Mimic.expect(ReqLLM, :stream_text, 2, fn model, context, opts ->
+      {reason, message} =
+        case Enum.find(ReqLLM.Context.to_list(context), &(&1.role == :tool)) do
+          nil ->
+            assert %{content: [%{text: input}]} =
+                     Enum.find(ReqLLM.Context.to_list(context), &(&1.role == :user))
+
+            [_, packet] = String.split(input, "\n", parts: 2)
+
+            assert %{"trigger" => %{"text" => ^prompt, "truncated?" => false}} =
+                     Jason.decode!(packet)
+
+            send(caller, {:lua_tools, Enum.map(opts[:tools], & &1.name)})
+
+            call =
+              ReqLLM.ToolCall.new(
+                "inventory-lua",
+                "run_lua",
+                JSON.encode!(%{script: script})
+              )
+
+            invalid =
+              ReqLLM.ToolCall.new(
+                "invalid-lua",
+                "run_lua",
+                JSON.encode!(%{script: invalid_script})
+              )
+
+            {:tool_calls, ReqLLM.Context.assistant("", tool_calls: [call, invalid])}
+
+          %{tool_call_id: "inventory-lua", metadata: %{tool_output: output}} ->
+            json = Map.fetch!(output, "text")
+            send(caller, {:lua_result, json, self()})
+
+            receive do
+              :finish_lua_reply -> :ok
+            after
+              5_000 -> flunk("The Lua call was not inspected while the reply was pending.")
+            end
+
+            {:stop, ReqLLM.Context.assistant("```json\n#{json}\n```")}
+        end
+
+      JidokaTest.InferenceStream.reply(model, context, reason, message)
+    end)
+
+    {:ok, view, _html} = live(conn, ~p"/agents/operator")
+
+    view
+    |> form("#chat-post", post: %{text: prompt})
+    |> render_submit()
+
+    refute_patched(view)
+    assert :ok = Link.chat({:subscribe, owner, dm_id})
+    Jidoka.StorageCase.start_chat_runtime!()
+
+    assert_receive {:lua_tools, ["run_lua", "load_skill"]}, 5_000
+    assert_receive {:lua_result, json, inference}, 5_000
+    assert Jason.decode!(json) == %{"agent" => @agent, "action" => @action}
+    assert has_element?(view, "#chat-lua-calls summary [role=status]", "Completed")
+    assert has_element?(view, "#chat-lua-calls summary [role=status]", "Failed")
+    assert has_element?(view, "#chat-lua-calls .chat-lua-script", "local agents = assert")
+    assert has_element?(view, "#chat-lua-calls .chat-lua-output", json)
+    assert has_element?(view, "#chat-lua-calls .chat-lua-error", "invalid_lua_script")
+    send(inference, :finish_lua_reply)
+    assert_receive {:chat_changed, ^dm_id}, 5_000
+
+    assert {:ok, %{messages: messages}} = Link.chat({:history, owner, dm_id, {:room, []}})
+
+    assert [%{id: message_id}, %{id: reply_id, author: %{id: "operator"}}] =
+             Enum.take(messages, -2)
+
+    assert_push_event(view, "chat:updated", %{room_id: ^dm_id, last_message_id: ^reply_id})
+    assert has_element?(view, "#operator-chat #messages-#{reply_id} pre code", json)
+
+    {:ok, reloaded, _html} = live(conn, ~p"/agents/operator")
+    refute has_element?(reloaded, "#chat-lua-calls")
+    reloaded |> element("#chat-show-lua-#{message_id}") |> render_click()
+    assert has_element?(reloaded, "#chat-lua-calls .chat-lua-script", "local agents = assert")
+    assert has_element?(reloaded, "#chat-lua-calls .chat-lua-output", json)
+    assert has_element?(reloaded, "#chat-lua-calls .chat-lua-error", "invalid_lua_script")
+
+    assert {:error, :room_not_found} =
+             Link.chat({:operator_lua_calls, {:agent, "operator"}, dm_id, message_id})
+
+    assert {:error, :room_not_found} =
+             Link.chat({:operator_lua_calls, {:human, Ash.UUID.generate()}, dm_id, message_id})
   end
 
   defp response(model, context, reason, message) do

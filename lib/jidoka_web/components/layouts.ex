@@ -25,6 +25,7 @@ defmodule JidokaWeb.Layouts do
       </Layouts.app>
 
   """
+  attr :jidoka_prefix, :string, default: ""
   attr :flash, :map, required: true, doc: "the map of flash messages"
 
   attr :current_scope, :map,
@@ -65,7 +66,11 @@ defmodule JidokaWeb.Layouts do
       class={["jidoka-utility-shell", @section == :chat && "jidoka-utility-shell-chat"]}
     >
       <aside class="jidoka-utility-rail">
-        <.link navigate={@brand_path} class="jidoka-brand" aria-label={"Open #{@brand_label}"}>
+        <.link
+          navigate={JidokaWeb.path(assigns, @brand_path)}
+          class="jidoka-brand"
+          aria-label={"Open #{@brand_label}"}
+        >
           <.brand_mark />
           <strong>{@brand_label}</strong>
         </.link>
@@ -73,7 +78,7 @@ defmodule JidokaWeb.Layouts do
         <nav class="jidoka-utility-nav" aria-label="Application">
           <%= if @navigation == [] do %>
             <.link
-              navigate={~p"/chat"}
+              navigate={JidokaWeb.path(assigns, ~p"/chat")}
               aria-current={@section == :chat && "page"}
               aria-label="Chat"
               title="Chat"
@@ -82,7 +87,7 @@ defmodule JidokaWeb.Layouts do
               <span class="jidoka-nav-label">Chat</span>
             </.link>
             <.link
-              navigate={~p"/agents"}
+              navigate={JidokaWeb.path(assigns, ~p"/agents")}
               aria-current={@section == :agents && "page"}
               aria-label="Agents"
               title="Agents"
@@ -91,7 +96,7 @@ defmodule JidokaWeb.Layouts do
               <span class="jidoka-nav-label">Agents</span>
             </.link>
             <.link
-              navigate={~p"/settings"}
+              navigate={JidokaWeb.path(assigns, ~p"/settings")}
               aria-current={@section == :settings && "page"}
               aria-label="Settings"
               title="Settings"
@@ -101,7 +106,7 @@ defmodule JidokaWeb.Layouts do
             </.link>
             <div class="jidoka-utility-divider" aria-hidden="true"></div>
             <.link
-              navigate={~p"/actions"}
+              navigate={JidokaWeb.path(assigns, ~p"/actions")}
               aria-current={@section == :actions && "page"}
               aria-label="Actions"
               title="Actions"
@@ -110,7 +115,7 @@ defmodule JidokaWeb.Layouts do
               <span class="jidoka-nav-label">Actions</span>
             </.link>
             <.link
-              navigate={~p"/system"}
+              navigate={JidokaWeb.path(assigns, ~p"/system")}
               aria-current={@section == :system && "page"}
               aria-label="System"
               title="System"
@@ -123,7 +128,11 @@ defmodule JidokaWeb.Layouts do
           <% end %>
         </nav>
 
-        <.profile_menu id="utility-profile" current_scope={@current_scope} />
+        <.profile_menu
+          id="utility-profile"
+          current_scope={@current_scope}
+          jidoka_prefix={@jidoka_prefix}
+        />
       </aside>
 
       <main class="jidoka-utility-main">
@@ -164,6 +173,7 @@ defmodule JidokaWeb.Layouts do
     """
   end
 
+  attr :jidoka_prefix, :string, default: ""
   attr :id, :string, default: "agent-profile"
   attr :current_scope, :map, default: nil
 
@@ -179,8 +189,13 @@ defmodule JidokaWeb.Layouts do
       </summary>
       <div class="jidoka-profile-menu">
         <nav>
-          <.link navigate={~p"/settings"}>Settings</.link>
-          <.link href={Link.authentication(:sign_out_path)}>Sign out</.link>
+          <.link navigate={JidokaWeb.path(assigns, ~p"/settings")}>Settings</.link>
+          <.link
+            :if={is_nil(Map.get(@current_scope || %{}, :binding_id))}
+            href={JidokaWeb.path(assigns, Link.authentication(:sign_out_path))}
+          >
+            Sign out
+          </.link>
         </nav>
         <div class="jidoka-profile-option">
           <span>Appearance</span>
@@ -262,7 +277,7 @@ defmodule JidokaWeb.Layouts do
     <div class="jidoka-theme-toggle" aria-label="Color theme">
       <button
         class="jidoka-theme-system"
-        phx-click={JS.dispatch("phx:set-theme")}
+        phx-click={JS.dispatch("phx:set-jidoka-theme")}
         data-phx-theme="system"
         aria-label="Use system theme"
       >
@@ -271,7 +286,7 @@ defmodule JidokaWeb.Layouts do
 
       <button
         class="jidoka-theme-light"
-        phx-click={JS.dispatch("phx:set-theme")}
+        phx-click={JS.dispatch("phx:set-jidoka-theme")}
         data-phx-theme="light"
         aria-label="Use light theme"
       >
@@ -280,7 +295,7 @@ defmodule JidokaWeb.Layouts do
 
       <button
         class="jidoka-theme-dark"
-        phx-click={JS.dispatch("phx:set-theme")}
+        phx-click={JS.dispatch("phx:set-jidoka-theme")}
         data-phx-theme="dark"
         aria-label="Use dark theme"
       >

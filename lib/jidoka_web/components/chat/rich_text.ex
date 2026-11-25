@@ -2,13 +2,9 @@ defmodule JidokaWeb.Chat.RichText do
   @moduledoc false
   use JidokaWeb, :html
 
+  alias JidokaWeb.Markdown
   alias Phoenix.LiveView.JS
 
-  @themes [light: "github_light", dark: "github_dark"]
-  @highlight [
-    engine: :lumis,
-    opts: [formatter: {:html_multi_themes, themes: @themes, default_theme: "light-dark()"}]
-  ]
   @code_block ~r/(<pre(?:\s[^>]*)?>.*?<\/pre>)/s
 
   attr :text, :string, required: true
@@ -39,13 +35,7 @@ defmodule JidokaWeb.Chat.RichText do
   end
 
   defp fragments(text) do
-    options = [
-      extension: [strikethrough: true, table: true, tasklist: true],
-      render: [unsafe: false, hardbreaks: true],
-      syntax_highlight: @highlight
-    ]
-
-    case MDEx.to_html(text, options) do
+    case Markdown.to_html(text, render: [unsafe: false, hardbreaks: true]) do
       {:ok, html} ->
         @code_block
         |> Regex.split(html, include_captures: true, trim: true)

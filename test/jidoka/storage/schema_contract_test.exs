@@ -2,7 +2,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
   use ExUnit.Case, async: false
 
   alias Jido.Persistence.Store, as: PersistenceStore
-  alias Jidoka.Accounts.{Token, User}
+  alias Jidoka.Accounts.{IdentityBinding, LinkCredential, Token, User}
   alias Jidoka.Accounts.Domain, as: AccountsDomain
 
   alias Jidoka.Agents.{Domain, Revision}
@@ -72,14 +72,20 @@ defmodule Jidoka.Storage.SchemaContractTest do
   end
 
   test "authentication resources use the selected data layer and final tables" do
-    assert Ash.Domain.Info.resources(AccountsDomain) == [User, Token]
-    assert Ash.DataLayer.data_layer(User) == Jidoka.Storage.data_layer()
-    assert Ash.DataLayer.data_layer(Token) == Jidoka.Storage.data_layer()
+    tables = [
+      {User, "jidoka_users"},
+      {Token, "jidoka_auth_tokens"},
+      {IdentityBinding, "jidoka_identity_bindings"},
+      {LinkCredential, "jidoka_link_credentials"}
+    ]
 
-    assert AshPostgres.DataLayer.Info.table(User) == "jidoka_users"
-    assert AshPostgres.DataLayer.Info.table(Token) == "jidoka_auth_tokens"
-    assert AshSqlite.DataLayer.Info.table(User) == "jidoka_users"
-    assert AshSqlite.DataLayer.Info.table(Token) == "jidoka_auth_tokens"
+    assert Ash.Domain.Info.resources(AccountsDomain) == Keyword.keys(tables)
+
+    for {resource, table} <- tables do
+      assert Ash.DataLayer.data_layer(resource) == Jidoka.Storage.data_layer()
+      assert AshPostgres.DataLayer.Info.table(resource) == table
+      assert AshSqlite.DataLayer.Info.table(resource) == table
+    end
   end
 
   test "the selected database keeps the table, index, ledger, and checkpoint contract", %{

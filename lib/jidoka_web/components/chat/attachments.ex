@@ -55,11 +55,17 @@ defmodule JidokaWeb.Chat.Attachments do
   attr :message_id, :string, required: true
   attr :items, :list, required: true
 
+  attr :jidoka_prefix, :string, default: ""
+
   def list(assigns) do
     ~H"""
     <div :if={@items != []} id={@id} class="chat-message-attachments">
       <%= for item <- @items do %>
-        <% url = ~p"/chat/#{@room_id}/messages/#{@message_id}/attachments/#{item.id}" %>
+        <% url =
+          JidokaWeb.path(
+            assigns,
+            ~p"/chat/#{@room_id}/messages/#{@message_id}/attachments/#{item.id}"
+          ) %>
         <Evidence.attachment
           id={"#{@id}-#{item.id}"}
           name={item.filename}

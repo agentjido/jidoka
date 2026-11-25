@@ -34,7 +34,7 @@ defmodule JidokaWeb.AgentWorkbenchLive do
       ) do
     with {:ok, context} <- BrowserAuth.chat_context(scope, "chat.rooms.open_dm", id),
          {:ok, %{"room_id" => room_id}} <- Link.chat(context, {:open_dm, id}) do
-      {:noreply, push_navigate(socket, to: ~p"/chat/#{room_id}")}
+      {:noreply, push_navigate(socket, to: JidokaWeb.path(socket, ~p"/chat/#{room_id}"))}
     else
       {:error, _reason} ->
         {:noreply, put_flash(socket, :error, "The Chat room could not be opened.")}
@@ -44,7 +44,7 @@ defmodule JidokaWeb.AgentWorkbenchLive do
   def handle_event("create-blank", %{"definition" => %{"id" => id}}, socket) do
     with {:ok, context} <- BrowserAuth.agent_context(socket.assigns.current_scope, id),
          {:ok, %{"id" => saved_id}} <- Link.agents(context, {:create_blank, id, id}) do
-      {:noreply, push_patch(socket, to: ~p"/agents/#{saved_id}")}
+      {:noreply, push_patch(socket, to: JidokaWeb.path(socket, ~p"/agents/#{saved_id}"))}
     else
       {:error, reason} -> {:noreply, show_error(socket, reason)}
     end
@@ -56,7 +56,7 @@ defmodule JidokaWeb.AgentWorkbenchLive do
       {:noreply,
        socket
        |> put_flash(:info, "Definition saved.")
-       |> push_patch(to: ~p"/agents/#{id}")}
+       |> push_patch(to: JidokaWeb.path(socket, ~p"/agents/#{id}"))}
     else
       {:error, reason} ->
         {:noreply, socket |> assign(:form, to_form(attrs, as: :definition)) |> show_error(reason)}
@@ -71,7 +71,7 @@ defmodule JidokaWeb.AgentWorkbenchLive do
       {:noreply,
        socket
        |> put_flash(:info, "Definition restored as revision #{restored.definition_version}.")
-       |> push_patch(to: ~p"/agents/#{id}")}
+       |> push_patch(to: JidokaWeb.path(socket, ~p"/agents/#{id}"))}
     else
       {:error, reason} -> {:noreply, show_error(socket, reason)}
       _ -> {:noreply, show_error(socket, :invalid_version)}

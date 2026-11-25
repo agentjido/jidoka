@@ -66,18 +66,64 @@ defmodule JidokaWeb.MCPTest do
              )
   end
 
+  test "two managed credentials for one owner cannot share an MCP session" do
+    {:ok, owner} = Jidoka.Accounts.claim_local_owner("Owner", "owner@jidoka.test")
+    :ok = complete_global_onboarding()
+    scope = JidokaLink.authentication({:scope, owner})
+
+    input = %{
+      "label" => "MCP fixture",
+      "transport" => "mcp",
+      "grants" => %{"agents.create" => ["managed-mcp"]}
+    }
+
+    assert {:ok, first} = JidokaLink.authentication({:issue_link_credential, scope, input})
+    assert {:ok, second} = JidokaLink.authentication({:issue_link_credential, scope, input})
+
+    initialized =
+      rpc(
+        "initialize",
+        %{
+          "protocolVersion" => @version,
+          "capabilities" => %{},
+          "clientInfo" => %{"name" => "managed-test", "version" => "1"}
+        },
+        nil,
+        1,
+        first.token
+      )
+
+    assert %{"result" => _result} = json_response(initialized, 200)
+    [session] = get_resp_header(initialized, "mcp-session-id")
+    assert response(rpc("notifications/initialized", %{}, session, nil, first.token), 202) == ""
+
+    assert %{"result" => %{"tools" => [%{"name" => "agents.create"}]}} =
+             json_response(rpc("tools/list", %{}, session, 2, first.token), 200)
+
+    assert response(rpc("tools/list", %{}, session, 2, second.token), 404)
+
+    assert :ok = JidokaLink.authentication({:revoke_link_credential, scope, first.id})
+    assert response(rpc("tools/list", %{}, session, 3, first.token), 401) == ""
+  end
+
   defp tool(name, args, session) do
     "tools/call"
     |> rpc(%{"name" => name, "arguments" => args}, session)
     |> json_response(200)
   end
 
-  defp rpc(method, params, session \\ nil, id \\ System.unique_integer([:positive])) do
+  defp rpc(
+         method,
+         params,
+         session \\ nil,
+         id \\ System.unique_integer([:positive]),
+         token \\ @token
+       ) do
     conn = %{build_conn() | host: "localhost"}
 
     conn =
       conn
-      |> put_req_header("authorization", "Bearer " <> @token)
+      |> put_req_header("authorization", "Bearer " <> token)
       |> put_req_header("content-type", "application/json")
       |> put_req_header("accept", "application/json, text/event-stream")
       |> put_req_header("mcp-protocol-version", @version)

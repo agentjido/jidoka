@@ -76,7 +76,10 @@ defmodule JidokaLink.Operations.Chat do
         history: 3,
         attachment_limits: 0,
         subscribe: 2,
-        unsubscribe: 2
+        unsubscribe: 2,
+        subscribe_reply_progress: 2,
+        unsubscribe_reply_progress: 2,
+        operator_lua_calls: 3
       ]
     ]
   end
@@ -180,4 +183,13 @@ defmodule JidokaLink.Operations.Chat do
 
   def local({:subscribe, caller, room_id}), do: Jidoka.subscribe_chat(caller, room_id)
   def local({:unsubscribe, caller, room_id}), do: Jidoka.unsubscribe_chat(caller, room_id)
+
+  def local({:subscribe_reply_progress, caller, room_id}),
+    do: Jidoka.subscribe_chat_reply_progress(caller, room_id)
+
+  def local({:unsubscribe_reply_progress, caller, room_id}),
+    do: Jidoka.unsubscribe_chat_reply_progress(caller, room_id)
+
+  def local({:operator_lua_calls, caller, room_id, message_id}),
+    do: Jidoka.operator_lua_calls(caller, room_id, message_id)
 end

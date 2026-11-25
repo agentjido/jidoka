@@ -16,6 +16,10 @@ defmodule JidokaTest.LinkWebSocketFixture do
       }
     ])
 
+    start!(token)
+  end
+
+  def start!(token) when is_binary(token) do
     listener =
       ExUnit.Callbacks.start_supervised!(
         {Bandit, plug: JidokaWeb.Endpoint, ip: {127, 0, 0, 1}, port: 0, startup_log: false}

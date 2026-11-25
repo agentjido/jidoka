@@ -16,7 +16,8 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
       20_261_124_141_307,
       20_261_124_141_308,
       20_261_124_211_630,
-      20_261_124_212_356
+      20_261_124_212_356,
+      20_261_125_154_626
     ]
 
     setup do
@@ -247,7 +248,8 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
       start_repo!(context.database)
       unload_packaged_migration()
 
-      {profile_migration, previous} = List.pop_at(@migration_versions, -1)
+      profile_migration = 20_261_124_212_356
+      previous = Enum.take_while(@migration_versions, &(&1 < profile_migration))
       assert ^previous = migrate!(to: List.last(previous))
 
       config = Jason.encode!(%{"provider" => "local", "access" => "read_only"})
@@ -261,7 +263,7 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
         [config, timestamp, timestamp]
       )
 
-      assert [^profile_migration] = migrate!()
+      assert [^profile_migration] = migrate!(to: profile_migration)
 
       assert [["existing-realm", "local-files", ^config, 1, ^timestamp, ^timestamp]] =
                query!(

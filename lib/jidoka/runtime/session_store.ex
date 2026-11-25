@@ -19,6 +19,40 @@ defmodule Jidoka.Runtime.SessionStore do
 
   def get(_id), do: {:error, :invalid_session_id}
 
+  def lua_calls(nil, _turn_id), do: {:ok, []}
+
+  def lua_calls(id, turn_id) do
+    with {:ok, config} <- Config.open(Storage.checkpoint_adapter()),
+         {:ok, bytes, _condition} <- Store.read(config.store, block_key(id, turn_id)),
+         {:ok, %{entries: entries}} when is_list(entries) <- Config.decode(config, bytes) do
+      calls =
+        for %{
+              "kind" => %{"type" => "atom", "value" => "ai_tool_attempt"},
+              "refs" => refs,
+              "payload" => %{"tool_name" => "run_lua", "tool_call_id" => call_id} = attempt
+            } <- entries,
+            Map.get(refs, :request_id, refs["request_id"]) == turn_id,
+            is_binary(call_id) do
+          %{
+            id: call_id,
+            status: if(attempt["status"] == "ok", do: :ok, else: :error),
+            script: trace_text(get_in(attempt, ["input", "script"])),
+            output: trace_text(get_in(attempt, ["output", "text"])),
+            error: trace_text(get_in(attempt, ["error", "message"])),
+            duration_ms: attempt["duration_ms"]
+          }
+        end
+
+      {:ok, calls}
+    else
+      {:error, :not_found} -> {:ok, []}
+      _error -> {:error, :lua_calls_unavailable}
+    end
+  end
+
+  defp trace_text(text) when is_binary(text), do: String.byte_slice(text, 0, 4_096)
+  defp trace_text(_value), do: nil
+
   def prepare(agent_id, %Session{id: id} = session, turn_id \\ nil) do
     with {:ok, config} <- Config.open(Storage.checkpoint_adapter()),
          {:ok, previous, condition} <- expected_head(config, agent_id, session),

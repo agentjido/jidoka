@@ -18,9 +18,10 @@ defmodule JidokaWeb.ConnCase do
   using do
     quote do
       # The default endpoint for testing
-      @endpoint JidokaWeb.Endpoint
-
-      use JidokaWeb, :verified_routes
+      use Phoenix.VerifiedRoutes,
+        endpoint: JidokaWeb.Endpoint,
+        router: JidokaWeb.Router,
+        statics: JidokaWeb.static_paths()
 
       # Import conveniences for testing with connections
       import Plug.Conn

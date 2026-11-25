@@ -1,11 +1,11 @@
 defmodule Jidoka.Authentication do
   use Boundary,
     deps: [Jidoka.Vault],
-    exports: [TokenSigningSecret]
+    exports: [ProviderSecret, TokenSigningSecret]
 
   @moduledoc "Compile-selected authentication capabilities for Desktop or hosted Jidoka."
 
-  @profile Application.compile_env!(:jidoka, :authentication).profile
+  @profile Application.compile_env(:jidoka, [:authentication, :profile], :hosted)
   @profiles %{
     desktop: %{
       strategy: :desktop_password,

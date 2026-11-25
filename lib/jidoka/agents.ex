@@ -150,6 +150,48 @@ defmodule Jidoka.Agents do
     end
   end
 
+  @doc "Stores a basic chat Agent with the selected model or the Operator's configured model."
+  def create_chat(%{"id" => _, "name" => _, "prompt" => _} = fields) do
+    with {:ok, model} <- chat_model(Map.get(fields, "model")),
+         input =
+           Map.merge(Map.take(fields, ~w(id name prompt)), %{
+             "model" => model,
+             "plugins" => [
+               %{
+                 "ref" => %{"id" => "jido.ai/agent", "vsn" => 1},
+                 "config" => %{
+                   "reasoning" => %{"id" => "jido.ai/reasoning/react", "vsn" => 1},
+                   "config" => %{},
+                   "tools" => []
+                 }
+               }
+             ]
+           }),
+         {:ok, preview} <- preview({:new, input}) do
+      create(preview.document)
+    end
+  end
+
+  def create_chat(_fields), do: {:error, :invalid_input}
+
+  defp chat_model(nil) do
+    with {:ok, revision} <- operator(),
+         %{"model" => model} <- Definition.model_config(revision.document) do
+      {:ok, model}
+    else
+      _unavailable -> {:error, :model_required}
+    end
+  end
+
+  defp chat_model(model) when is_binary(model) do
+    case LLMDB.parse(model) do
+      {:ok, reference} -> {:ok, LLMDB.format(reference)}
+      {:error, _reason} -> {:error, :invalid_model}
+    end
+  end
+
+  defp chat_model(_model), do: {:error, :invalid_model}
+
   def revise(id, input, opts) do
     with :ok <- authorable_id(id),
          {:ok, expected} <- expected_version(opts),

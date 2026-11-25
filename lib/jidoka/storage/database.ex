@@ -1,7 +1,18 @@
 defmodule Jidoka.Storage.Database do
   @moduledoc false
 
-  @storage Application.compile_env!(:jidoka, :storage)
+  @postgres %{
+    target: :server,
+    data_layer: AshPostgres.DataLayer,
+    repo: Jidoka.Repo.Postgres,
+    migration_path: "priv/repo/postgres/migrations",
+    snapshot_path: "priv/repo/postgres/resource_snapshots",
+    release: :jidoka_server
+  }
+
+  @storage Application.compile_env(:jidoka, :storage, @postgres)
+
+  def target, do: @storage.target
 
   @spec config_target() :: map()
   def config_target, do: @storage

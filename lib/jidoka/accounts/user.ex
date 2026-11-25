@@ -53,6 +53,31 @@ defmodule Jidoka.Accounts.User do
     end
 
     strategies do
+      magic_link :magic_link do
+        identity_field :email
+        registration_enabled? false
+        require_interaction? true
+        sender Jidoka.Accounts.MagicLinkSender
+      end
+
+      github :github do
+        client_id Jidoka.Authentication.ProviderSecret
+        client_secret Jidoka.Authentication.ProviderSecret
+        redirect_uri Jidoka.Authentication.ProviderSecret
+        registration_enabled? false
+        identity_resource Jidoka.Accounts.IdentityBinding
+        code_verifier true
+      end
+
+      google :google do
+        client_id Jidoka.Authentication.ProviderSecret
+        client_secret Jidoka.Authentication.ProviderSecret
+        redirect_uri Jidoka.Authentication.ProviderSecret
+        registration_enabled? false
+        identity_resource Jidoka.Accounts.IdentityBinding
+        code_verifier true
+      end
+
       if Jidoka.Authentication.local_device_authentication?() do
         password :desktop_password do
           identity_field :email
@@ -73,6 +98,20 @@ defmodule Jidoka.Accounts.User do
 
   actions do
     defaults [:read]
+
+    read :sign_in_with_github do
+      argument :user_info, :map, allow_nil?: false, sensitive?: true
+      argument :oauth_tokens, :map, allow_nil?: false, sensitive?: true
+      prepare {Jidoka.Accounts.ProviderSignIn, provider: "github"}
+      prepare AshAuthentication.Strategy.OAuth2.SignInPreparation
+    end
+
+    read :sign_in_with_google do
+      argument :user_info, :map, allow_nil?: false, sensitive?: true
+      argument :oauth_tokens, :map, allow_nil?: false, sensitive?: true
+      prepare {Jidoka.Accounts.ProviderSignIn, provider: "google"}
+      prepare AshAuthentication.Strategy.OAuth2.SignInPreparation
+    end
 
     read :owner do
       description "Get the user that owns this Jidoka node."
@@ -142,6 +181,18 @@ defmodule Jidoka.Accounts.User do
   identities do
     identity :single_node_owner, [:node_owner], where: expr(node_owner == true)
     identity :unique_email, [:email]
+  end
+
+  validations do
+    validate fn _changeset, _context ->
+               if is_binary(Application.get_env(:jidoka, :owner_email)) do
+                 {:error, field: :email, message: "use email sign-in to create the owner"}
+               else
+                 :ok
+               end
+             end,
+             where: action_is([:create_account, :register_with_hosted_password]),
+             on: [:create]
   end
 
   changes do

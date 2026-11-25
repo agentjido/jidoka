@@ -3,14 +3,24 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="jidoka-live-path" content={JidokaWeb.Routes.socket_path(@conn)} />
     <meta name="csrf-token" content={get_csrf_token()} />
     <.live_title
       default="Jidoka"
       suffix={if(assigns[:page_title], do: " · Jidoka", else: "")}
       phx-no-format
     >{assigns[:page_title]}</.live_title>
-    <link phx-track-static rel="stylesheet" href={~p"/assets/css/app.css"} />
-    <script defer phx-track-static type="text/javascript" src={~p"/assets/js/app.js"}>
+    <link
+      phx-track-static
+      rel="stylesheet"
+      href={JidokaWeb.Routes.asset_path(@conn, "/assets/css/app.css")}
+    />
+    <script
+      defer
+      phx-track-static
+      type="text/javascript"
+      src={JidokaWeb.Routes.asset_path(@conn, "/assets/js/app.js")}
+    >
     </script>
     <script>
       (() => {
@@ -18,17 +28,17 @@
 
         const setTheme = (theme) => {
           if (theme === "system") {
-            localStorage.removeItem("phx:theme");
+            localStorage.removeItem("jidoka:theme");
             document.documentElement.setAttribute("data-theme", systemTheme());
             document.documentElement.setAttribute("data-theme-source", "system");
           } else {
-            localStorage.setItem("phx:theme", theme);
+            localStorage.setItem("jidoka:theme", theme);
             document.documentElement.setAttribute("data-theme", theme);
             document.documentElement.setAttribute("data-theme-source", "user");
           }
         };
         if (!document.documentElement.hasAttribute("data-theme")) {
-          setTheme(localStorage.getItem("phx:theme") || "system");
+          setTheme(localStorage.getItem("jidoka:theme") || "system");
         }
 
         const setAccent = (accent) => {
@@ -38,8 +48,8 @@
         };
 
         setAccent(localStorage.getItem("jidoka:accent") || "plum");
-        window.addEventListener("storage", (e) => e.key === "phx:theme" && setTheme(e.newValue || "system"));
-        window.addEventListener("phx:set-theme", (e) => setTheme(e.target.dataset.phxTheme));
+        window.addEventListener("storage", (e) => e.key === "jidoka:theme" && setTheme(e.newValue || "system"));
+        window.addEventListener("phx:set-jidoka-theme", (e) => setTheme(e.target.dataset.phxTheme));
         window.addEventListener("phx:set-jidoka-accent", (e) => setAccent(e.target.dataset.jidokaAccent));
 
         matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => {

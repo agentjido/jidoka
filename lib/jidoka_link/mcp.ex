@@ -26,7 +26,7 @@ defmodule JidokaLink.MCP do
   @impl true
   def call(conn, _opts) do
     with ["Bearer " <> token] <- get_req_header(conn, "authorization"),
-         {:ok, context} <- JidokaLink.authentication({:external_context, token}) do
+         {:ok, context} <- JidokaLink.authentication({:external_context, token, "mcp"}) do
       endpoint = Phoenix.Controller.endpoint_module(conn)
 
       opts =
@@ -48,5 +48,6 @@ defmodule JidokaLink.MCP do
     end
   end
 
+  defp principal_id(%{credential_id: id}), do: "credential:#{id}"
   defp principal_id(%{principal: {kind, id}}), do: "#{kind}:#{id}"
 end

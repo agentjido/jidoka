@@ -9,7 +9,7 @@ defmodule Jidoka.Chat.Rooms do
   @opts [domain: Domain, authorize?: false]
   @capacity 50
   @definition_key "jidoka/conversation"
-  @target Application.compile_env!(:jidoka, :storage).target
+  @target Application.compile_env(:jidoka, [:storage, :target], :server)
   @lock if(@target == :server, do: [lock: "FOR UPDATE"], else: [])
 
   def principal({kind, id}) when kind in [:human, :agent] and is_binary(id) do

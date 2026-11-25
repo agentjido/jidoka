@@ -5,11 +5,11 @@ defmodule JidokaWeb.OnboardingLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    user = socket.assigns[:current_user]
+    user = socket.assigns[:jidoka_user]
 
     case Link.onboarding({:status, user}) do
       {:ok, %{completed?: true}} ->
-        {:ok, redirect(socket, to: OnboardingGate.entry_path(user))}
+        {:ok, redirect(socket, to: OnboardingGate.entry_path(socket, user))}
 
       {:ok, status} ->
         socket =
@@ -17,8 +17,8 @@ defmodule JidokaWeb.OnboardingLive do
             page_title: "Set up Jidoka",
             setup: status,
             local_device?: Link.authentication(:local_device?),
-            sign_in_path: Link.authentication(:sign_in_path),
-            register_path: Link.authentication(:register_path),
+            sign_in_path: JidokaWeb.path(socket, Link.authentication(:sign_in_path)),
+            register_path: JidokaWeb.path(socket, Link.authentication(:register_path)),
             operator_form: operator_form(status.default_name, ""),
             owner_form: to_form(%{"name" => "", "email" => ""}, as: :owner),
             credential_form: credential_form(),
@@ -54,7 +54,7 @@ defmodule JidokaWeb.OnboardingLive do
   end
 
   def handle_event("finish", %{"operator" => %{"name" => name, "model" => model}}, socket) do
-    user = socket.assigns[:current_user]
+    user = socket.assigns[:jidoka_user]
 
     case socket.assigns do
       %{finishing?: true} ->
@@ -96,7 +96,7 @@ defmodule JidokaWeb.OnboardingLive do
         %{"credential" => %{"provider" => provider, "api_key" => key}},
         socket
       ) do
-    case Link.onboarding({:put_credential, socket.assigns[:current_user], provider, key}) do
+    case Link.onboarding({:put_credential, socket.assigns[:jidoka_user], provider, key}) do
       :ok ->
         {:noreply,
          socket
@@ -137,7 +137,7 @@ defmodule JidokaWeb.OnboardingLive do
   end
 
   def handle_async(:finish, {:ok, {:ok, %{agent_id: _id}}}, socket) do
-    {:noreply, push_navigate(socket, to: ~p"/agents/operator")}
+    {:noreply, push_navigate(socket, to: JidokaWeb.path(socket, ~p"/agents/operator"))}
   end
 
   def handle_async(:finish, {:ok, {:error, reason}}, socket) do
@@ -150,7 +150,7 @@ defmodule JidokaWeb.OnboardingLive do
   end
 
   defp scan(socket) do
-    user = socket.assigns[:current_user]
+    user = socket.assigns[:jidoka_user]
 
     socket
     |> assign(:scan_state, :running)

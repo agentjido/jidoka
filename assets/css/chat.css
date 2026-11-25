@@ -126,6 +126,41 @@
   gap: 8px;
 }
 
+.chat-lua-calls {
+  flex: 0 0 auto;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--jidoka-line);
+  border-radius: 8px;
+  background: var(--jidoka-panel-soft);
+  font-size: 13px;
+}
+.chat-lua-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 26px;
+  gap: 8px;
+}
+.chat-lua-header h2 { font-weight: 600; }
+.chat-lua-list { max-height: min(32vh, 18rem); overflow: auto; }
+.chat-lua-call { border-top: 1px solid var(--jidoka-line); }
+.chat-lua-call summary { padding: 6px 4px; cursor: pointer; }
+.chat-lua-call summary:hover { background: var(--jidoka-hover); }
+.chat-lua-call summary:focus-visible { outline: 2px solid var(--jidoka-accent); outline-offset: -2px; }
+.chat-lua-status, .chat-lua-duration { margin-left: 10px; color: var(--jidoka-muted); }
+.chat-lua-empty { padding: 4px 0; color: var(--jidoka-muted); }
+.chat-lua-detail { display: grid; gap: 8px; padding: 4px 4px 10px; }
+.chat-lua-detail h3 { margin-bottom: 3px; color: var(--jidoka-text-soft); }
+.chat-lua-detail pre {
+  padding: 8px;
+  border-radius: 4px;
+  background: var(--jidoka-panel-raised);
+  font-size: 12px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .chat-transcript-empty { color: var(--jidoka-muted); font-size: 14px; }
 .chat-load-history {
   display: inline-flex;

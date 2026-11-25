@@ -84,15 +84,13 @@ defmodule Jidoka.Inference.Credentials do
     end
   end
 
-  defp put_key(%{id: id} = provider, api_key) when is_binary(api_key) do
+  defp put_key(%{id: id}, api_key) when is_binary(api_key) do
     case String.trim(api_key) do
       "" ->
         {:error, :empty_api_key}
 
       api_key ->
-        with {:ok, _credential} <- Store.put(id, api_key) do
-          sync_provider(provider)
-        end
+        with {:ok, _credential} <- Store.put(id, api_key), do: :ok
     end
   end
 
@@ -123,23 +121,17 @@ defmodule Jidoka.Inference.Credentials do
 
   @spec delete(String.t()) :: :ok | {:error, term()}
   def delete(provider_id) do
-    with {:ok, %{id: id} = provider} <- resolve_provider(provider_id),
-         :ok <- Store.delete(id) do
-      sync_provider(provider)
-    end
+    with {:ok, %{id: id}} <- resolve_provider(provider_id), do: Store.delete(id)
   end
 
   @doc false
   @spec sync() :: :ok | {:error, term()}
   def sync do
     with {:ok, credentials} <- Store.list() do
-      stored = Map.new(credentials, &{&1.provider, &1})
-      providers = Enum.filter(ordered_providers(), &Map.has_key?(stored, &1.id))
-
-      Enum.reduce_while(providers, :ok, fn %{id: id} = provider, :ok ->
-        case sync_provider(provider, Map.fetch!(stored, id)) do
-          :ok -> {:cont, :ok}
-          {:error, reason} -> {:halt, {:error, reason}}
+      Enum.reduce_while(credentials, :ok, fn credential, :ok ->
+        case Store.api_key(credential) do
+          {:ok, _key} -> {:cont, :ok}
+          {:error, _reason} = error -> {:halt, error}
         end
       end)
     end
@@ -151,23 +143,6 @@ defmodule Jidoka.Inference.Credentials do
       is_nil(stored) -> :unknown
       MapSet.member?(stored, id) -> :stored
       true -> :missing
-    end
-  end
-
-  defp sync_provider(%{id: id} = provider) do
-    with {:ok, credential} <- Store.get(id), do: sync_provider(provider, credential)
-  end
-
-  defp sync_provider(%{id: id} = provider, credential) do
-    credential = if environment_key(provider), do: nil, else: credential
-    sync_stored_provider(credential, ReqLLM.Keys.config_key(id))
-  end
-
-  defp sync_stored_provider(nil, config_key), do: Application.delete_env(:req_llm, config_key)
-
-  defp sync_stored_provider(credential, config_key) do
-    with {:ok, api_key} <- Store.api_key(credential) do
-      Application.put_env(:req_llm, config_key, api_key, persistent: false)
     end
   end
 
@@ -193,7 +168,32 @@ defmodule Jidoka.Inference.Credentials do
 
   def discovery_key(id) do
     with %{} = provider <- Enum.find(providers(), &(&1.id == id)) do
-      environment_key(provider) || Application.get_env(:req_llm, ReqLLM.Keys.config_key(id))
+      environment_key(provider) || stored_key(id)
+    end
+  end
+
+  def request_options(model, opts) do
+    with false <- Keyword.has_key?(opts, :api_key),
+         false <- tuple_api_key?(model),
+         {:ok, %{provider: provider}} <- ReqLLM.model(model),
+         key when is_binary(key) <- discovery_key(provider) do
+      Keyword.put(opts, :api_key, key)
+    else
+      _other -> opts
+    end
+  end
+
+  defp tuple_api_key?({_provider, _id, opts}) when is_list(opts),
+    do: Keyword.has_key?(opts, :api_key)
+
+  defp tuple_api_key?(_model), do: false
+
+  defp stored_key(id) do
+    with {:ok, credential} when not is_nil(credential) <- Store.get(id),
+         {:ok, key} <- Store.api_key(credential) do
+      key
+    else
+      _other -> nil
     end
   end
 end

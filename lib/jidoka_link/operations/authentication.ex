@@ -4,7 +4,7 @@ defmodule JidokaLink.Operations.Authentication do
   alias Jidoka.Accounts
   alias Jidoka.Accounts.{Scope, User}
   alias Jidoka.Authentication
-  alias JidokaLink.ExternalAccess
+  alias JidokaLink.{ExternalAccess, ManagedAccess}
 
   @agent_operations ~w(agents.get agents.create agents.revise)
   @chat_installation_operations ~w(chat.rooms.create chat.rooms.list)
@@ -23,7 +23,12 @@ defmodule JidokaLink.Operations.Authentication do
         password_registration?: 0,
         local_device?: 0,
         scope: 1,
-        external_context: 1,
+        host_owner: 2,
+        external_context: 2,
+        issue_link_credential: 2,
+        list_link_credentials: 1,
+        revoke_link_credential: 2,
+        link_grants: 1,
         agent_context: 2,
         chat_context: 3,
         chat_catalog_context: 2,
@@ -42,7 +47,21 @@ defmodule JidokaLink.Operations.Authentication do
   def local(:local_device?), do: Authentication.local_device_authentication?()
   def local({:scope, %User{} = user}), do: Scope.for_user(user)
   def local({:scope, _user}), do: nil
-  def local({:external_context, token}), do: ExternalAccess.context(token)
+
+  def local({:host_owner, namespace, subject}),
+    do: Accounts.resolve_host_owner(namespace, subject)
+
+  def local(
+        {:external_context,
+         "jlk_" <> <<_id::binary-size(36), ".", _secret::binary-size(43)>> = token, transport}
+      ),
+      do: ManagedAccess.context(token, transport)
+
+  def local({:external_context, token, _transport}), do: ExternalAccess.context(token)
+  def local({:issue_link_credential, scope, input}), do: ManagedAccess.issue(scope, input)
+  def local({:list_link_credentials, scope}), do: ManagedAccess.list(scope)
+  def local({:revoke_link_credential, scope, id}), do: ManagedAccess.revoke(scope, id)
+  def local({:link_grants, transport}), do: ManagedAccess.grants(transport)
 
   def local({:agent_context, %Scope{user: %User{id: user_id, node_owner: true}}, agent_id})
       when is_binary(agent_id) do
@@ -112,9 +131,10 @@ defmodule JidokaLink.Operations.Authentication do
   end
 
   defp require_local_device(ip) do
-    if Application.fetch_env!(:jidoka, :authentication).profile == :desktop and loopback?(ip),
-      do: :ok,
-      else: {:error, :local_device_required}
+    if Application.get_env(:jidoka, :authentication, %{profile: :hosted}).profile == :desktop and
+         loopback?(ip),
+       do: :ok,
+       else: {:error, :local_device_required}
   end
 
   defp loopback?({127, _b, _c, _d}), do: true

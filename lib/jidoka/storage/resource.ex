@@ -3,7 +3,7 @@ defmodule Jidoka.Storage.Resource do
   Defines a durable Ash resource for the compiled Jidoka storage target.
   """
 
-  @storage Application.compile_env!(:jidoka, :storage)
+  alias Jidoka.Storage.Database
 
   defmacro __using__(opts) do
     extensions =
@@ -13,7 +13,7 @@ defmodule Jidoka.Storage.Resource do
 
     opts =
       opts
-      |> Keyword.put(:data_layer, @storage.data_layer)
+      |> Keyword.put(:data_layer, Database.data_layer())
       |> Keyword.put(:extensions, extensions)
 
     quote do

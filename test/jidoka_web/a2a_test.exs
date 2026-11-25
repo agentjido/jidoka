@@ -47,6 +47,40 @@ defmodule JidokaWeb.A2ATest do
     assert URI.parse(url).path == @path
   end
 
+  test "an owner-issued A2A credential can send, read and cancel a task" do
+    {:ok, owner} = Jidoka.Accounts.claim_local_owner("Owner", "owner@jidoka.test")
+    scope = JidokaLink.authentication({:scope, owner})
+
+    input = %{
+      "label" => "A2A fixture",
+      "transport" => "a2a",
+      "grants" => Map.new(~w(chat.start chat.prompt chat.turn chat.cancel), &{&1, [@agent]})
+    }
+
+    assert {:ok, credential} = JidokaLink.authentication({:issue_link_credential, scope, input})
+    card_path = @path <> "/.well-known/agent-card.json"
+
+    assert %{"name" => @agent} =
+             credential.token |> connection() |> get(card_path) |> json_response(200)
+
+    params = %{
+      "message" => message("managed-a2a"),
+      "configuration" => %{"returnImmediately" => true}
+    }
+
+    assert %{"result" => %{"task" => %{"id" => id}}} =
+             rpc("SendMessage", params, credential.token)
+
+    assert %{"result" => %{"id" => ^id}} = rpc("GetTask", %{"id" => id}, credential.token)
+    assert %{"error" => %{"code" => -32001}} = rpc("GetTask", %{"id" => id}, @other_token)
+
+    assert %{"result" => %{"status" => %{"state" => "TASK_STATE_CANCELED"}}} =
+             rpc("CancelTask", %{"id" => id}, credential.token)
+
+    assert :ok = JidokaLink.authentication({:revoke_link_credential, scope, credential.id})
+    assert credential.token |> connection() |> get(card_path) |> response(401) == ""
+  end
+
   test "retries an initial message, cancels its task and reads it from a new request" do
     params = %{
       "message" => message("retry-a2a"),

@@ -7,5 +7,8 @@ defmodule Jidoka.Repo.Postgres do
   def min_pg_version, do: %Version{major: 13, minor: 0, patch: 0}
 
   @impl true
+  def installed_extensions, do: ["citext"]
+
+  @impl true
   def migrations_path, do: "priv/repo/postgres/migrations"
 end

@@ -29,7 +29,6 @@ build_target =
 
 authentication_profile =
   case {config_env(), config_target(), build_target} do
-    {:dev, :host, :server} -> :desktop
     {_, _, :desktop} -> :desktop
     {_, _, :server} -> :hosted
   end
@@ -58,6 +57,8 @@ storage =
   end
 
 config :jidoka,
+  autostart: true,
+  auth_mail_from: "sign-in@jidoka.test",
   authentication: %{profile: authentication_profile},
   storage: storage,
   filesystems: %{
@@ -79,6 +80,7 @@ config :jidoka,
 
 config :jidoka, :link_middleware, [JidokaLink.Middleware.Logging]
 config :jidoka, :link_clients, []
+config :jidoka, :operator_agent_ids, []
 config :jidoka, :operator_link, JidokaLink
 
 config :jidoka, Jidoka.Storage.ObjectStore,
@@ -117,8 +119,6 @@ config :spark, :formatter,
       AshSqlite.DataLayer
     ]
   ]
-
-config :jido, ai_inference_client: Jidoka.Inference.Client
 
 # Configure the endpoint
 config :jidoka, JidokaWeb.Endpoint,
@@ -178,7 +178,7 @@ config :logger, :default_formatter,
 # Use Jason for JSON parsing in Phoenix and redact secret-bearing parameters.
 config :phoenix,
   json_library: Jason,
-  filter_parameters: ["password", "token", "secret", "api_key"]
+  filter_parameters: ["password", "token", "secret", "api_key", "code", "state"]
 
 # Import environment specific config. This must remain at the bottom
 # of this file so it overrides the configuration defined above.

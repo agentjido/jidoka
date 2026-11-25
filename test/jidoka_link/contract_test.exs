@@ -53,6 +53,55 @@ defmodule JidokaLinkTest.ContractTest do
     assert error == %{"code" => "agent_stream_conflict", "current_stream_version" => 2}
   end
 
+  test "a chat Agent can be saved and started with separate exact grants" do
+    Jidoka.StorageCase.start_chat_runtime!()
+    id = "notes-summarizer"
+
+    create = %{
+      "id" => id,
+      "name" => "Notes Summarizer",
+      "model" => "openai:gpt-5-mini",
+      "prompt" => "Summarize the user's notes."
+    }
+
+    activation = %{"id" => id, "definition_version" => 1}
+    query = %{"id" => id}
+    author = context([{"agents.create_chat", id}])
+    runtime = context([{"agents.activate", id}, {"agents.status", id}])
+
+    assert error_code(call(context([]), "command", "agents.create_chat", create)) == "forbidden"
+    assert error_code(call(runtime, "command", "agents.create_chat", create)) == "forbidden"
+    assert error_code(call(author, "command", "agents.activate", activation)) == "forbidden"
+    assert error_code(call(author, "query", "agents.status", query)) == "forbidden"
+    assert error_code(call(runtime, "query", "agents.status", query)) == "agent_not_found"
+
+    assert %{"id" => ^id, "definition_version" => 1} =
+             saved = success(author, "command", "agents.create_chat", create)
+
+    assert saved == success(author, "command", "agents.create_chat", create)
+
+    assert error_code(
+             call(author, "command", "agents.create_chat", %{create | "name" => "Other"})
+           ) ==
+             "agent_already_exists"
+
+    assert %{"residency" => "inactive", "saved_definition_version" => 1} =
+             success(runtime, "query", "agents.status", query)
+
+    assert error_code(
+             call(runtime, "command", "agents.activate", %{activation | "definition_version" => 2})
+           ) ==
+             "agent_definition_version_not_found"
+
+    assert %{"residency" => "active", "definition_version" => 1} =
+             started = success(runtime, "command", "agents.activate", activation)
+
+    assert started == success(runtime, "command", "agents.activate", activation)
+
+    assert %{"residency" => "active", "definition_version" => 1, "saved_definition_version" => 1} =
+             success(runtime, "query", "agents.status", query)
+  end
+
   test "inventory requires a grant for the caller" do
     without_grant = %{principal: {:agent, "operator"}, grants: MapSet.new()}
     wrong_target = %{without_grant | grants: MapSet.new([{"system.inventory", "other"}])}

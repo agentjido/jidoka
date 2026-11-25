@@ -12,6 +12,9 @@ defmodule JidokaWeb.SignInLive do
        form: to_form(%{}, as: :user),
        password_form: BrowserAuth.password_form(socket.assigns.live_action),
        local_device?: Link.authentication(:local_device?),
+       magic_link?: socket.assigns.jidoka_prefix == "" and BrowserAuth.magic_link_enabled?(),
+       password_registration?: not BrowserAuth.owner_email_configured?(),
+       providers: if(socket.assigns.jidoka_prefix == "", do: BrowserAuth.providers(), else: []),
        development_owner: development_owner()
      )}
   end
@@ -22,7 +25,12 @@ defmodule JidokaWeb.SignInLive do
   @impl true
   def render(assigns) do
     ~H"""
-    <Layouts.app flash={@flash} current_scope={@current_scope} authentication>
+    <Layouts.app
+      jidoka_prefix={@jidoka_prefix}
+      flash={@flash}
+      current_scope={@current_scope}
+      authentication
+    >
       <div class="jidoka-auth-appearance">
         <Layouts.theme_toggle />
       </div>
@@ -40,7 +48,7 @@ defmodule JidokaWeb.SignInLive do
       <form
         :if={@local_device?}
         id="local-device-sign-in"
-        action="/auth/local-device/sign-in"
+        action={JidokaWeb.path(assigns, ~p"/auth/local-device/sign-in")}
         method="post"
         class="jidoka-auth-panel jidoka-auth-form"
       >
@@ -49,12 +57,30 @@ defmodule JidokaWeb.SignInLive do
         <button type="submit" class="jidoka-auth-submit">Continue on this device</button>
       </form>
 
+      <.form
+        :if={@magic_link? && @live_action == :sign_in}
+        for={@form}
+        id="magic-link-auth"
+        action={JidokaWeb.path(assigns, "/auth/user/magic_link/request")}
+        method="post"
+        class="jidoka-auth-panel jidoka-auth-form"
+      >
+        <.input field={@form[:email]} type="email" label="Email" autocomplete="email" required />
+        <button type="submit" class="jidoka-auth-submit">Send a sign-in link</button>
+      </.form>
+
+      <nav :if={@live_action == :sign_in && @providers != []} class="jidoka-auth-links">
+        <.link :for={provider <- @providers} href={"/auth/user/" <> provider} class="jidoka-auth-link">
+          Sign in with {provider_name(provider)}
+        </.link>
+      </nav>
+
       <div :if={!@local_device?} class="jidoka-auth-shell">
         <div class="jidoka-auth-panel">
           <.form
             for={@form}
             id="password-auth"
-            action={@password_form.path}
+            action={JidokaWeb.path(assigns, @password_form.path)}
             method="post"
             class="jidoka-auth-form"
           >
@@ -92,14 +118,14 @@ defmodule JidokaWeb.SignInLive do
           <nav class="jidoka-auth-links">
             <.link
               :if={@live_action == :register}
-              href={Link.authentication(:sign_in_path)}
+              href={JidokaWeb.path(assigns, Link.authentication(:sign_in_path))}
               class="jidoka-auth-link"
             >
               Sign in instead
             </.link>
             <.link
-              :if={@live_action == :sign_in}
-              href={Link.authentication(:register_path)}
+              :if={@live_action == :sign_in && @password_registration?}
+              href={JidokaWeb.path(assigns, Link.authentication(:register_path))}
               class="jidoka-auth-link"
             >
               Create an account
@@ -140,4 +166,7 @@ defmodule JidokaWeb.SignInLive do
         nil
     end
   end
+
+  defp provider_name("github"), do: "GitHub"
+  defp provider_name("google"), do: "Google"
 end

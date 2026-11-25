@@ -26,7 +26,7 @@ defmodule Jidoka.Storage.Filesystems do
   end
 
   defp spec(name) do
-    with {:ok, filesystems} <- Application.fetch_env(:jidoka, :filesystems),
+    with {:ok, filesystems} <- filesystems(),
          true <- is_map(filesystems),
          {:ok, %{adapter: adapter} = spec} when is_atom(adapter) <- Map.fetch(filesystems, name) do
       {:ok, spec}
@@ -36,6 +36,26 @@ defmodule Jidoka.Storage.Filesystems do
       _invalid -> {:error, {:invalid_filesystem_configuration, name}}
     end
   end
+
+  defp filesystems do
+    case Application.fetch_env(:jidoka, :filesystems) do
+      :error -> local_filesystems(Application.get_env(:jidoka, :data_root))
+      result -> result
+    end
+  end
+
+  defp local_filesystems(root) when is_binary(root) do
+    {:ok,
+     %{
+       workspace: %{adapter: Jido.VFS.Adapter.InMemory},
+       objects: %{
+         adapter: Jido.VFS.Adapter.Local,
+         adapter_opts: [prefix: Path.join([root, "stores", "objects"])]
+       }
+     }}
+  end
+
+  defp local_filesystems(_root), do: :error
 
   defp resolve_adapter_options(options) when is_list(options) do
     if Keyword.keyword?(options), do: {:ok, options}, else: {:error, :invalid_adapter_options}

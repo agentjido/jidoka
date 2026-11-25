@@ -5,6 +5,7 @@ defmodule JidokaLink.Operations.Agents do
   alias JidokaLink.Operation
 
   @required_text Joi.string() |> Joi.min(1) |> Joi.required()
+  @identity %{"id" => @required_text}
 
   @published [
     Operation.published(__ENV__, :get,
@@ -25,6 +26,42 @@ defmodule JidokaLink.Operations.Agents do
       facade: {:create_blank, ["id", "name"]},
       schema:
         Joi.object(%{"id" => @required_text, "name" => @required_text}, unrecognized_keys: :error)
+    ),
+    Operation.published(__ENV__, :create_chat,
+      id: "agents.create_chat",
+      kind: "command",
+      version: 1,
+      description: "Save a basic chat Agent. Omit the model to use the Operator's model.",
+      target: "id",
+      schema:
+        Joi.object(
+          Map.merge(@identity, %{
+            "name" => @required_text |> Joi.max(200),
+            "prompt" => @required_text |> Joi.max(4_096),
+            "model" => Joi.string() |> Joi.min(1) |> Joi.max(255) |> Joi.optional()
+          }),
+          unrecognized_keys: :error
+        )
+    ),
+    Operation.published(__ENV__, :activate,
+      id: "agents.activate",
+      kind: "command",
+      version: 1,
+      description: "Start the exact saved Agent definition revision and wait until it is ready.",
+      target: "id",
+      schema:
+        Joi.object(
+          Map.put(@identity, "definition_version", Joi.integer() |> Joi.min(1) |> Joi.required()),
+          unrecognized_keys: :error
+        )
+    ),
+    Operation.published(__ENV__, :status,
+      id: "agents.status",
+      kind: "query",
+      version: 1,
+      description: "Read the saved revision and Runtime residency without starting the Agent.",
+      target: "id",
+      schema: Joi.object(@identity, unrecognized_keys: :error)
     ),
     Operation.published(__ENV__, :revise,
       id: "agents.revise",
@@ -70,6 +107,27 @@ defmodule JidokaLink.Operations.Agents do
 
     revision_result(result)
   end
+
+  def run(:create_chat, input, _context) do
+    case Jidoka.create_chat_agent(input) do
+      {:ok, revision} ->
+        {:ok, %{"id" => revision.id, "definition_version" => revision.definition_version}}
+
+      {:error, _reason} = error ->
+        revision_result(error)
+    end
+  end
+
+  def run(:activate, %{"id" => id, "definition_version" => version}, _context) do
+    if id == Jidoka.operator_id() do
+      revision_result({:error, :reserved_agent})
+    else
+      runtime_result(id, Jidoka.activate_agent(id, definition_version: version))
+    end
+  end
+
+  def run(:status, %{"id" => id}, _context),
+    do: runtime_result(id, Jidoka.agent_runtime_status(id))
 
   def run(
         :revise,
@@ -125,10 +183,35 @@ defmodule JidokaLink.Operations.Agents do
               :agent_not_found,
               :agent_already_exists,
               :agent_identity_mismatch,
+              :invalid_model,
+              :model_required,
               :reserved_agent
             ] do
     {:error, %{"code" => Atom.to_string(code)}}
   end
 
   defp revision_result({:error, _reason}), do: {:error, %{"code" => "operation_failed"}}
+
+  defp runtime_result(id, {:ok, %{residency: residency} = status}) do
+    result =
+      status
+      |> Map.take([:definition_version, :saved_definition_version])
+      |> Map.new(fn {key, value} -> {Atom.to_string(key), value} end)
+      |> Map.merge(%{"id" => id, "residency" => Atom.to_string(residency)})
+
+    {:ok, result}
+  end
+
+  defp runtime_result(_id, {:error, reason})
+       when reason in [
+              :agent_not_found,
+              :agent_definition_version_not_found,
+              :instance_revision_conflict,
+              :runtime_status_unavailable,
+              :activation_timeout,
+              :timeout
+            ],
+       do: {:error, %{"code" => Atom.to_string(reason)}}
+
+  defp runtime_result(_id, {:error, _reason}), do: {:error, %{"code" => "operation_failed"}}
 end

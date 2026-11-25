@@ -1,0 +1,776 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Jidoka app container mockup</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font: 14px/1.5 ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      --page: #18191b;
+      --panel: #151618;
+      --surface: #202126;
+      --hover: #292a30;
+      --line: #34353d;
+      --control: #50515b;
+      --ink: #f4f4f5;
+      --muted: #afb0ba;
+      --plum: #e399da;
+      --plum-wash: #342335;
+      --primary: #74356f;
+      --primary-hover: #884581;
+      --good: #9ad6b8;
+      background: var(--page);
+      color: var(--ink);
+      accent-color: var(--plum);
+      caret-color: var(--plum);
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    ::selection { background: #71386c; color: white; }
+    body { margin: 0; min-height: 100dvh; display: flex; flex-direction: column; }
+    button, input, select { font: inherit; }
+    button { cursor: pointer; }
+    button:disabled { cursor: default; opacity: .5; }
+    :focus-visible { outline: 2px solid var(--plum); outline-offset: 3px; }
+    h1, h2, h3, p { margin: 0; }
+    h1 { font-size: 24px; letter-spacing: -.025em; line-height: 1.2; font-weight: 650; }
+    h2 { font-size: 16px; font-weight: 650; }
+    h3 { font-size: 14px; font-weight: 650; }
+    .muted { color: var(--muted); }
+    .icon { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+    .flame { width: 24px; height: 24px; flex: none; fill: currentColor; }
+    .topbar {
+      display: flex; align-items: center; gap: 26px; padding: 0 24px;
+      background: var(--panel); border-bottom: 1px solid var(--line); min-height: 55px;
+    }
+    .wordmark { display: flex; gap: 6px; align-items: center; font-size: 15px; font-weight: 670; }
+    .wordmark .flame { color: var(--plum); }
+    .navigation { display: flex; align-self: stretch; gap: 18px; }
+    .navigation button {
+      position: relative; display: flex; align-items: center; gap: 7px; padding: 0 3px;
+      background: none; color: var(--muted); border: 0; font-weight: 600;
+    }
+    .navigation button:hover, .navigation button[aria-current] { color: var(--ink); }
+    .navigation button[aria-current]::after {
+      content: ""; height: 2px; position: absolute; inset: auto 0 0; background: var(--plum);
+    }
+    .demo-label { margin-left: auto; color: var(--muted); font-size: 12px; white-space: nowrap; }
+    main { flex: 1; display: flex; min-width: 0; }
+    .screen { width: min(100% - 48px, 740px); margin: 0 auto; padding: 34px 0 40px; }
+    .chat { display: flex; flex-direction: column; }
+    .screen-head { display: flex; align-items: center; gap: 12px; padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+    .screen-head p { margin-top: 4px; }
+    .mark {
+      display: inline-grid; flex: none; place-items: center; width: 36px; height: 36px;
+      border-radius: 7px; background: var(--plum-wash); color: var(--plum);
+    }
+    .room-mark { width: 42px; height: 42px; }
+    .avatar { width: 29px; height: 29px; }
+    .avatar .flame { width: 21px; height: 21px; }
+    .messages { display: grid; gap: 24px; padding: 26px 0 34px; }
+    .turn { display: grid; grid-template-columns: 29px minmax(0, 1fr); gap: 10px; }
+    .turn > div { min-width: 0; }
+    .turn p + p { margin-top: 8px; }
+    .author { display: block; margin-bottom: 4px; font-size: 12px; }
+    .from-you { justify-self: end; width: fit-content; max-width: min(88%, 480px); }
+    .from-you .author { text-align: right; margin-bottom: 6px; }
+    .bubble { padding: 10px 13px; border: 1px solid #634360; background: var(--plum-wash); border-radius: 12px; overflow-wrap: anywhere; }
+    .app-card { max-width: 525px; margin-top: 12px; border: 1px solid var(--line); background: var(--surface); border-radius: 12px; overflow: hidden; }
+    .app-card-head { display: flex; align-items: center; gap: 11px; padding: 14px 16px; }
+    .app-card-head > div { min-width: 0; }
+    .app-card-head p { margin-top: 2px; font-size: 13px; }
+    .peek { list-style: none; padding: 0 16px; margin: 0; }
+    .peek li { color: var(--muted); display: flex; align-items: center; gap: 9px; border-top: 1px solid var(--line); padding: 6px 0; font-size: 13px; overflow-wrap: anywhere; }
+    .peek li .icon { width: 14px; height: 14px; }
+    .peek li.done { text-decoration: line-through; }
+    .peek li.done .icon { color: var(--good); }
+    .card-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 13px 16px; }
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px; border-radius: 6px;
+      background: var(--surface); color: var(--ink); border: 1px solid var(--control); min-height: 36px;
+      padding: 6px 11px; font-size: 13px; font-weight: 620; text-align: center;
+    }
+    .btn:hover:not(:disabled) { background: var(--hover); }
+    .primary { background: var(--primary); color: white; border-color: #94508e; }
+    .primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .quiet { border-color: transparent; background: transparent; color: var(--muted); }
+    .quiet:hover:not(:disabled) { color: var(--ink); }
+    .btn .icon { width: 15px; height: 15px; }
+    .composer-wrap { margin-top: auto; }
+    .examples { display: flex; flex-wrap: wrap; gap: 5px 8px; margin-bottom: 9px; align-items: center; font-size: 12px; color: var(--muted); }
+    .examples .btn { font-size: 12px; min-height: 30px; padding: 3px 8px; }
+    .composer { display: grid; grid-template-columns: minmax(0, 1fr) auto; padding: 6px; border: 1px solid var(--control); background: var(--surface); border-radius: 9px; gap: 6px; }
+    .composer input, .task-form input { min-width: 0; border: 0; padding: 6px 8px; color: var(--ink); background: transparent; }
+    input::placeholder { color: var(--muted); }
+    .composer:focus-within, .task-form:focus-within { outline: 2px solid var(--plum); outline-offset: 2px; }
+    .composer input:focus-visible, .task-form input:focus-visible { outline: 0; }
+    .page-head p { margin-top: 6px; max-width: 60ch; color: var(--muted); }
+    .group { margin-top: 28px; }
+    .group > h2 { padding-bottom: 9px; border-bottom: 1px solid var(--line); }
+    .catalog-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 12px; padding: 13px 0; border-bottom: 1px solid var(--line); }
+    .catalog-row p { color: var(--muted); font-size: 13px; margin-top: 2px; }
+    .empty { color: var(--muted); padding: 12px 0; }
+    .back { margin: 0 0 15px -8px; }
+    .task-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: space-between; }
+    .task-head h2 { margin-right: 12px; }
+    .filters { display: flex; gap: 3px; flex-wrap: wrap; }
+    .filters .btn { min-height: 31px; padding: 4px 8px; }
+    .filters .btn[aria-pressed="true"] { background: var(--plum-wash); color: var(--plum); border-color: #70466d; }
+    .tasks { list-style: none; padding: 0; margin: 8px 0 13px; border-top: 1px solid var(--line); }
+    .task { border-bottom: 1px solid var(--line); }
+    .task label { cursor: pointer; display: flex; align-items: flex-start; gap: 10px; padding: 12px 4px; overflow-wrap: anywhere; }
+    .task label:hover { background: var(--surface); }
+    .task input { margin: 3px 0 0; width: 16px; height: 16px; flex: none; }
+    .task input:checked + span { color: var(--muted); text-decoration: line-through; }
+    .task-form { display: flex; padding: 5px; border: 1px solid var(--control); border-radius: 7px; background: var(--surface); }
+    .task-form input { flex: 1; }
+    .task-form select {
+      min-width: 0; max-width: 38%; color: var(--ink); background: var(--page);
+      border: 1px solid var(--control); border-radius: 5px; padding: 0 4px; margin-right: 5px;
+    }
+    .task-section { margin-top: 17px; }
+    .task-section .empty { padding-top: 0; }
+    .app-about { margin-top: 30px; border-top: 1px solid var(--line); }
+    .app-about summary { padding: 13px 0; cursor: pointer; font-weight: 620; }
+    .app-about p + p, .app-about p + button { margin-top: 8px; }
+    .app-about p, .app-card h2, .app-card p, .catalog-row h3, .screen-head h1 { overflow-wrap: anywhere; }
+    .live-status { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .app-head { justify-content: space-between; flex-wrap: wrap; }
+    .app-identity { display: flex; align-items: center; gap: 12px; min-width: 0; }
+    .mode-switch {
+      display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--control);
+      border-radius: 8px; background: var(--panel);
+    }
+    .mode-switch .btn { min-height: 32px; padding: 4px 10px; }
+    .mode-switch .btn[aria-pressed="true"] {
+      color: var(--plum); background: var(--plum-wash); border-color: #70466d;
+    }
+    .build-screen { width: min(100% - 48px, 1200px); }
+    .workspace {
+      display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 354px);
+      margin-top: 20px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
+      height: clamp(430px, calc(100dvh - 258px), 690px);
+    }
+    .canvas, .builder { min-width: 0; min-height: 0; }
+    .canvas { background: var(--panel); overflow: auto; }
+    .canvas-bar, .builder-head {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      min-height: 56px; padding: 9px 16px; border-bottom: 1px solid var(--line);
+    }
+    .canvas-bar { position: sticky; top: 0; z-index: 1; background: var(--panel); }
+    .canvas-bar h2, .builder-head h2 { font-size: 14px; }
+    .canvas-state { color: var(--muted); font-size: 12px; }
+    .canvas-state.is-draft { color: var(--plum); }
+    .canvas-content { padding: 24px; }
+    .canvas-content > section { padding: 18px; background: var(--page); border: 1px solid var(--line); border-radius: 8px; }
+    .canvas-content .group { margin-top: 18px; }
+    .preview-title { font-size: 20px; overflow-wrap: anywhere; }
+    .preview-task { display: flex; align-items: center; gap: 9px; padding: 11px 4px; overflow-wrap: anywhere; }
+    .preview-task .icon { color: var(--muted); width: 16px; height: 16px; }
+    .preview-task.is-done { color: var(--muted); text-decoration: line-through; }
+    .preview-task.is-done .icon { color: var(--good); }
+    .preview-section.is-new {
+      background: var(--plum-wash); border: 1px solid #70466d; border-radius: 6px; padding: 10px 12px;
+    }
+    .preview-section.is-new .empty { padding-bottom: 0; }
+    .builder { display: flex; flex-direction: column; border-left: 1px solid var(--line); }
+    .builder-head { justify-content: flex-start; }
+    .builder-head p { font-size: 12px; overflow-wrap: anywhere; }
+    .build-history {
+      flex: 1 1 0; display: flex; flex-direction: column; gap: 12px;
+      overflow: auto; min-height: 66px; padding: 16px;
+    }
+    .build-history > article { flex: none; }
+    .build-history .from-you { align-self: flex-end; }
+    .build-history p { overflow-wrap: anywhere; }
+    .build-history .author { margin-bottom: 3px; }
+    .build-history .bubble { padding: 8px 10px; }
+    .build-draft { padding: 12px 16px; border-top: 1px solid var(--line); background: var(--surface); }
+    .build-draft ul {
+      margin: 5px 0 10px; padding-left: 18px; color: var(--muted);
+      max-height: 90px; overflow: auto; overflow-wrap: anywhere;
+    }
+    .build-draft-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .build-compose { padding: 12px 16px 16px; border-top: 1px solid var(--line); }
+    .build-examples { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
+    .build-examples .btn { font-size: 12px; min-height: 30px; }
+    .canvas-jump { display: none; }
+    @media (max-width: 800px) {
+      .workspace { grid-template-columns: minmax(0, 1fr); height: auto; }
+      .builder { border-left: 0; border-top: 1px solid var(--line); }
+      .build-history { flex-basis: auto; max-height: 300px; }
+      .canvas-jump { display: inline; color: var(--plum); font-size: 12px; text-underline-offset: 3px; }
+    }
+    @media (max-width: 540px) {
+      .topbar { gap: 14px; padding: 0 14px; }
+      .navigation { gap: 10px; }
+      .navigation .icon { display: none; }
+      .demo-label { font-size: 11px; }
+      .screen { width: calc(100% - 28px); padding: 24px 0; }
+      .messages { gap: 18px; padding: 19px 0 24px; }
+      .catalog-row { column-gap: 8px; }
+      .catalog-row .btn { padding-inline: 7px; }
+      .catalog-row .mark { width: 30px; height: 30px; }
+      .card-actions, .app-card-head { padding-inline: 11px; }
+      .peek { padding-inline: 11px; }
+      .canvas-content { padding: 13px; }
+      .canvas-content > section { padding: 12px; }
+      .task-form input { padding-inline: 4px; }
+    }
+  </style>
+</head>
+<body>
+  <svg aria-hidden="true" width="0" height="0" style="position:absolute">
+    <symbol id="icon-flame" viewBox="0 0 32 32">
+      <path d="M10.2 19.5c-2.8-3.1-1.1-6.1 1.6-8.5 1.9-1.8 3.5-3.8 3.2-6.8 4.2 3.2 5 7.1 2.5 10.4-1.4 1.9-3.8 2.9-4.8 5.4-.6 1.6-.3 3.1.6 4.4-2.1-1.2-3.1-2.8-3.1-4.9Z"/>
+      <path d="M17 23.8c-1.2-2.4-.1-4.4 1.7-6.1 1.7-1.6 2.6-3.2 2.5-5.2 3.4 3.2 3.9 6.4 1.9 9-1.4 1.8-3.6 2.7-4.5 5.1-.8-.8-1.3-1.7-1.6-2.8Z"/>
+    </symbol>
+    <symbol id="icon-chat" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></symbol>
+    <symbol id="icon-apps" viewBox="0 0 24 24"><rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/></symbol>
+    <symbol id="icon-list" viewBox="0 0 24 24"><path d="m3.5 7 2 2 3-4M12 7h8m-16.5 7 2 2 3-4M12 14h8m-8 6h8"/></symbol>
+    <symbol id="icon-calendar" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="14" rx="2"/><path d="M8 4v4m8-4v4M4 11h16m-12 4h3"/></symbol>
+    <symbol id="icon-inbox" viewBox="0 0 24 24"><path d="M3 13l3-8h12l3 8v6H3z"/><path d="M3 13h5l2 3h4l2-3h5"/></symbol>
+    <symbol id="icon-box" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/></symbol>
+    <symbol id="icon-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="icon-right" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+    <symbol id="icon-left" viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6"/></symbol>
+    <symbol id="icon-send" viewBox="0 0 24 24"><path d="m3 11 18-8-8 18-2-8-8-2zm8 2L21 3"/></symbol>
+    <symbol id="icon-build" viewBox="0 0 24 24"><path d="M4 5h16v14H4zM14 5v14m3-9v4M7 9h4m-4 4h4"/></symbol>
+  </svg>
+  <header class="topbar">
+    <div class="wordmark"><svg class="flame" aria-hidden="true"><use href="#icon-flame"/></svg>Jidoka</div>
+    <nav class="navigation" aria-label="Jidoka">
+      <button type="button" data-action="chat"><svg class="icon" aria-hidden="true"><use href="#icon-chat"/></svg>Chat</button>
+      <button type="button" data-action="catalog"><svg class="icon" aria-hidden="true"><use href="#icon-apps"/></svg>Apps</button>
+    </nav>
+    <span class="demo-label">Prototype</span>
+  </header>
+  <main id="screen"></main>
+  <p id="status" class="live-status" role="status"></p>
+  <script>
+    const templates = [
+      {
+        id: "todo", name: "To-do list", icon: "list", description: "Keep track of tasks and mark them done.",
+        tasks: ["Confirm the vendor quote", "Send the launch brief", "Collect feedback from the team"],
+      },
+      {
+        id: "weekly", name: "Weekly checklist", icon: "calendar", description: "Keep your regular tasks in one list.",
+        tasks: ["Review open tasks", "Set priorities for next week", "Send the weekly update"],
+      },
+      {
+        id: "requests", name: "Request tracker", icon: "inbox", description: "Keep a list of requests to follow up on.",
+        tasks: ["Review the access request", "Confirm the delivery date"],
+      },
+    ];
+    const appPrompt = "Create an app for tracking renewals";
+    const agentPrompt = "Create an agent to review my tasks";
+    const filters = [["all", "All"], ["open", "Open"], ["done", "Done"]];
+    const buildExamples = {
+      section: "Add a Friday section",
+      filter: "Show open tasks by default",
+      rename: "Rename this app to",
+    };
+    const messages = [
+      { type: "you", text: "I keep losing track of follow-ups. Can you give me a simple to-do list?" },
+      { type: "operator", text: "Yes. Start with a to-do list. I can set one up here, and you can open it whenever you need it.", template: "todo" },
+    ];
+    const apps = new Map();
+    const agents = new Map();
+    const drafts = new Map();
+    const screen = document.getElementById("screen");
+    const status = document.getElementById("status");
+    const escapeHTML = value => value.replace(/[&<>"']/g, character => ({
+      "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+    })[character]);
+    const icon = name => `<svg class="${name === "flame" ? "flame" : "icon"}" aria-hidden="true"><use href="#icon-${name}"/></svg>`;
+    const mark = (name, size = "") => `<span class="mark ${size}">${icon(name)}</span>`;
+    const button = (label, action, style = "", id = "") => `<button class="btn ${style}" type="button" data-action="${action}" data-id="${escapeHTML(id)}">${label}</button>`;
+    let view = "chat";
+    let activeApp;
+    let appMode = "use";
+    let filter = "all";
+    let nextId = 0;
+    let promptDraft = "";
+    let aboutOpen = false;
+    let agentTarget;
+
+    function announce(text) {
+      status.textContent = text;
+    }
+
+    function show(next, app, mode = "use") {
+      view = next;
+      activeApp = app;
+      appMode = mode;
+      filter = app?.defaultFilter ?? "all";
+      aboutOpen = false;
+      render();
+      screen.querySelector("h1").focus();
+      window.scrollTo(0, next === "chat" ? document.body.scrollHeight : 0);
+    }
+
+    function taskPeek(tasks) {
+      if (!tasks.length) return "";
+      return `<ul class="peek">${tasks.slice(0, 3).map(task =>
+        `<li class="${task.done ? "done" : ""}">${icon(task.done ? "check" : "box")}<span>${escapeHTML(task.text)}</span></li>`
+      ).join("")}</ul>`;
+    }
+
+    function appCard({ icon: picture, name, description }, tasks, action) {
+      return `<section class="app-card">
+        <div class="app-card-head">${mark(picture)}<div><h2>${escapeHTML(name)}</h2><p class="muted">${escapeHTML(description)}</p></div></div>
+        ${taskPeek(tasks)}
+        <div class="card-actions">${action}</div>
+      </section>`;
+    }
+
+    function messageCard(message) {
+      if (message.template) {
+        const template = templates.find(item => item.id === message.template);
+        const installed = apps.get(template.id);
+        return installed ? installedCard(installed) : appCard(template, [],
+          button("Use template", "install-inline", "primary", template.id) +
+          button("Browse templates", "catalog", "quiet"));
+      }
+      if (message.app) return installedCard(apps.get(message.app));
+      if (!message.draft) return "";
+      const draft = drafts.get(message.draft);
+      const created = draft.agent ? agents.has(draft.id) : apps.has(draft.id);
+      if (created && !draft.agent) return installedCard(apps.get(draft.id));
+      return appCard(draft, [], created
+        ? `<span class="muted">Agent added to Apps</span>${button("View agents", "catalog", "quiet")}`
+        : button(draft.agent ? "Create agent" : "Create app", "approve", "primary", draft.id));
+    }
+
+    function installedCard(app) {
+      const count = app.tasks.filter(task => !task.done).length;
+      return appCard({ ...app, description: count === 1 ? "1 open task" : `${count} open tasks` }, app.tasks,
+        button(`Open app ${icon("right")}`, "open", "primary", app.id) + '<span class="muted">Available in Apps</span>');
+    }
+
+    function chat() {
+      return `<section class="screen chat">
+        <header class="screen-head">${mark("flame", "room-mark")}<div><h1 tabindex="-1">Operator</h1><p class="muted">Jidoka’s built-in root agent</p></div></header>
+        <div class="messages" aria-label="Conversation">${messages.map(message => message.type === "you"
+          ? `<article class="from-you"><strong class="author">You</strong><div class="bubble">${escapeHTML(message.text)}</div></article>`
+          : `<article class="turn">${mark("flame", "avatar")}<div><strong class="author">Operator</strong><p>${escapeHTML(message.text)}</p>${messageCard(message)}</div></article>`
+        ).join("")}</div>
+        <div class="composer-wrap">
+          <div class="examples"><span>Try a sample prompt</span>
+            ${button("Track renewals", "example-app", "quiet")}${button("Make an agent", "example-agent", "quiet")}
+          </div>
+          <form class="composer" id="prompt-form">
+            <input name="prompt" id="prompt" aria-label="Message Operator" placeholder="Ask Operator to make an app or agent" required maxlength="160" value="${escapeHTML(promptDraft)}">
+            <button class="btn primary" type="submit">Send ${icon("send")}</button>
+          </form>
+        </div>
+      </section>`;
+    }
+
+    function catalogRow(item, action) {
+      return `<div class="catalog-row">${mark(item.icon)}<div><h3>${escapeHTML(item.name)}</h3><p>${escapeHTML(item.description)}</p></div>${action}</div>`;
+    }
+
+    function catalog() {
+      const installed = [...apps.values()].map(app => catalogRow(app, button("Open", "open", "", app.id))).join("");
+      const choices = templates.map(template => catalogRow(template, apps.has(template.id)
+        ? '<span class="muted">Added</span>'
+        : button("Use template", "install", "", template.id))).join("");
+      const createdAgents = [...agents.values()].map(agent => catalogRow(agent, agent.appId
+        ? button("Open app", "open", "", agent.appId) : "")).join("");
+      return `<section class="screen">
+        <header class="page-head"><h1 tabindex="-1">Apps</h1><p>Open an app you already use, or add one from a template.</p></header>
+        <section class="group" aria-labelledby="your-apps">
+          <h2 id="your-apps">Your apps</h2>
+          ${catalogRow({ icon: "flame", name: "Operator", description: "The permanent root agent for this Jidoka." }, button("Open chat", "chat"))}
+          ${installed}
+        </section>
+        <section class="group" aria-labelledby="templates">
+          <h2 id="templates">Templates</h2>${choices}
+        </section>
+        ${createdAgents ? `<section class="group"><h2>Your agents</h2>${createdAgents}</section>` : ""}
+      </section>`;
+    }
+
+    function taskList(tasks, preview, empty) {
+      if (!tasks.length) return `<p class="empty">${empty}</p>`;
+      return `<ul class="tasks">${tasks.map(task => {
+        const title = `<span>${escapeHTML(task.text)}</span>`;
+        const row = preview
+          ? `<div class="preview-task ${task.done ? "is-done" : ""}">
+              ${icon(task.done ? "check" : "box")}
+              <span class="live-status">${task.done ? "Done" : "Open"}</span>${title}</div>`
+          : `<label><input type="checkbox" data-task="${task.id}" ${task.done ? "checked" : ""}>${title}</label>`;
+        return `<li class="task">${row}</li>`;
+      }).join("")}</ul>`;
+    }
+
+    function checklist(app, selectedFilter, preview = false) {
+      const open = app.tasks.filter(task => !task.done).length;
+      const visibleTasks = app.tasks.filter(task => selectedFilter === "all" || task.done === (selectedFilter === "done"));
+      const mainTasks = visibleTasks.filter(task => !task.section);
+      const emptyMessage = selectedFilter === "done" ? "No completed tasks yet."
+        : selectedFilter === "open" ? "No open tasks." : "No tasks yet.";
+      const filterName = filters.find(([id]) => id === selectedFilter)[1];
+      const filterControl = preview
+        ? `<span class="muted">${filterName} tasks</span>`
+        : `<div class="filters" role="group" aria-label="Filter tasks">${filters.map(([id, label]) =>
+            `<button class="btn quiet" type="button" data-action="filter" data-id="${id}" aria-pressed="${selectedFilter === id}">${label}</button>`
+          ).join("")}</div>`;
+      const sections = app.sections.map(section => {
+        const newSection = preview && !activeApp.sections.includes(section);
+        return `<section class="task-section ${newSection ? "preview-section is-new" : ""}">
+          <h3>${escapeHTML(section)}</h3>${taskList(visibleTasks.filter(task => task.section === section), preview, emptyMessage)}
+        </section>`;
+      }).join("");
+      const sectionControl = app.sections.length ? `<select name="section" aria-label="Task section">
+        <option value="">Main list</option>
+        ${app.sections.map(section => `<option value="${escapeHTML(section)}">${escapeHTML(section)}</option>`).join("")}
+      </select>` : "";
+      return `<section class="group" aria-labelledby="task-heading">
+          <div class="task-head"><h2 id="task-heading">Tasks <span class="muted">· ${open} open</span></h2>
+            ${filterControl}
+          </div>
+          ${mainTasks.length || !sections ? taskList(mainTasks, preview, emptyMessage) : ""}
+          ${sections}
+          ${preview ? "" : `<form class="task-form" id="task-form">
+            <input name="task" id="task" aria-label="New task" placeholder="Add a task" maxlength="160" required>
+            ${sectionControl}
+            <button class="btn primary" type="submit">Add task</button>
+          </form>`}
+        </section>`;
+    }
+
+    function appAbout(app) {
+      const linkedAgents = [...agents.values()].filter(agent => agent.appId === app.id);
+      return `<details class="app-about" ${aboutOpen ? "open" : ""}>
+          <summary>About this app</summary>
+          <p><strong>Created by Operator</strong> <span class="muted">· ${app.source}</span></p>
+          <p class="muted">This app has its own agent. Use Build to ask it to change the app.</p>
+          ${linkedAgents.map(agent => `<p>${escapeHTML(agent.name)} <span class="muted">· Helper agent</span></p>`).join("")}
+          ${button("Ask Operator to make a helper agent", "agent-for-app")}
+        </details>`;
+    }
+
+    function buildChanges(app, draft) {
+      if (!draft) return [];
+      const changes = [];
+      if (draft.name !== app.name) changes.push(`Rename the app to ${draft.name}.`);
+      if (draft.defaultFilter !== app.defaultFilter) {
+        changes.push(draft.defaultFilter === "open" ? "Show open tasks by default." : "Show all tasks by default.");
+      }
+      for (const section of draft.sections) {
+        if (!app.sections.includes(section)) changes.push(`Add the ${section} section.`);
+      }
+      return changes;
+    }
+
+    function buildWorkspace(app) {
+      const { draft, version, messages, input } = app.build;
+      const preview = { ...app, ...draft };
+      const changes = buildChanges(app, draft);
+      const statusLabel = draft ? "Draft preview" : `Applied · Version ${version}`;
+      return `<div class="workspace">
+        <section class="canvas" aria-labelledby="canvas-title">
+          <header class="canvas-bar"><h2 id="canvas-title">App canvas</h2>
+            <span class="canvas-state ${draft ? "is-draft" : ""}">${statusLabel}</span>
+            <a class="canvas-jump" href="#build-chat">Build chat</a>
+          </header>
+          <div class="canvas-content"><section aria-label="App preview">
+            <h2 class="preview-title">${escapeHTML(preview.name)}</h2>
+            <p class="muted">${escapeHTML(app.description)}</p>
+            ${checklist(preview, preview.defaultFilter, true)}
+          </section></div>
+        </section>
+        <section class="builder" aria-labelledby="build-chat">
+          <header class="builder-head">${mark(app.icon, "avatar")}<div>
+            <h2 id="build-chat" tabindex="-1">Build chat</h2>
+            <p class="muted">${escapeHTML(app.name)} agent</p>
+          </div></header>
+          <div class="build-history" aria-label="Build conversation">
+            ${messages.map(message => message.role === "you"
+              ? `<article class="from-you"><strong class="author">You</strong><p class="bubble">${escapeHTML(message.text)}</p></article>`
+              : `<article><strong class="author">App agent</strong><p>${escapeHTML(message.text)}</p></article>`
+            ).join("")}
+          </div>
+          ${changes.length ? `<section class="build-draft" aria-label="Draft changes">
+            <h3>Draft changes</h3><ul>${changes.map(change => `<li>${escapeHTML(change)}</li>`).join("")}</ul>
+            <div class="build-draft-actions">
+              ${button("Apply changes", "apply-build", "primary")}
+              ${button("Discard draft", "discard-build", "quiet")}
+            </div>
+          </section>` : ""}
+          <div class="build-compose">
+            <div class="build-examples" aria-label="Example build prompts">
+              ${button("Add a Friday section", "build-example", "quiet", "section")}
+              ${button("Change default filter", "build-example", "quiet", "filter")}
+              ${button("Rename app", "build-example", "quiet", "rename")}
+            </div>
+            <form class="composer" id="build-form">
+              <input id="build-prompt" name="prompt" aria-label="Ask the app agent" placeholder="Describe a change" maxlength="160" required value="${escapeHTML(input)}">
+              <button class="btn primary" type="submit">Send ${icon("send")}</button>
+            </form>
+          </div>
+        </section>
+      </div>`;
+    }
+
+    function appView() {
+      const app = activeApp;
+      return `<section class="screen ${appMode === "build" ? "build-screen" : ""}">
+        ${button(`${icon("left")} Apps`, "catalog", "back quiet")}
+        <header class="screen-head app-head">
+          <div class="app-identity">${mark(app.icon, "room-mark")}<div>
+            <h1 tabindex="-1">${escapeHTML(app.name)}</h1><p class="muted">${escapeHTML(app.description)}</p>
+          </div></div>
+          <div class="mode-switch" role="group" aria-label="App mode">
+            <button class="btn quiet" type="button" data-action="app-mode" data-id="use" aria-pressed="${appMode === "use"}">Use</button>
+            <button class="btn quiet" type="button" data-action="app-mode" data-id="build" aria-pressed="${appMode === "build"}">${icon("build")} Build</button>
+          </div>
+        </header>
+        ${appMode === "build" ? buildWorkspace(app) : checklist(app, filter) + appAbout(app)}
+      </section>`;
+    }
+
+    function render() {
+      document.querySelectorAll(".navigation button").forEach(control => {
+        const current = control.dataset.action === (view === "chat" ? "chat" : "catalog");
+        if (current) control.setAttribute("aria-current", "page");
+        else control.removeAttribute("aria-current");
+      });
+      screen.innerHTML = view === "chat" ? chat() : view === "catalog" ? catalog() : appView();
+      screen.querySelector(".app-about")?.addEventListener("toggle", event => {
+        if (event.target.isConnected) aboutOpen = event.target.open;
+      });
+      const history = screen.querySelector(".build-history");
+      if (history) history.scrollTop = history.scrollHeight;
+    }
+
+    function addApp(spec, source) {
+      const app = {
+        ...spec, source,
+        tasks: spec.tasks.map(text => ({ id: ++nextId, text, done: false })),
+        sections: [],
+        defaultFilter: "all",
+        build: {
+          version: 1, draft: null, input: "",
+          messages: [{
+            role: "agent",
+            text: "What would you like to change? I can add a section, rename this app, or change which tasks it shows first.",
+          }],
+        },
+      };
+      apps.set(app.id, app);
+      announce(`${spec.name} is available in Apps.`);
+      return app;
+    }
+
+    function proposeBuild(app, request) {
+      const current = app.build.draft ?? app;
+      const draft = { name: current.name, sections: current.sections, defaultFilter: current.defaultFilter };
+      const command = request.replace(/[.!?]$/, "").trim();
+      const section = /^add (?:an? )?(.+?) section$/i.exec(command)?.[1]?.trim();
+      const name = /^rename (?:this |the )?app to (.+)$/i.exec(command)?.[1]?.trim();
+      const defaultFilter = /^show (open|all) tasks by default$/i.exec(command)?.[1]?.toLowerCase();
+      if (section) {
+        if (section.length > 40) return "Use 40 characters or fewer for the section name.";
+        if (draft.sections.some(existing => existing.toLowerCase() === section.toLowerCase())) {
+          return `The preview already has a ${section} section.`;
+        }
+        draft.sections = [...draft.sections, section];
+      } else if (name) {
+        if (name.length > 60) return "Use 60 characters or fewer for the app name.";
+        if (draft.name === name) return "The preview already has that name.";
+        draft.name = name;
+      } else if (defaultFilter) {
+        if (draft.defaultFilter === defaultFilter) return "The preview already uses that filter.";
+        draft.defaultFilter = defaultFilter;
+      } else {
+        return "Try “Add a Friday section,” “Show open tasks by default,” or “Rename this app to Weekly plan.”";
+      }
+      app.build.draft = buildChanges(app, draft).length ? draft : null;
+      return app.build.draft
+        ? "I updated the preview. Apply changes when it looks right."
+        : "The preview now matches the app you use. There are no changes to apply.";
+    }
+
+    function finishBuild(app, apply) {
+      const build = app.build;
+      if (!build.draft) return;
+      if (apply) {
+        Object.assign(app, build.draft);
+        build.version++;
+        filter = app.defaultFilter;
+      }
+      build.draft = null;
+      const text = apply ? "Changes applied. Switch to Use to work in the updated app." : "Draft discarded.";
+      build.messages.push({ role: "agent", text });
+      render();
+      document.getElementById("build-prompt").focus();
+      announce(text);
+    }
+
+    function post(text) {
+      messages.push({ type: "you", text });
+      const agent = /\bagent\b/i.test(text);
+      const app = /\b(app|list|tracker|checklist)\b/i.test(text);
+      if (agent || app) {
+        const target = agent ? agentTarget : undefined;
+        const renewals = /\brenewals?\b/i.test(text);
+        const title = text.replace(/^.*?\b(?:app|agent)\s+(?:for|to)\s+/i, "").replace(/[.!?]$/, "").trim();
+        const detail = title && title !== text ? title : "";
+        const name = agent ? (renewals ? "Renewal review agent" : "Task review agent")
+          : renewals ? "Renewal tracker" : detail ? detail[0].toUpperCase() + detail.slice(1) : "Task list";
+        const description = agent ? (target ? `Reviews tasks in ${target.name} when you ask.` : "Reviews tasks when you ask. Runs on request.")
+          : renewals ? "Keep a list of renewals and track follow-ups." : "Add tasks and mark them done.";
+        const id = `draft-${++nextId}`;
+        drafts.set(id, { id, name, description, agent, appId: target?.id, icon: agent ? "flame" : "list", tasks: [] });
+        messages.push({
+          type: "operator", draft: id,
+          text: agent ? "Here’s an agent you can create. It will run when you ask it to."
+            : "Here’s a draft app. Create it to start adding tasks.",
+        });
+        announce("Operator added a draft in the chat.");
+      } else {
+        messages.push({ type: "operator", text: "Try asking me to create an app or an agent. You can use either sample below." });
+        announce("Operator replied.");
+      }
+      promptDraft = "";
+      agentTarget = undefined;
+      render();
+      document.getElementById("prompt").focus();
+    }
+
+    document.addEventListener("click", event => {
+      const control = event.target.closest("button[data-action]");
+      if (!control) return;
+      const { action, id } = control.dataset;
+      switch (action) {
+        case "chat": case "catalog":
+          show(action);
+          break;
+        case "open":
+          show("app", apps.get(id));
+          break;
+        case "app-mode":
+          if (appMode === id) break;
+          appMode = id;
+          render();
+          screen.querySelector(`[data-action="app-mode"][data-id="${id}"]`).focus();
+          break;
+        case "build-example": {
+          const input = document.getElementById("build-prompt");
+          activeApp.build.input = buildExamples[id] + (id === "rename" ? " " : "");
+          input.value = activeApp.build.input;
+          input.focus();
+          break;
+        }
+        case "apply-build": case "discard-build":
+          finishBuild(activeApp, action === "apply-build");
+          break;
+        case "install": case "install-inline": {
+          addApp(templates.find(item => item.id === id), "Template");
+          if (action === "install") {
+            messages.push({ type: "operator", text: "Your app is ready.", app: id });
+            show("chat");
+          } else {
+            render();
+            screen.querySelector('[data-action="open"]').focus();
+          }
+          break;
+        }
+        case "approve": {
+          const draft = drafts.get(id);
+          if (draft.agent) {
+            agents.set(id, draft);
+            announce(`${draft.name} is available in Apps.`);
+          } else {
+            addApp(draft, "Created from chat");
+          }
+          render();
+          const card = [...screen.querySelectorAll(".app-card")].find(item => item.querySelector("h2").textContent === draft.name);
+          card?.querySelector("button")?.focus();
+          break;
+        }
+        case "example-app": case "example-agent": {
+          const prompt = document.getElementById("prompt");
+          agentTarget = undefined;
+          promptDraft = action === "example-app" ? appPrompt : agentPrompt;
+          prompt.value = promptDraft;
+          prompt.focus();
+          break;
+        }
+        case "agent-for-app":
+          agentTarget = activeApp;
+          promptDraft = `Create an agent to review tasks in ${activeApp.name}`;
+          show("chat");
+          document.getElementById("prompt").focus();
+          break;
+        case "filter":
+          filter = id;
+          render();
+          screen.querySelector(`[data-action="filter"][data-id="${id}"]`).focus();
+          break;
+      }
+    });
+
+    screen.addEventListener("input", event => {
+      if (event.target.id === "prompt") promptDraft = event.target.value;
+      if (event.target.id === "build-prompt") activeApp.build.input = event.target.value;
+    });
+
+    screen.addEventListener("submit", event => {
+      event.preventDefault();
+      const form = event.target;
+      const data = new FormData(form);
+      if (form.id === "prompt-form") {
+        const text = data.get("prompt").trim();
+        if (text) post(text);
+      } else if (form.id === "build-form") {
+        const text = data.get("prompt").trim();
+        if (!text) return;
+        const reply = proposeBuild(activeApp, text);
+        const build = activeApp.build;
+        build.messages.push({ role: "you", text }, { role: "agent", text: reply });
+        build.input = "";
+        render();
+        document.getElementById("build-prompt").focus();
+        announce(reply);
+      } else if (form.id === "task-form") {
+        const text = data.get("task").trim();
+        if (!text) return;
+        const section = data.get("section");
+        const task = { id: ++nextId, text, done: false };
+        if (activeApp.sections.includes(section)) task.section = section;
+        activeApp.tasks.push(task);
+        if (filter === "done") filter = "open";
+        render();
+        document.getElementById("task").focus();
+        announce("Task added.");
+      }
+    });
+
+    screen.addEventListener("change", event => {
+      const control = event.target;
+      if (!control.matches("input[data-task]")) return;
+      const task = activeApp.tasks.find(item => item.id === Number(control.dataset.task));
+      task.done = control.checked;
+      const next = control.closest("li").nextElementSibling?.querySelector("input")?.dataset.task;
+      render();
+      const focus = screen.querySelector(`[data-task="${task.id}"], [data-task="${next}"]`);
+      (focus ?? screen.querySelector('[aria-pressed="true"]')).focus();
+      announce(task.done ? "Task completed." : "Task reopened.");
+    });
+
+    const demo = new URLSearchParams(location.search);
+    if (demo.get("app") === "weekly") {
+      const weekly = addApp(templates.find(template => template.id === "weekly"), "Template");
+      show("app", weekly, demo.get("mode") === "build" ? "build" : "use");
+    } else {
+      render();
+    }
+  </script>
+</body>
+</html>

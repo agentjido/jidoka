@@ -8,20 +8,31 @@ defmodule Jidoka.Chat.Replies do
 
   @opts [domain: Domain, authorize?: false]
   @open [:pending, :prepared, :published]
+  @available_topic "chat:reply_work"
 
   def enqueue(message, members) do
-    with {:ok, record} <- Ash.get(RoomMessage, message.id, @opts) do
-      mentions = message |> Message.to_map() |> History.mentions()
+    mentions = message |> Message.to_map() |> History.mentions()
 
-      members
-      |> Enum.filter(&selected?(&1, message.actor, mentions))
-      |> Enum.reduce_while(:ok, fn member, :ok ->
-        case enqueue_one(record, Rooms.identity(member.principal_key)) do
-          {:ok, _record} -> {:cont, :ok}
-          {:error, _reason} = error -> {:halt, error}
+    case Enum.filter(members, &selected?(&1, message.actor, mentions)) do
+      [] ->
+        {:ok, false}
+
+      selected ->
+        with {:ok, record} <- Ash.get(RoomMessage, message.id, @opts) do
+          Enum.reduce_while(selected, {:ok, true}, fn member, success ->
+            case enqueue_one(record, Rooms.identity(member.principal_key)) do
+              {:ok, _record} -> {:cont, success}
+              {:error, _reason} = error -> {:halt, error}
+            end
+          end)
         end
-      end)
     end
+  end
+
+  def subscribe_available, do: Phoenix.PubSub.subscribe(Jidoka.PubSub, @available_topic)
+
+  def notify_available do
+    Phoenix.PubSub.broadcast(Jidoka.PubSub, @available_topic, :chat_reply_work_available)
   end
 
   def enqueue_prompt(message, agent_id, nil) do
@@ -83,12 +94,37 @@ defmodule Jidoka.Chat.Replies do
     |> Ash.Query.load(:trigger)
     |> Ash.read(@opts)
     |> case do
-      {:ok, work} -> {:ok, Enum.map(work, &thread_status_view(&1, caller))}
+      {:ok, work} -> {:ok, Enum.map(work, &status_view(&1, caller))}
       {:error, _reason} -> {:error, :chat_storage_error}
     end
   end
 
-  defp thread_status_view(work, caller) do
+  def room_status(room_id, caller) do
+    ReplyWork
+    |> Ash.Query.filter(room_id == ^room_id and agent_id == "operator")
+    |> Ash.Query.sort(sequence: :desc, id: :asc)
+    |> Ash.Query.limit(50)
+    |> Ash.Query.load(:trigger)
+    |> Ash.read(@opts)
+    |> case do
+      {:ok, [latest | _] = work} ->
+        statuses =
+          for item <- work,
+              item.status in [:pending, :prepared] or
+                (item.id == latest.id and is_binary(item.failure)),
+              do: status_view(item, caller)
+
+        {:ok, statuses}
+
+      {:ok, []} ->
+        {:ok, []}
+
+      {:error, _reason} ->
+        {:error, :chat_storage_error}
+    end
+  end
+
+  defp status_view(work, caller) do
     {:ok, outcome} = outcome(work)
 
     %{
@@ -111,7 +147,24 @@ defmodule Jidoka.Chat.Replies do
     |> wrap()
   end
 
+  def next_retry_at do
+    ReplyWork
+    |> Ash.Query.filter(status in ^@open)
+    |> Ash.Query.select([:retry_after])
+    |> Ash.Query.sort(:retry_after)
+    |> Ash.Query.limit(1)
+    |> Ash.read_one(@opts)
+    |> case do
+      {:ok, nil} -> {:ok, nil}
+      {:ok, record} -> {:ok, record.retry_after}
+      {:error, _reason} -> {:error, :chat_storage_error}
+    end
+  end
+
   def get(id), do: Ash.get(ReplyWork, id, [not_found_error?: false] ++ @opts) |> wrap()
+
+  def operator_work_for_message(room_id, message_id),
+    do: work_for_turn(room_id, "operator", work_id(room_id, message_id, "operator"))
 
   def work_for_turn(room_id, agent_id, id) do
     case get(id) do
@@ -164,13 +217,13 @@ defmodule Jidoka.Chat.Replies do
 
   def prepare(id, session_id, previous_id) do
     with {:ok, %{status: :pending} = work} <- get(id),
-         {:ok, _room} <- Rooms.access(work.room_id, "agent:" <> work.agent_id),
+         {:ok, room} <- Rooms.get(work.room_id, "agent:" <> work.agent_id),
          _summary = Summaries.refresh_before(work.room_id, work.scope, work.sequence),
          {:ok, context} <-
            Jidoka.Chat.read_history(
              {:agent, work.agent_id},
              work.room_id,
-             {:context, work.trigger_id}
+             context_query(work, room)
            ) do
       saved = %{"packet" => context, "previous_session_id" => previous_id}
 
@@ -182,6 +235,14 @@ defmodule Jidoka.Chat.Replies do
       {:error, _reason} = error -> error
     end
   end
+
+  defp context_query(
+         %{scope: "timeline", agent_id: "operator", trigger_id: id},
+         %{kind: :dm, owner: {:human, _owner}, agents: [%{agent_id: "operator"}]}
+       ),
+       do: {:context, id, :room}
+
+  defp context_query(work, _room), do: {:context, work.trigger_id}
 
   def cancel(work) do
     with {:ok, {saved, changed?}} <- Rooms.transact(work.room_id, fn -> cancel_work(work.id) end) do

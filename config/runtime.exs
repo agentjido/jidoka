@@ -1,10 +1,63 @@
 import Config
 
+if email = System.get_env("JIDOKA_OWNER_EMAIL") do
+  config :jidoka, :owner_email, email |> String.trim() |> String.downcase()
+end
+
+if sender = System.get_env("JIDOKA_AUTH_MAIL_FROM") do
+  config :jidoka, :auth_mail_from, sender
+end
+
+if key = System.get_env("JIDOKA_POSTMARK_API_KEY") do
+  config :jidoka, Jidoka.Mailer, adapter: Swoosh.Adapters.Postmark, api_key: key
+  config :jidoka, :auth_mail_delivery, true
+end
+
+if origin = System.get_env("JIDOKA_AUTH_ORIGIN") do
+  uri = URI.parse(origin)
+
+  unless is_binary(uri.host) and uri.path in [nil, "", "/"] and is_nil(uri.query) and
+           is_nil(uri.fragment) and is_nil(uri.userinfo) and
+           (uri.scheme == "https" or
+              (uri.scheme == "http" and uri.host in ["localhost", "127.0.0.1", "::1"])) do
+    raise "JIDOKA_AUTH_ORIGIN must be an HTTPS origin or a loopback HTTP origin"
+  end
+
+  config :jidoka, :auth_origin, origin
+end
+
+auth_origin =
+  System.get_env("JIDOKA_AUTH_ORIGIN") ||
+    if(config_env() == :dev, do: "http://localhost:4000")
+
+providers =
+  for {provider, env} <- [github: "GITHUB", google: "GOOGLE"],
+      id = System.get_env("JIDOKA_#{env}_CLIENT_ID"),
+      secret = System.get_env("JIDOKA_#{env}_CLIENT_SECRET"),
+      is_binary(auth_origin),
+      is_binary(id) and id != "" and is_binary(secret) and secret != "",
+      into: %{} do
+    {provider,
+     %{
+       client_id: id,
+       client_secret: secret,
+       redirect_uri: String.trim_trailing(auth_origin, "/") <> "/auth"
+     }}
+  end
+
+config :jidoka, :auth_providers, providers
+
 if clients = System.get_env("JIDOKA_LINK_CLIENTS") do
   case JSON.decode(clients) do
     {:ok, clients} when is_list(clients) -> config :jidoka, :link_clients, clients
     _other -> raise "JIDOKA_LINK_CLIENTS must be a JSON array"
   end
+end
+
+if ids = System.get_env("JIDOKA_OPERATOR_AGENT_IDS") do
+  config :jidoka,
+         :operator_agent_ids,
+         ids |> String.split(",", trim: true) |> Enum.map(&String.trim/1)
 end
 
 storage = Application.fetch_env!(:jidoka, :storage)

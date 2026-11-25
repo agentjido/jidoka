@@ -189,6 +189,26 @@ defmodule Jidoka.Chat do
     end
   end
 
+  @doc "Reads active replies and the latest reply outcome in a private Operator room."
+  def operator_reply_status(caller, room_id) do
+    with {:ok, owner} <- operator_room_owner(caller, room_id) do
+      Replies.room_status(room_id, "human:" <> owner)
+    end
+  end
+
+  @doc false
+  def operator_reply_session(caller, room_id, message_id) when is_binary(message_id) do
+    with {:ok, _owner} <- operator_room_owner(caller, room_id) do
+      case Replies.operator_work_for_message(room_id, message_id) do
+        {:ok, work} -> {:ok, {work.session_id, work.id}}
+        {:error, :turn_not_found} -> {:ok, {nil, nil}}
+        {:error, _reason} = error -> error
+      end
+    end
+  end
+
+  def operator_reply_session(_caller, _room_id, _message_id), do: {:error, :room_not_found}
+
   @doc "Subscribes the calling process to changes to one accessible turn."
   def subscribe_turn(caller, room_id, agent_id, turn_id) do
     with {:ok, _work} <- authorized_turn(caller, room_id, agent_id, turn_id) do
@@ -228,11 +248,51 @@ defmodule Jidoka.Chat do
          do: Phoenix.PubSub.unsubscribe(Jidoka.PubSub, Posts.topic(room_id, key))
   end
 
+  @doc "Subscribes the owner of a private Operator room to live reply text."
+  def subscribe_reply_progress(caller, room_id) do
+    with {:ok, owner_id} <- operator_room_owner(caller, room_id) do
+      Phoenix.PubSub.subscribe(Jidoka.PubSub, reply_progress_topic(owner_id, room_id))
+    end
+  end
+
+  @doc "Unsubscribes the calling process from live reply text."
+  def unsubscribe_reply_progress(caller, room_id) do
+    with {:ok, "human:" <> owner_id} <- Rooms.principal(caller) do
+      Phoenix.PubSub.unsubscribe(Jidoka.PubSub, reply_progress_topic(owner_id, room_id))
+    end
+  end
+
   @doc false
-  def runtime_child, do: {NativeRuntime, []}
+  def publish_reply_progress(owner, room, turn, event) do
+    Phoenix.PubSub.broadcast(
+      Jidoka.PubSub,
+      reply_progress_topic(owner, room),
+      {:chat_reply_progress, room, turn, event}
+    )
+  end
+
+  defp reply_progress_topic(owner, room), do: "chat_reply_progress:#{room}:#{owner}"
+
+  defp operator_room_owner(caller, room_id) do
+    with {:ok, "human:" <> owner} <- Rooms.principal(caller),
+         {:ok, %{kind: :dm, owner: {:human, ^owner}, agents: [%{agent_id: "operator"}]}} <-
+           Rooms.get(room_id, "human:" <> owner) do
+      {:ok, owner}
+    else
+      _error -> {:error, :room_not_found}
+    end
+  end
+
+  @doc false
+  # Room writes reconcile immediately. The timer repairs missed changes and failed rooms.
+  def runtime_child, do: {NativeRuntime, [reconcile_interval: 60_000]}
+
+  @doc false
+  def subscribe_reply_work, do: Replies.subscribe_available()
 
   @doc false
   def reply_work(:next), do: Replies.next()
+  def reply_work(:next_retry_at), do: Replies.next_retry_at()
   def reply_work({:get, id}), do: Replies.get(id)
   def reply_work({:earlier?, work}), do: Replies.earlier?(work)
   def reply_work({:previous, work}), do: Replies.previous(work)

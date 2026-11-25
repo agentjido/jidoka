@@ -68,29 +68,37 @@ defmodule Jidoka.Chat.History do
     end
   end
 
-  def read(room_id, principal, {:context, id}) do
+  def read(room_id, principal, {:context, id}), do: context(room_id, principal, id, nil)
+
+  def read(room_id, principal, {:context, id, :room}), do: context(room_id, principal, id, :room)
+
+  def read(_room_id, _principal, _request), do: {:error, :invalid_history_query}
+
+  defp context(room_id, principal, id, requested_scope) do
     with {:ok, trigger} <- get(room_id, id),
+         scope = requested_scope || scope(trigger),
          {:ok, anchors} <- anchors(trigger),
          {:ok, summary} <- Summaries.latest(room_id, trigger.thread_id, trigger.sequence),
-         {:ok, recent} <- recent(trigger),
+         {:ok, recent} <- read_page(room_id, scope, :before, trigger.sequence, @page_size + 1),
          {:ok, relevant} <- recent_activity(trigger, principal) do
       budget = @history_bytes - if(summary, do: byte_size(summary.text), else: 0)
       {context, omitted?} = context_excerpt(anchors ++ relevant ++ recent, budget)
+
+      trigger_bytes =
+        if principal == "agent:operator", do: @room_message_bytes, else: @trigger_bytes
 
       {:ok,
        %{
          room_id: room_id,
          thread_id: trigger.thread_id,
-         trigger: excerpt(trigger, @trigger_bytes),
+         trigger: excerpt(trigger, trigger_bytes),
          summary: summary,
          history: Enum.sort_by(context, & &1.sequence),
-         older: older_cursor(trigger, recent, context),
+         older: older_cursor(trigger, scope, recent, context),
          omitted?: omitted? or length(recent) > @page_size
        }}
     end
   end
-
-  def read(_room_id, _principal, _request), do: {:error, :invalid_history_query}
 
   defp thread_list_scope(_principal, false), do: {:ok, :threads}
   defp thread_list_scope(principal, true), do: {:ok, {:threads, principal}}
@@ -394,10 +402,6 @@ defmodule Jidoka.Chat.History do
     end
   end
 
-  defp recent(trigger) do
-    read_page(trigger.room_id, scope(trigger), :before, trigger.sequence, @page_size + 1)
-  end
-
   defp recent_activity(trigger, principal) do
     thread = trigger.thread_id || :timeline
 
@@ -416,11 +420,11 @@ defmodule Jidoka.Chat.History do
     end
   end
 
-  defp older_cursor(trigger, recent, context) do
+  defp older_cursor(trigger, scope, recent, context) do
     included = MapSet.new(context, & &1.id)
     {prefix, remaining} = Enum.split_while(recent, &MapSet.member?(included, &1.id))
 
-    if remaining != [], do: cursor(List.last(prefix) || trigger, scope(trigger))
+    if remaining != [], do: cursor(List.last(prefix) || trigger, scope)
   end
 
   defp context_excerpt(records, budget) do
