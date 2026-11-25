@@ -42,6 +42,41 @@ JIDOKA_CODESIGN_IDENTITY="Developer ID Application: Example (TEAMID)" \
 Without this variable, the build uses an ad-hoc signature for local testing.
 macOS can ask for Keychain approval again after an ad-hoc rebuild.
 
+## Publish a signed Desktop update
+
+Use one Apple Developer ID Application identity and Team ID across releases.
+Build on a Mac for each architecture you plan to support. Set the Mix, Cargo,
+and Tauri versions to the stable release tag without the `v`.
+
+Set the public release repository during packaging so Finder launches the app
+with the correct update feed. Use a public GitHub release repository that
+users can access without credentials. Give `notarytool` a Keychain profile
+with access to the approved Apple team.
+
+```sh
+JIDOKA_UPGRADE_REPOSITORY=owner/desktop-releases \
+JIDOKA_CODESIGN_IDENTITY="Developer ID Application: Example (TEAMID)" \
+JIDOKA_NOTARY_PROFILE=jidoka-notary \
+  rel/app/jidoka.sh package v0.1.0
+```
+
+The command builds the app, checks the version and architecture of the
+package, signs it, and submits the disk image for Apple notarization. It
+writes the verified disk image to the Tauri bundle's `dmg` directory as
+`Jidoka-<version>-macos-<arch>.dmg`.
+
+Use the same tag in the release repository. Create a GitHub release draft
+with `gh release create --draft --verify-tag` and attach the verified disk
+images for all supported architectures. Verify the draft assets against the
+files from each runner before you publish it as the latest stable release.
+[Apple distribution](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution) · [GitHub releases](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)
+
+The app checks for a newer stable release after it starts and about once per
+day. It gives the release 24 hours before it shows an update notice in Chat.
+Use **Updates…** in the tray to open Settings. There you can turn off
+automatic checks or check once. The release link opens in the browser. Quit
+Jidoka before you replace the app bundle. Leave the data directory in place.
+
 ## Other commands
 
 ```sh

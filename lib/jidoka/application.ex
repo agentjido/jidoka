@@ -35,7 +35,8 @@ defmodule Jidoka.Application do
       jido_instance(),
       chat_runtime(),
       chat_replies(),
-      JidokaWeb.Endpoint
+      JidokaWeb.Endpoint,
+      Jidoka.System.upgrade_check_child()
     ]
     |> Enum.reject(&is_nil/1)
   end

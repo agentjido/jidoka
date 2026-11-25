@@ -137,6 +137,7 @@
     </aside>
 
     <div :if={!@room} id="chat-empty" class="jidoka-chat-empty">
+      <Upgrade.notice update={@upgrade_notice} />
       <span class="jidoka-chat-empty-icon">
         <.icon name="hero-chat-bubble-left-right" class="size-6" />
       </span>
@@ -153,6 +154,7 @@
     </div>
 
     <section :if={@room} id="chat-conversation" class="jidoka-chat-conversation">
+      <Upgrade.notice update={@upgrade_notice} />
       <Room.header
         title={room_title(@room, @agent_names)}
         kind={@room.kind}

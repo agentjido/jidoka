@@ -3,6 +3,8 @@ defmodule JidokaWeb.SettingsLive do
 
   @impl true
   def mount(_params, _session, socket) do
+    if connected?(socket), do: Link.system(:subscribe_to_upgrades)
+
     socket =
       socket
       |> assign(:page_title, "Models")
@@ -14,6 +16,7 @@ defmodule JidokaWeb.SettingsLive do
       |> assign(:alias_form, alias_form())
       |> load_aliases()
       |> load_credentials()
+      |> load_upgrade_status()
 
     socket = if connected?(socket), do: start_scan(socket), else: socket
     {:ok, socket}
@@ -74,6 +77,43 @@ defmodule JidokaWeb.SettingsLive do
   end
 
   @impl true
+  def handle_event(
+        "set-automatic-upgrade-checks",
+        %{"upgrades" => %{"automatic" => value}},
+        %{assigns: %{current_scope: %{user: %{id: id}}}} = socket
+      )
+      when is_binary(id) and value in ["true", "false"] do
+    case Link.system({:set_automatic_upgrade_checks, value == "true"}) do
+      :ok ->
+        {:noreply, load_upgrade_status(socket)}
+
+      {:error, _reason} ->
+        {:noreply,
+         socket |> load_upgrade_status() |> put_flash(:error, "Could not save update settings.")}
+    end
+  end
+
+  def handle_event(
+        "check-for-upgrade",
+        _params,
+        %{assigns: %{current_scope: %{user: %{id: id}}}} = socket
+      )
+      when is_binary(id) do
+    case Link.system(:check_for_upgrade) do
+      :ok ->
+        {:noreply, load_upgrade_status(socket)}
+
+      {:error, :cooldown} ->
+        {:noreply, put_flash(socket, :info, "Wait one minute before checking again.")}
+
+      {:error, :rate_limited} ->
+        {:noreply, put_flash(socket, :info, "GitHub limited checks. Try again later.")}
+
+      {:error, _reason} ->
+        {:noreply, put_flash(socket, :error, "Could not check for updates.")}
+    end
+  end
+
   def handle_event("save-credential", %{"api_key" => api_key, "provider" => provider}, socket) do
     case Link.inference({:put_credential, provider, api_key}) do
       :ok ->
@@ -149,6 +189,25 @@ defmodule JidokaWeb.SettingsLive do
   def handle_async(:scan_local_models, {:exit, _reason}, socket) do
     {:noreply, assign(socket, :scanning, false)}
   end
+
+  @impl true
+  def handle_info(:upgrade_status_changed, socket), do: {:noreply, load_upgrade_status(socket)}
+
+  defp load_upgrade_status(socket) do
+    status = Link.system(:upgrade_status)
+    form = to_form(%{"automatic" => to_string(status.automatic?)}, as: :upgrades)
+    assign(socket, upgrade_status: status, upgrade_form: form)
+  end
+
+  defp upgrade_message(%{status: :disabled}), do: "Automatic checks are off."
+  defp upgrade_message(%{status: :checking}), do: "Checking for updates…"
+  defp upgrade_message(%{status: :current}), do: "Jidoka is up to date."
+  defp upgrade_message(%{status: :pending}), do: "A new release is in its 24-hour waiting period."
+
+  defp upgrade_message(%{status: :available, update: %{version: version}}),
+    do: "Jidoka #{version} is available."
+
+  defp upgrade_message(%{status: :unavailable}), do: "Update information is unavailable."
 
   defp alias_form(params \\ %{}), do: to_form(params, as: :model_alias)
 

@@ -1,7 +1,21 @@
 defmodule Jidoka.System do
-  use Boundary, deps: [Jidoka.Release]
+  use Boundary, deps: [Jidoka.Release, Jidoka.Settings]
 
-  @moduledoc "Reports the health of Agent definition storage."
+  @moduledoc "Reports storage health and checks for application upgrades."
+
+  alias Jidoka.System.UpgradeCheck
+
+  @doc false
+  def upgrade_check_child do
+    UpgradeCheck.child(Application.get_env(:jidoka, :upgrade_repository), installed_version())
+  end
+
+  def upgrade_status, do: UpgradeCheck.status(installed_version())
+  def set_automatic_upgrade_checks(enabled), do: UpgradeCheck.set_automatic(enabled)
+  def check_for_upgrade, do: UpgradeCheck.check()
+  def subscribe_to_upgrades, do: UpgradeCheck.subscribe()
+
+  defp installed_version, do: Application.spec(:jidoka, :vsn) |> to_string()
 
   @spec health() :: map()
   def health do

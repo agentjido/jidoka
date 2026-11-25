@@ -41,6 +41,9 @@ Workflow boundaries can compose public context APIs:
 - `Release`, `Startup`, and `System` can coordinate lower boundaries through
   narrow public operations. They must not call another context's `Store`,
   `Domain`, adapter, client implementation, or codec.
+- `System` owns upgrade checks and stores the automatic-check preference
+  through `Settings`. The Web UI reads and controls checks through local
+  `System` operations in JidokaLink.
 - `Jidoka.Application` is a top-level composition boundary. It can start only
   exported OTP children and framework surfaces.
 - `JidokaLink` is a top-level client boundary. The contract suite in
