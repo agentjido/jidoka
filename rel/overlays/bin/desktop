@@ -5,7 +5,7 @@ umask 077
 
 script_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P)
 release_root=$(CDPATH= cd -- "$script_dir/.." && pwd -P)
-data_root=${JIDO_HOME:-"${HOME}/.jido"}
+data_root=${JIDOKA_HOME:-"${HOME}/.jido"}
 
 . "$script_dir/jidoka_lock"
 
@@ -20,7 +20,7 @@ if [ ! -s "$secret_path" ]; then
   mv "$secret_tmp" "$secret_path"
 fi
 
-export JIDO_HOME="$data_root"
+export JIDOKA_HOME="$data_root"
 export PHX_SERVER=${PHX_SERVER:-true}
 export PHX_HOST=${PHX_HOST:-127.0.0.1}
 export PORT=${JIDOKA_PORT:-${PORT:-32124}}

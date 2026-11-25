@@ -347,7 +347,7 @@ fn service_command(app: &AppHandle) -> io::Result<Command> {
     configure_object_storage(&mut command, !cfg!(debug_assertions), false)?;
 
     command
-        .env("JIDO_HOME", data_path())
+        .env("JIDOKA_HOME", data_path())
         .env("JIDOKA_DESKTOP_PORT", desktop_port().to_string())
         .env("JIDOKA_PORT", desktop_port().to_string())
         .env("PORT", desktop_port().to_string())
@@ -664,7 +664,7 @@ fn log_path() -> PathBuf {
 }
 
 fn data_path() -> PathBuf {
-    std::env::var_os("JIDO_HOME")
+    std::env::var_os("JIDOKA_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| home_dir().join(".jido"))
 }

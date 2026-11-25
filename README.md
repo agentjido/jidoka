@@ -119,8 +119,8 @@ bindings. The built-in profile is fixed.
 
 `Jidoka.Realm.open/1` opens a host file handle. Trusted runtime code can use
 `Jidoka.Realm.binding/1` to supply a binding for an authorized Agent's named
-`:files` Realm. Files are stored under `$JIDO_HOME/realms/<id>`. Set
-`JIDO_HOME` to a persistent directory on a packaged Server.
+`:files` Realm. Files are stored under `$JIDOKA_HOME/realms/<id>`. Set
+`JIDOKA_HOME` to a persistent directory on a packaged Server.
 
 Closing a handle preserves the files. `Jidoka.archive_realm/1` blocks new
 opens and bindings. `Jidoka.restore_realm/1` makes the Realm available again.
@@ -137,7 +137,7 @@ Jidoka builds one fixed store into each artifact:
 
 A production build must set `MIX_TARGET` to `server` or `desktop`.
 
-The packaged Desktop database is `$JIDO_HOME/state/jidoka.sqlite3`. Its default
+The packaged Desktop database is `$JIDOKA_HOME/state/jidoka.sqlite3`. Its default
 home is `~/.jido`. A request or Agent cannot select or change the store. There
 is no Desktop-to-Server synchronization in this release.
 

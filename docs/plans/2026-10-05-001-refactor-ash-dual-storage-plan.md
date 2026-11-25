@@ -85,7 +85,7 @@ This plan reuses its boundaries, not its umbrella layout or its PostgreSQL-only 
 
 **Storage targets**
 
-- R6. The Desktop artifact must compile with AshSqlite and must open `state/jidoka.sqlite3` under `JIDO_HOME`, with `~/.jido` as the default home.
+- R6. The Desktop artifact must compile with AshSqlite and must open `state/jidoka.sqlite3` under `JIDOKA_HOME`, with `~/.jido` as the default home.
 - R7. The Server artifact must compile with AshPostgres and must require a PostgreSQL connection.
 - R8. A running artifact must not select, change, or accept a datastore through a request, Agent option, or runtime feature flag.
 - R9. Startup and release commands must reject a deployment target that does not match the compiled storage target.
@@ -235,7 +235,7 @@ This plan reuses its boundaries, not its umbrella layout or its PostgreSQL-only 
 
 - KTD3. **Use shared Resources and separate Repo modules.** The Server Resource build selects `AshPostgres.DataLayer` and `Jidoka.Repo.Postgres`. The Desktop Resource build selects `AshSqlite.DataLayer` and `Jidoka.Repo.Sqlite`. Both adapter extensions and both adapter DSL sections can exist in the shared Resource source. A private table-free Resource must prove this pattern under both targets before persistent schemas change. Governs R1, R6, R7, R24.
 
-- KTD4. **Keep one compile-selected storage specification.** `config_target/0` produces one immutable value with the storage target, data layer, Repo, migration path, and snapshot path. Resources, `ecto_repos`, application children, `Jidoka.Jido`, Mix tasks, and release operations must read that value. `JIDOKA_TARGET` is a validation input only. Runtime configuration supplies only a PostgreSQL URL or `JIDO_HOME`. Release compile-environment validation stays enabled. Governs R8, R9.
+- KTD4. **Keep one compile-selected storage specification.** `config_target/0` produces one immutable value with the storage target, data layer, Repo, migration path, and snapshot path. Resources, `ecto_repos`, application children, `Jidoka.Jido`, Mix tasks, and release operations must read that value. `JIDOKA_TARGET` is a validation input only. Runtime configuration supplies only a PostgreSQL URL or `JIDOKA_HOME`. Release compile-environment validation stays enabled. Governs R8, R9.
 
 - KTD5. **Keep Ash behind a closed Agent Store.** `Jidoka.Agents.Store` owns reads and closed transactions for save, start, import, list, get, enabled loading, and rebuild. It returns a plain stored-Agent value and stable Jidoka errors. `Jidoka.Agents` joins those values to Jido runtime state and returns the current public maps. Web and future external transports use `Jidoka`. `Jidoka.Agents.Startup` is an internal application service that can coordinate the Store and Jido, but it cannot call a Resource or Repo. Governs R3-R5, R11-R15.
 
@@ -243,7 +243,7 @@ This plan reuses its boundaries, not its umbrella layout or its PostgreSQL-only 
 
 - KTD7. **Adopt PostgreSQL in place with an independent catalog gate.** Keep `priv/repo/postgres/migrations/20261004180608_create_jidoka_persistence.exs`, its version, and the existing `schema_migrations` ledger. Compare normalized PostgreSQL catalogs from a legacy-migration database and a throwaway Ash-generated schema. The comparison includes columns, types and precision, null rules, defaults, keys, constraint names and definitions, index names and order, event sequence ownership, the Jido table, and the migration ledger. Commit `priv/repo/postgres/resource_snapshots` only after this comparison passes. Snapshots do not change the ledger and are not proof by themselves. Governs R10, R18, R23, R25.
 
-- KTD8. **Give SQLite its own complete schema history.** Put Desktop migrations and snapshots under `priv/repo/sqlite`. The first chain creates `jido_persistence_records` with `Jido.Persistence.Ecto.Migration.up(version: 1)` and creates the two Jidoka tables from the shared Ash Resources. The Desktop database path is `JIDO_HOME/state/jidoka.sqlite3`, with `~/.jido` as the default home. Governs R2, R6, R18, R26.
+- KTD8. **Give SQLite its own complete schema history.** Put Desktop migrations and snapshots under `priv/repo/sqlite`. The first chain creates `jido_persistence_records` with `Jido.Persistence.Ecto.Migration.up(version: 1)` and creates the two Jidoka tables from the shared Ash Resources. The Desktop database path is `JIDOKA_HOME/state/jidoka.sqlite3`, with `~/.jido` as the default home. Governs R2, R6, R18, R26.
 
 - KTD9. **Use one transaction API and one ordered maintenance-lock protocol.** `Jidoka.Repo.Sqlite.write_transactions?/0` must return `true`. Each multi-record command uses one `Ash.transact/3` call with AgentEvent and Agent, and both Resources must resolve to the same selected Repo. SQLite uses `pool_size: 1`, `default_transaction_mode: :immediate`, a Repo timeout of 15 seconds, and a busy timeout of 20 seconds. PostgreSQL save, start, and import get one shared transaction-level advisory maintenance lock before any table access. Rebuild gets the exclusive form of the same lock first. Any per-Agent locks use sorted Agent IDs after the maintenance lock. A unique event identity and conflict reread protect idempotent start on both stores. Governs R11-R15.
 

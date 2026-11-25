@@ -6,7 +6,10 @@ store.
 | Target | Build input | Repo | Durable database |
 | --- | --- | --- | --- |
 | Server | `MIX_TARGET=server` | `Jidoka.Repo.Postgres` | PostgreSQL |
-| Desktop | `MIX_TARGET=desktop` | `Jidoka.Repo.Sqlite` | `$JIDO_HOME/state/jidoka.sqlite3` |
+| Desktop | `MIX_TARGET=desktop` | `Jidoka.Repo.Sqlite` | `$JIDOKA_HOME/state/jidoka.sqlite3` |
+
+If your launch configuration sets `JIDO_HOME`, set `JIDOKA_HOME` to the
+same directory before you start the new release or run its maintenance commands.
 
 Both targets use the same object storage contract. Desktop uses the bundled
 SeaweedFS S3 service. Server connects to an S3-compatible network service.
@@ -60,13 +63,13 @@ Tauri starts SeaweedFS first, waits for its S3 port, and starts Jidoka. It stops
 both processes for Stop, Restart, and Quit. SeaweedFS data stays under:
 
 ```text
-$JIDO_HOME/stores/seaweedfs
+$JIDOKA_HOME/stores/seaweedfs
 ```
 
 The Desktop data-root lifecycle is:
 
 ```text
-$JIDO_HOME/
+$JIDOKA_HOME/
   state/jidoka.sqlite3
   realms/
   stores/seaweedfs/
@@ -81,7 +84,7 @@ required Keychain keys together.
 
 Realm definitions are part of the SQL backup. Back up the `realms/`
 directory with the database to preserve Realm files. On a packaged Server,
-set `JIDO_HOME` to a persistent directory before opening local Realms.
+set `JIDOKA_HOME` to a persistent directory before opening local Realms.
 
 Local development uses PostgreSQL by default. `mix setup` creates and
 migrates `jidoka_dev`. Standard Mix tests use SQLite. Production builds must
@@ -143,8 +146,8 @@ earlier backup.
 
 An existing Desktop database with a prior table layout is not valid for this
 version. Stop Jidoka and save any data that you need. Then remove the old
-`$JIDO_HOME/state/jidoka.sqlite3` file and its `-wal` and `-shm` sidecar files.
-Also remove any `-tshm` or `.db-log` file, or select a new `JIDO_HOME`. Start
+`$JIDOKA_HOME/state/jidoka.sqlite3` file and its `-wal` and `-shm` sidecar files.
+Also remove any `-tshm` or `.db-log` file, or select a new `JIDOKA_HOME`. Start
 `bin/desktop` to create the final Agent schema.
 
 Create an additional backup while Jidoka is stopped:
@@ -169,7 +172,7 @@ database set.
 
 A Desktop SQL backup contains the database file, including encrypted provider
 and storage credential rows. It does not contain logs, SeaweedFS object data,
-Keychain keys, or another backup set. Keep a copy outside `JIDO_HOME`.
+Keychain keys, or another backup set. Keep a copy outside `JIDOKA_HOME`.
 Desktop-to-Server transfer and synchronization are not supported.
 
 ## Evidence record

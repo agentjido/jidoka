@@ -110,7 +110,7 @@ config :jidoka, JidokaWeb.Endpoint,
 
 case {config_env(), storage.target} do
   {:dev, :server} ->
-    data_root = System.get_env("JIDO_HOME", Path.expand("../tmp/dev-home", __DIR__))
+    data_root = System.get_env("JIDOKA_HOME", Path.expand("../tmp/dev-home", __DIR__))
 
     config :jidoka, :data_root, data_root
     config :jidoka, :filesystems, filesystems.(data_root)
@@ -125,7 +125,7 @@ case {config_env(), storage.target} do
       pool_size: 10
 
   {:dev, :desktop} ->
-    data_root = System.get_env("JIDO_HOME", Path.expand("../tmp/dev-home", __DIR__))
+    data_root = System.get_env("JIDOKA_HOME", Path.expand("../tmp/dev-home", __DIR__))
 
     config :jidoka, :data_root, data_root
     config :jidoka, :filesystems, filesystems.(data_root)
@@ -206,7 +206,7 @@ if config_env() == :prod do
           For example: ecto://USER:PASS@HOST/DATABASE
           """
 
-      if data_root = System.get_env("JIDO_HOME") do
+      if data_root = System.get_env("JIDOKA_HOME") do
         config :jidoka, :data_root, data_root
       end
 
@@ -218,7 +218,7 @@ if config_env() == :prod do
         socket_options: maybe_ipv6
 
     :desktop ->
-      data_root = System.get_env("JIDO_HOME", Path.join(System.user_home!(), ".jido"))
+      data_root = System.get_env("JIDOKA_HOME", Path.join(System.user_home!(), ".jido"))
 
       database_key =
         System.get_env("JIDOKA_DATABASE_KEY_HEX") ||
