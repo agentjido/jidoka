@@ -46,10 +46,11 @@ defmodule JidokaWeb.OnboardingLiveTest do
     assert has_element?(view, "#operator-model option[selected][value='#{@model}']")
 
     view |> form("#operator-setup-form") |> render_submit()
-    assert {"/chat/" <> _room = path, _flash} = assert_redirect(view)
+    assert {"/agents/operator" = path, _flash} = assert_redirect(view)
 
     assert {:error, {:redirect, %{to: ^path}}} = live(conn, ~p"/")
     {:ok, chat, _html} = live(conn, path)
+    assert has_element?(chat, "#operator-chat")
     assert has_element?(chat, "#chat-conversation h1", "Jido")
     assert has_element?(chat, "#chat-post textarea[name='post[text]']")
     assert has_element?(chat, "#chat-sidebar #chat-operator[aria-current=page]", "Jido")
@@ -62,10 +63,8 @@ defmodule JidokaWeb.OnboardingLiveTest do
     chat |> element("#chat-operator") |> render_click()
     assert_patch(chat, path)
 
-    {:ok, agent_view, _html} = live(conn, ~p"/agents/operator")
-    assert has_element?(agent_view, "h1", "Jido")
-    assert has_element?(agent_view, "#open-agent-chat")
-    refute has_element?(agent_view, "#agent-definition-document")
+    {:ok, agent_view, _html} = live(conn, ~p"/agents")
+    assert has_element?(agent_view, "#definition-operator[href='/agents/operator']", "Jido")
   end
 
   test "a failed model leaves the name and selection available for retry", %{conn: conn} do
@@ -94,7 +93,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
     |> form("#operator-setup-form", operator: %{name: "Desk", model: @other_model})
     |> render_submit()
 
-    assert {"/chat/" <> _room = path, _flash} = assert_redirect(view)
+    assert {"/agents/operator" = path, _flash} = assert_redirect(view)
     assert_received {:probe, @other_model}
     {:ok, chat, _html} = live(conn, path)
     assert has_element?(chat, "#chat-conversation h1", "Desk")

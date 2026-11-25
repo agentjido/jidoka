@@ -55,15 +55,8 @@ defmodule JidokaWeb.Plugs.OnboardingGate do
   def entry_path(user) do
     case Link.onboarding({:status, user}) do
       {:ok, %{completed?: false}} -> ~p"/"
-      {:ok, %{agent_id: id}} when is_binary(id) -> operator_path(user, id)
+      {:ok, %{agent_id: id}} when is_binary(id) -> ~p"/agents/operator"
       _status -> ~p"/agents"
-    end
-  end
-
-  def operator_path(user, id) do
-    case Link.chat({:open_agent_dm, user, id}) do
-      {:ok, room} -> ~p"/chat/#{room.id}"
-      {:error, _reason} -> ~p"/agents/#{id}"
     end
   end
 end

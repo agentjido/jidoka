@@ -1,5 +1,6 @@
 <Layouts.app flash={@flash} current_scope={@current_scope} section={:chat}>
   <div
+    id={if(@live_action == :operator, do: "operator-chat", else: "chat")}
     class="jidoka-chat"
     data-conversation={to_string(not is_nil(@room))}
     data-sidebar-open={to_string(@sidebar_open?)}
@@ -94,20 +95,19 @@
           />
           <.button variant="primary">Open Chat</.button>
         </.form>
-        <button
+        <.link
           :if={@operator}
-          type="button"
           id="chat-operator"
+          patch={~p"/agents/operator"}
           class="jidoka-chat-item jidoka-chat-operator"
           aria-current={operator_dm?(@room, @operator) && "page"}
-          phx-click="open-operator"
         >
           <span class="jidoka-chat-agent-icon">
             <.icon name="hero-sparkles" class="size-3.5" />
           </span>
           <span class="truncate">{@operator.name}</span>
           <span class="jidoka-chat-built-in">Built-in</span>
-        </button>
+        </.link>
         <nav id="chat-direct-messages" phx-update="stream" aria-labelledby="chat-dms-title">
           <p :if={!@operator} id="chat-dms-empty" class="jidoka-chat-list-empty hidden only:block">
             No direct messages yet.
@@ -291,7 +291,7 @@
 
       <Thread.conversation
         active={not is_nil(@thread_id)}
-        return_to={~p"/chat/#{@room.id}"}
+        return_to={conversation_path(assigns, @room.id)}
         reply_count={@root && @root.reply_count}
       >
         <div
@@ -355,7 +355,7 @@
                 <Message.thread_link
                   :if={!@thread_id}
                   id={"chat-thread-#{message.id}"}
-                  patch={~p"/chat/#{@room.id}?#{%{thread: message.id}}"}
+                  patch={conversation_path(assigns, @room.id, %{thread: message.id})}
                   count={Map.get(message, :reply_count, 0)}
                 />
                 <button

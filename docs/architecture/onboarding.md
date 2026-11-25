@@ -2,8 +2,9 @@
 
 First run opens `/`. The owner can change the display name of the built-in
 Operator and select a model. The form starts with `Jido` as the display name.
-`operator` is the fixed Agent ID. Setup opens the Operator's private Chat
-after it saves the Agent. The owner can send a message from that screen.
+`operator` is the fixed Agent ID. Setup opens the Operator's private Chat at
+`/agents/operator` after it saves the Agent. The owner can send a message
+from that screen.
 
 ## Ownership
 

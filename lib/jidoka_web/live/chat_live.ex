@@ -51,11 +51,32 @@ defmodule JidokaWeb.ChatLive do
 
   @impl true
   def handle_params(params, _uri, socket) do
-    case change_room(socket, params["room"], params["thread"]) do
-      {:ok, changed} -> {:noreply, select_sidebar_room(changed, socket.assigns.room)}
+    with {:ok, room_id} <- requested_room(socket, params["room"]),
+         {:ok, changed} <- change_room(socket, room_id, params["thread"]) do
+      changed = assign(changed, :operator_room_param, params["room"])
+      {:noreply, select_sidebar_room(changed, socket.assigns.room)}
+    else
       {:error, _reason} -> {:noreply, missing_room(socket)}
     end
   end
+
+  defp requested_room(%{assigns: %{live_action: :operator, operator: %{id: id}}} = socket, nil) do
+    with {:ok, %{"room_id" => room_id}} <-
+           chat_request(socket, "chat.rooms.open_dm", id, {:open_dm, id}),
+         do: {:ok, room_id}
+  end
+
+  defp requested_room(%{assigns: %{live_action: :operator, operator: %{id: id}}} = socket, room) do
+    case get_room(socket, room) do
+      {:ok, %{kind: :dm, prompt_agent_id: ^id}} -> {:ok, room}
+      _other -> {:error, :room_not_found}
+    end
+  end
+
+  defp requested_room(%{assigns: %{live_action: :operator}}, _room),
+    do: {:error, :agent_not_found}
+
+  defp requested_room(_socket, room), do: {:ok, room}
 
   @impl true
   def handle_event("toggle-sidebar", _params, socket),
@@ -77,9 +98,6 @@ defmodule JidokaWeb.ChatLive do
     end
   end
 
-  def handle_event("open-operator", _params, %{assigns: %{operator: %{id: id}}} = socket),
-    do: {:noreply, open_agent_dm(socket, id)}
-
   def handle_event("open-direct-message", %{"direct" => %{"agent" => id}}, socket),
     do: {:noreply, open_agent_dm(socket, id)}
 
@@ -88,7 +106,7 @@ defmodule JidokaWeb.ChatLive do
       %{kind: :dm, agents: [%{agent_id: agent}]} ->
         case chat_request(socket, "chat.start", agent, {:start, agent}) do
           {:ok, %{"room_id" => id}} ->
-            {:noreply, push_patch(socket, to: ~p"/chat/#{id}")}
+            {:noreply, push_patch(socket, to: new_private_path(socket.assigns.live_action, id))}
 
           {:error, _reason} ->
             {:noreply, put_flash(socket, :error, "A new conversation could not be started.")}
@@ -404,7 +422,7 @@ defmodule JidokaWeb.ChatLive do
 
   defp show_post(socket, room_id, id, mentions) do
     if is_nil(socket.assigns.thread_id) && open_reply_thread?(socket.assigns.room, mentions) do
-      push_patch(socket, to: ~p"/chat/#{room_id}?#{%{thread: id}}")
+      push_patch(socket, to: conversation_path(socket.assigns, room_id, %{thread: id}))
     else
       socket |> assign(post_form: post_form()) |> reload_messages(room_id)
     end
@@ -413,6 +431,21 @@ defmodule JidokaWeb.ChatLive do
   defp open_reply_thread?(%{kind: :dm, agents: [_], participants: [_, _]}, _mentions), do: true
   defp open_reply_thread?(%{kind: :group}, [_ | _]), do: true
   defp open_reply_thread?(_room, _mentions), do: false
+
+  defp new_private_path(:operator, room), do: ~p"/agents/operator?#{%{room: room}}"
+  defp new_private_path(_action, room), do: ~p"/chat/#{room}"
+
+  defp conversation_path(assigns, room, query \\ %{})
+
+  defp conversation_path(%{live_action: :operator, operator_room_param: selected}, _room, query) do
+    query = if selected, do: Map.put(query, :room, selected), else: query
+    ~p"/agents/operator?#{query}"
+  end
+
+  defp conversation_path(_assigns, room, query), do: ~p"/chat/#{room}?#{query}"
+
+  defp open_agent_dm(%{assigns: %{operator: %{id: id}}} = socket, id),
+    do: socket |> assign(sidebar_form: nil) |> push_patch(to: ~p"/agents/operator")
 
   defp open_agent_dm(socket, id) do
     with {:ok, %{"room_id" => room_id}} <-

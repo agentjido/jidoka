@@ -82,6 +82,7 @@ defmodule JidokaWeb.Router do
       live "/chat", ChatLive, :index
       live "/chat/:room", ChatLive, :show
       live "/agents", AgentWorkbenchLive, :index
+      live "/agents/operator", ChatLive, :operator
       live "/agents/:agent", AgentWorkbenchLive, :show
       live "/actions", ActionWorkbenchLive, :index
       live "/actions/:action", ActionWorkbenchLive, :show

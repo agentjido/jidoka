@@ -136,9 +136,8 @@ defmodule JidokaWeb.OnboardingLive do
     {:noreply, assign(socket, models: [], scan_state: :failed)}
   end
 
-  def handle_async(:finish, {:ok, {:ok, %{agent_id: id}}}, socket) do
-    {:noreply,
-     push_navigate(socket, to: OnboardingGate.operator_path(socket.assigns.current_user, id))}
+  def handle_async(:finish, {:ok, {:ok, %{agent_id: _id}}}, socket) do
+    {:noreply, push_navigate(socket, to: ~p"/agents/operator")}
   end
 
   def handle_async(:finish, {:ok, {:error, reason}}, socket) do
