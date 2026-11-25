@@ -68,6 +68,16 @@ defmodule JidokaLink do
   @doc "Reads the system workbench status."
   defsignal(system_health(), [:system, :health])
 
+  @doc "Reads one inventory page for an admitted Operator DM turn."
+  def operator_inventory(section, offset) do
+    context = %{
+      principal: {:agent, "operator"},
+      grants: MapSet.new([{"system.inventory", "operator"}])
+    }
+
+    call_facade(context, :system, {:inventory, section, offset})
+  end
+
   @doc "Handles one request and returns a Signal that refers to the request ID."
   @spec handle(context() | {:in_process, pid()}, Signal.t()) ::
           {:ok, Signal.t()} | {:error, :invalid_context | :invalid_signal}

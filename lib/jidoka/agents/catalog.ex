@@ -2,6 +2,7 @@ defmodule Jidoka.Agents.Catalog do
   @moduledoc false
 
   alias Jido.Catalog, as: Registry
+  alias Jidoka.Agents.Operator
 
   @settings Application.compile_env(:jidoka, Jidoka.Agents, [])
   @kinds ~w(action agent atom flow model plugin profile schema skill)
@@ -16,7 +17,7 @@ defmodule Jidoka.Agents.Catalog do
   ]
 
   @portable_keys ~w(adapter authorization_options authorizer bindings client collections commands
-                    config connections credentials data files headless id identity_options
+                    config connections credentials data default files headless id identity_options
                     identity_provider interval name options profile realms request response rooms
                     signal_data signal_type source state timeout transport)a
 
@@ -25,6 +26,25 @@ defmodule Jidoka.Agents.Catalog do
       Enum.map(@providers, &plugin_entry/1) ++
         [
           entry("flow", "jido.ai/reasoning/react", Jido.AI.Reasoning.ReAct),
+          entry(
+            "flow",
+            "jidoka/agents/operator/reasoning",
+            Operator.Reasoning,
+            "Operator reasoning"
+          ),
+          entry(
+            "action",
+            "jidoka/agents/operator/remember",
+            Operator.Remember,
+            "Remember a Chat note"
+          ),
+          entry("action", "jidoka/agents/operator/recall", Operator.Recall, "Recall a Chat note"),
+          entry(
+            "action",
+            "jidoka/agents/operator/inspect-system",
+            Operator.InspectSystem,
+            "Inspect Jidoka inventory"
+          ),
           entry("schema", "jidoka/schemas/empty-state", Jido.Joi.object(%{})),
           entry("atom", "jido.chat/commands/send-message", Jido.Chat.SendMessage),
           entry(
@@ -48,7 +68,9 @@ defmodule Jidoka.Agents.Catalog do
 
     registry =
       [
-        Jidoka.Agents.Operator.catalog_entry()
+        Operator.catalog_entry(),
+        %{id: Operator.Memory.id(), vsn: 1, target: Operator.Memory},
+        %{id: Operator.Workspace.id(), vsn: 1, target: Operator.Workspace}
         | Enum.map(entries, &Map.take(&1, [:id, :vsn, :target]))
       ]
       |> then(&Registry.Manifest.new!(__MODULE__, :jidoka, &1))

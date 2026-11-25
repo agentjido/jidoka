@@ -64,6 +64,16 @@ defmodule Jidoka.Agents.Definition do
     end
   end
 
+  def model_config(document) do
+    document["definition"]["definition"]["plugins"]
+    |> Enum.find(&(&1["provider"] == @ai_provider))
+    |> get_in(["data", "config"])
+    |> case do
+      %{"model" => model} = config when is_binary(model) -> Map.take(config, ~w(model options))
+      _ -> nil
+    end
+  end
+
   def validate(document, catalog) do
     with :ok <- only(document, ~w(type version id name description definition)),
          :ok <- envelope(document),
@@ -182,7 +192,7 @@ defmodule Jidoka.Agents.Definition do
     do: invalid(["capabilities"], :invalid_tools, "Use a list of capability references.")
 
   defp configure_ai(plugins, fields, tools) do
-    options = Map.take(fields, ~w(model prompt))
+    options = Map.take(fields, ~w(model prompt options))
 
     if map_size(options) == 0 and tools == [] do
       {:ok, plugins}
@@ -197,6 +207,7 @@ defmodule Jidoka.Agents.Definition do
           Enum.reduce(options, config, fn
             {"model", model}, acc -> Map.put(acc, "model", model)
             {"prompt", prompt}, acc -> Map.put(acc, "instructions", prompt)
+            {"options", options}, acc -> Map.put(acc, "options", options)
           end)
 
         data = %{data | "config" => config, "tools" => Enum.uniq(current_tools ++ tools)}
@@ -216,7 +227,9 @@ defmodule Jidoka.Agents.Definition do
   end
 
   defp ai_options(options) do
-    Enum.reduce_while(options, :ok, fn {field, value}, :ok ->
+    options
+    |> Map.delete("options")
+    |> Enum.reduce_while(:ok, fn {field, value}, :ok ->
       case text(value, field, if(field == "model", do: 255, else: 8_000), false) do
         :ok -> {:cont, :ok}
         error -> {:halt, error}

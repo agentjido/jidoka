@@ -80,12 +80,12 @@ defmodule Jidoka.Runtime do
   def chat_reply_child, do: {Jidoka.Runtime.ChatReplies, []}
 
   @doc false
-  def run_chat_turn(agent_id, session, signal) do
+  def run_chat_turn(agent_id, room, session, signal) do
     with {:ok, input} <- SessionTurn.input(signal),
          {:ok, address} <- Jido.agent_address(@instance, agent_id) do
       locked({:session, session.id}, fn ->
         locked({:agent, address.id}, fn ->
-          retained_turn(address, session, signal, input)
+          retained_turn(address, room, session, signal, input)
         end)
       end)
     end
@@ -151,8 +151,8 @@ defmodule Jidoka.Runtime do
     end)
   end
 
-  defp retained_turn(address, session, signal, input) do
-    with {:ok, turn} <- find_or_submit(address, session, signal) do
+  defp retained_turn(address, room, session, signal, input) do
+    with {:ok, turn} <- find_or_submit(address, room, session, signal) do
       case turn do
         %TurnResult{status: :committed} ->
           with :ok <- save_chat_turn(address.id, session, signal, input, turn) do
@@ -180,14 +180,21 @@ defmodule Jidoka.Runtime do
     end
   end
 
-  defp find_or_submit(address, session, signal) do
+  defp find_or_submit(address, %{id: room_id} = room, session, signal) do
     result =
       locked({:chat_admission, signal.id}, fn ->
         case Chat.reply_work({:get, signal.id}) do
-          {:ok, %{status: :prepared}} -> admit_chat_turn(address, session, signal)
-          {:ok, %{failure: "cancelled"}} -> {:error, :turn_cancelled}
-          {:ok, _work} -> {:error, :reply_conflict}
-          {:error, _reason} = error -> error
+          {:ok, %{status: :prepared, room_id: ^room_id}} ->
+            admit_chat_turn(address, room, session, signal)
+
+          {:ok, %{failure: "cancelled"}} ->
+            {:error, :turn_cancelled}
+
+          {:ok, _work} ->
+            {:error, :reply_conflict}
+
+          {:error, _reason} = error ->
+            error
         end
       end)
 
@@ -197,21 +204,20 @@ defmodule Jidoka.Runtime do
     end
   end
 
-  defp admit_chat_turn(address, session, signal) do
+  defp admit_chat_turn(address, room, session, signal) do
     case Jido.turn_result(@instance, address, signal.id) do
       {:ok, turn} ->
         {:ok, turn}
 
       {:error, :not_found} ->
-        with {:ok, %{definition_version: version}} <- Agents.get(address.id),
-             {:ok, worker} <- activate(address, version),
+        with {:ok, worker} <- activate_current(address),
              %AgentServer.Status{work_state: :idle, queue_depth: 0, admission: :open} <-
                AgentServer.status(worker),
              {:error, :not_found} <- Jido.turn_result(@instance, address, signal.id) do
           pending =
             send_turn(address, signal, session,
               result_handoff: true,
-              additional_context: %{jidoka_chat_automatic_reply: true}
+              additional_context: chat_turn_context(address.id, room)
             )
 
           # The status call follows submission from this process. Keep the
@@ -228,6 +234,17 @@ defmodule Jidoka.Runtime do
         error
     end
   end
+
+  defp chat_turn_context("operator", %{
+         id: room_id,
+         kind: :dm,
+         owner: {:human, _id},
+         agents: [%{agent_id: "operator"}]
+       }) do
+    %{jidoka_chat_automatic_reply: true, jidoka_operator_dm_id: room_id}
+  end
+
+  defp chat_turn_context(_agent_id, _room), do: %{jidoka_chat_automatic_reply: true}
 
   defp inactive_turn(address, turn_id) do
     case Jido.resolve_agent(@instance, address) do
@@ -260,8 +277,7 @@ defmodule Jidoka.Runtime do
 
   defp execute_turn(address, session, signal, input, status, action_history) do
     with {:ok, write} <- SessionStore.prepare(address.id, session, signal.id),
-         {:ok, %{definition_version: version}} <- Agents.get(address.id),
-         {:ok, worker} <- activate(address, version),
+         {:ok, worker} <- activate_current(address),
          {:ok, %TurnResult{status: :committed} = turn} <-
            submit_turn(address, signal, session, action_history: action_history),
          {:ok, next} <- SessionTurn.append(session, signal, input, turn),
@@ -322,7 +338,18 @@ defmodule Jidoka.Runtime do
     end
   end
 
-  defp ensure_checkpoint(%Address{id: id} = address, version) do
+  defp activate_current(address) do
+    with {:ok, %{definition_version: version}} <- Agents.runtime_revision(address.id) do
+      if address.id == Agents.operator_id() and version > 1 do
+        with :ok <- ensure_checkpoint(address, version, :replace_older),
+             do: Jido.activate_agent(@instance, address)
+      else
+        activate(address, version)
+      end
+    end
+  end
+
+  defp ensure_checkpoint(%Address{id: id} = address, version, policy \\ :exact) do
     with {:ok, definition} <- Agents.load_definition(id, version) do
       module = definition.module || Agent
 
@@ -332,6 +359,11 @@ defmodule Jidoka.Runtime do
            ) do
         {:ok, %Agent{metadata: %{@definition_version => ^version}}, _revision} ->
           :ok
+
+        {:ok, %Agent{metadata: %{@definition_version => previous}} = saved, _revision}
+        when policy == :replace_older and previous < version ->
+          definition = %{definition | module: module}
+          replace_checkpoint(address, saved, definition, version)
 
         {:ok, _agent, _revision} ->
           {:error, :instance_revision_conflict}
@@ -345,6 +377,37 @@ defmodule Jidoka.Runtime do
         {:error, _reason} = error ->
           error
       end
+    end
+  end
+
+  defp replace_checkpoint(address, saved, definition, version) do
+    metadata = Map.put(definition.metadata, @definition_version, version)
+
+    with :ok <- stop_idle_agent(address),
+         {:ok, ^address} <-
+           Jido.replace_agent(@instance, address, %{definition | metadata: metadata},
+             expected: Agent.definition(saved)
+           ) do
+      :ok
+    end
+  end
+
+  defp stop_idle_agent(address) do
+    case Jido.resolve_agent(@instance, address) do
+      {:ok, worker} ->
+        case AgentServer.status(worker) do
+          %AgentServer.Status{work_state: :idle, queue_depth: 0} ->
+            Jido.stop_agent(@instance, worker)
+
+          %AgentServer.Status{} ->
+            {:error, :chat_turn_in_progress}
+        end
+
+      {:error, :not_found} ->
+        :ok
+
+      error ->
+        error
     end
   end
 

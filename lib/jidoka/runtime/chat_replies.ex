@@ -76,7 +76,7 @@ defmodule Jidoka.Runtime.ChatReplies do
   end
 
   defp process_work(%{status: :prepared} = work) do
-    with {:ok, _room} <- Chat.get_room({:agent, work.agent_id}, work.room_id),
+    with {:ok, room} <- Chat.get_room({:agent, work.agent_id}, work.room_id),
          {:ok, session} <- load_session(work),
          {:ok, input} <- ChatInput.build(work),
          signal =
@@ -87,7 +87,7 @@ defmodule Jidoka.Runtime.ChatReplies do
              id: work.id
            ),
          {:ok, %{reply: %Signal{data: data}}} <-
-           Runtime.run_chat_turn(work.agent_id, session, signal),
+           Runtime.run_chat_turn(work.agent_id, room, session, signal),
          {:ok, text} <- reply_text(data) do
       Chat.reply_work({:publish, work, {:ok, text}})
     else

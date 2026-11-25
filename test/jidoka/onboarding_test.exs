@@ -174,12 +174,14 @@ defmodule Jidoka.OnboardingTest do
     assert {:ok, []} = Link.agents(:list)
   end
 
-  test "the Operator replies to Chat through its saved model", %{owner: owner} do
+  test "the Operator applies its code definition and replies through its saved model", %{
+    owner: owner
+  } do
     Mimic.set_mimic_global()
     test = self()
 
     Mimic.stub(ReqLLM, :generate_text, fn model, context, _opts ->
-      send(test, {:operator_model, model})
+      send(test, {:operator_request, model, ReqLLM.Context.to_list(context)})
 
       {:ok,
        %ReqLLM.Response{
@@ -191,17 +193,63 @@ defmodule Jidoka.OnboardingTest do
        }}
     end)
 
-    assert {:ok, %{agent_id: @operator}} = finish(owner)
+    assert {:ok, %{agent_id: @operator}} =
+             Jidoka.finish_onboarding(owner, "Desk", @model, probe: fn @model -> :ok end)
+
+    assert {:ok, %{document: document}} = Jidoka.get_agent_definition(@operator)
+
+    plugin =
+      Enum.find(document["definition"]["definition"]["plugins"], &(&1["id"] == "jido.ai/agent"))
+
+    previous_plugin =
+      plugin
+      |> put_in(["data", "reasoning"], %{"id" => "jido.ai/reasoning/react", "vsn" => 1})
+      |> update_in(["data", "config"], &Map.delete(&1, "instructions"))
+      |> update_in(["data", "tools"], fn tools ->
+        Enum.filter(tools, &(&1["id"] == "jidoka/chat/read-history"))
+      end)
+
+    previous = put_in(document, ["definition", "definition", "plugins"], [previous_plugin])
+    refute previous == document
+
+    assert {:ok, _revision} =
+             Ash.create(
+               Jidoka.Agents.Revision,
+               %{agent_id: @operator, version: 2, document: previous},
+               action: :append,
+               authorize?: false
+             )
+
+    start_supervised!(Jidoka.Jido)
+
+    assert {:ok, %{definition_version: 2}} =
+             Jidoka.Runtime.activate_agent(@operator, definition_version: 2)
+
     assert {:ok, %{id: room}} = Link.chat({:open_agent_dm, owner, @operator})
     assert :ok = Link.chat({:subscribe, owner, room})
     assert {:ok, %{id: trigger}} = Link.chat({:post, owner, room, %{text: "Hello"}, "hello"})
     assert_receive {:chat_changed, ^room}
 
-    start_chat_runtime!()
+    start_supervised!(Jidoka.Runtime.chat_reply_child())
 
-    assert_receive {:operator_model, model}, 5_000
+    assert_receive {:operator_request, model, messages}, 5_000
     assert model == @model or match?(%LLMDB.Model{provider: :openai, id: "gpt-5-mini"}, model)
+
+    assert Enum.any?(messages, fn
+             %{role: :system, content: parts} ->
+               Enum.any?(parts, &String.contains?(&1.text, "You are The Operator"))
+
+             _message ->
+               false
+           end)
+
     assert_receive {:chat_changed, ^room}, 5_000
+
+    assert {:ok, %{definition_version: 3, document: ^document}} =
+             Jidoka.get_agent_definition(@operator)
+
+    assert {:ok, %{definition_version: 3}} =
+             Jidoka.Runtime.activate_agent(@operator, definition_version: 3)
 
     assert {:ok, %{messages: messages}} =
              Link.chat({:history, owner, room, {:thread, trigger, []}})

@@ -40,3 +40,18 @@ saved revision when the Operator receives a Turn.
 An existing installation with a completion flag and no saved Operator
 still opens `/agents`. A factory reset still uses the existing fresh database
 procedure. [Storage operations](../operations/storage.md)
+
+The Operator DSL is in `lib/jidoka/agents/operator/agent.ex`. Add an `action` or
+`flow` in the `tools` block and register its module in the trusted Agent
+catalog. On the next new Turn, Agents saves a revision if the code definition
+changed. It keeps the name and model from setup. Runtime applies the revision
+at the same Agent Address when the Agent is idle.
+
+The Operator runs its own ReAct Flow in `reasoning.ex` in the same folder.
+The `remember_note` and `recall_note` tools use a bounded collection in the
+Operator's durable Agent state in private human-to-Operator chats. Each
+conversation has its own notes. The `realms` block declares the `default`
+Realm. The workspace Plugin binds it on a private Chat Turn and creates it
+with the `local-files` profile if necessary. The files are in
+`realms/default` under the Jidoka data directory. Trusted Actions can use
+`Workspace.file/4` to work with that binding.

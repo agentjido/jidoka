@@ -1,5 +1,5 @@
 defmodule Jidoka.Agents do
-  use Boundary, deps: [Jidoka.{Chat, Repo, Storage}]
+  use Boundary, deps: [Jidoka.{Chat, Realm, Repo, Storage}]
 
   @moduledoc "Defines and stores versioned Agent documents and their trusted capability references."
 
@@ -21,20 +21,58 @@ defmodule Jidoka.Agents do
 
   @doc "Stores the first Operator revision from its code definition."
   def install_operator(name, model) do
-    fields = %{"name" => name, "model" => model}
-
-    with {:ok, document, _} <-
-           Definition.from_definition(
-             @operator_id,
-             Jido.Agent.definition(Operator),
-             fields,
-             Catalog.open()
-           ) do
+    with {:ok, document, _} <- operator_document(name, %{"model" => model}) do
       case Store.create(document) do
         {:error, :agent_already_exists} -> {:error, :operator_conflict}
         result -> result
       end
     end
+  end
+
+  @doc "Gets the current revision for execution and saves changes to the built-in Operator."
+  def runtime_revision(@operator_id) do
+    with {:ok, revision} <- operator(),
+         %{} = model_config <- Definition.model_config(revision.document) do
+      revise_operator(revision, model_config)
+    else
+      nil -> {:error, :agent_definition_unavailable}
+      {:error, _reason} = error -> error
+    end
+  end
+
+  def runtime_revision(id), do: get(id)
+
+  @doc "Saves the Operator's model and reasoning effort in a new definition revision."
+  def configure_operator_model(model, effort)
+      when is_binary(model) and effort in [:none, :minimal, :low, :medium, :high, :xhigh, :max] do
+    with {:ok, reference} <- LLMDB.parse(model),
+         {:ok, revision} <- operator() do
+      model_config = Definition.model_config(revision.document) || %{}
+
+      options =
+        model_config
+        |> Map.get("options", %{})
+        |> Map.put("reasoning_effort", Atom.to_string(effort))
+
+      revise_operator(revision, %{"model" => LLMDB.format(reference), "options" => options})
+    end
+  end
+
+  def configure_operator_model(_model, _effort), do: {:error, :invalid_model_configuration}
+
+  defp revise_operator(revision, model_config) do
+    with {:ok, document, _} <- operator_document(revision.document["name"], model_config) do
+      Store.revise(@operator_id, document, revision.stream_version)
+    end
+  end
+
+  defp operator_document(name, model_config) do
+    Definition.from_definition(
+      @operator_id,
+      Jido.Agent.definition(Operator),
+      Map.put(model_config, "name", name),
+      Catalog.open()
+    )
   end
 
   @type capability_reference ::

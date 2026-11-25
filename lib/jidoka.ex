@@ -100,6 +100,9 @@ defmodule Jidoka do
   @doc "Returns the reserved ID of the built-in Operator."
   defdelegate operator_id(), to: Jidoka.Agents
 
+  @doc "Saves the built-in Operator's model and reasoning effort."
+  defdelegate configure_operator_model(model, effort), to: Jidoka.Agents
+
   @doc "Returns the first-run setup status for the caller."
   defdelegate onboarding_status(user), to: Onboarding, as: :status
 

@@ -53,6 +53,54 @@ defmodule JidokaLinkTest.ContractTest do
     assert error == %{"code" => "agent_stream_conflict", "current_stream_version" => 2}
   end
 
+  test "inventory requires a grant for the caller" do
+    without_grant = %{principal: {:agent, "operator"}, grants: MapSet.new()}
+    wrong_target = %{without_grant | grants: MapSet.new([{"system.inventory", "other"}])}
+    wrong_operation = %{without_grant | grants: MapSet.new([{"agents.get", "operator"}])}
+
+    for section <- ["agents", "actions"],
+        ctx <- [without_grant, wrong_target, wrong_operation] do
+      input = %{"section" => section, "offset" => 0}
+      assert error_code(call(ctx, "query", "system.inventory", input)) == "forbidden"
+    end
+
+    assert %{"items" => []} =
+             success(without_grant, "query", "catalog.search", %{"text" => "system.inventory"})
+  end
+
+  test "inventory returns bounded pages of Agent summaries" do
+    for index <- 10..20 do
+      id = "inventory-#{index}"
+
+      writer = context([{"agents.create", id}])
+      assert {:ok, %{"id" => ^id}} = JidokaLink.agents(writer, {:create_blank, id, id})
+    end
+
+    ctx = context([{"system.inventory", "link-client"}])
+    input = %{"section" => "agents", "offset" => 0}
+
+    assert %{"items" => first_page, "next_offset" => 10} =
+             success(ctx, "query", "system.inventory", input)
+
+    expected =
+      for index <- 10..19 do
+        id = "inventory-#{index}"
+        %{"id" => id, "name" => id, "definition_version" => 1}
+      end
+
+    assert first_page == expected
+
+    assert %{
+             "items" => [
+               %{"id" => "inventory-20", "name" => "inventory-20", "definition_version" => 1}
+             ],
+             "next_offset" => nil
+           } = success(ctx, "query", "system.inventory", %{input | "offset" => 10})
+
+    assert error_code(call(ctx, "query", "system.inventory", %{input | "offset" => -1})) ==
+             "invalid_input"
+  end
+
   test "dispatch rejects unknown types, unsupported schemas, and invalid input" do
     ctx = context([{"agents.create", "research"}])
     input = %{"id" => "research", "name" => "Research"}

@@ -22,8 +22,9 @@ Platform boundaries have this direction:
 Product contexts have these allowed dependencies:
 
 - `Accounts` -> `Authentication`, `Repo`, `Storage`
-- `Agents` -> `Chat`, `Repo`, `Storage`. The Chat history Action calls the
-  public Chat query at execution time.
+- `Agents` -> `Chat`, `Realm`, `Repo`, `Storage`. The Chat history Action calls
+  the public Chat query at execution time. The Operator workspace Plugin
+  uses the public Realm API to bind the default workspace.
 - `Chat` -> `Jido`, `Repo`, `Storage`. Chat owns room settings, membership,
   committed history, and reply work. It projects these records into Jido Chat
   Room Runtime values.

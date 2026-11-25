@@ -9,17 +9,20 @@ defmodule Jidoka.Agents.Actions.ReadChatHistory do
       Jido.Joi.object(%{
         room_id: Jido.Joi.string() |> Jido.Joi.min(1) |> Jido.Joi.max(255),
         view:
-          Jido.Joi.enum([
-            :context,
-            :thread,
-            :threads,
-            :timeline,
-            :window,
-            :authored,
-            :replies,
-            :mentions,
-            :search
-          ])
+          Jido.Joi.enum(
+            [
+              context: "context",
+              thread: "thread",
+              threads: "threads",
+              timeline: "timeline",
+              window: "window",
+              authored: "authored",
+              replies: "replies",
+              mentions: "mentions",
+              search: "search"
+            ],
+            coerce: true
+          )
           |> Jido.Joi.default(:context),
         message_id: Jido.Joi.string() |> Jido.Joi.max(255) |> Jido.Joi.optional(),
         thread_id: Jido.Joi.string() |> Jido.Joi.max(255) |> Jido.Joi.optional(),

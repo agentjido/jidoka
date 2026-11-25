@@ -79,6 +79,7 @@ config :jidoka,
 
 config :jidoka, :link_middleware, [JidokaLink.Middleware.Logging]
 config :jidoka, :link_clients, []
+config :jidoka, :operator_link, JidokaLink
 
 config :jidoka, Jidoka.Storage.ObjectStore,
   backend: Jidoka.Storage.ObjectStore.Backend.VFS,

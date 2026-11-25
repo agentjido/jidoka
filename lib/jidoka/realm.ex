@@ -15,6 +15,7 @@ defmodule Jidoka.Realm do
   alias Jidoka.Realm.{Handle, Profile, Provider, Store}
 
   @id_pattern ~r/\A[a-z0-9][a-z0-9_-]{0,63}\z/
+  @default_id "default"
 
   @type definition :: %{
           id: String.t(),
@@ -131,6 +132,22 @@ defmodule Jidoka.Realm do
   @spec binding(String.t()) :: result(keyword())
   def binding(id) do
     with {:ok, realm, profile, provider} <- resolve(id), do: provider.binding(realm, profile)
+  end
+
+  @doc "Binds the default Realm, using the default profile to create it when necessary."
+  @spec default_binding() :: result(keyword())
+  def default_binding do
+    case __MODULE__.binding(@default_id) do
+      {:error, :realm_not_found} ->
+        case create(@default_id) do
+          {:ok, _realm} -> __MODULE__.binding(@default_id)
+          {:error, :realm_already_exists} -> __MODULE__.binding(@default_id)
+          {:error, _reason} = error -> error
+        end
+
+      result ->
+        result
+    end
   end
 
   def info(%Handle{resource: resource}), do: Host.info(resource)
