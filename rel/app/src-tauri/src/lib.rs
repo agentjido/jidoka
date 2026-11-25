@@ -45,6 +45,7 @@ pub fn run() {
             let status_item = menu_item(handle, "status", "Jidoka is stopped", false);
             let open_item = menu_item(handle, "open", "Open Jidoka", false);
             let settings_item = menu_item(handle, "settings", "Settings…", false);
+            let updates_item = menu_item(handle, "updates", "Updates…", false);
             let start_item = menu_item(handle, "start", "Start", true);
             let stop_item = menu_item(handle, "stop", "Stop", false);
             let restart_item = menu_item(handle, "restart", "Restart", false);
@@ -59,6 +60,7 @@ pub fn run() {
                     &PredefinedMenuItem::separator(handle)?,
                     &open_item,
                     &settings_item,
+                    &updates_item,
                     &PredefinedMenuItem::separator(handle)?,
                     &start_item,
                     &stop_item,
@@ -79,6 +81,7 @@ pub fn run() {
                 .on_menu_event(|app, event| match event.id.as_ref() {
                     "open" => open_jidoka(app),
                     "settings" => open_settings(app),
+                    "updates" => open_updates(),
                     "start" => start_service(app),
                     "stop" => stop_service(app, false),
                     "restart" => stop_service(app, true),
@@ -98,6 +101,7 @@ pub fn run() {
                 status_item,
                 open_item,
                 settings_item,
+                updates_item,
                 start_item,
                 stop_item,
                 restart_item,
@@ -130,6 +134,7 @@ struct AppState {
     status_item: MenuItem<Wry>,
     open_item: MenuItem<Wry>,
     settings_item: MenuItem<Wry>,
+    updates_item: MenuItem<Wry>,
     start_item: MenuItem<Wry>,
     stop_item: MenuItem<Wry>,
     restart_item: MenuItem<Wry>,
@@ -344,6 +349,10 @@ fn service_command(app: &AppHandle) -> io::Result<Command> {
 
     let log = open_log()?;
     configure_encryption_keys(&mut command, !cfg!(debug_assertions))?;
+
+    if let Some(repository) = option_env!("JIDOKA_UPGRADE_REPOSITORY") {
+        command.env("JIDOKA_UPGRADE_REPOSITORY", repository);
+    }
     configure_object_storage(&mut command, !cfg!(debug_assertions), false)?;
 
     command
@@ -593,6 +602,11 @@ fn set_status(state: &AppState, status: ServiceStatus) {
     let _ = state.status_item.set_text(label);
     let _ = state.open_item.set_enabled(open);
     let _ = state.settings_item.set_enabled(open);
+    let _ = state.updates_item.set_enabled(
+        open && !cfg!(debug_assertions)
+            && (option_env!("JIDOKA_UPGRADE_REPOSITORY").is_some()
+                || std::env::var_os("JIDOKA_UPGRADE_REPOSITORY").is_some()),
+    );
     let _ = state.start_item.set_enabled(start);
     let _ = state.stop_item.set_enabled(stop);
     let _ = state.restart_item.set_enabled(restart);
@@ -653,6 +667,13 @@ fn open_jidoka(_app: &AppHandle) {
 
 fn open_settings(_app: &AppHandle) {
     open_path(format!("http://127.0.0.1:{}/settings", desktop_port()));
+}
+
+fn open_updates() {
+    open_path(format!(
+        "http://127.0.0.1:{}/settings#updates",
+        desktop_port()
+    ));
 }
 
 fn open_path(path: impl Into<PathBuf>) {

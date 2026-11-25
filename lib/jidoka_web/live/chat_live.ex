@@ -3,6 +3,7 @@ defmodule JidokaWeb.ChatLive do
 
   alias JidokaLink.BrowserAuth
   alias JidokaWeb.Chat.{Attachments, Composer, Message, Room, Thread}
+  alias JidokaWeb.Upgrade
 
   @operator_mention ~r/(?<![\p{L}\p{M}\p{N}_@.-])@op(?![\p{L}\p{M}\p{N}_@-]|\.[\p{L}\p{N}])/iu
 
@@ -11,11 +12,13 @@ defmodule JidokaWeb.ChatLive do
     names = agent_names()
     operator = saved_operator(user(socket), names)
     limits = Link.chat(:attachment_limits)
+    if connected?(socket), do: Link.system(:subscribe_to_upgrades)
 
     {:ok,
      socket
      |> assign(
        page_title: "Chat",
+       upgrade_notice: Link.system(:upgrade_status).notification,
        room: nil,
        room_subscription: nil,
        catalog_form: to_form(%{"terms" => ""}, as: :catalog),
@@ -258,6 +261,9 @@ defmodule JidokaWeb.ChatLive do
       {:noreply, socket}
     end
   end
+
+  def handle_info(:upgrade_status_changed, socket),
+    do: {:noreply, assign(socket, :upgrade_notice, Link.system(:upgrade_status).notification)}
 
   def handle_info(_message, socket), do: {:noreply, socket}
 

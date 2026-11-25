@@ -21,6 +21,20 @@ main() {
     build)
       build_app
       ;;
+    package)
+      if [ "$#" -ne 2 ]; then
+        usage
+        exit 1
+      fi
+      # shellcheck source=distribution.sh
+      source "$script_dir/distribution.sh"
+      validate_distribution_inputs "$2"
+      for tool in plutil lipo file codesign ditto hdiutil xcrun spctl; do
+        require_command "$tool"
+      done
+      build_app distribution
+      package_distribution "$built_app" "${2#v}" "$(uname -m)" "$tauri_dir/target/release/bundle/dmg"
+      ;;
     app)
       build_app
       open "$built_app"
@@ -74,9 +88,11 @@ build_app() {
     --bundles app \
     --config '{"bundle":{"resources":{"rel-darwin":"rel","seaweedfs":"seaweedfs"}}}'
 
-  signing_identity=${JIDOKA_CODESIGN_IDENTITY:--}
-  codesign --force --deep --sign "$signing_identity" "$built_app"
-  codesign --verify --deep --strict "$built_app"
+  if [ "${1:-local}" = local ]; then
+    signing_identity=${JIDOKA_CODESIGN_IDENTITY:--}
+    codesign --force --deep --sign "$signing_identity" "$built_app"
+    codesign --verify --deep --strict "$built_app"
+  fi
 }
 
 install_seaweedfs() {
@@ -233,7 +249,7 @@ require_command() {
 }
 
 usage() {
-  echo "Usage: rel/app/jidoka.sh {build|app|push|dev}" >&2
+  echo "Usage: rel/app/jidoka.sh {build|app|push|dev|package vX.Y.Z}" >&2
 }
 
 main "$@"
