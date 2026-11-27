@@ -96,6 +96,57 @@
       </div>
     </section>
 
+    <section :if={@upgrade_status.configured?} id="updates" class="jidoka-settings-section">
+      <header>
+        <div class="jidoka-section-title">
+          <h2>Updates</h2>
+          <p>Installed version {@upgrade_status.installed}</p>
+        </div>
+        <button
+          id="check-for-upgrade"
+          type="button"
+          phx-click="check-for-upgrade"
+          class="jidoka-button"
+          disabled={@upgrade_status.status == :checking}
+        >
+          Check for updates
+        </button>
+      </header>
+      <.form
+        for={@upgrade_form}
+        id="upgrade-settings-form"
+        phx-change="set-automatic-upgrade-checks"
+      >
+        <.input
+          field={@upgrade_form[:automatic]}
+          type="checkbox"
+          label="Check for updates automatically"
+        />
+      </.form>
+      <p id="upgrade-check-result" role="status">
+        {upgrade_message(@upgrade_status)}
+        <.link
+          :if={@upgrade_status.update}
+          id="upgrade-release-link"
+          href={@upgrade_status.update.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="underline underline-offset-2"
+        >
+          View release
+        </.link>
+      </p>
+      <p :if={@upgrade_status.last_checked_at} class="text-sm">
+        Last checked
+        <time datetime={DateTime.to_iso8601(DateTime.from_unix!(@upgrade_status.last_checked_at))}>
+          {Calendar.strftime(
+            DateTime.from_unix!(@upgrade_status.last_checked_at),
+            "%Y-%m-%d %H:%M UTC"
+          )}
+        </time>
+      </p>
+    </section>
+
     <section id="local-models" class="jidoka-settings-section">
       <header>
         <div class="jidoka-section-title">

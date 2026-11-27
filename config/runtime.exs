@@ -62,6 +62,10 @@ end
 
 storage = Application.fetch_env!(:jidoka, :storage)
 
+if config_env() == :prod and storage.target == :desktop do
+  config :jidoka, :upgrade_repository, System.get_env("JIDOKA_UPGRADE_REPOSITORY")
+end
+
 s3_endpoint = System.get_env("JIDOKA_S3_ENDPOINT") || System.get_env("AWS_ENDPOINT_URL_S3")
 
 s3 =

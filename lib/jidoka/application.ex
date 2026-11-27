@@ -1,7 +1,7 @@
 defmodule Jidoka.Application do
   use Boundary,
     top_level?: true,
-    deps: [Jidoka.Supervisor, JidokaWeb]
+    deps: [Jidoka, Jidoka.Supervisor, JidokaWeb]
 
   @moduledoc false
   use Application
@@ -19,8 +19,10 @@ defmodule Jidoka.Application do
       {DNSCluster, query: Application.get_env(:jidoka, :dns_cluster_query) || :ignore},
       {Jidoka.Supervisor,
        [startup: [storage_credentials: &Jidoka.Supervisor.standalone_storage_credentials/0]]},
-      JidokaWeb.Endpoint
+      JidokaWeb.Endpoint,
+      Jidoka.System.upgrade_check_child()
     ]
+    |> Enum.reject(&is_nil/1)
   end
 
   @impl true

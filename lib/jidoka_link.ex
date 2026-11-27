@@ -72,6 +72,9 @@ defmodule JidokaLink do
   @doc "Reads the system workbench status."
   defsignal(system_health(), [:system, :health])
 
+  @doc "Reads or controls upgrade notifications from the local application."
+  defsignal(system(request), [:system, request])
+
   @doc "Reads one inventory page for an admitted Operator DM turn."
   def operator_inventory(section, offset) do
     operator_call(nil, "system.inventory", %{"section" => section, "offset" => offset})

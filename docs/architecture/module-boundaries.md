@@ -46,6 +46,9 @@ Workflow boundaries can compose public context APIs:
   standalone application starts this supervisor and `JidokaWeb.Endpoint`.
   A host application adds the supervisor to its own tree and mounts
   `JidokaWeb.Routes` in its router.
+- `System` owns upgrade checks and stores the automatic-check preference
+  through `Settings`. The Web UI reads and controls checks through local
+  `System` operations in JidokaLink.
 - `JidokaLink` is a top-level client boundary. The contract suite in
   `test/jidoka_link` acts as a client of `JidokaLink`.
   Register each feature explicitly in the Link catalog. Keep its operation

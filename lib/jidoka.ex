@@ -234,6 +234,18 @@ defmodule Jidoka do
   @spec system_health() :: map()
   defdelegate system_health(), to: Jidoka.System, as: :health
 
+  @doc "Reads the cached application upgrade check status."
+  defdelegate upgrade_status(), to: Jidoka.System
+
+  @doc "Stores the system preference for automatic application upgrade checks."
+  defdelegate set_automatic_upgrade_checks(enabled), to: Jidoka.System
+
+  @doc "Requests one application upgrade check."
+  defdelegate check_for_upgrade(), to: Jidoka.System
+
+  @doc "Subscribes the caller to local upgrade status changes."
+  defdelegate subscribe_to_upgrades(), to: Jidoka.System
+
   @doc "Creates one durable chat room for one human and one or more Agents."
   defdelegate create_chat_room(owner, agent_ids, attrs \\ %{}, opts \\ []),
     to: Jidoka.Chat,
