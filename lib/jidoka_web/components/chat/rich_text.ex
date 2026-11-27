@@ -6,6 +6,19 @@ defmodule JidokaWeb.Chat.RichText do
   alias Phoenix.LiveView.JS
 
   @code_block ~r/(<pre(?:\s[^>]*)?>.*?<\/pre>)/s
+  @card_fence "```jidoka-card"
+
+  # Keep the card markup out of the preview, even when a chunk ends inside the opening line.
+  def streaming_text(text) do
+    {lines, rest} =
+      Enum.split_while(String.split(text, "\n"), &(String.trim_trailing(&1) != @card_fence))
+
+    if rest == [] and String.starts_with?(@card_fence, List.last(lines)) do
+      lines |> Enum.drop(-1) |> Enum.join("\n")
+    else
+      Enum.join(lines, "\n")
+    end
+  end
 
   attr :text, :string, required: true
 

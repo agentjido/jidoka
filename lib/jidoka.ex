@@ -374,4 +374,9 @@ defmodule Jidoka do
   defdelegate post_chat_message(owner, room_id, post, opts \\ []),
     to: Jidoka.Chat,
     as: :post_message
+
+  @doc "Posts a response to a Chat card in the authenticated participant's name."
+  defdelegate respond_to_chat_card(caller, room_id, message_id, option_id),
+    to: Jidoka.Chat,
+    as: :respond_to_interaction
 end

@@ -2,7 +2,7 @@ defmodule JidokaWeb.ChatLive do
   use JidokaWeb, :live_view
 
   alias JidokaLink.BrowserAuth
-  alias JidokaWeb.Chat.{Attachments, Composer, LuaCalls, Message, Room, Thread}
+  alias JidokaWeb.Chat.{Attachments, Composer, LuaCalls, Message, Request, RichText, Room, Thread}
 
   @operator_mention ~r/(?<![\p{L}\p{M}\p{N}_@.-])@op(?![\p{L}\p{M}\p{N}_@-]|\.[\p{L}\p{N}])/iu
   @reply_preview_bytes 16_000
@@ -178,6 +178,28 @@ defmodule JidokaWeb.ChatLive do
     end
   end
 
+  def handle_event(
+        "respond-to-card",
+        %{"message" => message_id, "option" => option},
+        %{assigns: %{room: %{id: room}}} = socket
+      ) do
+    case chat_request(
+           socket,
+           "chat.card.respond",
+           room,
+           {:respond_to_card, room, message_id, option}
+         ) do
+      {:ok, _response} ->
+        {:noreply, socket |> reload_messages(room) |> refresh_card(room, message_id)}
+
+      {:error, %{"code" => "interaction_already_answered"}} ->
+        {:noreply, refresh_card(socket, room, message_id)}
+
+      {:error, _reason} ->
+        {:noreply, put_flash(socket, :error, "This card could not accept your reply.")}
+    end
+  end
+
   def handle_event("stop-reply", %{"turn" => turn, "agent" => agent}, socket) do
     %{room: room, thread_id: thread} = socket.assigns
 
@@ -327,12 +349,13 @@ defmodule JidokaWeb.ChatLive do
   def handle_info(_message, socket), do: {:noreply, socket}
 
   defp update_reply_preview(_preview, turn, {:start, stream}),
-    do: %{turn: turn, stream: stream, text: ""}
+    do: %{turn: turn, stream: stream, text: "", visible_text: ""}
 
   defp update_reply_preview(%{turn: turn, stream: stream} = preview, turn, {:text, stream, text})
        when byte_size(preview.text) < @reply_preview_bytes do
     remaining = @reply_preview_bytes - byte_size(preview.text)
-    %{preview | text: preview.text <> String.byte_slice(text, 0, remaining)}
+    text = preview.text <> String.byte_slice(text, 0, remaining)
+    %{preview | text: text, visible_text: RichText.streaming_text(text)}
   end
 
   defp update_reply_preview(%{turn: turn, stream: stream}, turn, {:discard, stream}), do: nil
@@ -390,6 +413,7 @@ defmodule JidokaWeb.ChatLive do
       reply_count: message["reply_count"],
       truncated?: message["truncated"],
       timestamp: message["timestamp"],
+      interaction: message["interaction"],
       attachments: Enum.map(message["attachments"], &attachment_description/1)
     }
   end
@@ -575,6 +599,21 @@ defmodule JidokaWeb.ChatLive do
       _other -> nil
     end
   end
+
+  defp refresh_card(socket, room_id, message_id) do
+    with {:ok, %{"interaction" => card} = result} <-
+           chat_request(socket, "chat.message.get", room_id, {:get_message, room_id, message_id}) do
+      socket
+      |> update(:root, &update_card(&1, message_id, card))
+      |> update(:full_message, &update_card(&1, message_id, card))
+      |> stream_insert(:messages, message_from_link(result), update_only: true)
+    else
+      _unavailable -> socket
+    end
+  end
+
+  defp update_card(%{id: id} = message, id, card), do: %{message | interaction: card}
+  defp update_card(message, _id, _card), do: message
 
   defp reload_messages(socket, room_id, notify? \\ false) do
     with {:ok, room} <- get_room(socket, room_id),

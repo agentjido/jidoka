@@ -9,6 +9,20 @@ defmodule JidokaWeb.ChatLiveTest do
   @room_reply "CEDAR-SIGNAL"
   @private_prompt "Reply with exactly this word: cedar."
   @private_reply "cedar"
+  @card_prompt "Present a decision card titled Weekly review with the question Which format should I prepare? Give these two buttons in order: Short summary, Detailed list. When I select one, return a summary card titled Review ready with a Format row set to the selected format. Use no tools."
+  @card_choice "I selected “Short summary” on the “Weekly review” card."
+  @decision_card """
+  I can prepare the review.
+
+  ```jidoka-card
+  {"kind":"decision","title":"Weekly review","body":"Which format should I prepare?","options":["Short summary","Detailed list"]}
+  ```
+  """
+  @summary_card """
+  ```jidoka-card
+  {"kind":"summary","title":"Review ready","body":"Here is your review.","rows":[{"label":"Format","value":"Short summary"}]}
+  ```
+  """
 
   test "links to the workbench tools and marks the active section", %{conn: conn} do
     for {path, label} <- [
@@ -281,6 +295,71 @@ defmodule JidokaWeb.ChatLiveTest do
 
   describe "Operator conversations" do
     setup {Inference, :setup}
+
+    @tag authenticated: false,
+         model_replies: [{@card_choice, @summary_card}, {@card_prompt, @decision_card}]
+    test "renders model cards, sends one choice, and restores the selected state", %{
+      conn: conn,
+      inference: inference
+    } do
+      {:ok, owner} = register_incomplete_user()
+      model = inference.model
+
+      assert {:ok, %{agent_id: "operator"}} =
+               Jidoka.finish_onboarding(owner, "The Operator", model, probe: fn ^model -> :ok end)
+
+      conn =
+        conn |> init_test_session(%{}) |> AshAuthentication.Phoenix.Plug.store_in_session(owner)
+
+      assert {:ok, %{id: room}} = JidokaLink.chat({:open_agent_dm, owner, "operator"})
+      {:ok, view, _html} = live(conn, ~p"/agents/operator")
+      view |> form("#chat-post", post: %{text: @card_prompt}) |> render_submit()
+      assert :ok = JidokaLink.chat({:subscribe, owner, room})
+      Jidoka.StorageCase.start_chat_runtime!()
+
+      assert_receive {:chat_changed, ^room}, inference.event_timeout
+
+      assert {:ok, %{messages: [prompt, card]}} =
+               JidokaLink.chat({:history, owner, room, {:room, []}})
+
+      assert card.interaction["title"] == "Weekly review"
+      assert card.interaction["can_respond"]
+
+      assert {:error, :invalid_chat_interaction} =
+               Jidoka.respond_to_chat_card(owner, room, prompt.id, "1")
+
+      assert {:error, :invalid_chat_interaction} =
+               Jidoka.respond_to_chat_card(owner, room, card.id, "3")
+
+      selector = "#chat-card-#{card.id}"
+      assert has_element?(view, "#{selector} summary", "Weekly review")
+      assert has_element?(view, "#{selector} button", "Detailed list")
+      refute has_element?(view, "#messages-#{card.id}", "```jidoka-card")
+
+      view |> element("#{selector} button", "Short summary") |> render_click()
+      assert has_element?(view, "#{selector} [role=status]", "Short summary")
+      refute has_element?(view, "#{selector} button")
+
+      assert_receive {:chat_changed, ^room}, inference.event_timeout
+      assert_receive {:chat_changed, ^room}, inference.event_timeout
+
+      assert {:ok, %{messages: [_, _, response, summary]}} =
+               JidokaLink.chat({:history, owner, room, {:room, []}})
+
+      assert response.reply_to_id == card.id
+      assert response.text == @card_choice
+      assert summary.author.id == "operator"
+      assert {:ok, %{id: response_id}} = Jidoka.respond_to_chat_card(owner, room, card.id, "1")
+      assert response_id == response.id
+
+      assert {:error, :interaction_already_answered} =
+               Jidoka.respond_to_chat_card(owner, room, card.id, "2")
+
+      {:ok, reopened, _html} = live(conn, ~p"/agents/operator")
+      assert has_element?(reopened, "#{selector} [role=status]", "Short summary")
+      assert has_element?(reopened, "#chat-card-#{summary.id} h3", "Review ready")
+      assert has_element?(reopened, "#chat-card-#{summary.id} dd", "Short summary")
+    end
 
     @tag authenticated: false, model_replies: [{@private_prompt, @private_reply}]
     test "receives and reopens a private Agent reply through Link", %{

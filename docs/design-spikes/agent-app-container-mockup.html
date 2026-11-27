@@ -197,11 +197,79 @@
     .build-examples { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 8px; }
     .build-examples .btn { font-size: 12px; min-height: 30px; }
     .canvas-jump { display: none; }
+    .weekly-screen { width: min(100% - 48px, 780px); }
+    .weekly-screen.build-screen { width: min(100% - 48px, 1440px); padding-block: 24px; }
+    .weekly-use { padding-top: 6px; }
+    .weekly-checklist { margin-top: 0; }
+    .weekly-progress { margin: 20px 0 25px; padding-bottom: 19px; border-bottom: 1px solid var(--line); }
+    .week-summary { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+    .week-summary .icon { width: 15px; height: 15px; }
+    .week-summary strong { margin-left: auto; color: var(--ink); white-space: nowrap; font-weight: 620; font-variant-numeric: tabular-nums; }
+    .weekly-progress progress {
+      display: block; height: 5px; width: 100%; margin-top: 10px; appearance: none;
+      background: var(--line); border: 0; border-radius: 3px; overflow: hidden;
+    }
+    .weekly-progress progress::-webkit-progress-bar { background: var(--line); }
+    .weekly-progress progress::-webkit-progress-value { background: var(--plum); }
+    .weekly-progress progress::-moz-progress-bar { background: var(--plum); }
+    .weekly-checklist .task-section { margin-top: 19px; }
+    .weekly-checklist .task-section .tasks { margin-bottom: 6px; }
+    .weekly-checklist .task-form { margin-top: 19px; }
+    .task-section-title { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .task-section-title span { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+    .task-list-button { display: flex; align-items: center; min-height: 28px; padding: 1px 4px; margin-left: -4px; }
+    .task.with-owner { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px; }
+    .owner-select {
+      max-width: 100%; padding: 3px 4px; background: var(--panel); color: var(--ink);
+      border: 1px solid var(--control); border-radius: 4px; font-size: 12px;
+    }
+    .weekly-workspace {
+      grid-template-columns: 152px minmax(0, 1fr) minmax(285px, 342px);
+      height: clamp(430px, calc(100dvh - 223px), 690px);
+    }
+    .outline { background: var(--panel); padding: 14px 9px; border-right: 1px solid var(--line); overflow: auto; }
+    .outline h2 { font-size: 13px; margin: 4px 8px 12px; }
+    .outline .btn { display: flex; justify-content: flex-start; text-align: left; width: 100%; min-height: 34px; overflow-wrap: anywhere; }
+    .outline .btn[aria-pressed="true"] { background: var(--plum-wash); color: var(--plum); }
+    .outline-section { margin-top: 3px; }
+    .outline-section .btn { padding-left: 17px; }
+    .weekly-workspace .canvas-content {
+      min-height: calc(100% - 56px); padding: 16px 20px;
+      background-color: #18191d;
+      background-image: radial-gradient(#383942 1px, transparent 1px);
+      background-size: 18px 18px;
+    }
+    .weekly-workspace .canvas-frame {
+      max-width: 570px; margin: 0 auto; padding: 15px 16px;
+      background: var(--page); border-color: var(--control);
+    }
+    .weekly-workspace .canvas-frame .weekly-progress { margin: 9px 0 12px; padding-bottom: 12px; }
+    .weekly-workspace .canvas-frame .task-section { margin-top: 12px; }
+    .weekly-workspace .preview-task { padding-block: 8px; }
+    .canvas-selection {
+      outline: 1px solid var(--plum); outline-offset: 3px; border-radius: 3px;
+    }
+    .preview-selection { padding: 2px 6px 4px; }
+    .task-section.is-new .task-section-title .muted { color: var(--plum); }
+    .canvas-tools { display: flex; align-items: center; gap: 3px; white-space: nowrap; }
+    .canvas-tools .btn { min-height: 28px; min-width: 29px; padding: 3px 5px; }
+    .canvas-tools .btn[disabled] { opacity: .35; }
+    .zoom-value { min-width: 36px; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
+    .selection-chip {
+      display: inline-flex; max-width: 100%; gap: 5px; align-items: center; margin-bottom: 7px;
+      padding: 2px 7px; border-radius: 4px; color: var(--plum); background: var(--plum-wash);
+      font-size: 12px; overflow-wrap: anywhere;
+    }
+    @media (max-width: 1000px) {
+      .weekly-workspace { grid-template-columns: minmax(0, 1fr) minmax(285px, 330px); }
+      .weekly-workspace .outline { display: none; }
+    }
     @media (max-width: 800px) {
       .workspace { grid-template-columns: minmax(0, 1fr); height: auto; }
       .builder { border-left: 0; border-top: 1px solid var(--line); }
       .build-history { flex-basis: auto; max-height: 300px; }
       .canvas-jump { display: inline; color: var(--plum); font-size: 12px; text-underline-offset: 3px; }
+      .weekly-workspace .canvas-bar { flex-wrap: wrap; }
     }
     @media (max-width: 540px) {
       .topbar { gap: 14px; padding: 0 14px; }
@@ -218,6 +286,8 @@
       .canvas-content { padding: 13px; }
       .canvas-content > section { padding: 12px; }
       .task-form input { padding-inline: 4px; }
+      .weekly-screen, .weekly-screen.build-screen { width: calc(100% - 28px); }
+      .weekly-workspace .canvas-content { padding: 13px; }
     }
   </style>
 </head>
@@ -256,8 +326,16 @@
         tasks: ["Confirm the vendor quote", "Send the launch brief", "Collect feedback from the team"],
       },
       {
-        id: "weekly", name: "Weekly checklist", icon: "calendar", description: "Keep your regular tasks in one list.",
-        tasks: ["Review open tasks", "Set priorities for next week", "Send the weekly update"],
+        id: "weekly", name: "Weekly Checklist", icon: "calendar", description: "Keep recurring work in one place.",
+        week: "Nov 23–27",
+        sections: ["Friday"],
+        tasks: [
+          { text: "Review open tasks", done: true },
+          { text: "Confirm the team’s priorities", done: true },
+          { text: "Follow up on blocked requests" },
+          { text: "Send the weekly update", section: "Friday" },
+          { text: "Set priorities for next week", section: "Friday" },
+        ],
       },
       {
         id: "requests", name: "Request tracker", icon: "inbox", description: "Keep a list of requests to follow up on.",
@@ -267,10 +345,12 @@
     const appPrompt = "Create an app for tracking renewals";
     const agentPrompt = "Create an agent to review my tasks";
     const filters = [["all", "All"], ["open", "Open"], ["done", "Done"]];
+    const taskOwners = ["Alex", "Morgan", "Sam"];
     const buildExamples = {
       section: "Add a Friday section",
       filter: "Show open tasks by default",
       rename: "Rename this app to",
+      owner: "Add an Owner field here",
     };
     const messages = [
       { type: "you", text: "I keep losing track of follow-ups. Can you give me a simple to-do list?" },
@@ -394,7 +474,7 @@
       </section>`;
     }
 
-    function taskList(tasks, preview, empty) {
+    function taskList(tasks, preview, empty, withOwner = false) {
       if (!tasks.length) return `<p class="empty">${empty}</p>`;
       return `<ul class="tasks">${tasks.map(task => {
         const title = `<span>${escapeHTML(task.text)}</span>`;
@@ -403,8 +483,31 @@
               ${icon(task.done ? "check" : "box")}
               <span class="live-status">${task.done ? "Done" : "Open"}</span>${title}</div>`
           : `<label><input type="checkbox" data-task="${task.id}" ${task.done ? "checked" : ""}>${title}</label>`;
-        return `<li class="task">${row}</li>`;
+        const owner = preview ? activeApp.build.testOwners.get(task.id) ?? task.owner : task.owner;
+        const ownerControl = withOwner ? `<select class="owner-select" aria-label="Owner for ${escapeHTML(task.text)}"
+          ${preview ? "data-preview-owner" : "data-owner"}="${task.id}">
+          <option value="">Unassigned</option>
+          ${taskOwners.map(person => `<option ${person === owner ? "selected" : ""}>${person}</option>`).join("")}
+        </select>` : "";
+        return `<li class="task ${withOwner ? "with-owner" : ""}">${row}${ownerControl}</li>`;
       }).join("")}</ul>`;
+    }
+
+    function weekProgress(app) {
+      if (!app.week) return "";
+      const done = app.tasks.filter(task => task.done).length;
+      return `<div class="weekly-progress">
+        <div class="week-summary">${icon("calendar")}<span>${app.week}</span>
+          <strong>${done} of ${app.tasks.length} done</strong>
+        </div>
+        <progress aria-label="Weekly progress" value="${done}" max="${Math.max(1, app.tasks.length)}"></progress>
+      </div>`;
+    }
+
+    function sectionButton(section, style = "", label = "") {
+      const selected = activeApp.build.selectedSection === section;
+      return `<button class="btn quiet ${style}" type="button" data-action="select-section"
+        data-id="${escapeHTML(section)}" aria-pressed="${selected}">${label || escapeHTML(section)}</button>`;
     }
 
     function checklist(app, selectedFilter, preview = false) {
@@ -420,17 +523,26 @@
             `<button class="btn quiet" type="button" data-action="filter" data-id="${id}" aria-pressed="${selectedFilter === id}">${label}</button>`
           ).join("")}</div>`;
       const sections = app.sections.map(section => {
-        const newSection = preview && !activeApp.sections.includes(section);
-        return `<section class="task-section ${newSection ? "preview-section is-new" : ""}">
-          <h3>${escapeHTML(section)}</h3>${taskList(visibleTasks.filter(task => task.section === section), preview, emptyMessage)}
+        const ownerField = app.ownerSections.includes(section);
+        const changed = preview && (!activeApp.sections.includes(section) || (ownerField && !activeApp.ownerSections.includes(section)));
+        const selected = preview && app.week && app.build.selectedSection === section;
+        const classes = ["task-section", changed ? "preview-section is-new" : "", selected ? "canvas-selection" : "",
+          preview && app.week ? "preview-selection" : ""].join(" ");
+        return `<section class="${classes}">
+          <div class="task-section-title"><h3>${preview && app.week
+            ? sectionButton(section, "task-list-button") : escapeHTML(section)}</h3>
+            ${ownerField ? '<span class="muted">Owner</span>' : ""}
+          </div>
+          ${taskList(visibleTasks.filter(task => task.section === section), preview, emptyMessage, ownerField)}
         </section>`;
       }).join("");
       const sectionControl = app.sections.length ? `<select name="section" aria-label="Task section">
-        <option value="">Main list</option>
+        <option value="">${app.week ? "This week" : "Main list"}</option>
         ${app.sections.map(section => `<option value="${escapeHTML(section)}">${escapeHTML(section)}</option>`).join("")}
       </select>` : "";
-      return `<section class="group" aria-labelledby="task-heading">
-          <div class="task-head"><h2 id="task-heading">Tasks <span class="muted">· ${open} open</span></h2>
+      return `<section class="group ${app.week ? "weekly-checklist" : ""}" aria-labelledby="task-heading">
+          ${weekProgress(app)}
+          <div class="task-head"><h2 id="task-heading">${app.week ? "This week" : "Tasks"} <span class="muted">· ${open} open</span></h2>
             ${filterControl}
           </div>
           ${mainTasks.length || !sections ? taskList(mainTasks, preview, emptyMessage) : ""}
@@ -464,23 +576,38 @@
       for (const section of draft.sections) {
         if (!app.sections.includes(section)) changes.push(`Add the ${section} section.`);
       }
+      for (const section of draft.ownerSections) {
+        if (!app.ownerSections.includes(section)) changes.push(`Add an Owner field to ${section}.`);
+      }
       return changes;
     }
 
     function buildWorkspace(app) {
-      const { draft, version, messages, input } = app.build;
+      const { draft, version, messages, input, selectedSection, zoom } = app.build;
       const preview = { ...app, ...draft };
       const changes = buildChanges(app, draft);
       const statusLabel = draft ? "Draft preview" : `Applied · Version ${version}`;
-      return `<div class="workspace">
+      const weekly = Boolean(app.week);
+      return `<div class="workspace ${weekly ? "weekly-workspace" : ""}">
+        ${weekly ? `<nav class="outline" aria-labelledby="outline-title">
+          <h2 id="outline-title">Structure</h2>
+          ${sectionButton("", "", icon("list") + "Checklist")}
+          ${preview.sections.map(section => `<div class="outline-section">${sectionButton(section)}</div>`).join("")}
+        </nav>` : ""}
         <section class="canvas" aria-labelledby="canvas-title">
           <header class="canvas-bar"><h2 id="canvas-title">App canvas</h2>
             <span class="canvas-state ${draft ? "is-draft" : ""}">${statusLabel}</span>
+            ${weekly ? `<div class="canvas-tools" role="group" aria-label="Canvas zoom">
+              <button class="btn quiet" type="button" data-action="zoom" data-id="out" aria-label="Zoom out" ${zoom <= 80 ? "disabled" : ""}>−</button>
+              <span class="zoom-value">${zoom}%</span>
+              <button class="btn quiet" type="button" data-action="zoom" data-id="in" aria-label="Zoom in" ${zoom >= 140 ? "disabled" : ""}>+</button>
+              ${button("Reset", "zoom", "quiet", "reset")}
+            </div>` : ""}
             <a class="canvas-jump" href="#build-chat">Build chat</a>
           </header>
-          <div class="canvas-content"><section aria-label="App preview">
+          <div class="canvas-content"><section class="canvas-frame" aria-label="App preview" style="zoom:${zoom}%">
             <h2 class="preview-title">${escapeHTML(preview.name)}</h2>
-            <p class="muted">${escapeHTML(app.description)}</p>
+            ${weekly ? "" : `<p class="muted">${escapeHTML(app.description)}</p>`}
             ${checklist(preview, preview.defaultFilter, true)}
           </section></div>
         </section>
@@ -503,8 +630,10 @@
             </div>
           </section>` : ""}
           <div class="build-compose">
+            ${selectedSection ? `<span class="selection-chip">${icon("list")}${escapeHTML(selectedSection)} selected</span>` : ""}
             <div class="build-examples" aria-label="Example build prompts">
-              ${button("Add a Friday section", "build-example", "quiet", "section")}
+              ${weekly ? button("Add an Owner field", "build-example", "quiet", "owner")
+                : button("Add a Friday section", "build-example", "quiet", "section")}
               ${button("Change default filter", "build-example", "quiet", "filter")}
               ${button("Rename app", "build-example", "quiet", "rename")}
             </div>
@@ -519,7 +648,7 @@
 
     function appView() {
       const app = activeApp;
-      return `<section class="screen ${appMode === "build" ? "build-screen" : ""}">
+      return `<section class="screen ${appMode === "build" ? "build-screen" : ""} ${app.week ? "weekly-screen" : ""}">
         ${button(`${icon("left")} Apps`, "catalog", "back quiet")}
         <header class="screen-head app-head">
           <div class="app-identity">${mark(app.icon, "room-mark")}<div>
@@ -530,11 +659,14 @@
             <button class="btn quiet" type="button" data-action="app-mode" data-id="build" aria-pressed="${appMode === "build"}">${icon("build")} Build</button>
           </div>
         </header>
-        ${appMode === "build" ? buildWorkspace(app) : checklist(app, filter) + appAbout(app)}
+        ${appMode === "build" ? buildWorkspace(app) : `<div class="${app.week ? "weekly-use" : ""}">${checklist(app, filter) + appAbout(app)}</div>`}
       </section>`;
     }
 
     function render() {
+      const previousCanvas = screen.querySelector(".canvas");
+      const canvasTop = previousCanvas?.scrollTop ?? 0;
+      const canvasLeft = previousCanvas?.scrollLeft ?? 0;
       document.querySelectorAll(".navigation button").forEach(control => {
         const current = control.dataset.action === (view === "chat" ? "chat" : "catalog");
         if (current) control.setAttribute("aria-current", "page");
@@ -546,19 +678,26 @@
       });
       const history = screen.querySelector(".build-history");
       if (history) history.scrollTop = history.scrollHeight;
+      const canvas = screen.querySelector(".canvas");
+      if (canvas) {
+        canvas.scrollTop = canvasTop;
+        canvas.scrollLeft = canvasLeft;
+      }
     }
 
     function addApp(spec, source) {
       const app = {
         ...spec, source,
-        tasks: spec.tasks.map(text => ({ id: ++nextId, text, done: false })),
-        sections: [],
+        tasks: spec.tasks.map(task => ({ id: ++nextId, done: false, ...(typeof task === "string" ? { text: task } : task) })),
+        sections: spec.sections ?? [],
+        ownerSections: [],
         defaultFilter: "all",
         build: {
-          version: 1, draft: null, input: "",
+          version: 1, draft: null, input: "", selectedSection: "", zoom: 100, testOwners: new Map(),
           messages: [{
             role: "agent",
-            text: "What would you like to change? I can add a section, rename this app, or change which tasks it shows first.",
+            text: spec.week ? "Select a section on the canvas or in Structure. Then tell me what to change."
+              : "What would you like to change? I can add a section, rename this app, or change which tasks it shows first.",
           }],
         },
       };
@@ -569,12 +708,21 @@
 
     function proposeBuild(app, request) {
       const current = app.build.draft ?? app;
-      const draft = { name: current.name, sections: current.sections, defaultFilter: current.defaultFilter };
+      const draft = { name: current.name, sections: current.sections, defaultFilter: current.defaultFilter,
+        ownerSections: current.ownerSections };
       const command = request.replace(/[.!?]$/, "").trim();
       const section = /^add (?:an? )?(.+?) section$/i.exec(command)?.[1]?.trim();
       const name = /^rename (?:this |the )?app to (.+)$/i.exec(command)?.[1]?.trim();
       const defaultFilter = /^show (open|all) tasks by default$/i.exec(command)?.[1]?.toLowerCase();
-      if (section) {
+      const addOwner = /^add (?:an? )?owner field(?: here| to (?:the )?(.+?)(?: section)?)?$/i.exec(command);
+      if (addOwner) {
+        const target = addOwner[1] ?? app.build.selectedSection;
+        const selected = draft.sections.find(item => item.toLowerCase() === target.toLowerCase());
+        if (!selected) return "Select the section where you want the Owner field, then try again.";
+        if (draft.ownerSections.includes(selected)) return `${selected} already has an Owner field in the preview.`;
+        app.build.selectedSection = selected;
+        draft.ownerSections = [...draft.ownerSections, selected];
+      } else if (section) {
         if (section.length > 40) return "Use 40 characters or fewer for the section name.";
         if (draft.sections.some(existing => existing.toLowerCase() === section.toLowerCase())) {
           return `The preview already has a ${section} section.`;
@@ -588,7 +736,8 @@
         if (draft.defaultFilter === defaultFilter) return "The preview already uses that filter.";
         draft.defaultFilter = defaultFilter;
       } else {
-        return "Try “Add a Friday section,” “Show open tasks by default,” or “Rename this app to Weekly plan.”";
+        return app.week ? "Try “Add an Owner field here,” “Show open tasks by default,” or “Rename this app to Weekly plan.”"
+          : "Try “Add a Friday section,” “Show open tasks by default,” or “Rename this app to Weekly plan.”";
       }
       app.build.draft = buildChanges(app, draft).length ? draft : null;
       return app.build.draft
@@ -605,6 +754,8 @@
         filter = app.defaultFilter;
       }
       build.draft = null;
+      build.testOwners.clear();
+      if (!app.sections.includes(build.selectedSection)) build.selectedSection = "";
       const text = apply ? "Changes applied. Switch to Use to work in the updated app." : "Draft discarded.";
       build.messages.push({ role: "agent", text });
       render();
@@ -660,7 +811,28 @@
           render();
           screen.querySelector(`[data-action="app-mode"][data-id="${id}"]`).focus();
           break;
+        case "select-section": {
+          const scope = control.closest(".outline") ? ".outline" : ".canvas";
+          activeApp.build.selectedSection = id;
+          render();
+          const selected = screen.querySelector(`${scope} [data-action="select-section"][aria-pressed="true"]`);
+          selected?.focus({ preventScroll: true });
+          announce(id ? `${id} selected for the app agent.` : "Checklist selected for the app agent.");
+          break;
+        }
+        case "zoom": {
+          const { build } = activeApp;
+          build.zoom = id === "reset" ? 100 : Math.min(140, Math.max(80, build.zoom + (id === "in" ? 10 : -10)));
+          render();
+          const controls = screen.querySelector(".canvas-tools");
+          (controls.querySelector(`[data-id="${id}"]:not(:disabled)`) ?? controls.querySelector('[data-id="reset"]')).focus();
+          break;
+        }
         case "build-example": {
+          if (id === "owner" && !activeApp.build.selectedSection) {
+            activeApp.build.selectedSection = "Friday";
+            render();
+          }
           const input = document.getElementById("build-prompt");
           activeApp.build.input = buildExamples[id] + (id === "rename" ? " " : "");
           input.value = activeApp.build.input;
@@ -754,6 +926,17 @@
 
     screen.addEventListener("change", event => {
       const control = event.target;
+      if (control.matches("[data-preview-owner]")) {
+        activeApp.build.testOwners.set(Number(control.dataset.previewOwner), control.value);
+        announce("Preview only. The live task owner stays the same.");
+        return;
+      }
+      if (control.matches("[data-owner]")) {
+        const task = activeApp.tasks.find(item => item.id === Number(control.dataset.owner));
+        task.owner = control.value;
+        announce(task.owner ? `Task assigned to ${task.owner}.` : "Task is unassigned.");
+        return;
+      }
       if (!control.matches("input[data-task]")) return;
       const task = activeApp.tasks.find(item => item.id === Number(control.dataset.task));
       task.done = control.checked;

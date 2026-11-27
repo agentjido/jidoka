@@ -16,6 +16,7 @@ defmodule Jidoka.Chat do
     Attachments,
     Domain,
     History,
+    Interaction,
     NativeRuntime,
     Posts,
     Replies,
@@ -136,10 +137,19 @@ defmodule Jidoka.Chat do
   @spec read_history(principal(), room_id(), tuple()) :: {:ok, term()} | {:error, atom()}
   def read_history(caller, room_id, query) do
     with {:ok, key} <- Rooms.principal(caller),
-         {:ok, _room} <- Rooms.access(room_id, key) do
-      History.read(room_id, key, query)
+         {:ok, _room} <- Rooms.access(room_id, key),
+         {:ok, result} <- History.read(room_id, key, query) do
+      Interaction.present(result, room_id, key)
     end
   end
+
+  @doc "Posts a Chat card choice and queues a reply from the Agent that sent the card."
+  defdelegate respond_to_interaction(caller, room_id, message_id, option_id),
+    to: Posts,
+    as: :respond
+
+  @doc false
+  defdelegate interaction_instructions(), to: Interaction, as: :instructions
 
   @doc "Returns a bounded batch of source messages for the next summary revision."
   def summary_batch(caller, room_id, thread_id \\ nil) do

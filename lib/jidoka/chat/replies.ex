@@ -4,7 +4,18 @@ defmodule Jidoka.Chat.Replies do
   require Ash.Query
 
   alias Jido.Chat.Message
-  alias Jidoka.Chat.{Domain, History, Posts, ReplyWork, RoomMessage, Rooms, Storage, Summaries}
+
+  alias Jidoka.Chat.{
+    Domain,
+    History,
+    Interaction,
+    Posts,
+    ReplyWork,
+    RoomMessage,
+    Rooms,
+    Storage,
+    Summaries
+  }
 
   @opts [domain: Domain, authorize?: false]
   @open [:pending, :prepared, :published]
@@ -319,7 +330,7 @@ defmodule Jidoka.Chat.Replies do
             room_id: work.room_id,
             actor: %{kind: :agent, id: work.agent_id},
             role: :assistant,
-            content: text,
+            content: Interaction.content(text, recipient(work.context["packet"])),
             reply_to_id: work.trigger_id,
             metadata: %{"reply_work_id" => work.id}
           })
@@ -336,6 +347,13 @@ defmodule Jidoka.Chat.Replies do
 
   defp publish_result(_work, {:error, reason}) when is_atom(reason),
     do: {:ok, Atom.to_string(reason)}
+
+  defp recipient(%{trigger: %{author: %{kind: :human, id: id}}}), do: "human:" <> id
+
+  defp recipient(%{"trigger" => %{"author" => %{"kind" => "human", "id" => id}}}),
+    do: "human:" <> id
+
+  defp recipient(_packet), do: nil
 
   defp transition(work, expected, attrs) do
     with {:ok, %{status: ^expected} = record} <-

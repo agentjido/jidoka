@@ -4,7 +4,16 @@ defmodule Jidoka.Chat.History do
   require Ash.Query
 
   alias Jido.Chat.Message
-  alias Jidoka.Chat.{Attachments, Domain, MessageMention, RoomMessage, Search, Summaries}
+
+  alias Jidoka.Chat.{
+    Attachments,
+    Domain,
+    Interaction,
+    MessageMention,
+    RoomMessage,
+    Search,
+    Summaries
+  }
 
   @read_opts [domain: Domain, authorize?: false]
   @page_size 20
@@ -91,7 +100,7 @@ defmodule Jidoka.Chat.History do
        %{
          room_id: room_id,
          thread_id: trigger.thread_id,
-         trigger: excerpt(trigger, trigger_bytes),
+         trigger: excerpt(trigger, trigger_bytes, :context),
          summary: summary,
          history: Enum.sort_by(context, & &1.sequence),
          older: older_cursor(trigger, scope, recent, context),
@@ -110,7 +119,7 @@ defmodule Jidoka.Chat.History do
     with {:ok, thread} <- activity_thread(room, thread),
          scope = if(thread, do: {:thread, thread}, else: :timeline),
          {:ok, messages} <- read_page(room, scope, :after, after_sequence, @page_size) do
-      {:ok, Enum.map(messages, &excerpt(&1, 500))}
+      {:ok, Enum.map(messages, &excerpt(&1, 500, :context))}
     end
   end
 
@@ -437,7 +446,7 @@ defmodule Jidoka.Chat.History do
         if budget == 0 do
           {excerpts, budget, true}
         else
-          item = excerpt(record, min(@excerpt_bytes, budget))
+          item = excerpt(record, min(@excerpt_bytes, budget), :context)
           {[item | excerpts], budget - byte_size(item.text), truncated? or item.truncated?}
         end
       end)
@@ -445,12 +454,19 @@ defmodule Jidoka.Chat.History do
     {history, truncated? or length(unique) > @page_size}
   end
 
-  defp excerpt(record, limit \\ @excerpt_bytes) do
+  defp excerpt(record, limit \\ @excerpt_bytes, mode \\ :view) do
     message = Message.from_map(record.payload)
-    full_text = Attachments.text(message)
+    card = if mode == :view, do: Interaction.card(message)
+
+    full_text =
+      if card,
+        do:
+          Attachments.text(%{message | content: Enum.reject(message.content, &(&1.card == card))}),
+        else: Attachments.text(message)
+
     text = if limit == :full, do: full_text, else: utf8_prefix(full_text, limit)
 
-    %{
+    view = %{
       id: record.id,
       sequence: record.sequence,
       thread_id: record.thread_id,
@@ -461,6 +477,8 @@ defmodule Jidoka.Chat.History do
       attachments: Attachments.describe(message),
       truncated?: byte_size(text) < byte_size(full_text)
     }
+
+    if card, do: Map.put(view, :interaction, Interaction.describe(card)), else: view
   end
 
   defp record_timestamp(%{occurred_at_ms: milliseconds}) do

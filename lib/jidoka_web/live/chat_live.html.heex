@@ -285,6 +285,12 @@
           text={@full_message.text}
           timestamp={@full_message.timestamp}
         >
+          <Request.interaction
+            :if={@full_message.interaction}
+            id="chat-full-message-card"
+            message_id={@full_message.id}
+            card={@full_message.interaction}
+          />
           <Attachments.list
             jidoka_prefix={@jidoka_prefix}
             id="chat-full-message-attachments"
@@ -330,6 +336,12 @@
                 Read full message
               </button>
             </:footer>
+            <Request.interaction
+              :if={@root.interaction}
+              id="chat-thread-root-card"
+              message_id={@root.id}
+              card={@root.interaction}
+            />
             <Attachments.list
               jidoka_prefix={@jidoka_prefix}
               id="chat-thread-root-attachments"
@@ -389,6 +401,12 @@
                   Read full message
                 </button>
               </:footer>
+              <Request.interaction
+                :if={message.interaction}
+                id={"chat-card-#{message.id}"}
+                message_id={message.id}
+                card={message.interaction}
+              />
               <Attachments.list
                 jidoka_prefix={@jidoka_prefix}
                 id={"#{dom_id}-attachments"}
@@ -399,12 +417,12 @@
             </Message.row>
           </div>
           <Message.row
-            :if={@reply_preview && @reply_preview.text != ""}
+            :if={@reply_preview && @reply_preview.visible_text != ""}
             id="chat-reply-preview"
             author={Map.get(@agent_names, "operator", "Operator")}
             kind={:agent}
             state={:streaming}
-            text={@reply_preview.text}
+            text={@reply_preview.visible_text}
           />
         </div>
 

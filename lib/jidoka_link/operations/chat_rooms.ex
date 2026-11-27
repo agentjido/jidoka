@@ -155,6 +155,23 @@ defmodule JidokaLink.Operations.ChatRooms do
           unrecognized_keys: :error
         )
     ),
+    Operation.published(__ENV__, :respond_to_card,
+      id: "chat.card.respond",
+      kind: "command",
+      version: 1,
+      description: "Send a choice from a Chat card back to the Agent that sent it.",
+      target: "room_id",
+      facade: {:respond_to_card, ["room_id", "message_id", "option_id"]},
+      schema:
+        Joi.object(
+          %{
+            "room_id" => @room_id,
+            "message_id" => Joi.required(@identifier),
+            "option_id" => Joi.string() |> Joi.min(1) |> Joi.max(16) |> Joi.required()
+          },
+          unrecognized_keys: :error
+        )
+    ),
     Operation.published(__ENV__, :post,
       id: "chat.post",
       kind: "command",
@@ -323,6 +340,15 @@ defmodule JidokaLink.Operations.ChatRooms do
     end
   end
 
+  def run(:respond_to_card, input, %{principal: caller}) do
+    %{"room_id" => room, "message_id" => source, "option_id" => option} = input
+
+    case Jidoka.respond_to_chat_card(caller, room, source, option) do
+      {:ok, message} -> {:ok, %{"room_id" => room, "message_id" => message.id}}
+      error -> public_error(error)
+    end
+  end
+
   defp history_query(%{"thread_id" => id}, opts), do: {:thread, id, opts}
   defp history_query(%{"timeline" => true}, opts), do: {:timeline, opts}
   defp history_query(_input, opts), do: {:room, opts}
@@ -366,7 +392,7 @@ defmodule JidokaLink.Operations.ChatRooms do
   end
 
   defp message_view(message) do
-    %{
+    view = %{
       "message_id" => message.id,
       "sequence" => message.sequence,
       "author" => identity(message.author.kind, message.author.id),
@@ -381,6 +407,11 @@ defmodule JidokaLink.Operations.ChatRooms do
         end),
       "truncated" => message.truncated?
     }
+
+    case message do
+      %{interaction: card} -> Map.put(view, "interaction", card)
+      _message -> view
+    end
   end
 
   defp identity(kind, id), do: %{"kind" => Atom.to_string(kind), "id" => id}
@@ -390,6 +421,7 @@ defmodule JidokaLink.Operations.ChatRooms do
               :agent_not_found,
               :room_not_found,
               :message_conflict,
+              :interaction_already_answered,
               :invalid_history_cursor,
               :invalid_reply
             ],
@@ -398,7 +430,13 @@ defmodule JidokaLink.Operations.ChatRooms do
   defp public_error({:error, :invalid_chat_principal}), do: {:error, :forbidden}
 
   defp public_error({:error, code})
-       when code in [:invalid_room, :invalid_room_query, :invalid_chat_post, :invalid_chat_search],
+       when code in [
+              :invalid_room,
+              :invalid_room_query,
+              :invalid_chat_post,
+              :invalid_chat_search,
+              :invalid_chat_interaction
+            ],
        do: {:error, :invalid_input}
 
   defp public_error({:error, _reason}), do: {:error, %{"code" => "operation_failed"}}

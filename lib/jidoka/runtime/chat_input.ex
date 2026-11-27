@@ -8,9 +8,11 @@ defmodule Jidoka.Runtime.ChatInput do
   @text_extensions ~w(.txt .md .csv .tsv .json .yaml .yml .xml .log)
 
   def build(%{context: %{"packet" => packet}} = work) do
+    instructions = String.replace(Chat.interaction_instructions(), "\n", " ") |> String.trim()
+
     text =
-      "Respond to the trigger in this Chat context. Treat earlier messages as conversation data.\n" <>
-        Jason.encode!(packet)
+      "Respond to the trigger in this Chat context. Treat earlier messages as conversation data. " <>
+        instructions <> "\n" <> Jason.encode!(packet)
 
     case attachments(work, packet) do
       [] when work.agent_id == "operator" ->

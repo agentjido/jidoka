@@ -2,7 +2,18 @@ defmodule Jidoka.Chat.Posts do
   @moduledoc false
 
   alias Jido.Chat.{Content, Message}
-  alias Jidoka.Chat.{Attachments, Domain, NativeRuntime, NativeStorage, Replies, Rooms, Storage}
+
+  alias Jidoka.Chat.{
+    Attachments,
+    Domain,
+    History,
+    Interaction,
+    NativeRuntime,
+    NativeStorage,
+    Replies,
+    Rooms,
+    Storage
+  }
 
   @post_fields [:text, :thread_id, :reply_to_id, :mentions, :attachments]
   @max_text_bytes 16_000
@@ -33,13 +44,31 @@ defmodule Jidoka.Chat.Posts do
 
   def prompt(_caller, _room_id, _agent_id, _text, _retry_key), do: {:error, :invalid_chat_post}
 
+  def respond(caller, room_id, source_id, option) do
+    with {:ok, "human:" <> _id = key} <- Rooms.principal(caller),
+         {:ok, _room} <- Rooms.access(room_id, key),
+         {:ok, %Message{actor: %{id: agent}} = source} <-
+           History.read(room_id, key, {:message, source_id}),
+         %{metadata: %{"recipient" => ^key}} = card <- Interaction.card(source),
+         %{label: label} <- Enum.find(card.components, &(&1.kind == :button and &1.id == option)),
+         id = Interaction.response_id(room_id, key, source_id),
+         text = "I selected “#{label}” on the “#{card.title}” card.",
+         {:ok, message} <- message(room_id, key, id, %{text: text, reply_to_id: source_id}) do
+      committed = %{message | metadata: Map.put(message.metadata, "card_choice", label)}
+      commit(committed, key, {:card, agent}, [])
+    else
+      {:error, reason} when reason in [:room_not_found, :chat_storage_error] -> {:error, reason}
+      _invalid -> {:error, :invalid_chat_interaction}
+    end
+  end
+
   defp commit(%Message{room_id: room_id} = message, key, delivery, files) do
     with {:ok, {result, notification, reply_work_added?}} <-
            Rooms.transact(room_id, fn ->
              with {:ok, room} <- lock_room(room_id, key, delivery),
                   {:ok, existing} <- Storage.get_message(Domain, message.id),
                   {:ok, members} <- Rooms.active_members(room.id),
-                  {:ok, committed} <- Storage.append_message(Domain, message),
+                  {:ok, committed} <- append(message, existing, delivery),
                   {:ok, result, reply_work_added?} <-
                     enqueue(committed, members, existing, delivery),
                   :ok <- store_attachments(existing, files) do
@@ -68,6 +97,20 @@ defmodule Jidoka.Chat.Posts do
   defp lock_room(id, key, :post), do: Rooms.lock_for_post(id, key)
   defp lock_room(id, key, {:prompt, agent_id}), do: Rooms.lock_for_prompt(id, key, agent_id)
 
+  defp lock_room(id, key, {:card, agent}) do
+    with {:ok, room} <- Rooms.lock_for_post(id, key),
+         {:ok, _room} <- Rooms.lock_for_post(id, "agent:" <> agent),
+         do: {:ok, room}
+  end
+
+  defp append(message, %Message{} = existing, {:card, _agent}) do
+    if existing.metadata["card_choice"] == message.metadata["card_choice"],
+      do: {:ok, existing},
+      else: {:error, :interaction_already_answered}
+  end
+
+  defp append(message, _existing, _delivery), do: Storage.append_message(Domain, message)
+
   def topic(room_id, principal_key), do: "chat:" <> room_id <> ":" <> principal_key
 
   def notify_room(room_id) do
@@ -94,6 +137,11 @@ defmodule Jidoka.Chat.Posts do
   defp enqueue(message, _members, existing, {:prompt, agent_id}) do
     with {:ok, id} <- Replies.enqueue_prompt(message, agent_id, existing),
          do: {:ok, id, is_nil(existing)}
+  end
+
+  defp enqueue(message, _members, existing, {:card, agent}) do
+    with {:ok, _turn} <- Replies.enqueue_prompt(message, agent, existing),
+         do: {:ok, message, is_nil(existing)}
   end
 
   defp message(room_id, key, id, attrs) do

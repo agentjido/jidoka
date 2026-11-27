@@ -8,7 +8,7 @@ defmodule JidokaLink.Operations.Authentication do
 
   @agent_operations ~w(agents.get agents.create agents.revise)
   @chat_installation_operations ~w(chat.rooms.create chat.rooms.list)
-  @chat_room_operations ~w(chat.rooms.get chat.rooms.add_agent chat.search chat.message.get chat.thread.reply_status chat.post chat.history subscriptions.subscribe)
+  @chat_room_operations ~w(chat.rooms.get chat.rooms.add_agent chat.search chat.message.get chat.thread.reply_status chat.post chat.history chat.card.respond subscriptions.subscribe)
   @chat_agent_operations ~w(chat.rooms.open_dm chat.start chat.prompt chat.turn chat.cancel)
   @chat_operations @chat_installation_operations ++
                      @chat_room_operations ++ @chat_agent_operations
