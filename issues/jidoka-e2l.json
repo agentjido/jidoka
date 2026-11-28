@@ -6,9 +6,15 @@
   "description": "Initialize the shared Beadwork branch and document the required bw workflow for contributors.",
   "id": "jidoka-e2l",
   "labels": [],
+  "comments": [
+    {
+      "text": "Verified bw init in a fresh clone of agentjido/jidoka. The shared branch uses the jidoka prefix. PR #3 adds the required workflow to AGENTS.md and CONTRIBUTING.md.",
+      "timestamp": "2026-11-28T22:11:36Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "Adopt Beadwork for Jidoka work tracking",
   "type": "task",
-  "updated_at": "2026-11-28T22:09:44Z"
+  "updated_at": "2026-11-28T22:11:36Z"
 }
