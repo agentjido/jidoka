@@ -6,9 +6,15 @@
   "description": "Make mix setup provision the development owner and verify a fresh PostgreSQL setup and Phoenix sign-in.",
   "id": "jidoka-6bl",
   "labels": [],
+  "comments": [
+    {
+      "text": "Verified setup from a fresh clone and empty PostgreSQL database. Repeating setup preserved the owner. A separate new database used a configured owner email. Browser sign-in and local-model setup opened the Operator chat. mix precommit passed.",
+      "timestamp": "2026-11-28T22:33:00Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "Streamline local development setup",
   "type": "task",
-  "updated_at": "2026-11-28T22:27:59Z"
+  "updated_at": "2026-11-28T22:33:00Z"
 }
