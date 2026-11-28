@@ -45,7 +45,10 @@ hdiutil() { printf 'disk image fixture\n' > "${@: -1}"; }
 
 xcrun() {
   case "$1:$2" in
-    notarytool:submit) printf '%s\n' "${FIXTURE_NOTARY_RESULT:-Accepted}" ;;
+    notarytool:submit)
+      printf '%s\n' "$@" > "$fixture/notary.log"
+      printf '%s\n' "${FIXTURE_NOTARY_RESULT:-Accepted}"
+      ;;
     stapler:staple | stapler:validate) test -f "$3" ;;
     *) return 1 ;;
   esac
@@ -84,5 +87,11 @@ package_distribution "$app" 1.2.3 arm64 "$output"
 test -f "$output/Jidoka-1.2.3-macos-arm64.dmg"
 test "$(find "$output" -mindepth 1 -maxdepth 1 -type d | wc -l | tr -d ' ')" = 0
 grep -F -- '--entitlements' "$fixture/signing.log" > /dev/null
+grep -Fx -- 'fixture-notary' "$fixture/notary.log" > /dev/null
 expect_failure 'A package already exists' package_distribution "$app" 1.2.3 arm64 "$output"
+
+JIDOKA_NOTARY_KEYCHAIN="$fixture/CI signing.keychain-db" \
+  package_distribution "$app" 1.2.3 arm64 "$output/ci"
+grep -Fx -- '--keychain' "$fixture/notary.log" > /dev/null
+grep -Fx -- "$fixture/CI signing.keychain-db" "$fixture/notary.log" > /dev/null
 printf 'Distribution fixtures passed.\n'

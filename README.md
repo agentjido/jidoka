@@ -1,45 +1,89 @@
 # Jidoka
 
-Jidoka is a Phoenix application for authoring and running Jido v3 Agents. It
-stores Agent definitions with stable IDs and revision history. It also provides
-Chat and Link APIs for interacting with running Agents.
+Jidoka is a Phoenix application for one owner to build, run, and talk to Jido v3
+Agents. You can run it as a standalone server, embed it in a Phoenix
+application, or package it as a macOS desktop app.
 
-## Install in a Phoenix application
+## Install paths
 
-The `jidoka` 1.0 Hex release is in preparation. When it is available, add
-`{:jidoka, "~> 1.0"}` to the host's Mix dependencies. Follow the
-[Phoenix installation guide](docs/operations/embedded.md) to set up the
-database, runtime, and routes.
-
-Jidoka 1.0 changes the public API and database schema from the 0.x Hex
-package. Use a fresh Jidoka database for the 1.0 installation.
+| Path | Use it when | Start here |
+| --- | --- | --- |
+| Library | Your Phoenix app hosts Jidoka. The host owns the endpoint and sign-in. Jidoka uses a separate PostgreSQL database. | [Embed in a Phoenix application](#embed-in-a-phoenix-application). The Hex 1.0 release is in preparation. |
+| Server | You run Jidoka as a standalone web service. The Server release uses PostgreSQL and an S3-compatible object store. | [Build and run a Server release](#run-a-server-release). |
+| Desktop | You run Jidoka locally with a menu bar app, an encrypted database, and bundled file storage. | [Build and install on macOS](rel/app/README.md). Signed macOS and Windows downloads are planned. |
 
 ## Local development
 
 Use Elixir 1.19 or later. Start PostgreSQL on `localhost:5432`. Use the
-`postgres` development user with the `postgres` password. Run `mix setup`
-once for a new checkout to create and migrate `jidoka_dev`. Then start Phoenix.
+`postgres` development user with the `postgres` password. In a new checkout,
+run `mix setup` once to install dependencies, set up `jidoka_dev`, and build
+the web assets. Then start Phoenix.
 
 ```sh
 mix setup
 mix phx.server
 ```
 
-Open [localhost:4000](http://localhost:4000). Follow the first-run setup if
-Jidoka opens it. Run `mix precommit` before you finish a change.
+1. Open [localhost:4000](http://localhost:4000). At `/sign-in`, request a
+   sign-in email for `owner@jidoka.test`, the default development owner.
+2. Open `/dev/mailbox`, follow the link in the email, and select **Sign in**.
+3. Complete setup at `/`. Select a model from a local model server or a remote
+   provider. Setup opens a private chat with the Operator, Jidoka's built-in
+   Agent. Send a message to start the conversation.
 
-Use advanced workflows only when the task explicitly calls for them.
-[Storage operations](docs/operations/storage.md) and
-[macOS Desktop packaging](rel/app/README.md) cover those procedures.
-See [Contributing](CONTRIBUTING.md) for quality checks and the release process.
+Run `mix precommit` before you finish a change. See the
+[contribution guide](CONTRIBUTING.md) for quality checks and the release process.
+
+## Work with Agents
+
+- **Chat.** Use `/chat` to open direct or group conversations. Jidoka saves
+  room membership and message history. Use `/agents/operator` to return to
+  your private Operator chat.
+- **Build.** Use the Agent workbench at `/agents` to create or edit a JSON
+  definition. Definitions can use Actions and Plugins from the trusted catalog.
+  Each Agent keeps a stable ID and a revision history that you can inspect and
+  restore. See the [capability catalog](docs/architecture/capabilities.md).
+- **Run.** Activate a saved revision to run the Agent. Jidoka manages its
+  runtime state and the Sessions that supply conversation history to the model.
+  Give an Agent access to a Realm when it needs files that it can use again in
+  later runs.
+- **Connect.** Elixir hosts call the public `Jidoka` API. External clients
+  can send Jido Signals through Link with credentials scoped to specific
+  operations and targets.
 
 ## Embed in a Phoenix application
 
-Add the Jidoka runtime child to your application and mount its routes with
-`jidoka_routes "/jidoka"`. Your Phoenix endpoint serves the routes and
-LiveViews. Jidoka uses a separate PostgreSQL database and a pinned migration
-version.
-See the [Pickle integration guide](docs/operations/embedded.md).
+The `jidoka` 1.0 Hex release is in preparation. Use the source checkout to try
+this version. See the [Hex package](https://hex.pm/packages/jidoka).
+
+When 1.0 is available, add `{:jidoka, "~> 1.0"}` to the host's Mix
+dependencies. Add `Jidoka.Supervisor` to the host supervision tree and use
+`jidoka_routes/2` to mount the routes. The host's Phoenix endpoint serves the
+routes and LiveViews. Jidoka uses a separate PostgreSQL database and a pinned
+migration version. See the [Phoenix installation guide](docs/operations/embedded.md).
+
+Jidoka 1.0 changes the public API and database schema from the 0.x Hex
+package. Use a fresh Jidoka database for the 1.0 installation.
+
+## Run a Server release
+
+From the repository root, build the `jidoka_server` Mix release for the
+server's operating system and architecture.
+
+```sh
+export MIX_TARGET=server MIX_ENV=prod
+mix deps.get
+mix assets.setup
+mix compile
+mix assets.deploy
+mix release jidoka_server
+```
+
+On the server, configure PostgreSQL, an S3-compatible object store, the vault
+key, and the public URL. From the release directory, run `bin/migrate` and
+`bin/schema_check`. Set `PHX_SERVER=true` and run `bin/jidoka_server start`.
+See the [storage operations guide](docs/operations/storage.md) and the
+[hosted sign-in settings](docs/operations/authentication.md).
 
 ## Jido packages
 
@@ -124,10 +168,6 @@ definition, and save a revision.
 revisions. `agent_definition_history/1` lists the history. `restore_agent/3`
 copies a historical document into a new revision.
 
-The Agent workbench at `/agents` supports blank definitions, JSON editing,
-and revision restore. See the [capability catalog](docs/architecture/capabilities.md)
-for prompt authoring and Plugin configuration.
-
 ### Build an Agent from the Operator chat
 
 Set `JIDOKA_OPERATOR_AGENT_IDS` to a comma-separated list of exact Agent IDs
@@ -185,5 +225,10 @@ Release startup rejects a database with the previous Agent schema.
 Server migration is an explicit release operation. Start a packaged Desktop
 release through `bin/desktop`. The launcher prepares the data path and runs
 migrations before application startup. The Desktop Repo uses one connection.
-See [the storage operations guide](docs/operations/storage.md) for fresh setup,
-reset, backup, restore, schema check, and audit steps.
+See the [storage operations guide](docs/operations/storage.md) for setup, reset,
+backup, restore, and schema checks. See the
+[macOS Desktop packaging guide](rel/app/README.md) to build the desktop app.
+
+## License
+
+Jidoka uses the [Apache License 2.0](https://github.com/agentjido/jidoka/blob/main/LICENSE).

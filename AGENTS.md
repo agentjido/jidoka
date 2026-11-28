@@ -1,4 +1,27 @@
-This is a web application written using the Phoenix web framework.
+# Jidoka
+
+Jidoka is a single-owner Phoenix application for Jido v3 Agent authoring,
+execution, and chat. On first run, the owner selects a model and opens a
+private chat with the built-in Operator. The same backend serves standalone
+Phoenix, embedded Phoenix, and the packaged macOS Desktop app. See the
+[README](README.md) for the setup and user workflow.
+
+## Work tracking
+
+Beadwork (`bw`) is required for work in this repository. Install the CLI
+from the [Beadwork releases](https://github.com/jallum/beadwork/releases).
+Run `bw init` once in a new clone to load the shared `beadwork` branch from
+`origin`. Issue IDs start with `jidoka-`.
+
+- Run `bw prime` before you start. Use `bw ready` to find available work
+  and `bw show <id>` to read an issue.
+- Use `bw create "Task title" --type task` if the work has no issue. Run
+  `bw start <id>` to claim it.
+- Use `bw comment <id> "Progress or verification result"` to record progress.
+  Run `bw close <id>` after delivery and `bw sync` to share updates with
+  `origin` when you have write access.
+- The `beadwork` branch is public and holds the shared work history. Keep it
+  when you remove merged branches.
 
 ## Local development
 
@@ -14,29 +37,34 @@ This is a web application written using the Phoenix web framework.
 
 ## Architecture
 
-- Keep the public `Jidoka` API transport-neutral.
-- `Jidoka.Agents` owns Agent definition validation, version history, storage,
-  and the trusted capability catalog. Use the public Jido v3 definition,
-  extension, and codec APIs.
+- Keep the public `Jidoka` API transport-neutral. Controllers and LiveViews in
+  `JidokaWeb` call public `JidokaLink` operations. Link calls the public
+  `Jidoka` API and checks grants for published operations.
+- `Jidoka.Agents` validates definitions against the trusted capability catalog
+  and saves revisions under stable Agent IDs. Use the public Jido v3
+  definition, extension, and codec APIs.
 - `Jidoka.Agents.Store` owns the definition revision Ash boundary. Do not
   return Ash resources or Ash errors through the public API.
 - Agent authoring does not start the Agent pool, process Signals, schedule
-  work, or expose Jidoka Ops.
+  work, or expose Jidoka Ops. `Jidoka.Runtime` activates saved revisions and
+  manages Sessions and Turns. `Jidoka.Chat` owns room membership, message
+  history, and work to reply to messages.
+- `Jidoka.Realm` owns Realm definitions and access to persistent files. Use the
+  public Realm API to bind an authorized Agent to a Realm.
 - Use the compile-selected Ash database. Server uses PostgreSQL. Desktop
   uses SQLite. The Agent schema starts with an empty database. Do not add
   compatibility aliases, import code, or old Agent tables.
 - Keep external Agent IDs and catalog references as strings. Never create an
   atom from external input.
-- Web controllers, LiveViews, jobs, and other product entry points call the
-  public `Jidoka` API.
 - Test discovery, validation, persistence, conflict handling, and restore
   through the public API. Keep test coverage for both storage targets.
-- Search `docs/solutions/` for related architecture and storage findings.
-  `docs/inbox/CONCEPTS.md` defines shared product terms.
-- Follow `docs/architecture/module-boundaries.md` when you add a namespace,
-  export, or cross-context call.
-- Follow `docs/architecture/onboarding.md` when you change first-run routing,
-  the default Agent, model selection, the onboarding room, or factory reset.
+- Search [architecture and storage findings](docs/solutions/) for related work.
+  See [the glossary](docs/inbox/CONCEPTS.md) for shared product terms.
+- Follow the [module boundary rules](docs/architecture/module-boundaries.md)
+  when you add a namespace, export, or cross-context call.
+- Follow the [onboarding rules](docs/architecture/onboarding.md) when you change
+  first-run routing, the default Agent, model selection, the onboarding room,
+  or factory reset.
 
 ## Project guidelines
 
