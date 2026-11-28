@@ -23,11 +23,13 @@ defmodule JidokaWeb do
   those modules here.
   """
 
+  @doc "Lists the paths served by the Jidoka static plug."
   def static_paths, do: ~w(assets fonts images favicon.ico robots.txt)
 
   @doc false
   defdelegate path(context, path), to: JidokaWeb.Routes
 
+  @doc "Sets up a Jidoka Phoenix router."
   def router do
     quote do
       use Phoenix.Router, helpers: false
@@ -40,12 +42,14 @@ defmodule JidokaWeb do
     end
   end
 
+  @doc "Sets up a Jidoka Phoenix channel."
   def channel do
     quote do
       use Phoenix.Channel
     end
   end
 
+  @doc "Sets up a Jidoka Phoenix controller."
   def controller do
     quote do
       use Phoenix.Controller, formats: [:html, :json]
@@ -59,6 +63,7 @@ defmodule JidokaWeb do
     end
   end
 
+  @doc "Sets up a Jidoka LiveView."
   def live_view do
     quote do
       use Phoenix.LiveView
@@ -67,6 +72,7 @@ defmodule JidokaWeb do
     end
   end
 
+  @doc "Sets up a Jidoka LiveComponent."
   def live_component do
     quote do
       use Phoenix.LiveComponent
@@ -75,6 +81,7 @@ defmodule JidokaWeb do
     end
   end
 
+  @doc "Sets up a Jidoka HTML module."
   def html do
     quote do
       use Phoenix.Component
@@ -108,6 +115,7 @@ defmodule JidokaWeb do
     end
   end
 
+  @doc "Sets up route verification for Jidoka."
   def verified_routes do
     quote do
       use Phoenix.VerifiedRoutes,

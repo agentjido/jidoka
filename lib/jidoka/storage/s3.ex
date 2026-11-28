@@ -103,9 +103,8 @@ defmodule Jidoka.Storage.S3 do
 
   defp provision(config) do
     with {:ok, exists?} <- check_bucket(config),
-         :ok <- maybe_create_bucket(exists?, config),
-         :ok <- ensure_encryption(config) do
-      :ok
+         :ok <- maybe_create_bucket(exists?, config) do
+      ensure_encryption(config)
     end
   end
 
@@ -130,9 +129,8 @@ defmodule Jidoka.Storage.S3 do
   defp ensure_encryption(config) do
     with {:ok, current} <- read_encryption(config),
          :ok <- maybe_put_encryption(current, config),
-         {:ok, verified} <- read_encryption(config),
-         :ok <- require_encryption(verified, config.encryption) do
-      :ok
+         {:ok, verified} <- read_encryption(config) do
+      require_encryption(verified, config.encryption)
     end
   end
 

@@ -431,6 +431,7 @@ defmodule Jidoka.Release.Schema do
   @tables_sql @tables |> Enum.map_join(", ", &"'#{&1}'")
   @migration_source_tables ~w(jidoka_users jidoka_settings)
 
+  @doc "Checks the schema contract for the selected database."
   @spec check(module(), function(), :desktop | :server) :: :ok | {:error, term()}
   def check(repo, query, target) do
     with {:ok, catalog} <- catalog(repo, query, target),
@@ -441,6 +442,7 @@ defmodule Jidoka.Release.Schema do
     end
   end
 
+  @doc "Reads the tables, columns, and indexes for the selected database."
   @spec catalog(module(), function(), :desktop | :server) :: {:ok, map()} | {:error, term()}
   def catalog(repo, query, :desktop) do
     sqlite_catalog(fn sql -> query_rows(repo, query, sql) end)
@@ -482,6 +484,7 @@ defmodule Jidoka.Release.Schema do
     end
   end
 
+  @doc "Reads the schema catalog from an open SQLite database."
   @spec sqlite_catalog((String.t() -> {:ok, [list()]} | {:error, term()})) ::
           {:ok, map()} | {:error, term()}
   def sqlite_catalog(fetch_rows) when is_function(fetch_rows, 1) do
@@ -520,6 +523,7 @@ defmodule Jidoka.Release.Schema do
     end
   end
 
+  @doc "Validates a schema catalog against the required storage contract."
   @spec validate(map(), :desktop | :server, :current | :migration_source) ::
           :ok | {:error, term()}
   def validate(catalog, _target, :migration_source) do

@@ -1,8 +1,42 @@
 defmodule JidokaWeb.LinkCredentialTest do
   use Jidoka.StorageCase, async: false
 
+  @behaviour JidokaWeb.HostAuth
+
   alias JidokaLink, as: Link
   alias Jidoka.Accounts.{Domain, LinkCredential}
+  alias JidokaWeb.HostAuth
+  alias Phoenix.LiveView.{Lifecycle, Socket}
+
+  test "host authentication checks the binding on each request and LiveView event" do
+    assert {:ok, binding_id} = Jidoka.bind_host_owner("host", "owner-1", "owner@host.test")
+
+    conn = Plug.Test.conn(:get, "/jidoka")
+    assert %{status: 403, halted: true} = HostAuth.call(conn, HostAuth.init(__MODULE__))
+    conn = Plug.Conn.assign(conn, :host_account, "owner-1")
+
+    assert %{assigns: %{jidoka_user: %{node_owner: true}, jidoka_binding_id: ^binding_id}} =
+             HostAuth.call(conn, __MODULE__)
+
+    view_session = %{
+      "jidoka_host_session" => session(conn),
+      "jidoka_prefix" => "/jidoka"
+    }
+
+    socket = %Socket{private: %{lifecycle: Lifecycle.build([])}}
+    assert {:cont, mounted} = HostAuth.on_mount(__MODULE__, %{}, view_session, socket)
+    assert HostAuth.live_owner?(mounted.assigns)
+    assert {:cont, ^mounted} = Lifecycle.handle_event("change", %{}, mounted)
+
+    assert :ok = Jidoka.revoke_host_owner("host", "owner-1")
+    refute HostAuth.live_owner?(mounted.assigns)
+
+    assert {:halt, %{redirected: {:redirect, %{to: "/jidoka"}}}} =
+             Lifecycle.handle_event("change", %{}, mounted)
+
+    assert {:halt, %{redirected: {:redirect, %{to: "/jidoka"}}}} =
+             HostAuth.on_mount(__MODULE__, %{}, view_session, %Socket{})
+  end
 
   test "a credential issued through a host binding uses the owner and ends on withdrawal" do
     assert {:ok, binding_id} = Jidoka.bind_host_owner("pickle", "account-1", "owner@pickle.test")
@@ -67,4 +101,14 @@ defmodule JidokaWeb.LinkCredentialTest do
 
     assert {:error, :unauthorized} = Link.authentication({:external_context, token, "link"})
   end
+
+  @impl true
+  def from_conn(conn), do: conn |> session() |> from_session()
+
+  @impl true
+  def session(conn), do: %{"account" => conn.assigns[:host_account]}
+
+  @impl true
+  def from_session(%{"account" => account}) when is_binary(account), do: {:ok, "host", account}
+  def from_session(_session), do: :error
 end

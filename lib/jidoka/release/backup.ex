@@ -51,9 +51,8 @@ defmodule Jidoka.Release.Backup do
       try do
         result =
           with {:ok, "ok"} <- scalar(engine, connection, "PRAGMA integrity_check"),
-               {:ok, catalog} <- Schema.sqlite_catalog(&rows(engine, connection, &1)),
-               :ok <- Schema.validate(catalog, :desktop, validation) do
-            :ok
+               {:ok, catalog} <- Schema.sqlite_catalog(&rows(engine, connection, &1)) do
+            Schema.validate(catalog, :desktop, validation)
           end
 
         case result do
@@ -239,12 +238,10 @@ defmodule Jidoka.Release.Backup do
 
   defp snapshot(repo, database, destination) do
     if sediment_repo?(repo) do
-      with true <- repo.config()[:pool_size] == 1 || {:error, :backup_requires_single_connection},
-           :ok <-
-             repo.checkout(fn ->
-               checkpoint_and_copy(repo, database, destination)
-             end) do
-        :ok
+      with true <- repo.config()[:pool_size] == 1 || {:error, :backup_requires_single_connection} do
+        repo.checkout(fn ->
+          checkpoint_and_copy(repo, database, destination)
+        end)
       end
     else
       vacuum_into(repo, destination)

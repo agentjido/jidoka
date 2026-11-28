@@ -18,6 +18,10 @@ defmodule Jidoka.Accounts.Token do
     migration_types jti: :varchar, purpose: :varchar
   end
 
+  actions do
+    defaults [:read]
+  end
+
   policies do
     bypass AshAuthentication.Checks.AshAuthenticationInteraction do
       authorize_if always()

@@ -23,6 +23,7 @@ defmodule JidokaLink.Operations.System do
                  )
              )
 
+  @doc "Returns the registered system operations."
   def operations do
     [
       local: [
@@ -36,6 +37,7 @@ defmodule JidokaLink.Operations.System do
     ]
   end
 
+  @doc "Dispatches an in-process system operation."
   def local(:health), do: Jidoka.system_health()
   def local(:upgrade_status), do: Jidoka.upgrade_status()
 
@@ -45,6 +47,7 @@ defmodule JidokaLink.Operations.System do
   def local(:check_for_upgrade), do: Jidoka.check_for_upgrade()
   def local(:subscribe_to_upgrades), do: Jidoka.subscribe_to_upgrades()
 
+  @doc "Dispatches a published system operation."
   def run(:inventory, %{"section" => "actions", "offset" => offset}, _context) do
     Jidoka.actions()
     |> Enum.map(&Map.take(&1, ["id", "vsn", "label"]))

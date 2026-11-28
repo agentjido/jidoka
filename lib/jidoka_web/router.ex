@@ -1,4 +1,6 @@
 defmodule JidokaWeb.Router do
+  @moduledoc false
+
   use JidokaWeb, :router
   import JidokaWeb.Routes, only: [jidoka_routes: 2]
 

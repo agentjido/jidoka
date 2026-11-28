@@ -7,6 +7,7 @@ defmodule Jidoka.Agents.Store do
 
   @options [domain: Domain, authorize?: false]
 
+  @doc "Writes the first definition revision for an Agent."
   def create(%{"id" => id} = document) do
     case head(id) do
       {:error, :agent_not_found} -> append(id, 1, document, nil, &create_result/2)
@@ -15,6 +16,7 @@ defmodule Jidoka.Agents.Store do
     end
   end
 
+  @doc "Reads the current definition revision for an Agent."
   def head(id) do
     Revision
     |> Ash.Query.filter(agent_id == ^id)
@@ -23,6 +25,7 @@ defmodule Jidoka.Agents.Store do
     |> read_one(:agent_not_found)
   end
 
+  @doc "Reads the saved definition revisions for an Agent."
   def history(id) do
     Revision
     |> Ash.Query.filter(agent_id == ^id)
@@ -35,12 +38,14 @@ defmodule Jidoka.Agents.Store do
     end
   end
 
+  @doc "Reads a specific definition revision."
   def revision(id, version) do
     Revision
     |> Ash.Query.filter(agent_id == ^id and version == ^version)
     |> read_one(:agent_definition_version_not_found)
   end
 
+  @doc "Lists current definition revisions."
   def list do
     query = from_revisions()
     {:ok, Enum.map(query, &public/1)}
@@ -49,6 +54,7 @@ defmodule Jidoka.Agents.Store do
       {:error, :agent_storage_error}
   end
 
+  @doc "Writes a revision with a stream version check."
   def revise(id, document, expected, restored_from \\ nil) do
     with {:ok, current} <- head(id) do
       case current do
@@ -68,6 +74,7 @@ defmodule Jidoka.Agents.Store do
     end
   end
 
+  @doc "Writes a new revision from an earlier source revision."
   def restore(id, version, expected) do
     with {:ok, revision} <-
            revision(id, version) do

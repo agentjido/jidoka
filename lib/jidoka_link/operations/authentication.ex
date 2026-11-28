@@ -13,6 +13,7 @@ defmodule JidokaLink.Operations.Authentication do
   @chat_operations @chat_installation_operations ++
                      @chat_room_operations ++ @chat_agent_operations
 
+  @doc "Returns the registered authentication operations."
   def operations do
     [
       local: [
@@ -39,6 +40,7 @@ defmodule JidokaLink.Operations.Authentication do
     ]
   end
 
+  @doc "Dispatches an in-process authentication operation."
   def local(:auth_routes_prefix), do: Authentication.auth_routes_prefix()
   def local(:sign_in_path), do: Authentication.sign_in_path()
   def local(:sign_out_path), do: Authentication.sign_out_path()
@@ -144,7 +146,7 @@ defmodule JidokaLink.Operations.Authentication do
   defp put_session_token(%User{} = owner) do
     case AshAuthentication.Jwt.token_for_user(owner) do
       {:ok, token, _claims} -> {:ok, Ash.Resource.put_metadata(owner, :token, token)}
-      :error -> {:error, :session_token_failed}
+      {:error, _reason} -> {:error, :session_token_failed}
     end
   end
 end

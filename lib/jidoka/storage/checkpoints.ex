@@ -7,9 +7,11 @@ defmodule Jidoka.Storage.Checkpoints do
 
   @adapter {AshJido.Persistence.Adapter, resource: Record}
 
+  @doc "Returns the checkpoint adapter used by Jido."
   @spec adapter() :: {module(), keyword()}
   def adapter, do: @adapter
 
+  @doc "Writes checkpoints if all expected tokens match."
   def compare_and_swap_all(@adapter, writes) do
     repo = Database.repo()
 

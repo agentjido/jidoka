@@ -113,6 +113,52 @@ defmodule Jidoka.ChatRoomsTest do
     assert id == source.id
   end
 
+  test "native room storage uses room-scoped cursors for history and membership" do
+    start_supervised!(Jidoka.Jido)
+
+    assert {:ok, first} = Jidoka.create_chat_group(@owner, [@helper, @other])
+    assert {:ok, second} = Jidoka.create_chat_group(@owner, [@other])
+    assert {:ok, root} = Jidoka.post_chat_message(@owner, first.id, "Question")
+
+    assert {:ok, reply} =
+             Jidoka.post_chat_message(@helper, first.id, %{
+               text: "Answer",
+               reply_to_id: root.id,
+               mentions: [@other]
+             })
+
+    assert {:ok, outside} = Jidoka.post_chat_message(@owner, second.id, "Other room")
+
+    assert {:ok, [%{message_id: id}]} =
+             NativeStorage.list_history(nil, first.id, before: reply.id)
+
+    assert id == root.id
+
+    assert {:ok, [%{message_id: id, signal: signal}]} =
+             NativeStorage.list_history(nil, first.id, after: root.id, thread_id: root.id)
+
+    assert id == reply.id
+    assert signal.data["mentions"] == ["human:other"]
+
+    assert {:error, :invalid_history_cursor} =
+             NativeStorage.list_history(nil, first.id, after: outside.id)
+
+    assert {:ok, _room} = Jidoka.remove_chat_member(@owner, first.id, @other)
+
+    assert {:ok, [%{member: "human:other", status: :revoked}]} =
+             NativeStorage.list_memberships(nil, first.id, status: :revoked)
+
+    assert {:ok, [%{member: "human:owner", status: :active}]} =
+             NativeStorage.list_memberships(nil, first.id, status: :active, after: "human:other")
+
+    assert {:ok, [%{id: cursor}]} = NativeStorage.list_rooms(nil, kind: :group, limit: 1)
+    assert {:ok, [%{id: next}]} = NativeStorage.list_rooms(nil, kind: :group, after: cursor)
+    assert Enum.sort([cursor, next]) == Enum.sort([first.id, second.id])
+
+    assert {:error, :invalid_room_cursor} =
+             NativeStorage.list_rooms(nil, after: "missing-room")
+  end
+
   test "groups share Agents while keeping membership, posts, and settings independent" do
     assert {:ok, first} = Jidoka.create_chat_group(@owner, [@helper], %{title: "First"})
     assert {:ok, second} = Jidoka.create_chat_group(@owner, [@helper], %{title: "Second"})

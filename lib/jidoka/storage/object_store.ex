@@ -5,6 +5,7 @@ defmodule Jidoka.Storage.ObjectStore do
 
   @type error :: {:error, term()}
 
+  @doc "Stores an object and returns its storage reference."
   @spec put(iodata(), keyword()) :: {:ok, Ref.t()} | error()
   def put(content, opts \\ []) do
     with :ok <- validate_options(opts),
@@ -16,11 +17,13 @@ defmodule Jidoka.Storage.ObjectStore do
     end
   end
 
+  @doc "Reads an object by its content digest."
   def get_by_digest(digest, size) when is_binary(digest) do
     {_backend, _backend_opts, prefix} = configuration()
     get(reference(prefix, digest, size))
   end
 
+  @doc "Reads an object by its storage reference."
   @spec get(Ref.t(), keyword()) :: {:ok, binary()} | error()
   def get(ref, opts \\ [])
 
@@ -38,6 +41,7 @@ defmodule Jidoka.Storage.ObjectStore do
     with :ok <- validate_options(opts), do: {:error, :invalid_reference}
   end
 
+  @doc "Deletes an object by its storage reference."
   @spec delete(Ref.t(), keyword()) :: :ok | error()
   def delete(ref, opts \\ [])
 
@@ -98,6 +102,7 @@ defmodule Jidoka.Storage.ObjectStore do
     }
   end
 
+  @doc "Calculates the content digest for an object."
   def digest(bytes) do
     bytes
     |> then(&:crypto.hash(:sha256, &1))

@@ -10,6 +10,7 @@ defmodule JidokaLink.ACP.Socket do
   @timeout 7_000
   @turn_event ChatTurnChanged.type()
 
+  @doc "Opens an authenticated Link WebSocket."
   def start_link(url, token)
       when is_binary(url) and is_binary(token) and byte_size(token) in 32..512 do
     case URI.parse(url) do
@@ -53,6 +54,7 @@ defmodule JidokaLink.ACP.Socket do
     end
   end
 
+  @doc "Sends a Signal and waits for the corresponding Link reply."
   def request(socket, %Signal{id: id} = signal) do
     monitor = Process.monitor(socket)
     reply = :erlang.alias([:reply])
@@ -76,8 +78,10 @@ defmodule JidokaLink.ACP.Socket do
     end
   end
 
+  @doc "Closes the Link WebSocket."
   def close(socket), do: WebSockex.cast(socket, :close)
 
+  @doc "Watches the specified Turn while the callback waits for its result."
   def with_events(socket, turn, wait) do
     tag = :erlang.alias()
     :ok = WebSockex.cast(socket, {:watch, tag, turn_key(turn)})

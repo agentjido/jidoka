@@ -11,6 +11,7 @@ defmodule Jidoka.Accounts.Scope do
           binding_id: String.t() | nil
         }
 
+  @doc "Builds the account scope for a user."
   @spec for_user(User.t()) :: t()
   def for_user(%User{} = user) do
     %__MODULE__{user: user, profile: Jidoka.Authentication.profile()}

@@ -5,6 +5,7 @@ defmodule Jidoka.Accounts.Store do
 
   @storage_error :accounts_storage_error
 
+  @doc "Reads the owner of this node."
   @spec owner() :: {:ok, User.t() | nil} | {:error, :accounts_storage_error}
   def owner do
     User
@@ -17,6 +18,7 @@ defmodule Jidoka.Accounts.Store do
     end
   end
 
+  @doc "Creates the local device owner."
   @spec claim_local_owner(String.t(), String.t()) ::
           {:ok, User.t()} | {:error, :accounts_storage_error | :invalid_owner | :owner_exists}
   def claim_local_owner(name, email) when is_binary(name) and is_binary(email) do
@@ -28,6 +30,7 @@ defmodule Jidoka.Accounts.Store do
     end
   end
 
+  @doc "Changes the displayed name of a user."
   @spec set_name(User.t(), String.t()) ::
           {:ok, User.t()} | {:error, :accounts_storage_error | :invalid_name}
   def set_name(%User{} = user, name) when is_binary(name) do

@@ -7,6 +7,7 @@ defmodule Jidoka.Chat.Summaries do
 
   @opts [domain: Domain, authorize?: false]
 
+  @doc "Reads the most recent summary for the selected conversation."
   def latest(room, thread, before \\ nil) do
     Summary
     |> Ash.Query.filter(room_id == ^room and scope == ^scope(thread))
@@ -21,6 +22,7 @@ defmodule Jidoka.Chat.Summaries do
     end
   end
 
+  @doc "Reads the messages for the next summary batch."
   def batch(room, thread) when is_binary(thread) or is_nil(thread) do
     with {:ok, summary} <- latest(room, thread),
          boundary = if(summary, do: summary.last_sequence, else: 0),
@@ -36,6 +38,7 @@ defmodule Jidoka.Chat.Summaries do
 
   def batch(_room, _thread), do: {:error, :invalid_chat_summary}
 
+  @doc "Refreshes the summary for history before the specified point."
   def refresh_before(room, "timeline", sequence), do: refresh(room, nil, sequence)
   def refresh_before(room, "thread:" <> thread, sequence), do: refresh(room, thread, sequence)
 
@@ -63,6 +66,7 @@ defmodule Jidoka.Chat.Summaries do
     Enum.join(previous ++ samples, "\n")
   end
 
+  @doc "Stores a summary and its source range."
   def save(room, thread, revision, ids, text)
       when is_integer(revision) and is_list(ids) and is_binary(text) and
              byte_size(text) in 1..1_500 do

@@ -1,6 +1,7 @@
 defmodule JidokaLink.ExternalAccess do
   @moduledoc false
 
+  @doc "Builds the context for an external Link principal."
   def context(token) when is_binary(token) and byte_size(token) in 32..512 do
     clients = Application.fetch_env!(:jidoka, :link_clients)
 
@@ -16,6 +17,7 @@ defmodule JidokaLink.ExternalAccess do
 
   def context(_token), do: {:error, :unauthorized}
 
+  @doc "Reads the grants for the external access configuration."
   def grants_for(id) do
     case Enum.filter(Application.fetch_env!(:jidoka, :link_clients), &match?(%{"id" => ^id}, &1)) do
       [%{"grants" => grants}] when is_map(grants) -> normalize_grants(grants)

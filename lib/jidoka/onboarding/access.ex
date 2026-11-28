@@ -21,6 +21,7 @@ defmodule Jidoka.Onboarding.Access do
           | :setup_required
   @type decision :: :allow | {:deny, denial()}
 
+  @doc "Selects the allowed route from the authentication and onboarding state."
   @spec decide(
           surface() | term(),
           boolean(),

@@ -12,6 +12,7 @@ defmodule Jidoka.Agents.Definition do
   @edit_fields ~w(name description model prompt add_capabilities plugins)
   @secret_fields ~w(api_key access_token refresh_token token secret password client_secret private_key signing_key)
 
+  @doc "Builds a blank Agent definition document."
   def new(fields, catalog) do
     with :ok <- only(fields, @new_fields),
          :ok <- check_json(fields, []),
@@ -26,6 +27,7 @@ defmodule Jidoka.Agents.Definition do
     end
   end
 
+  @doc "Builds a revision from a decoded definition and document."
   def from_definition(id, definition, fields, catalog) do
     with {:ok, encoded} <- Codec.encode(definition, catalog: catalog.registry) do
       document = %{
@@ -57,6 +59,7 @@ defmodule Jidoka.Agents.Definition do
 
   defp initial_definition(_ref, _id, _catalog), do: {:error, :invalid_template}
 
+  @doc "Applies the requested document edits and validates the result."
   def edit(document, fields, catalog) do
     with :ok <- only(fields, @edit_fields),
          :ok <- check_json(fields, []) do
@@ -64,6 +67,7 @@ defmodule Jidoka.Agents.Definition do
     end
   end
 
+  @doc "Reads the model configuration from a definition."
   def model_config(document) do
     document["definition"]["definition"]["plugins"]
     |> Enum.find(&(&1["provider"] == @ai_provider))
@@ -74,6 +78,7 @@ defmodule Jidoka.Agents.Definition do
     end
   end
 
+  @doc "Validates a document against the trusted catalog."
   def validate(document, catalog) do
     with :ok <- only(document, ~w(type version id name description definition)),
          :ok <- envelope(document),
@@ -93,6 +98,7 @@ defmodule Jidoka.Agents.Definition do
     end
   end
 
+  @doc "Reads the Agent ID from the document."
   def identity(id) when is_binary(id) do
     if String.valid?(id) and Regex.match?(@identity, id),
       do: {:ok, id},
@@ -101,6 +107,7 @@ defmodule Jidoka.Agents.Definition do
 
   def identity(_id), do: invalid(["id"], :invalid_agent_id, "Use a valid Agent ID.")
 
+  @doc "Lists the document paths that changed between definitions."
   def change_paths(nil, document), do: change_paths(%{}, document)
 
   def change_paths(original, document) do
@@ -264,6 +271,7 @@ defmodule Jidoka.Agents.Definition do
   defp references(value) when is_list(value), do: Enum.flat_map(value, &references/1)
   defp references(_value), do: []
 
+  @doc "Decodes a stored Agent document against the catalog."
   def decode(document, catalog) do
     with {:ok, decoder} <- Discovery.bundled_codec("jido.agent.definition", 1) do
       Codec.decode(document, catalog: catalog.registry, codec: decoder)

@@ -72,7 +72,7 @@ defmodule JidokaWeb.A2ATest do
              rpc("SendMessage", params, credential.token)
 
     assert %{"result" => %{"id" => ^id}} = rpc("GetTask", %{"id" => id}, credential.token)
-    assert %{"error" => %{"code" => -32001}} = rpc("GetTask", %{"id" => id}, @other_token)
+    assert %{"error" => %{"code" => -32_001}} = rpc("GetTask", %{"id" => id}, @other_token)
 
     assert %{"result" => %{"status" => %{"state" => "TASK_STATE_CANCELED"}}} =
              rpc("CancelTask", %{"id" => id}, credential.token)
@@ -112,7 +112,7 @@ defmodule JidokaWeb.A2ATest do
              }
            } = rpc("SendMessage", Map.delete(params, "configuration"))
 
-    assert %{"error" => %{"code" => -32001}} = rpc("GetTask", %{"id" => id}, @other_token)
+    assert %{"error" => %{"code" => -32_001}} = rpc("GetTask", %{"id" => id}, @other_token)
 
     next = Map.put(params, "message", Map.put(message("next-a2a"), "contextId", context))
 
@@ -125,13 +125,13 @@ defmodule JidokaWeb.A2ATest do
   test "rejects unsupported output modes and push updates" do
     message = message("unsupported-a2a")
 
-    assert %{"error" => %{"code" => -32005}} =
+    assert %{"error" => %{"code" => -32_005}} =
              rpc("SendMessage", %{
                "message" => message,
                "configuration" => %{"acceptedOutputModes" => ["image/png"]}
              })
 
-    assert %{"error" => %{"code" => -32003}} =
+    assert %{"error" => %{"code" => -32_003}} =
              rpc("SendMessage", %{
                "message" => message,
                "configuration" => %{"taskPushNotificationConfig" => %{}}
@@ -143,7 +143,7 @@ defmodule JidokaWeb.A2ATest do
     client = update_in(client["grants"], &Map.delete(&1, "chat.turn"))
     Application.put_env(:jidoka, :link_clients, [client, other])
 
-    assert %{"error" => %{"code" => -32001}} =
+    assert %{"error" => %{"code" => -32_001}} =
              rpc("SendMessage", %{"message" => message("send-without-read")})
 
     assert {:ok, %{rooms: []}} = JidokaLink.chat({:list, {:agent, "a2a-client"}, []})
@@ -206,7 +206,7 @@ defmodule JidokaWeb.A2ATest do
     assert_received {:turn_read, "completed"}
     refute_received {:turn_read, _status}
 
-    assert %{"error" => %{"code" => -32002}} = rpc("CancelTask", %{"id" => id})
+    assert %{"error" => %{"code" => -32_002}} = rpc("CancelTask", %{"id" => id})
   end
 
   def call(:outbound, %Signal{type: "jidoka.link.event.chat.turn.changed"} = signal) do

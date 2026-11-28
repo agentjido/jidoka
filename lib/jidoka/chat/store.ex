@@ -9,6 +9,7 @@ defmodule Jidoka.Chat.Store do
   @target Application.compile_env(:jidoka, [:storage, :target], :server)
   @read_lock if(@target == :server, do: [lock: "FOR UPDATE"], else: [])
 
+  @doc "Writes a binding between a room and an Agent."
   def create_binding(attrs) when is_map(attrs) do
     with {:ok, existing} <- binding(attrs[:room_id], attrs[:agent_id]) do
       case existing do
@@ -50,6 +51,7 @@ defmodule Jidoka.Chat.Store do
     end
   end
 
+  @doc "Lists the stored Agent bindings for a room."
   def list_bindings(room_id) when is_binary(room_id) do
     AgentBinding
     |> Ash.Query.filter(room_id == ^room_id and status == :active)
@@ -63,6 +65,7 @@ defmodule Jidoka.Chat.Store do
     _exception -> {:error, :chat_storage_error}
   end
 
+  @doc "Checks whether the Agent has an active room binding."
   def active_agent?(room_id, agent_id) do
     case binding(room_id, agent_id) do
       {:ok, %AgentBinding{status: :active}} -> {:ok, true}
@@ -71,6 +74,7 @@ defmodule Jidoka.Chat.Store do
     end
   end
 
+  @doc "Deletes room bindings for an Agent."
   def destroy_for_agent(agent_id) when is_binary(agent_id) do
     result =
       Ash.transact([AgentBinding], fn ->
@@ -79,9 +83,8 @@ defmodule Jidoka.Chat.Store do
           |> Ash.Query.filter(agent_id == ^agent_id)
           |> Ash.Query.sort(:id)
 
-        with {:ok, bindings} <- Ash.read(query, domain: @domain, authorize?: false),
-             :ok <- destroy_bindings(bindings) do
-          :ok
+        with {:ok, bindings} <- Ash.read(query, domain: @domain, authorize?: false) do
+          destroy_bindings(bindings)
         end
       end)
 
@@ -95,6 +98,7 @@ defmodule Jidoka.Chat.Store do
 
   def destroy_for_agent(_agent_id), do: {:error, :invalid_agent_identity}
 
+  @doc "Checks that the selected Agent bindings match the stored bindings."
   def validate_binding_set(room_id, requested_agent_ids)
       when is_binary(room_id) and is_list(requested_agent_ids) do
     AgentBinding
@@ -121,6 +125,7 @@ defmodule Jidoka.Chat.Store do
     _exception -> {:error, :chat_storage_error}
   end
 
+  @doc "Loads the binding for an update."
   def get_binding_for_update(id) when is_binary(id) do
     case Ash.get(
            AgentBinding,

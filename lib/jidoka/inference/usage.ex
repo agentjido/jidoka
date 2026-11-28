@@ -17,6 +17,7 @@ defmodule Jidoka.Inference.Usage do
   @record_fields [:id, :operation, :provider, :model, :status, :duration_us, :inserted_at] ++
                    @usage_fields
 
+  @doc "Lists the most recent usage records."
   def list(limit) when is_integer(limit) and limit in 1..250 do
     query =
       Request
@@ -31,6 +32,7 @@ defmodule Jidoka.Inference.Usage do
 
   def list(_limit), do: {:error, :invalid_limit}
 
+  @doc "Runs a request and records its result."
   def observe(operation, model, request) do
     started_at = System.monotonic_time()
     result = request.()
@@ -38,6 +40,7 @@ defmodule Jidoka.Inference.Usage do
     result
   end
 
+  @doc "Records usage from an inference result."
   def complete_result(id, operation, model, result, started_at) do
     duration = System.monotonic_time() - started_at
 
@@ -57,6 +60,7 @@ defmodule Jidoka.Inference.Usage do
     end
   end
 
+  @doc "Records telemetry and usage for a completed request."
   def complete(id, operation, model, status, usage, duration) do
     {model, provider} = model_metadata(model)
     usage = normalize_usage(usage)

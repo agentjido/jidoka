@@ -10,6 +10,7 @@ defmodule Jidoka.Onboarding do
   @completion_key "onboarding.completed"
   @default_name "Jido"
 
+  @doc "Reads the current onboarding state."
   def status(user) do
     with {:ok, completed?} <- completion_value(),
          {:ok, owner} <- Accounts.owner() do
@@ -27,6 +28,7 @@ defmodule Jidoka.Onboarding do
     end
   end
 
+  @doc "Decides whether the browser can enter the requested page."
   def access(surface, user) do
     with {:ok, completed?} <- completion_value(),
          {:ok, owner} <- Accounts.owner() do
@@ -36,6 +38,7 @@ defmodule Jidoka.Onboarding do
     end
   end
 
+  @doc "Finds available inference models for onboarding."
   def scan(user, opts) do
     with :ok <- authorize(:scan, user) do
       assessment = Inference.scan(Keyword.put(opts, :model_filter, &text_candidate?/1))
@@ -48,18 +51,21 @@ defmodule Jidoka.Onboarding do
     end
   end
 
+  @doc "Lists the options for selecting a model during onboarding."
   def providers(user) do
     with :ok <- authorize(:owner_mutation, user) do
       {:ok, Inference.provider_statuses()}
     end
   end
 
+  @doc "Saves the provider credential supplied during onboarding."
   def put_credential(user, provider, key) do
     with :ok <- authorize(:owner_mutation, user) do
       Inference.put_provider_credential(provider, key)
     end
   end
 
+  @doc "Claims the local owner during first use."
   def claim_local_owner(name, email) do
     with :ok <- authorize(:local_registration, nil),
          {:ok, name} <- normalize_owner_name(name),
@@ -68,6 +74,7 @@ defmodule Jidoka.Onboarding do
     end
   end
 
+  @doc "Saves the selected Operator setup and marks onboarding complete."
   def finish(user, name, model, opts) do
     case :global.trans({{__MODULE__, :finish}, self()}, fn ->
            finish_locked(user, name, model, opts)

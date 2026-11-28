@@ -7,6 +7,7 @@ defmodule Jidoka.Realm.Profile do
 
   @default_id "local-files"
 
+  @doc "Returns the ID of the default Realm profile."
   def default_id, do: @default_id
 
   postgres do

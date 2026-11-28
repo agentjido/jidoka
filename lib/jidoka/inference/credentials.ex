@@ -47,6 +47,7 @@ defmodule Jidoka.Inference.Credentials do
 
   defp ordered_providers, do: Enum.sort_by(providers(), &{String.downcase(&1.name), &1.id})
 
+  @doc "Lists provider credential status without returning secrets."
   @spec statuses() :: [map()]
   def statuses do
     stored = stored_providers()
@@ -58,6 +59,7 @@ defmodule Jidoka.Inference.Credentials do
     end)
   end
 
+  @doc "Lists the configured provider credential sources."
   @spec configured_sources() :: %{optional(provider()) => :environment | :stored}
   def configured_sources do
     stored = stored_providers()
@@ -77,6 +79,7 @@ defmodule Jidoka.Inference.Credentials do
     end
   end
 
+  @doc "Saves a provider credential."
   @spec put(String.t(), String.t()) :: :ok | {:error, term()}
   def put(provider_id, api_key) do
     with {:ok, provider} <- resolve_provider(provider_id) do
@@ -119,6 +122,7 @@ defmodule Jidoka.Inference.Credentials do
     end
   end
 
+  @doc "Removes a stored provider credential."
   @spec delete(String.t()) :: :ok | {:error, term()}
   def delete(provider_id) do
     with {:ok, %{id: id}} <- resolve_provider(provider_id), do: Store.delete(id)
@@ -166,12 +170,14 @@ defmodule Jidoka.Inference.Credentials do
     end
   end
 
+  @doc "Gets the credential that provider discovery can use."
   def discovery_key(id) do
     with %{} = provider <- Enum.find(providers(), &(&1.id == id)) do
       environment_key(provider) || stored_key(id)
     end
   end
 
+  @doc "Adds the selected provider credential to request options when necessary."
   def request_options(model, opts) do
     with false <- Keyword.has_key?(opts, :api_key),
          false <- tuple_api_key?(model),

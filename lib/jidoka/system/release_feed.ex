@@ -5,9 +5,11 @@ defmodule Jidoka.System.ReleaseFeed do
   @minimum_age 24 * 60 * 60
   @repository ~r/\A[A-Za-z0-9][A-Za-z0-9-]*\/[A-Za-z0-9_][A-Za-z0-9_.-]*\z/
 
+  @doc "Checks the format of a release repository reference."
   def valid_repository?(repository),
     do: is_binary(repository) and Regex.match?(@repository, repository)
 
+  @doc "Gets the architecture used for release selection."
   def architecture do
     case :erlang.system_info(:system_architecture) |> to_string() |> String.split("-") do
       ["aarch64" | _] -> "arm64"
@@ -17,6 +19,7 @@ defmodule Jidoka.System.ReleaseFeed do
     end
   end
 
+  @doc "Fetches release information from the configured source."
   def fetch(repository, etag, now, request_options) do
     headers = [{"accept", "application/vnd.github+json"}]
     headers = if etag, do: [{"if-none-match", etag} | headers], else: headers
@@ -36,6 +39,7 @@ defmodule Jidoka.System.ReleaseFeed do
     |> response(now)
   end
 
+  @doc "Lists releases that match the upgrade criteria."
   def eligible(release, installed, repository, architecture, now) do
     with %{
            "draft" => false,

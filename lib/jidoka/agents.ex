@@ -100,21 +100,28 @@ defmodule Jidoka.Agents do
 
   defdelegate authoring_options(params, model_ids), to: Catalog, as: :search
 
+  @doc "Lists the capabilities in the trusted catalog."
   def capabilities, do: Catalog.open() |> Catalog.list()
+
+  @doc "Lists the Actions available to Agent authors."
   def actions, do: Enum.filter(capabilities(), &(&1["kind"] == "action"))
 
+  @doc "Gets a capability by its catalog reference."
   def capability(reference) do
     with {:ok, entry} <- Catalog.find(Catalog.open(), reference), do: {:ok, Catalog.public(entry)}
   end
 
+  @doc "Checks whether a capability can run in this instance."
   def capability_readiness(reference) do
     with {:ok, entry} <- Catalog.find(Catalog.open(), reference),
          do: {:ok, Catalog.readiness(entry)}
   end
 
+  @doc "Runs an Action marked as testable in the workbench."
   def test_action(reference, input, state),
     do: Catalog.test_action(Catalog.open(), reference, input, state)
 
+  @doc "Prepares an Agent definition preview without saving it."
   def preview({:new, fields}) do
     with {:ok, document, capabilities} <- Definition.new(fields, Catalog.open()) do
       {:ok, preview_result(document, capabilities)}
@@ -143,6 +150,7 @@ defmodule Jidoka.Agents do
      }}
   end
 
+  @doc "Saves the first revision of an Agent definition."
   def create(input) do
     with {:ok, document, _capabilities} <- Definition.validate(input, Catalog.open()),
          :ok <- authorable_document(document) do
@@ -192,6 +200,7 @@ defmodule Jidoka.Agents do
 
   defp chat_model(_model), do: {:error, :invalid_model}
 
+  @doc "Saves a new revision against an expected stream version."
   def revise(id, input, opts) do
     with :ok <- authorable_id(id),
          {:ok, expected} <- expected_version(opts),
@@ -202,6 +211,7 @@ defmodule Jidoka.Agents do
     end
   end
 
+  @doc "Saves a prior definition as a new revision."
   def restore(id, version, opts) when is_integer(version) and version > 0 do
     with {:ok, id} <- Definition.identity(id),
          :ok <- authorable_id(id),
@@ -213,6 +223,7 @@ defmodule Jidoka.Agents do
 
   def restore(_id, _version, _opts), do: {:error, :invalid_agent_definition_version}
 
+  @doc "Gets the current revision of an Agent definition."
   def get(id) do
     with {:ok, id} <- Definition.identity(id), do: Store.head(id)
   end
@@ -232,8 +243,10 @@ defmodule Jidoka.Agents do
 
   def load_definition(_id, _version), do: {:error, :invalid_agent_definition_version}
 
+  @doc "Lists the current Agent definitions."
   def list, do: Store.list()
 
+  @doc "Lists the saved revisions of an Agent definition."
   def history(id) do
     with {:ok, id} <- Definition.identity(id), do: Store.history(id)
   end

@@ -53,7 +53,7 @@ defmodule JidokaWeb.OwnerAuthTest do
         oauth_tokens: %{"access_token" => "provider-access-token"}
       }
 
-      assert {:error, _reason} = Strategy.action(strategy, :sign_in, params)
+      assert {:error, _reason} = Strategy.action(strategy, :sign_in, params, [])
 
       assert {:ok, %User{id: ^owner_id}} =
                Strategy.action(strategy, :sign_in, params,
@@ -61,10 +61,10 @@ defmodule JidokaWeb.OwnerAuthTest do
                )
 
       changed_email = put_in(params.user_info["email"], "other@jidoka.test")
-      assert {:ok, %User{id: ^owner_id}} = Strategy.action(strategy, :sign_in, changed_email)
+      assert {:ok, %User{id: ^owner_id}} = Strategy.action(strategy, :sign_in, changed_email, [])
 
       other_subject = put_in(params.user_info["sub"], "different-subject")
-      assert {:error, _reason} = Strategy.action(strategy, :sign_in, other_subject)
+      assert {:error, _reason} = Strategy.action(strategy, :sign_in, other_subject, [])
     end
   end
 

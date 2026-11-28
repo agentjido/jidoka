@@ -1,6 +1,9 @@
 defmodule JidokaWeb.ChatAttachmentController do
+  @moduledoc false
+
   use JidokaWeb, :controller
 
+  @doc "Sends a stored attachment to an authorized room member."
   def show(conn, %{"room" => room, "message" => message, "attachment" => attachment}) do
     query = {:attachment, message, attachment}
 

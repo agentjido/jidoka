@@ -1,4 +1,6 @@
 defmodule JidokaWeb.AgentWorkbenchLive do
+  @moduledoc false
+
   use JidokaWeb, :live_view
 
   alias JidokaLink.BrowserAuth

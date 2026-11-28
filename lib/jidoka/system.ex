@@ -10,13 +10,21 @@ defmodule Jidoka.System do
     UpgradeCheck.child(Application.get_env(:jidoka, :upgrade_repository), installed_version())
   end
 
+  @doc "Reads the last upgrade check result."
   def upgrade_status, do: UpgradeCheck.status(installed_version())
+
+  @doc "Saves the preference for automatic upgrade checks."
   def set_automatic_upgrade_checks(enabled), do: UpgradeCheck.set_automatic(enabled)
+
+  @doc "Checks the release source for an upgrade."
   def check_for_upgrade, do: UpgradeCheck.check()
+
+  @doc "Subscribes the calling process to upgrade status changes."
   def subscribe_to_upgrades, do: UpgradeCheck.subscribe()
 
   defp installed_version, do: Application.spec(:jidoka, :vsn) |> to_string()
 
+  @doc "Returns the current system health summary."
   @spec health() :: map()
   def health do
     case Jidoka.Release.audit_report() do

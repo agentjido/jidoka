@@ -6,6 +6,7 @@ defmodule JidokaWeb.LiveUserAuth do
   alias JidokaLink, as: Link
   alias JidokaWeb.Plugs.OnboardingGate
 
+  @doc "Loads and checks the signed-in user for the LiveView."
   def on_mount(:live_user_required, _params, _session, socket) do
     case Link.authentication({:scope, socket.assigns[:jidoka_user]}) do
       %{user: user} = scope ->

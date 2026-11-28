@@ -6,6 +6,7 @@ defmodule Jidoka.Inference.Probe do
   @probe_timeout 10_000
   @type error :: :incompatible_model | :timeout | :rate_limited | :unavailable
 
+  @doc "Checks whether the selected model responds to a test request."
   @spec verify(String.t(), keyword()) :: :ok | {:error, error()}
   def verify(model, opts) when is_binary(model) do
     case ReqLLM.model(model) do

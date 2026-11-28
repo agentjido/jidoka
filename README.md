@@ -1,13 +1,24 @@
 # Jidoka
 
-Jidoka authors and stores Agent definitions using Jido v3. Each definition has
-a stable ID and a revision history.
+Jidoka is a Phoenix application for authoring and running Jido v3 Agents. It
+stores Agent definitions with stable IDs and revision history. It also provides
+Chat and Link APIs for interacting with running Agents.
+
+## Install in a Phoenix application
+
+The `jidoka` 1.0 Hex release is in preparation. When it is available, add
+`{:jidoka, "~> 1.0"}` to the host's Mix dependencies. Follow the
+[Phoenix installation guide](docs/operations/embedded.md) to set up the
+database, runtime, and routes.
+
+Jidoka 1.0 changes the public API and database schema from the 0.x Hex
+package. Use a fresh Jidoka database for the 1.0 installation.
 
 ## Local development
 
-Start PostgreSQL on `localhost:5432`. Use the `postgres` development user
-with the `postgres` password. Run `mix setup` once for a new checkout to
-create and migrate `jidoka_dev`. Then start Phoenix.
+Use Elixir 1.19 or later. Start PostgreSQL on `localhost:5432`. Use the
+`postgres` development user with the `postgres` password. Run `mix setup`
+once for a new checkout to create and migrate `jidoka_dev`. Then start Phoenix.
 
 ```sh
 mix setup
@@ -20,6 +31,7 @@ Jidoka opens it. Run `mix precommit` before you finish a change.
 Use advanced workflows only when the task explicitly calls for them.
 [Storage operations](docs/operations/storage.md) and
 [macOS Desktop packaging](rel/app/README.md) cover those procedures.
+See [Contributing](CONTRIBUTING.md) for quality checks and the release process.
 
 ## Embed in a Phoenix application
 

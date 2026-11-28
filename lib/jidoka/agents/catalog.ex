@@ -21,6 +21,7 @@ defmodule Jidoka.Agents.Catalog do
                     identity_provider interval name options profile realms request response rooms
                     signal_data signal_type source state timeout transport)a
 
+  @doc "Builds the trusted catalog from the configured sources."
   def open do
     entries =
       Enum.map(@providers, &plugin_entry/1) ++
@@ -86,6 +87,7 @@ defmodule Jidoka.Agents.Catalog do
     %{registry: registry, entries: Enum.sort_by(entries, &{&1.id, &1.vsn})}
   end
 
+  @doc "Finds a catalog entry by reference."
   def find(catalog, ref)
 
   def find(%{entries: entries}, id) when is_binary(id) do
@@ -104,8 +106,10 @@ defmodule Jidoka.Agents.Catalog do
 
   def find(_catalog, _ref), do: {:error, :unknown_capability}
 
+  @doc "Lists entries in the catalog."
   def list(%{entries: entries}), do: Enum.map(entries, &public/1)
 
+  @doc "Builds the catalog representation used by Agent authors."
   def public(entry) do
     %{
       "id" => entry.id,
@@ -123,8 +127,10 @@ defmodule Jidoka.Agents.Catalog do
     }
   end
 
+  @doc "Gets the ID and version of a catalog entry."
   def key(entry), do: %{"id" => entry.id, "vsn" => entry.vsn}
 
+  @doc "Checks the dependencies of a catalog entry."
   def readiness(entry) do
     ready =
       entry.kind not in ~w(action agent flow plugin) or Code.ensure_loaded?(entry.target)
@@ -136,6 +142,7 @@ defmodule Jidoka.Agents.Catalog do
     }
   end
 
+  @doc "Searches the catalog with the given filters."
   def search(params, models) when is_map(params) and not is_struct(params) do
     if Enum.all?(params, &valid_option?/1) do
       query = params |> Map.get("query", "") |> String.downcase() |> String.split()
@@ -167,6 +174,7 @@ defmodule Jidoka.Agents.Catalog do
 
   def search(_params, _models), do: {:error, :invalid_agent_authoring_options}
 
+  @doc "Runs a trusted Action with test input and state."
   def test_action(catalog, reference, input, state)
       when is_map(input) and not is_struct(input) and is_map(state) and not is_struct(state) do
     with {:ok, %{kind: "action", target: action} = entry} <- find(catalog, reference),

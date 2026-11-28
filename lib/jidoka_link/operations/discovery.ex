@@ -21,7 +21,9 @@ defmodule JidokaLink.Operations.Discovery do
               )
           )
 
+  @doc "Returns the registered discovery operations."
   def operations, do: [published: [@search]]
 
+  @doc "Dispatches an operation discovery query."
   def run(:search, input, context), do: Catalog.search(input, context)
 end

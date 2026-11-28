@@ -3,6 +3,7 @@ defmodule Jidoka.Storage.Credentials do
 
   alias Jidoka.Storage.Credentials.Store
 
+  @doc "Saves or removes the configured object storage credentials."
   @spec sync(keyword()) :: :ok | {:error, term()}
   def sync(opts \\ []) do
     enabled? =
@@ -40,6 +41,7 @@ defmodule Jidoka.Storage.Credentials do
     end
   end
 
+  @doc "Reads the configured object storage credentials."
   @spec fetch() ::
           {:ok,
            %{

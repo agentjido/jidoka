@@ -8,8 +8,10 @@ defmodule JidokaWeb.LinkUpgrade do
   @token_prefix "base64url.bearer.phx."
   @options [check_origin: true, max_frame_size: 1_048_576, timeout: 60_000]
 
+  @doc "Returns the action for the Link upgrade plug."
   def init(action), do: action
 
+  @doc "Checks the request and upgrades an authorized Link WebSocket."
   def call(conn, :upgrade) do
     endpoint = Phoenix.Controller.endpoint_module(conn)
     conn = Transport.check_origin(conn, LinkSocket, endpoint, @options)

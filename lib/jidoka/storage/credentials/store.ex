@@ -5,6 +5,7 @@ defmodule Jidoka.Storage.Credentials.Store do
 
   @name :object_store
 
+  @doc "Reads the stored object storage credential record."
   @spec get() :: {:ok, Credential.t() | nil} | {:error, term()}
   def get do
     Ash.get(Credential, @name,
@@ -14,6 +15,7 @@ defmodule Jidoka.Storage.Credentials.Store do
     )
   end
 
+  @doc "Writes encrypted object storage credentials."
   @spec put(String.t(), String.t(), String.t() | nil) ::
           {:ok, Credential.t()} | {:error, term()}
   def put(access_key_id, secret_access_key, session_token) do
@@ -27,6 +29,7 @@ defmodule Jidoka.Storage.Credentials.Store do
     |> Ash.create(domain: Domain, authorize?: false)
   end
 
+  @doc "Gets the connection values from a stored credential."
   @spec values(Credential.t()) ::
           {:ok,
            %{

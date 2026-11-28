@@ -5,6 +5,7 @@ defmodule JidokaWeb.LocalDeviceController do
 
   alias JidokaLink.BrowserAuth
 
+  @doc "Claims the local owner and starts the owner session."
   def claim(conn, %{"owner" => %{"name" => name, "email" => email}}) do
     case BrowserAuth.claim_local_owner(conn, name, email) do
       {:ok, owner} -> JidokaWeb.AuthController.success(conn, {:local_device, :claim}, owner, nil)
@@ -14,6 +15,7 @@ defmodule JidokaWeb.LocalDeviceController do
 
   def claim(conn, _params), do: claim_failure(conn, :invalid_owner)
 
+  @doc "Starts a session for the local device owner."
   def sign_in(conn, _params) do
     case BrowserAuth.sign_in_local_owner(conn) do
       {:ok, owner} when not is_nil(owner) ->

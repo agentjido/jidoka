@@ -1,4 +1,6 @@
 defmodule JidokaWeb.ChatLive do
+  @moduledoc false
+
   use JidokaWeb, :live_view
 
   alias JidokaLink.BrowserAuth

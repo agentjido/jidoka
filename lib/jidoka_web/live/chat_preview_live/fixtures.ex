@@ -1,6 +1,7 @@
 defmodule JidokaWeb.ChatPreviewLive.Fixtures do
   @moduledoc false
 
+  @doc "Provides example members for the chat preview."
   def members do
     [
       %{kind: :agent, name: "Jido", role: "Lead Agent", present?: true},
@@ -12,6 +13,7 @@ defmodule JidokaWeb.ChatPreviewLive.Fixtures do
     ]
   end
 
+  @doc "Provides example analysis text for the chat preview."
   def analysis do
     ~S"""
     ## Schema replay plan
@@ -44,6 +46,7 @@ defmodule JidokaWeb.ChatPreviewLive.Fixtures do
     """
   end
 
+  @doc "Provides example sources for the chat preview."
   def sources do
     [
       %{

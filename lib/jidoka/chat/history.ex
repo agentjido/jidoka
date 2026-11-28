@@ -23,6 +23,7 @@ defmodule Jidoka.Chat.History do
   @excerpt_bytes 1_000
   @room_message_bytes 16_000
 
+  @doc "Reads the requested page of room history."
   def read(room_id, _principal, {:message, id}) do
     with {:ok, record} <- get(room_id, id) do
       message = Message.from_map(record.payload)
@@ -113,8 +114,10 @@ defmodule Jidoka.Chat.History do
   defp thread_list_scope(principal, true), do: {:ok, {:threads, principal}}
   defp thread_list_scope(_principal, _invalid), do: {:error, :invalid_history_query}
 
+  @doc "Builds a short excerpt for a search result."
   def search_excerpt(record), do: excerpt(record)
 
+  @doc "Reads the messages used as summary sources."
   def summary_sources(room, thread, after_sequence) do
     with {:ok, thread} <- activity_thread(room, thread),
          scope = if(thread, do: {:thread, thread}, else: :timeline),
@@ -123,8 +126,10 @@ defmodule Jidoka.Chat.History do
     end
   end
 
+  @doc "Gets the stored key for the message author."
   def author_key(kind, id), do: Atom.to_string(kind) <> ":" <> id
 
+  @doc "Gets the mentions in the message."
   def mentions(payload) do
     case get_in(payload, ["metadata", "mentions"]) do
       values when is_list(values) ->
@@ -145,6 +150,7 @@ defmodule Jidoka.Chat.History do
     end
   end
 
+  @doc "Lists the links to messages that this reply refers to."
   def reply_links(%Message{thread_id: nil, reply_to_id: nil}), do: {:ok, %{thread_id: nil}}
 
   def reply_links(%Message{} = message) do
@@ -503,6 +509,7 @@ defmodule Jidoka.Chat.History do
     })
   end
 
+  @doc "Truncates text to a byte limit at a valid UTF-8 boundary."
   def utf8_prefix(text, count) when byte_size(text) <= count, do: text
 
   def utf8_prefix(text, count) do

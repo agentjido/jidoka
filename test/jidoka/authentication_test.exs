@@ -57,6 +57,6 @@ defmodule Jidoka.AuthenticationRegistrationTest do
         params
       end
 
-    AshAuthentication.Strategy.action(strategy, :register, params)
+    AshAuthentication.Strategy.action(strategy, :register, params, [])
   end
 end

@@ -95,6 +95,6 @@ defmodule JidokaLink.ACP.Handler do
     end
   end
 
-  defp invalid_params(message), do: %{"code" => -32602, "message" => message}
-  defp failure(code), do: %{"code" => -32603, "message" => "Link request failed (#{code})"}
+  defp invalid_params(message), do: %{"code" => -32_602, "message" => message}
+  defp failure(code), do: %{"code" => -32_603, "message" => "Link request failed (#{code})"}
 end

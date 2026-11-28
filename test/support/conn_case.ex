@@ -74,7 +74,7 @@ defmodule JidokaWeb.ConnCase do
         params
       end
 
-    AshAuthentication.Strategy.action(strategy, :register, params)
+    AshAuthentication.Strategy.action(strategy, :register, params, [])
   end
 
   @doc "Sets the completion flag for tests that enter the product after setup."

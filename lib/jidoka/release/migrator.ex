@@ -8,6 +8,8 @@ defmodule Jidoka.Release.Migrator do
 
   alias Jidoka.Release.{Backup, Schema}
 
+  @desktop? Application.compile_env(:jidoka, [:storage, :target], :server) == :desktop
+
   @agent_query "SELECT agent_id, version, document, restored_from, inserted_at FROM jidoka_agent_revision WHERE 1 = 0"
   @required_queries [
     @agent_query,
@@ -71,9 +73,8 @@ defmodule Jidoka.Release.Migrator do
     with :ok <- check_migrations(migrations.()),
          :ok <- check_queries(repo, query),
          :ok <- reject_legacy_agent_schema(repo, query),
-         :ok <- Schema.check(repo, query, Jidoka.Storage.target()),
-         :ok <- check_integrity(repo, query) do
-      :ok
+         :ok <- Schema.check(repo, query, Jidoka.Storage.target()) do
+      check_integrity(repo, query)
     end
   rescue
     _exception -> {:error, {:schema_check_failed, :unavailable}}
@@ -146,29 +147,44 @@ defmodule Jidoka.Release.Migrator do
     kind, _reason -> {:error, {:migration_failed, kind}, backup}
   end
 
-  defp prepare_backup(_repo, [], _opts), do: {:ok, nil}
+  if @desktop? do
+    defp prepare_backup(_repo, [], _opts), do: {:ok, nil}
 
-  defp prepare_backup(repo, _pending, opts) do
-    if desktop?() and existing_desktop_schema?(repo) do
-      backup_opts =
-        [
-          repo: repo,
-          database: Keyword.get(opts, :database, Jidoka.Storage.database_path()),
-          validation: :migration_source
-        ]
-        |> maybe_put(:destination, Keyword.get(opts, :backup_destination))
-        |> maybe_put(:available_bytes, Keyword.get(opts, :available_bytes))
+    defp prepare_backup(repo, _pending, opts) do
+      if existing_desktop_schema?(repo) do
+        backup_opts =
+          [
+            repo: repo,
+            database: Keyword.get(opts, :database, Jidoka.Storage.database_path()),
+            validation: :migration_source
+          ]
+          |> maybe_put(:destination, Keyword.get(opts, :backup_destination))
+          |> maybe_put(:available_bytes, Keyword.get(opts, :available_bytes))
 
-      case Backup.create(backup_opts) do
-        {:ok, backup} ->
-          {:ok, backup}
-
-        {:error, reason} ->
-          {:error, {:backup_failed, reason}}
+        case Backup.create(backup_opts) do
+          {:ok, backup} -> {:ok, backup}
+          {:error, reason} -> {:error, {:backup_failed, reason}}
+        end
+      else
+        {:ok, nil}
       end
-    else
-      {:ok, nil}
     end
+
+    defp existing_desktop_schema?(repo) do
+      case Ecto.Adapters.SQL.query(
+             repo,
+             "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'jidoka_users'",
+             []
+           ) do
+        {:ok, %{rows: [[1]]}} -> true
+        _other -> false
+      end
+    end
+
+    defp maybe_put(options, _key, nil), do: options
+    defp maybe_put(options, key, value), do: Keyword.put(options, key, value)
+  else
+    defp prepare_backup(_repo, _pending, _opts), do: {:ok, nil}
   end
 
   defp run_migrations(repo, path, opts) do
@@ -181,32 +197,23 @@ defmodule Jidoka.Release.Migrator do
     end
   end
 
-  defp run_target_migrations(repo, path) do
-    if desktop?() do
+  if @desktop? do
+    defp run_target_migrations(repo, path) do
       Ecto.Migrator.run(repo, path, :up, all: true)
-    else
+    end
+
+    defp reject_legacy_migration_schema(repo) do
+      reject_legacy_agent_schema(repo, &Ecto.Adapters.SQL.query/3)
+    end
+  else
+    defp run_target_migrations(repo, path) do
       Jidoka.Migrator.migrate_postgres(repo, path, :up, Jidoka.Migrator.current_version())
     end
-  end
 
-  defp reject_legacy_migration_schema(repo) do
-    if desktop?() do
-      reject_legacy_agent_schema(repo, &Ecto.Adapters.SQL.query/3)
-    else
+    defp reject_legacy_migration_schema(repo) do
       if Jidoka.Migrator.legacy_postgres_schema?(repo),
         do: {:error, {:schema_check_failed, :reset_required}},
         else: :ok
-    end
-  end
-
-  defp existing_desktop_schema?(repo) do
-    case Ecto.Adapters.SQL.query(
-           repo,
-           "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'jidoka_users'",
-           []
-         ) do
-      {:ok, %{rows: [[1]]}} -> true
-      _other -> false
     end
   end
 
@@ -277,23 +284,14 @@ defmodule Jidoka.Release.Migrator do
     end
   end
 
-  defp check_integrity(repo, query) do
-    case Jidoka.Storage.target() do
-      :server ->
-        :ok
-
-      :desktop ->
-        case query.(repo, "PRAGMA quick_check", []) do
-          {:ok, %{rows: [["ok"]]}} -> :ok
-          _result -> {:error, {:schema_check_failed, :integrity}}
-        end
+  if @desktop? do
+    defp check_integrity(repo, query) do
+      case query.(repo, "PRAGMA quick_check", []) do
+        {:ok, %{rows: [["ok"]]}} -> :ok
+        _result -> {:error, {:schema_check_failed, :integrity}}
+      end
     end
+  else
+    defp check_integrity(_repo, _query), do: :ok
   end
-
-  defp desktop? do
-    Jidoka.Storage.target() == :desktop
-  end
-
-  defp maybe_put(options, _key, nil), do: options
-  defp maybe_put(options, key, value), do: Keyword.put(options, key, value)
 end

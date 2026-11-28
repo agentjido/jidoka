@@ -7,6 +7,7 @@ defmodule JidokaLink.A2A.RPC do
   @send_grants ~w(chat.prompt chat.turn)
   @unsupported ~w(SendStreamingMessage SubscribeToTask ListTasks GetExtendedAgentCard)
 
+  @doc "Builds the A2A Agent Card for the selected endpoint."
   def card(agent_id, url) do
     %{
       "name" => agent_id,
@@ -31,6 +32,7 @@ defmodule JidokaLink.A2A.RPC do
     }
   end
 
+  @doc "Dispatches an A2A JSON-RPC request."
   def handle(context, agent_id, %{"jsonrpc" => "2.0", "id" => id, "method" => method} = body)
       when (is_binary(id) or is_integer(id)) and is_binary(method) do
     with :ok <- check_send_grants(method, context, agent_id),
@@ -43,6 +45,7 @@ defmodule JidokaLink.A2A.RPC do
 
   def handle(_context, _agent_id, _body), do: error(nil, :invalid_request)
 
+  @doc "Builds the error for an unsupported protocol version."
   def unsupported_version(%{"id" => id}) when is_binary(id) or is_integer(id),
     do: error(id, :version)
 
@@ -181,20 +184,20 @@ defmodule JidokaLink.A2A.RPC do
     %{"jsonrpc" => "2.0", "id" => id, "error" => %{"code" => code, "message" => message}}
   end
 
-  defp error_details(:invalid_request), do: {-32600, "Invalid request"}
-  defp error_details(:unknown_method), do: {-32601, "Method not found"}
-  defp error_details(:unsupported_operation), do: {-32004, "Operation not supported"}
-  defp error_details(:push_not_supported), do: {-32003, "Push notifications are not supported"}
-  defp error_details(:unsupported_content), do: {-32005, "Only text parts are supported"}
-  defp error_details(:version), do: {-32009, "Version not supported"}
-  defp error_details("turn_not_cancelable"), do: {-32002, "Task is not cancelable"}
+  defp error_details(:invalid_request), do: {-32_600, "Invalid request"}
+  defp error_details(:unknown_method), do: {-32_601, "Method not found"}
+  defp error_details(:unsupported_operation), do: {-32_004, "Operation not supported"}
+  defp error_details(:push_not_supported), do: {-32_003, "Push notifications are not supported"}
+  defp error_details(:unsupported_content), do: {-32_005, "Only text parts are supported"}
+  defp error_details(:version), do: {-32_009, "Version not supported"}
+  defp error_details("turn_not_cancelable"), do: {-32_002, "Task is not cancelable"}
 
   defp error_details(code)
        when code in ["turn_not_found", "room_not_found", "agent_not_found", "forbidden"],
-       do: {-32001, "Task or Agent is unavailable"}
+       do: {-32_001, "Task or Agent is unavailable"}
 
   defp error_details(code) when code in [:invalid_params, "invalid_input", "message_conflict"],
-    do: {-32602, "Invalid params"}
+    do: {-32_602, "Invalid params"}
 
-  defp error_details(_other), do: {-32603, "Link request failed"}
+  defp error_details(_other), do: {-32_603, "Link request failed"}
 end

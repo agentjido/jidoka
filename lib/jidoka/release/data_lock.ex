@@ -4,6 +4,7 @@ defmodule Jidoka.Release.DataLock do
   @lock_name ".jidoka.lock"
   @pid_name "pid"
 
+  @doc "Runs the operation while holding the data directory lock."
   @spec with_lock(Path.t(), keyword(), (-> result)) :: result | {:error, :data_root_locked}
         when result: term()
   def with_lock(database, opts, operation)

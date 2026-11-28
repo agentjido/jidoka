@@ -3,6 +3,7 @@ defmodule Jidoka.Inference.Assessor do
 
   alias Jidoka.Inference.{Assessment, Catalog, Configuration, Credentials, Scanner}
 
+  @doc "Summarizes discovered providers and models and recommends a model when available."
   @spec assess(Scanner.scan(), keyword()) :: Assessment.t()
   def assess(scan, opts) do
     local_llms = Map.get(scan, :local_llms, [])
