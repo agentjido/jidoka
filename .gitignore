@@ -3,6 +3,9 @@
 
 # If you run "mix test --cover", coverage assets end up here.
 /cover/
+*.plt
+*.plt.hash
+/.elixir_ls/
 
 # The directory Mix downloads your dependencies sources to.
 /deps/

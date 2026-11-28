@@ -1,12 +1,23 @@
 defmodule Jidoka.MixProject do
   use Mix.Project
 
+  @version "1.0.0"
+  @source_url "https://github.com/agentjido/jidoka"
+  @description "Agent authoring, runtime, and chat for Phoenix applications."
+
   def project do
     [
       app: :jidoka,
-      version: "1.0.0",
-      description: "Agent authoring, runtime, and chat for Phoenix applications.",
+      version: @version,
+      name: "Jidoka",
+      source_url: @source_url,
+      homepage_url: "https://jido.run",
+      description: @description,
       package: package(),
+      docs: docs(),
+      test_coverage: [tool: ExCoveralls],
+      test_ignore_filters: [~r{^test/load/support/}],
+      dialyzer: [plt_add_apps: [:mix]],
       elixir: "~> 1.19",
       elixirc_paths: elixirc_paths(Mix.env()),
       start_permanent: Mix.env() == :prod,
@@ -20,9 +31,48 @@ defmodule Jidoka.MixProject do
 
   defp package do
     [
-      files:
-        ~w(lib priv/gettext priv/repo priv/skills priv/static mix.exs README.md LICENSE* docs/operations/embedded.md),
-      links: %{"Source" => "https://github.com/mikehostetler/jidoka_v5"}
+      files: ~w(lib priv/gettext priv/repo priv/skills priv/static mix.exs README.md
+           LICENSE CHANGELOG.md usage-rules.md docs/operations/embedded.md
+           docs/operations/authentication.md),
+      licenses: ["Apache-2.0"],
+      links: %{
+        "Changelog" => "https://hexdocs.pm/jidoka/changelog.html",
+        "Discord" => "https://jido.run/discord",
+        "Documentation" => "https://hexdocs.pm/jidoka",
+        "GitHub" => @source_url,
+        "Website" => "https://jido.run"
+      }
+    ]
+  end
+
+  defp docs do
+    [
+      main: "readme",
+      source_ref: "v#{@version}",
+      filter_modules: fn module, _metadata ->
+        module not in [
+          Jidoka.Accounts,
+          Jidoka.Accounts.Scope,
+          Jidoka.Accounts.Store,
+          Jidoka.Inference.Credentials.Store,
+          Jidoka.Settings.Store
+        ]
+      end,
+      skip_code_autolink_to: fn reference ->
+        reference in ~w(Jidoka.Agents.Catalog.search/2 Jidoka.Storage.ObjectStore Jidoka.Storage.S3) or
+          String.starts_with?(reference, "c:Jido.Agent.Extension.")
+      end,
+      extras: [
+        "README.md",
+        "CHANGELOG.md",
+        "CONTRIBUTING.md",
+        "usage-rules.md",
+        "docs/operations/embedded.md",
+        "docs/operations/authentication.md",
+        "docs/operations/storage.md",
+        "docs/architecture/capabilities.md",
+        {"rel/app/README.md", [filename: "desktop-packaging", title: "Desktop Packaging"]}
+      ]
     ]
   end
 
@@ -80,7 +130,7 @@ defmodule Jidoka.MixProject do
 
   def cli do
     [
-      preferred_envs: [precommit: :test]
+      preferred_envs: [precommit: :test, coveralls: :test, "coveralls.html": :test]
     ]
   end
 
@@ -207,7 +257,16 @@ defmodule Jidoka.MixProject do
       {:telemetry_metrics, "~> 1.0"},
       {:telemetry_poller, "~> 1.0"},
       {:dns_cluster, "~> 0.2.0"},
-      {:mimic, "~> 2.0", only: :test}
+      {:mimic, "~> 2.0", only: :test},
+
+      # Contributor and release tools
+      {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
+      {:dialyxir, "~> 1.4", only: :dev, runtime: false},
+      {:doctor, "~> 0.21", only: :dev, runtime: false},
+      {:ex_doc, "~> 0.40", only: :dev, runtime: false},
+      {:excoveralls, "~> 0.18", only: :test, runtime: false},
+      {:git_hooks, "~> 0.8", only: :dev, runtime: false},
+      {:git_ops, "~> 2.12", only: :dev, runtime: false}
     ]
   end
 
@@ -233,7 +292,21 @@ defmodule Jidoka.MixProject do
         "esbuild jidoka --minify",
         "phx.digest"
       ],
-      precommit: ["compile --warnings-as-errors", "deps.unlock --unused", "format", "test"]
+      install_hooks: ["git_hooks.install"],
+      q: ["quality"],
+      quality: [
+        "format --check-formatted",
+        "compile --warnings-as-errors",
+        "credo --min-priority high",
+        "dialyzer",
+        "doctor --raise"
+      ],
+      precommit: [
+        "compile --warnings-as-errors",
+        "deps.unlock --check-unused",
+        "format --check-formatted",
+        "test"
+      ]
     ]
   end
 end

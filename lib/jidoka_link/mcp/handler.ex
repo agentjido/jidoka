@@ -38,7 +38,7 @@ defmodule JidokaLink.MCP.Handler do
          true <- JidokaLink.credential_active?(context) do
       {:ok, tool_result(reply), state}
     else
-      nil -> {:error, Arbor.MCP.Error.protocol_error(-32602, "Unknown tool"), state}
+      nil -> {:error, Arbor.MCP.Error.protocol_error(-32_602, "Unknown tool"), state}
       false -> {:error, "Link credential expired or was revoked", state}
       {:error, _reason} -> {:error, "Link request failed", state}
     end

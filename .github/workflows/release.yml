@@ -1,0 +1,52 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      operation:
+        description: Release operation
+        type: choice
+        default: auto
+        options: [auto, prepare, publish]
+      tag_name:
+        description: Existing v-prefixed tag for a publish check
+        type: string
+      dry_run:
+        description: Run checks without pushing, tagging, or publishing
+        type: boolean
+        default: true
+      version_override:
+        description: Optional version for GitOps, for example 1.0.0
+        type: string
+
+permissions:
+  actions: write
+  contents: write
+
+jobs:
+  release:
+    uses: agentjido/github-actions/.github/workflows/jido-release.yml@v5
+    secrets:
+      HEX_API_KEY: ${{ secrets.HEX_API_KEY }}
+    with:
+      otp_version: "29"
+      elixir_version: "1.20"
+      operation: ${{ inputs.operation || 'auto' }}
+      tag_name: ${{ inputs.tag_name || '' }}
+      dry_run: ${{ inputs.dry_run || false }}
+      version_override: ${{ inputs.version_override || '' }}
+      preflight_command: >-
+        test -s LICENSE || { echo 'Add the approved LICENSE before releasing Jidoka.'; exit 1; };
+        mix hex.audit &&
+        mix assets.setup &&
+        mix compile --warnings-as-errors &&
+        mix assets.deploy &&
+        test -s priv/static/assets/css/app.css &&
+        test -s priv/static/assets/js/app.js &&
+        mix hex.build --output /tmp/jidoka-release-check.tar &&
+        MIX_ENV=test mix deps.get &&
+        MIX_ENV=test mix coveralls &&
+        mix quality &&
+        mix docs -f html --warnings-as-errors

@@ -79,9 +79,8 @@ defmodule Jidoka.Chat.Store do
           |> Ash.Query.filter(agent_id == ^agent_id)
           |> Ash.Query.sort(:id)
 
-        with {:ok, bindings} <- Ash.read(query, domain: @domain, authorize?: false),
-             :ok <- destroy_bindings(bindings) do
-          :ok
+        with {:ok, bindings} <- Ash.read(query, domain: @domain, authorize?: false) do
+          destroy_bindings(bindings)
         end
       end)
 

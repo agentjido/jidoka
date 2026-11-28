@@ -71,9 +71,8 @@ defmodule Jidoka.Release.Migrator do
     with :ok <- check_migrations(migrations.()),
          :ok <- check_queries(repo, query),
          :ok <- reject_legacy_agent_schema(repo, query),
-         :ok <- Schema.check(repo, query, Jidoka.Storage.target()),
-         :ok <- check_integrity(repo, query) do
-      :ok
+         :ok <- Schema.check(repo, query, Jidoka.Storage.target()) do
+      check_integrity(repo, query)
     end
   rescue
     _exception -> {:error, {:schema_check_failed, :unavailable}}

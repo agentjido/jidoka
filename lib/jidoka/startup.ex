@@ -40,9 +40,8 @@ defmodule Jidoka.Startup do
 
     with :ok <- stage(:schema_check, schema_check),
          :ok <- stage(:storage_credentials, storage_credentials),
-         :ok <- stage(:object_storage, object_storage),
-         :ok <- stage(:credential_sync, credential_sync) do
-      :ok
+         :ok <- stage(:object_storage, object_storage) do
+      stage(:credential_sync, credential_sync)
     end
   end
 
