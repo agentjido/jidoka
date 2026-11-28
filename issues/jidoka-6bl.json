@@ -1,0 +1,14 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-11-28T22:27:42Z",
+  "description": "Make mix setup provision the development owner and verify a fresh PostgreSQL setup and Phoenix sign-in.",
+  "id": "jidoka-6bl",
+  "labels": [],
+  "priority": 2,
+  "status": "open",
+  "title": "Streamline local development setup",
+  "type": "task",
+  "updated_at": "2026-11-28T22:27:42Z"
+}
