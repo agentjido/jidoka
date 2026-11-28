@@ -1,0 +1,193 @@
+name: macOS Desktop Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Existing stable tag on main, for example v1.0.0
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: macos-desktop-${{ inputs.release_tag }}
+  cancel-in-progress: false
+
+jobs:
+  resolve-tag:
+    if: github.repository == 'agentjido/jidoka' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      commit: ${{ steps.release.outputs.commit }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Validate release tag and version
+        id: release
+        env:
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          stable_tag='^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
+          if [[ ! "$RELEASE_TAG" =~ $stable_tag ]]; then
+            echo '::error::Use a stable release tag such as v1.0.0.'
+            exit 1
+          fi
+          commit=$(git rev-parse --verify "refs/tags/$RELEASE_TAG^{commit}")
+          if ! git merge-base --is-ancestor "$commit" "$GITHUB_SHA"; then
+            echo '::error::The release tag must point to a commit on main.'
+            exit 1
+          fi
+
+          version=${RELEASE_TAG#v}
+          mix_version=$(git show "$commit:mix.exs" | sed -nE 's/^[[:space:]]*@version "([^"]+)"$/\1/p')
+          cargo_version=$(git show "$commit:rel/app/src-tauri/Cargo.toml" | awk -F '"' '/^version = "/ {print $2; exit}')
+          tauri_version=$(git show "$commit:rel/app/src-tauri/tauri.conf.json" | jq -r '.version')
+          if [[ "$version" != "$mix_version" || "$version" != "$cargo_version" || "$version" != "$tauri_version" ]]; then
+            echo '::error::Mix, Cargo, and Tauri versions must match the stable release tag.'
+            exit 1
+          fi
+
+          printf 'commit=%s\nversion=%s\n' "$commit" "$version" >> "$GITHUB_OUTPUT"
+
+  package:
+    name: Package macOS (${{ matrix.arch }})
+    needs: resolve-tag
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 90
+    environment: macos-signing
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+            rust_target: aarch64-apple-darwin
+            tauri_sha256: bae2db07d3962d096acdb758b0e35f93e3e6b6db5443cea370b2718a907a5216
+          - runner: macos-15-intel
+            arch: x86_64
+            rust_target: x86_64-apple-darwin
+            tauri_sha256: 78a1ffb5cbdc8fd704f060bf3c3f81d8e79ba0c0cf78de09f46bbb84e51cc115
+    env:
+      JIDOKA_CODESIGN_IDENTITY: ${{ vars.JIDOKA_CODESIGN_IDENTITY }}
+      JIDOKA_NOTARY_PROFILE: jidoka-notary
+      JIDOKA_UPGRADE_REPOSITORY: ${{ github.repository }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ needs.resolve-tag.outputs.commit }}
+          persist-credentials: false
+
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1
+        env:
+          ImageOS: macos15
+        with:
+          otp-version: '29.1.1'
+          elixir-version: '1.20.5'
+
+      - name: Set up native Rust and Tauri
+        env:
+          EXPECTED_ARCH: ${{ matrix.arch }}
+          RUST_TARGET: ${{ matrix.rust_target }}
+          TAURI_CLI_SHA256: ${{ matrix.tauri_sha256 }}
+          TAURI_CLI_VERSION: '2.12.5'
+        run: |
+          test "$(uname -m)" = "$EXPECTED_ARCH"
+          rustup toolchain install "1.99.0-$RUST_TARGET" --profile minimal
+          printf 'RUSTUP_TOOLCHAIN=1.99.0-%s\n' "$RUST_TARGET" >> "$GITHUB_ENV"
+
+          tools="$RUNNER_TEMP/jidoka-tools"
+          mkdir -p "$tools"
+          archive="cargo-tauri-$RUST_TARGET.zip"
+          cd "$tools"
+          curl --fail --location --retry 3 --output "$archive" \
+            "https://github.com/tauri-apps/tauri/releases/download/tauri-cli-v$TAURI_CLI_VERSION/$archive"
+          printf '%s  %s\n' "$TAURI_CLI_SHA256" "$archive" | shasum -a 256 -c -
+          unzip -q "$archive"
+          test -x cargo-tauri
+          printf '%s\n' "$tools" >> "$GITHUB_PATH"
+
+      - name: Test the packaging script
+        run: bash rel/app/test/distribution_test.sh
+
+      - name: Set up Apple signing and notarization
+        env:
+          APPLE_CERTIFICATE_P12_BASE64: ${{ secrets.APPLE_CERTIFICATE_P12_BASE64 }}
+          APPLE_CERTIFICATE_P12_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_P12_PASSWORD }}
+          APPLE_NOTARY_KEY_P8_BASE64: ${{ secrets.APPLE_NOTARY_KEY_P8_BASE64 }}
+          APPLE_NOTARY_KEY_ID: ${{ secrets.APPLE_NOTARY_KEY_ID }}
+          APPLE_NOTARY_ISSUER_ID: ${{ secrets.APPLE_NOTARY_ISSUER_ID }}
+        run: |
+          for name in APPLE_CERTIFICATE_P12_BASE64 APPLE_CERTIFICATE_P12_PASSWORD \
+            APPLE_NOTARY_KEY_P8_BASE64 APPLE_NOTARY_KEY_ID APPLE_NOTARY_ISSUER_ID JIDOKA_CODESIGN_IDENTITY; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Set $name in the macos-signing GitHub environment."
+              exit 1
+            fi
+          done
+          if [[ "$JIDOKA_CODESIGN_IDENTITY" != 'Developer ID Application: '* ]]; then
+            echo '::error::JIDOKA_CODESIGN_IDENTITY must name a Developer ID Application certificate.'
+            exit 1
+          fi
+
+          umask 077
+          credentials=$(mktemp -d "$RUNNER_TEMP/jidoka-credentials.XXXXXX")
+          trap 'rm -rf "$credentials"' EXIT
+          keychain="$RUNNER_TEMP/jidoka-signing.keychain-db"
+          keychain_password=$(openssl rand -hex 32)
+          printf '%s' "$APPLE_CERTIFICATE_P12_BASE64" | base64 -D > "$credentials/signing.p12"
+          printf '%s' "$APPLE_NOTARY_KEY_P8_BASE64" | base64 -D > "$credentials/notary.p8"
+
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 7200 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$credentials/signing.p12" -P "$APPLE_CERTIFICATE_P12_PASSWORD" \
+            -T /usr/bin/codesign -f pkcs12 -k "$keychain"
+          security set-key-partition-list -S apple-tool:,apple: -k "$keychain_password" "$keychain"
+          security list-keychains -d user -s "$keychain"
+          if ! security find-identity -v -p codesigning "$keychain" | grep -F -- "\"$JIDOKA_CODESIGN_IDENTITY\"" > /dev/null; then
+            echo '::error::The imported certificate and private key do not match JIDOKA_CODESIGN_IDENTITY.'
+            exit 1
+          fi
+          xcrun notarytool store-credentials "$JIDOKA_NOTARY_PROFILE" --keychain "$keychain" \
+            --key "$credentials/notary.p8" --key-id "$APPLE_NOTARY_KEY_ID" --issuer "$APPLE_NOTARY_ISSUER_ID" < /dev/null
+
+      - name: Build, sign, and notarize the DMG
+        env:
+          ARCH: ${{ matrix.arch }}
+          VERSION: ${{ needs.resolve-tag.outputs.version }}
+        run: |
+          export JIDOKA_NOTARY_KEYCHAIN="$RUNNER_TEMP/jidoka-signing.keychain-db"
+          rel/app/jidoka.sh package "$RELEASE_TAG"
+          git diff --exit-code -- mix.lock rel/app/src-tauri/Cargo.lock
+          cd rel/app/src-tauri/target/release/bundle/dmg
+          dmg="Jidoka-$VERSION-macos-$ARCH.dmg"
+          shasum -a 256 "$dmg" > "$dmg.sha256"
+
+      - name: Remove the temporary Keychain
+        if: always()
+        run: |
+          keychain="$RUNNER_TEMP/jidoka-signing.keychain-db"
+          if [[ -f "$keychain" ]]; then
+            security delete-keychain "$keychain"
+          fi
+
+      - name: Upload the verified disk image
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: Jidoka-${{ needs.resolve-tag.outputs.version }}-macos-${{ matrix.arch }}
+          path: |
+            rel/app/src-tauri/target/release/bundle/dmg/Jidoka-${{ needs.resolve-tag.outputs.version }}-macos-${{ matrix.arch }}.dmg
+            rel/app/src-tauri/target/release/bundle/dmg/Jidoka-${{ needs.resolve-tag.outputs.version }}-macos-${{ matrix.arch }}.dmg.sha256
+          if-no-files-found: error
+          compression-level: 0

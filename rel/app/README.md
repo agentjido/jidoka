@@ -7,7 +7,9 @@ machine.
 
 ## Local development install
 
-Run this command from any directory:
+Install the Xcode Command Line Tools, Erlang/OTP, Elixir, Rust, and the Tauri
+2 CLI. Check that `mix --version` and `cargo tauri --version` work. From the
+Jidoka repository root, run:
 
 ```sh
 rel/app/jidoka.sh push
@@ -22,7 +24,8 @@ The command does these tasks:
 5. Stops the installed menu bar app if it is open.
 6. Replaces `~/Applications/Jidoka.app` and opens it.
 
-Use another install directory when necessary:
+Use `JIDOKA_INSTALL_DIR` to select a different install directory. To run from
+another working directory, use the absolute path to `jidoka.sh`.
 
 ```sh
 JIDOKA_INSTALL_DIR=/Applications rel/app/jidoka.sh push
@@ -45,8 +48,44 @@ macOS can ask for Keychain approval again after an ad-hoc rebuild.
 ## Publish a signed Desktop update
 
 Use one Apple Developer ID Application identity and Team ID across releases.
-Build on a Mac for each architecture you plan to support. Set the Mix, Cargo,
-and Tauri versions to the stable release tag without the `v`.
+Set the version in `mix.exs`, `Cargo.toml`, `Cargo.lock`, and `tauri.conf.json`
+to the stable release tag without the `v` before you tag the commit.
+
+### GitHub Actions
+
+In `agentjido/jidoka`, create a GitHub Actions environment named
+`macos-signing`. Add these environment secrets.
+
+| Secret | Value |
+| --- | --- |
+| `APPLE_CERTIFICATE_P12_BASE64` | Base64 of the `.p12` export of the Apple Developer ID Application certificate and its private key. |
+| `APPLE_CERTIFICATE_P12_PASSWORD` | Password used for the `.p12` export. |
+| `APPLE_NOTARY_KEY_P8_BASE64` | Base64 of the App Store Connect **Team API Key** `.p8` file. Use a key from the same Apple team as the signing certificate. |
+| `APPLE_NOTARY_KEY_ID` | Key ID from App Store Connect. |
+| `APPLE_NOTARY_ISSUER_ID` | Issuer ID from App Store Connect. |
+
+Add the environment variable `JIDOKA_CODESIGN_IDENTITY` with the certificate's
+full name, such as `Developer ID Application: Example (TEAMID)`. The runner
+creates and removes its own temporary Keychain. See the
+[Apple Team API Key guide](https://developer.apple.com/documentation/AppStoreConnectAPI/creating-api-keys-for-app-store-connect-api).
+
+After the workflow is on `main`, run **macOS Desktop Release** with an
+existing stable tag on `main`.
+
+```sh
+gh workflow run desktop-macos.yml --repo agentjido/jidoka --ref main -f release_tag=v1.0.0
+```
+
+Download both artifacts from the successful run. Each contains a signed,
+notarized DMG and its `.sha256` file. In the directory with the downloaded
+files, check each digest. For the Apple silicon build of `1.0.0`, run
+`shasum -a 256 -c Jidoka-1.0.0-macos-arm64.dmg.sha256`. Attach both verified
+DMGs to the GitHub release draft for the same tag. Coordinate the draft
+with the Hex release if they share a tag. [macOS Desktop Release workflow](https://github.com/agentjido/jidoka/actions/workflows/desktop-macos.yml)
+
+### Package on your Mac
+
+Build on a Mac for each architecture you plan to support.
 
 Set the public release repository during packaging so Finder launches the app
 with the correct update feed. Use a public GitHub release repository that
@@ -57,7 +96,7 @@ with access to the approved Apple team.
 JIDOKA_UPGRADE_REPOSITORY=owner/desktop-releases \
 JIDOKA_CODESIGN_IDENTITY="Developer ID Application: Example (TEAMID)" \
 JIDOKA_NOTARY_PROFILE=jidoka-notary \
-  rel/app/jidoka.sh package v0.1.0
+  rel/app/jidoka.sh package v1.0.0
 ```
 
 The command builds the app, checks the version and architecture of the
@@ -65,10 +104,10 @@ package, signs it, and submits the disk image for Apple notarization. It
 writes the verified disk image to the Tauri bundle's `dmg` directory as
 `Jidoka-<version>-macos-<arch>.dmg`.
 
-Use the same tag in the release repository. Create a GitHub release draft
-with `gh release create --draft --verify-tag` and attach the verified disk
-images for all supported architectures. Verify the draft assets against the
-files from each runner before you publish it as the latest stable release.
+Use the same tag in the release repository. Create the draft with
+`gh release create --draft --verify-tag` if it does not exist. Verify the
+draft assets against the original disk images before you publish it as the
+latest stable release.
 [Apple distribution](https://developer.apple.com/documentation/xcode/packaging-mac-software-for-distribution) · [GitHub releases](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository)
 
 The app checks for a newer stable release after it starts and about once per

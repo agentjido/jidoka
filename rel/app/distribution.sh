@@ -73,7 +73,11 @@ package_distribution() (
   hdiutil create -volname Jidoka -srcfolder "$staging/volume" -format UDZO "$image"
   codesign --timestamp --sign "$JIDOKA_CODESIGN_IDENTITY" --identifier dev.jido.Jidoka.disk-image "$image"
 
-  xcrun notarytool submit "$image" --keychain-profile "$JIDOKA_NOTARY_PROFILE" \
+  local -a notary_credentials=(--keychain-profile "$JIDOKA_NOTARY_PROFILE")
+  if [[ -n ${JIDOKA_NOTARY_KEYCHAIN:-} ]]; then
+    notary_credentials+=(--keychain "$JIDOKA_NOTARY_KEYCHAIN")
+  fi
+  xcrun notarytool submit "$image" "${notary_credentials[@]}" \
     --wait --output-format json > "$staging/notary.json"
   result=$(plutil -extract status raw -o - "$staging/notary.json")
   [[ "$result" == Accepted ]] ||
