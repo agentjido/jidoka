@@ -1,0 +1,14 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-11-28T22:09:44Z",
+  "description": "Initialize the shared Beadwork branch and document the required bw workflow for contributors.",
+  "id": "jidoka-e2l",
+  "labels": [],
+  "priority": 2,
+  "status": "open",
+  "title": "Adopt Beadwork for Jidoka work tracking",
+  "type": "task",
+  "updated_at": "2026-11-28T22:09:44Z"
+}
