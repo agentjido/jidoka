@@ -36,8 +36,8 @@ defmodule Jidoka.Release do
   end
 
   @doc "Creates one validated Desktop backup."
-  @spec backup() :: :ok
   if @desktop? do
+    @spec backup() :: :ok
     def backup do
       result =
         case Ecto.Migrator.with_repo(Jidoka.Storage.repo(), fn repo ->
@@ -57,12 +57,13 @@ defmodule Jidoka.Release do
       end
     end
   else
+    @spec backup() :: no_return()
     def backup, do: raise("command requires the Desktop artifact")
   end
 
   @doc "Restores one validated Desktop backup while Jidoka is stopped."
-  @spec restore(Path.t()) :: :ok
   if @desktop? do
+    @spec restore(Path.t()) :: :ok
     def restore(path) when is_binary(path) do
       case Jidoka.Release.Backup.restore(path) do
         {:ok, manifest} ->
@@ -74,6 +75,7 @@ defmodule Jidoka.Release do
       end
     end
   else
+    @spec restore(Path.t()) :: no_return()
     def restore(path) when is_binary(path), do: raise("command requires the Desktop artifact")
   end
 
