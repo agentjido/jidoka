@@ -2,6 +2,8 @@
   "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
+  "closed_at": "2026-11-28T22:33:00Z",
+  "close_reason": "Implemented and verified in the local checkout.",
   "created": "2026-11-28T22:27:42Z",
   "description": "Make mix setup provision the development owner and verify a fresh PostgreSQL setup and Phoenix sign-in.",
   "id": "jidoka-6bl",
@@ -13,7 +15,7 @@
     }
   ],
   "priority": 2,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Streamline local development setup",
   "type": "task",
   "updated_at": "2026-11-28T22:33:00Z"
