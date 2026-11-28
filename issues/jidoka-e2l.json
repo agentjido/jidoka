@@ -1,5 +1,5 @@
 {
-  "assignee": "",
+  "assignee": "Codex",
   "blocked_by": [],
   "blocks": [],
   "created": "2026-11-28T22:09:44Z",
@@ -7,7 +7,7 @@
   "id": "jidoka-e2l",
   "labels": [],
   "priority": 2,
-  "status": "open",
+  "status": "in_progress",
   "title": "Adopt Beadwork for Jidoka work tracking",
   "type": "task",
   "updated_at": "2026-11-28T22:09:44Z"
