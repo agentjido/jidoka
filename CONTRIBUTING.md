@@ -4,6 +4,9 @@ Use Elixir 1.19 or later. CI tests Elixir 1.19 on OTP 28 and Elixir 1.20 on
 OTP 29. Start PostgreSQL and follow the [local setup](README.md#local-development).
 The default test suite uses SQLite.
 
+Beadwork (`bw`) is required for tracking contributions. Follow the setup and
+work commands in `AGENTS.md`.
+
 Run these checks before opening a pull request.
 
 ```sh
