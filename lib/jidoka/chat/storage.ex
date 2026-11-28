@@ -9,6 +9,7 @@ defmodule Jidoka.Chat.Storage do
   @domain Jidoka.Chat.Domain
   @transaction_error_key {__MODULE__, :transaction_error}
 
+  @doc "Saves the room metadata."
   def put_room(_resource, room) when is_map(room) do
     with {:ok, attrs} <- room_attributes(room) do
       case Ash.get(Room, attrs.id, domain: @domain, authorize?: false, not_found_error?: false) do
@@ -23,6 +24,7 @@ defmodule Jidoka.Chat.Storage do
 
   def put_room(_resource, _room), do: {:error, :invalid_room}
 
+  @doc "Reads the stored room metadata."
   def get_room(_resource, id) when is_binary(id) and id != "" do
     case Ash.get(Room, id, domain: @domain, authorize?: false, not_found_error?: false) do
       {:ok, nil} -> {:ok, nil}
@@ -35,6 +37,7 @@ defmodule Jidoka.Chat.Storage do
 
   def get_room(_resource, _id), do: {:error, :invalid_room_id}
 
+  @doc "Replaces the stored membership of a room."
   def put_members(_resource, room_id, members)
       when is_binary(room_id) and room_id != "" and is_list(members) do
     with true <- length(members) == length(Enum.uniq(members)),
@@ -57,6 +60,7 @@ defmodule Jidoka.Chat.Storage do
 
   def put_members(_resource, _room_id, _members), do: {:error, :invalid_members}
 
+  @doc "Reads the stored membership of a room."
   def get_members(_resource, id) when is_binary(id) and id != "" do
     case Ash.get(Room, id, domain: @domain, authorize?: false, not_found_error?: false) do
       {:ok, nil} -> {:ok, []}
@@ -69,6 +73,7 @@ defmodule Jidoka.Chat.Storage do
 
   def get_members(_resource, _id), do: {:error, :invalid_room_id}
 
+  @doc "Appends a message to its room."
   def append_message(_resource, %Jido.Chat.Message{} = message) do
     case :global.trans({{__MODULE__, :append_message, message.room_id}, self()}, fn ->
            append_selected_message(message)
@@ -97,6 +102,7 @@ defmodule Jidoka.Chat.Storage do
 
   def get_message(_resource, _id), do: {:error, :invalid_message_id}
 
+  @doc "Lists stored messages for a room."
   def list_messages(_resource, room_id, opts \\ [])
 
   def list_messages(_resource, room_id, opts)
@@ -119,6 +125,7 @@ defmodule Jidoka.Chat.Storage do
 
   def list_messages(_resource, _room_id, _opts), do: {:error, :invalid_options}
 
+  @doc "Applies room storage commands in one transaction."
   def commit(resource, commands) when is_list(commands) do
     Process.delete(@transaction_error_key)
 

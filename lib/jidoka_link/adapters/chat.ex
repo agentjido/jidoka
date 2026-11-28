@@ -7,6 +7,7 @@ defmodule JidokaLink.Adapters.Chat do
 
   @turn_event ChatTurnChanged.type()
 
+  @doc "Sends a chat operation through the configured request function."
   def call(request, operation, data) do
     dispatch(request, "chat.#{operation}", data)
   end
@@ -22,6 +23,7 @@ defmodule JidokaLink.Adapters.Chat do
     end
   end
 
+  @doc "Runs the callback with a local chat event subscription."
   def with_local_events(context, wait) do
     with {:ok, connection} <- JidokaLink.open_events(context) do
       stream = connection.event_stream
@@ -35,6 +37,7 @@ defmodule JidokaLink.Adapters.Chat do
     end
   end
 
+  @doc "Gets the outcome of a queued chat Turn."
   def await(events, turn, timeout_ms) do
     events.(turn, fn request, stream, owner ->
       options =

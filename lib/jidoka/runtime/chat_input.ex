@@ -7,6 +7,7 @@ defmodule Jidoka.Runtime.ChatInput do
   @image_bytes 1024 * 1024
   @text_extensions ~w(.txt .md .csv .tsv .json .yaml .yml .xml .log)
 
+  @doc "Builds a chat input for the Agent Runtime."
   def build(%{context: %{"packet" => packet}} = work) do
     instructions = String.replace(Chat.interaction_instructions(), "\n", " ") |> String.trim()
 

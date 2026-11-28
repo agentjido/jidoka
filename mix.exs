@@ -185,19 +185,20 @@ defmodule Jidoka.MixProject do
       {:jido_memory,
        github: "agentjido/jido_memory", ref: "83927cdd0f34b3569843e99848fa40b20dab498b"},
       {:arbor_mcp, "== 2.0.0-rc.7"},
-      {:arbor_acp, "== 1.0.0-rc.4"},
+      {:arbor_acp, "== 1.0.0-rc.5"},
       {:websockex, "~> 0.5"},
       {:websock_adapter, "~> 0.6"},
-      {:jsv, "~> 0.26.2", override: true},
+      # Arbor MCP still requires JSV 0.25. JSV 0.28 supports the patched IDNA 8 release.
+      {:jsv, "~> 0.28.0", override: true},
       {:req_llm, "~> 1.30"},
       {:zoi, "~> 0.19.0", override: true},
 
       # Phoenix and database
-      {:phoenix, "~> 1.8.15"},
+      {:phoenix, "~> 1.8.17"},
       {:phoenix_ecto, "~> 4.5"},
-      {:ash, "~> 3.37"},
-      {:ash_authentication, "~> 4.15.0"},
-      {:ash_authentication_phoenix, "~> 2.17.4"},
+      {:ash, "~> 3.38.1"},
+      {:ash_authentication, "~> 5.0.0-rc.18"},
+      {:ash_authentication_phoenix, "~> 3.0.0-rc.12"},
       {:ash_cloak, "~> 0.4.0"},
       {:ash_jido,
        github: "agentjido/ash_jido",
@@ -217,7 +218,7 @@ defmodule Jidoka.MixProject do
       # HTML and LiveView
       {:phoenix_html, "~> 4.4"},
       {:phoenix_live_reload, "~> 1.2", only: :dev},
-      {:phoenix_live_view, "~> 1.2.0"},
+      {:phoenix_live_view, "~> 1.2.14"},
       {:lazy_html, ">= 0.1.0", only: :test},
       {:phoenix_live_dashboard, "~> 0.8.3"},
       {:mdex, "~> 0.14.2"},
@@ -246,10 +247,10 @@ defmodule Jidoka.MixProject do
        depth: 1},
 
       # Application services
-      {:swoosh, "~> 1.16"},
+      {:swoosh, "~> 1.30"},
       {:req, "~> 0.5"},
-      {:ex_aws, "~> 2.7"},
-      {:ex_aws_s3, "~> 2.5"},
+      {:ex_aws, "~> 2.8"},
+      {:ex_aws_s3, "~> 2.6"},
       {:gettext, "~> 1.0"},
       {:jason, "~> 1.2"},
 

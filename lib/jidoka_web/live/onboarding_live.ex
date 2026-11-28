@@ -1,4 +1,6 @@
 defmodule JidokaWeb.OnboardingLive do
+  @moduledoc false
+
   use JidokaWeb, :live_view
 
   alias JidokaWeb.Plugs.OnboardingGate

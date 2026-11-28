@@ -1,7 +1,10 @@
 defmodule JidokaWeb.Telemetry do
+  @moduledoc false
+
   use Supervisor
   import Telemetry.Metrics
 
+  @doc "Starts the supervisor for web telemetry."
   def start_link(arg) do
     Supervisor.start_link(__MODULE__, arg, name: __MODULE__)
   end
@@ -19,6 +22,7 @@ defmodule JidokaWeb.Telemetry do
     Supervisor.init(children, strategy: :one_for_one)
   end
 
+  @doc "Lists the Phoenix and Jidoka metrics collected by this endpoint."
   def metrics do
     [
       # Phoenix Metrics

@@ -12,6 +12,7 @@ defmodule Jidoka.Chat.Rooms do
   @target Application.compile_env(:jidoka, [:storage, :target], :server)
   @lock if(@target == :server, do: [lock: "FOR UPDATE"], else: [])
 
+  @doc "Normalizes a principal for room operations."
   def principal({kind, id}) when kind in [:human, :agent] and is_binary(id) do
     limit = if kind == :agent, do: 64, else: 36
 
@@ -25,9 +26,11 @@ defmodule Jidoka.Chat.Rooms do
   def principal(id) when is_binary(id), do: principal({:human, id})
   def principal(_value), do: {:error, :invalid_chat_principal}
 
+  @doc "Reads the stored identity of a conversation."
   def identity("human:" <> id), do: {:human, id}
   def identity("agent:" <> id), do: {:agent, id}
 
+  @doc "Creates a room with its initial membership."
   def create(kind, caller, participants, attrs) when is_list(participants) and is_map(attrs) do
     with {:ok, caller_key} <- principal(caller),
          {:ok, keys} <- participant_keys(participants),
@@ -45,6 +48,7 @@ defmodule Jidoka.Chat.Rooms do
 
   def create(_kind, _caller, _participants, _attrs), do: {:error, :invalid_room}
 
+  @doc "Opens or creates a conversation."
   def start_conversation(caller, agent_id, retry_key) do
     with {:ok, owner} <- principal(caller),
          {:ok, target} when target != owner <- principal({:agent, agent_id}),
@@ -67,6 +71,7 @@ defmodule Jidoka.Chat.Rooms do
     "room_conversation_" <> Base.url_encode64(hash, padding: false)
   end
 
+  @doc "Gets the conversation for the specified principal and Agent."
   def conversation(id, key, agent_id, opts \\ []) do
     with {:ok, room} <- fetch_room(id, opts),
          {:ok,
@@ -84,6 +89,7 @@ defmodule Jidoka.Chat.Rooms do
     end
   end
 
+  @doc "Gets a room that the principal has access to."
   def get(id, key) do
     with {:ok, room} <- fetch_room(id),
          {:ok, settings} <- settings(room.id),
@@ -92,6 +98,7 @@ defmodule Jidoka.Chat.Rooms do
     end
   end
 
+  @doc "Checks a principal's access to the room."
   def access(id, key) do
     with {:ok, room} <- fetch_room(id),
          {:ok, settings} <- settings(room.id),
@@ -100,6 +107,7 @@ defmodule Jidoka.Chat.Rooms do
     end
   end
 
+  @doc "Lists the rooms available to a principal."
   def list(key, opts) do
     with {:ok, limit, after_id} <- list_options(opts),
          {:ok, memberships} <- member_rooms(key, after_id, limit),
@@ -114,6 +122,7 @@ defmodule Jidoka.Chat.Rooms do
     end
   end
 
+  @doc "Applies a room membership change."
   def change(id, caller, target, operation) do
     with {:ok, caller_key} <- principal(caller),
          {:ok, target_key} <- principal(target) do
@@ -130,6 +139,7 @@ defmodule Jidoka.Chat.Rooms do
     end
   end
 
+  @doc "Changes a room's settings."
   def configure(id, caller, revision, attrs) when is_integer(revision) and is_map(attrs) do
     with {:ok, caller_key} <- principal(caller) do
       transact(id, fn ->
@@ -151,6 +161,7 @@ defmodule Jidoka.Chat.Rooms do
 
   def configure(_id, _caller, _revision, _attrs), do: {:error, :invalid_room}
 
+  @doc "Runs a room operation in a repository transaction."
   def transact(id, operation) when is_binary(id) do
     token = make_ref()
 
@@ -180,6 +191,7 @@ defmodule Jidoka.Chat.Rooms do
 
   def transact(_id, _operation), do: {:error, :room_not_found}
 
+  @doc "Locks the room before a principal posts."
   def lock_for_post(id, key) do
     with {:ok, %{status: :open} = room} <- fetch_room(id, @lock),
          {:ok, settings} <- settings(id),
@@ -191,6 +203,7 @@ defmodule Jidoka.Chat.Rooms do
     end
   end
 
+  @doc "Locks the room before a principal prompts an Agent."
   def lock_for_prompt(id, key, agent_id) do
     case conversation(id, key, agent_id, @lock) do
       {:ok, %{status: :open}} = result -> result
@@ -199,6 +212,7 @@ defmodule Jidoka.Chat.Rooms do
     end
   end
 
+  @doc "Lists the active members of a room."
   def active_members(id) do
     Membership
     |> Ash.Query.filter(room_id == ^id and active)

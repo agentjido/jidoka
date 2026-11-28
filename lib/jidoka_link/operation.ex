@@ -3,6 +3,8 @@ defmodule JidokaLink.Operation do
 
   # Jido's catalog accepts one definition module per Signal type and schema.
   # Compile those modules from the declarations in each feature file.
+
+  @doc "Registers an operation and compiles its versioned Signal module."
   def published(%Macro.Env{module: group} = env, handler, opts) do
     id = Keyword.fetch!(opts, :id)
     kind = Keyword.fetch!(opts, :kind)
@@ -19,6 +21,7 @@ defmodule JidokaLink.Operation do
     Module.create(
       signal,
       quote do
+        @moduledoc false
         use Jido.Signal, unquote(Macro.escape(definition))
       end,
       Macro.Env.location(env)

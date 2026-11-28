@@ -7,6 +7,7 @@ defmodule JidokaLink.A2A.RPC do
   @send_grants ~w(chat.prompt chat.turn)
   @unsupported ~w(SendStreamingMessage SubscribeToTask ListTasks GetExtendedAgentCard)
 
+  @doc "Builds the A2A Agent Card for the selected endpoint."
   def card(agent_id, url) do
     %{
       "name" => agent_id,
@@ -31,6 +32,7 @@ defmodule JidokaLink.A2A.RPC do
     }
   end
 
+  @doc "Dispatches an A2A JSON-RPC request."
   def handle(context, agent_id, %{"jsonrpc" => "2.0", "id" => id, "method" => method} = body)
       when (is_binary(id) or is_integer(id)) and is_binary(method) do
     with :ok <- check_send_grants(method, context, agent_id),
@@ -43,6 +45,7 @@ defmodule JidokaLink.A2A.RPC do
 
   def handle(_context, _agent_id, _body), do: error(nil, :invalid_request)
 
+  @doc "Builds the error for an unsupported protocol version."
   def unsupported_version(%{"id" => id}) when is_binary(id) or is_integer(id),
     do: error(id, :version)
 

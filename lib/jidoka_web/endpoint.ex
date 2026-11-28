@@ -1,4 +1,6 @@
 defmodule JidokaWeb.Endpoint do
+  @moduledoc false
+
   use Phoenix.Endpoint, otp_app: :jidoka
 
   # The session will be stored in the cookie and signed,

@@ -1,4 +1,6 @@
 defmodule JidokaWeb.ActionWorkbenchLive do
+  @moduledoc false
+
   use JidokaWeb, :live_view
 
   import JidokaWeb.AgentWorkbenchLive.Components

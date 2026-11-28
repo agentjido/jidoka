@@ -9,11 +9,13 @@ defmodule JidokaLink.ManagedAccess do
   @a2a_grants ~w(chat.start chat.prompt chat.turn chat.cancel)
   @max_grants 100
 
+  @doc "Parses grants for a managed Link credential."
   def grants("mcp"), do: @mcp_grants
   def grants("a2a"), do: @a2a_grants
   def grants("link"), do: Catalog.grant_ids()
   def grants(_transport), do: []
 
+  @doc "Issues a transport-specific Link credential."
   def issue(%Scope{user: %User{id: owner_id, node_owner: true}, binding_id: binding_id}, %{
         "label" => label,
         "transport" => transport,
@@ -32,16 +34,19 @@ defmodule JidokaLink.ManagedAccess do
 
   def issue(_scope, _input), do: {:error, :invalid_credential}
 
+  @doc "Lists the Link credentials visible in the given scope."
   def list(%Scope{user: %User{id: owner_id, node_owner: true}, binding_id: binding_id}),
     do: Accounts.list_link_credentials(owner_id, binding_id)
 
   def list(_scope), do: {:error, :unauthorized}
 
+  @doc "Revokes a Link credential from the given scope."
   def revoke(%Scope{user: %User{id: owner_id, node_owner: true}, binding_id: binding_id}, id),
     do: Accounts.revoke_link_credential(owner_id, binding_id, id)
 
   def revoke(_scope, _id), do: {:error, :unauthorized}
 
+  @doc "Resolves a managed Link bearer token to its connection context."
   def context(token, transport) do
     with {:ok, credential} <- Accounts.authenticate_link_credential(token, transport) do
       grants =
@@ -61,9 +66,11 @@ defmodule JidokaLink.ManagedAccess do
     end
   end
 
+  @doc "Checks whether a managed Link credential is still active."
   def active?(%{credential_id: id}), do: Accounts.link_credential_active?(id)
   def active?(_context), do: true
 
+  @doc "Subscribes the calling process to credential revocation."
   def watch(%{credential_id: id, binding_id: binding_id}) do
     :ok = Phoenix.PubSub.subscribe(Jidoka.PubSub, "link-credential:" <> id)
 
@@ -72,6 +79,7 @@ defmodule JidokaLink.ManagedAccess do
 
   def watch(_context), do: :ok
 
+  @doc "Subscribes the calling process to binding revocation."
   def watch_binding(id), do: Phoenix.PubSub.subscribe(Jidoka.PubSub, "identity-binding:" <> id)
 
   defp validate_grants(requested, transport, principal)

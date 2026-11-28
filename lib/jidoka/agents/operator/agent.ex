@@ -72,8 +72,10 @@ defmodule Jidoka.Agents.Operator do
     end
   end
 
+  @doc "Describes the Operator for the Agent catalog."
   def catalog_entry, do: %{id: "jidoka/agents/operator", vsn: 1, target: __MODULE__}
 
+  @doc "Checks whether a document defines the Operator."
   def document?(document) do
     get_in(document, ["definition", "definition", "module"]) ==
       %{"id" => "jidoka/agents/operator", "vsn" => 1}

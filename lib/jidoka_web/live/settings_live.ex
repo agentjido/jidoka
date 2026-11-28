@@ -1,4 +1,6 @@
 defmodule JidokaWeb.SettingsLive do
+  @moduledoc false
+
   use JidokaWeb, :live_view
 
   alias JidokaLink.BrowserAuth

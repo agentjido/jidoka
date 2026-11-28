@@ -63,6 +63,7 @@ defmodule JidokaLink.Operations.Chat do
     )
   ]
 
+  @doc "Returns the registered Session chat operations."
   def operations do
     [
       published: @published,
@@ -84,6 +85,7 @@ defmodule JidokaLink.Operations.Chat do
     ]
   end
 
+  @doc "Dispatches a published Session chat operation."
   def run(:start, %{"agent_id" => agent_id} = input, %{principal: caller}) do
     with {:ok, room} <- Jidoka.start_chat_conversation(caller, agent_id, input["retry_key"]) do
       {:ok, %{"room_id" => room.id}}
@@ -158,6 +160,7 @@ defmodule JidokaLink.Operations.Chat do
 
   defp public_error({:error, _reason}), do: {:error, %{"code" => "operation_failed"}}
 
+  @doc "Dispatches an in-process Session chat operation."
   def local({:open_agent_dm, caller, id}) do
     with {:ok, _revision} <- Jidoka.get_agent_definition(id) do
       Jidoka.open_chat_dm(caller, [caller, {:agent, id}])

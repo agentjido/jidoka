@@ -82,6 +82,7 @@ defmodule JidokaLink.Operations.Agents do
     )
   ]
 
+  @doc "Returns the registered Agent operations."
   def operations do
     [
       published: @published,
@@ -97,6 +98,7 @@ defmodule JidokaLink.Operations.Agents do
     ]
   end
 
+  @doc "Dispatches a published Agent operation."
   def run(:get, %{"id" => id}, _grants), do: revision_result(Jidoka.get_agent_definition(id))
 
   def run(:create, input, _grants) do
@@ -139,6 +141,7 @@ defmodule JidokaLink.Operations.Agents do
     |> revision_result()
   end
 
+  @doc "Dispatches an in-process Agent operation."
   def local(:list), do: Jidoka.list_agent_definitions()
   def local(:operator_id), do: Jidoka.operator_id()
   def local(:actions), do: Jidoka.actions()

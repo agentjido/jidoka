@@ -8,6 +8,7 @@ defmodule Jidoka.Chat.Interaction do
 
   @block ~r/^(?<text>.*?)(?:\A|\r?\n)```jidoka-card[ \t]*\r?\n(?<json>.*?)\r?\n```\s*\z/s
 
+  @doc "Returns the instructions for interaction cards."
   def instructions do
     """
     Use ordinary Markdown for normal replies. When a compact status summary or a choice would help,
@@ -20,6 +21,7 @@ defmodule Jidoka.Chat.Interaction do
     """
   end
 
+  @doc "Extracts a valid interaction card from an Agent reply and preserves its text."
   def content(text, recipient) do
     with %{"text" => prose, "json" => json} when byte_size(json) <= 4_096 <-
            Regex.named_captures(@block, text),
@@ -34,6 +36,7 @@ defmodule Jidoka.Chat.Interaction do
     end
   end
 
+  @doc "Reads the interaction card in a message."
   def card(%Message{actor: %{kind: :agent}, content: content}) do
     Enum.find_value(content, fn
       %Content{card: %Card{metadata: %{"jidoka_kind" => kind}} = card}
@@ -47,6 +50,7 @@ defmodule Jidoka.Chat.Interaction do
 
   def card(%Message{}), do: nil
 
+  @doc "Describes an interaction for the chat interface."
   def describe(%Card{} = card) do
     %{
       "kind" => card.metadata["jidoka_kind"],
@@ -68,11 +72,13 @@ defmodule Jidoka.Chat.Interaction do
     }
   end
 
+  @doc "Derives the message ID for an interaction response."
   def response_id(room_id, recipient, message_id) do
     digest = :crypto.hash(:sha256, :erlang.term_to_binary({room_id, recipient, message_id}))
     "msg_card_" <> Base.url_encode64(digest, padding: false)
   end
 
+  @doc "Builds the interaction data shown to the reader."
   def present(%{messages: messages} = page, room_id, viewer) do
     root = Map.get(page, :root)
 

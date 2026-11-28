@@ -28,6 +28,7 @@ defmodule Jidoka.Inference.Scanner do
   @type mode :: :connections | :local
   @callback scan(mode()) :: scan()
 
+  @doc "Scans the selected inference providers."
   @spec scan(mode(), keyword()) :: scan()
   def scan(mode, opts \\ [])
 
@@ -48,8 +49,10 @@ defmodule Jidoka.Inference.Scanner do
     end)
   end
 
+  @doc "Checks whether discovery uses a local provider."
   def local_provider?(id), do: id in @local_providers
 
+  @doc "Lists discovered provider and model information."
   def inventory(detected) do
     by_id = Map.new(detected, &{&1.id, &1})
 
@@ -75,6 +78,7 @@ defmodule Jidoka.Inference.Scanner do
     end
   end
 
+  @doc "Reads the discovery result for the selected provider."
   def inspect_models(references, opts) do
     references
     |> Enum.filter(&match?({:ollama, _id}, &1))

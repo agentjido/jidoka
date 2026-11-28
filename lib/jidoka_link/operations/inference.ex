@@ -1,6 +1,7 @@
 defmodule JidokaLink.Operations.Inference do
   @moduledoc false
 
+  @doc "Returns the registered inference operations."
   def operations do
     [
       local: [
@@ -16,6 +17,7 @@ defmodule JidokaLink.Operations.Inference do
     ]
   end
 
+  @doc "Dispatches an in-process inference configuration operation."
   def local(:providers), do: Jidoka.inference_provider_statuses()
   def local(:import_credentials), do: Jidoka.import_inference_environment_credentials()
   def local(:aliases), do: Jidoka.inference_model_aliases()

@@ -9,6 +9,7 @@ defmodule Jidoka.Accounts.AccessStore do
   @options [domain: Domain, authorize?: false]
   @lifetime_days 30
 
+  @doc "Binds an external identity to the node owner."
   def bind(namespace, subject, owner_id)
       when is_binary(namespace) and is_binary(subject) and is_binary(owner_id) do
     attrs = %{strategy: namespace, subject: subject, user_id: owner_id}
@@ -25,6 +26,7 @@ defmodule Jidoka.Accounts.AccessStore do
     end
   end
 
+  @doc "Resolves an external identity to its owner and binding."
   def resolve(namespace, subject) when is_binary(namespace) and is_binary(subject) do
     with {:ok, %IdentityBinding{user_id: owner_id, revoked_at: nil} = binding} <-
            read_one(IdentityBinding, %{strategy: namespace, subject: subject}),
@@ -37,6 +39,7 @@ defmodule Jidoka.Accounts.AccessStore do
 
   def resolve(_namespace, _subject), do: {:error, :unauthorized}
 
+  @doc "Revokes an external identity binding and its credentials."
   def revoke_binding(namespace, subject) do
     with {:ok, %IdentityBinding{} = binding} <-
            read_one(IdentityBinding, %{strategy: namespace, subject: subject}),
@@ -57,6 +60,7 @@ defmodule Jidoka.Accounts.AccessStore do
     end
   end
 
+  @doc "Issues a scoped Link credential for the owner or a bound identity."
   def issue(owner_id, binding_id, label, transport, grants) do
     with :ok <- authorize_owner(owner_id, binding_id) do
       id = Ecto.UUID.generate()
@@ -91,6 +95,7 @@ defmodule Jidoka.Accounts.AccessStore do
     end
   end
 
+  @doc "Lists credential metadata for the selected owner and binding."
   def list(owner_id, binding_id) do
     with :ok <- authorize_owner(owner_id, binding_id),
          {:ok, records} <- read(LinkCredential, %{owner_id: owner_id}) do
@@ -98,6 +103,7 @@ defmodule Jidoka.Accounts.AccessStore do
     end
   end
 
+  @doc "Revokes a credential that belongs to the selected owner and binding."
   def revoke(owner_id, binding_id, id) do
     with :ok <- authorize_owner(owner_id, binding_id),
          {:ok, %LinkCredential{} = record} <-
@@ -120,6 +126,7 @@ defmodule Jidoka.Accounts.AccessStore do
     end
   end
 
+  @doc "Resolves a Link bearer token for the requested transport."
   def authenticate("jlk_" <> <<id::binary-size(36), ".", encoded::binary-size(43)>>, transport) do
     with {:ok, secret} <- Base.url_decode64(encoded, padding: false),
          {:ok, credential} <- active(id),
@@ -133,6 +140,7 @@ defmodule Jidoka.Accounts.AccessStore do
 
   def authenticate(_token, _transport), do: {:error, :unauthorized}
 
+  @doc "Checks whether a stored Link credential is active."
   def active?(id), do: match?({:ok, _credential}, active(id))
 
   defp active(id) do

@@ -5,6 +5,7 @@ defmodule Jidoka.Storage.Filesystems do
   @type adapter_options :: keyword() | {module(), atom(), [term()]}
   @type spec :: %{required(:adapter) => module(), optional(:adapter_opts) => adapter_options()}
 
+  @doc "Gets the configured filesystem by name."
   @spec fetch(name()) :: {:ok, Jido.VFS.filesystem()} | {:error, term()}
   def fetch(name) when is_atom(name) do
     with {:ok, spec} <- spec(name),
@@ -13,6 +14,7 @@ defmodule Jidoka.Storage.Filesystems do
     end
   end
 
+  @doc "Gets the filesystem options for a Realm workspace."
   @spec workspace_options() :: {:ok, keyword()} | {:error, term()}
   def workspace_options do
     with {:ok, spec} <- spec(:workspace),

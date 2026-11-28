@@ -9,8 +9,10 @@ defmodule Jidoka.Chat.Attachments do
   @max_file_size 10 * 1024 * 1024
   @binary_type "application/octet-stream"
 
+  @doc "Lists the attachment limits for this instance."
   def limits, do: %{max_entries: @max_entries, max_file_size: @max_file_size}
 
+  @doc "Validates the attachments before storage."
   def prepare(files) when is_list(files) and length(files) <= @max_entries do
     with true <- Enum.all?(files, &valid?/1) do
       parts = Enum.with_index(files, 1) |> Enum.map(fn {file, index} -> part(file, index) end)
@@ -22,6 +24,7 @@ defmodule Jidoka.Chat.Attachments do
 
   def prepare(_files), do: {:error, :invalid_chat_post}
 
+  @doc "Saves prepared attachments in the object store."
   def store(files) do
     Enum.reduce_while(files, :ok, fn %{bytes: bytes}, :ok ->
       case Storage.put_object(bytes) do
@@ -31,10 +34,12 @@ defmodule Jidoka.Chat.Attachments do
     end)
   end
 
+  @doc "Builds the metadata for a stored attachment."
   def describe(%Message{content: parts}) do
     for part <- parts, {:ok, attachment, _digest} <- [describe_part(part)], do: attachment
   end
 
+  @doc "Reads text content from an attachment when supported."
   def text(%Message{content: parts}) do
     parts
     |> Enum.reject(&match?({:ok, _, _}, describe_part(&1)))
@@ -43,6 +48,7 @@ defmodule Jidoka.Chat.Attachments do
     |> Enum.join("\n")
   end
 
+  @doc "Reads a stored attachment by digest and name."
   def fetch(%Message{content: parts}, id) do
     Enum.find_value(parts, {:error, :attachment_not_found}, fn part ->
       with {:ok, %{id: ^id} = attachment, digest} <- describe_part(part) do

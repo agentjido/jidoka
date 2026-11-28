@@ -10,6 +10,7 @@ defmodule Jidoka.Runtime.SessionStore do
   @prefix "jidoka:runtime:session:v1:"
   @block_prefix "jidoka:runtime:session:block:v1:"
 
+  @doc "Gets a saved Runtime Session."
   def get(id) when is_binary(id) and byte_size(id) > 0 do
     with {:ok, config} <- Config.open(Storage.checkpoint_adapter()),
          {:ok, head, _condition} <- read_head(config, id) do
@@ -19,6 +20,7 @@ defmodule Jidoka.Runtime.SessionStore do
 
   def get(_id), do: {:error, :invalid_session_id}
 
+  @doc "Gets the Lua calls recorded for the selected Turn."
   def lua_calls(nil, _turn_id), do: {:ok, []}
 
   def lua_calls(id, turn_id) do
@@ -53,6 +55,7 @@ defmodule Jidoka.Runtime.SessionStore do
   defp trace_text(text) when is_binary(text), do: String.byte_slice(text, 0, 4_096)
   defp trace_text(_value), do: nil
 
+  @doc "Opens a Runtime Session and prepares its state."
   def prepare(agent_id, %Session{id: id} = session, turn_id \\ nil) do
     with {:ok, config} <- Config.open(Storage.checkpoint_adapter()),
          {:ok, previous, condition} <- expected_head(config, agent_id, session),
@@ -68,6 +71,7 @@ defmodule Jidoka.Runtime.SessionStore do
     end
   end
 
+  @doc "Appends entries to a Runtime Session."
   def append(write, turn_id, %Session{} = session) when is_binary(turn_id) and turn_id != "" do
     {prefix, added} = Enum.split(session.thread.entries, write.base.thread.rev)
 
@@ -79,6 +83,7 @@ defmodule Jidoka.Runtime.SessionStore do
     end
   end
 
+  @doc "Closes the selected Runtime Session."
   def close(write) do
     session = Session.close(write.base)
 

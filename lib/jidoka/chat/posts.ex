@@ -18,6 +18,7 @@ defmodule Jidoka.Chat.Posts do
   @post_fields [:text, :thread_id, :reply_to_id, :mentions, :attachments]
   @max_text_bytes 16_000
 
+  @doc "Saves a message to a room."
   def post(caller, room_id, text, opts) when is_binary(text),
     do: post(caller, room_id, %{text: text}, opts)
 
@@ -33,6 +34,7 @@ defmodule Jidoka.Chat.Posts do
 
   def post(_caller, _room_id, _attrs, _opts), do: {:error, :invalid_chat_post}
 
+  @doc "Saves a user prompt and queues a reply."
   def prompt(caller, room_id, agent_id, text, retry_key)
       when is_binary(room_id) and is_binary(retry_key) do
     with {:ok, key} <- Rooms.principal(caller),
@@ -44,6 +46,7 @@ defmodule Jidoka.Chat.Posts do
 
   def prompt(_caller, _room_id, _agent_id, _text, _retry_key), do: {:error, :invalid_chat_post}
 
+  @doc "Saves a response to an interaction card."
   def respond(caller, room_id, source_id, option) do
     with {:ok, "human:" <> _id = key} <- Rooms.principal(caller),
          {:ok, _room} <- Rooms.access(room_id, key),
@@ -111,14 +114,17 @@ defmodule Jidoka.Chat.Posts do
 
   defp append(message, _existing, _delivery), do: Storage.append_message(Domain, message)
 
+  @doc "Gets the notification topic for a room."
   def topic(room_id, principal_key), do: "chat:" <> room_id <> ":" <> principal_key
 
+  @doc "Publishes a notification about a room change."
   def notify_room(room_id) do
     with {:ok, members} <- Rooms.active_members(room_id) do
       notify(room_id, Enum.map(members, & &1.principal_key))
     end
   end
 
+  @doc "Notifies the native room runtime of committed changes."
   def notify_native(room_id, message_id) do
     with {:ok, _bus} <- NativeRuntime.runtime_bus(),
          {:ok, %{signal: signal}} <- NativeStorage.get_history(Domain, room_id, message_id) do

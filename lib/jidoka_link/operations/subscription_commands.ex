@@ -50,8 +50,10 @@ defmodule JidokaLink.Operations.SubscriptionCommands do
     )
   ]
 
+  @doc "Returns the registered subscription operations."
   def operations, do: [published: @published]
 
+  @doc "Applies a subscription command to the Link connection."
   def run(:subscribe, %{"event" => "chat.changed", "target" => room_id}, context) do
     subscribe(context, {:room, room_id})
   end

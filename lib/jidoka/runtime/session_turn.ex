@@ -8,6 +8,7 @@ defmodule Jidoka.Runtime.SessionTurn do
   @ai_request "jido.ai.request"
   @ai_response "jido.ai.response"
 
+  @doc "Reads the user input for the Turn."
   def input(%Signal{
         id: id,
         type: @ai_request,
@@ -26,6 +27,7 @@ defmodule Jidoka.Runtime.SessionTurn do
 
   def input(_signal), do: {:error, :invalid_session_input}
 
+  @doc "Builds the inference context for the Turn."
   def context(session, %Signal{type: @ai_request}, _action_history),
     do: %{jido_ai_session: Session.encode(session)}
 
@@ -33,6 +35,7 @@ defmodule Jidoka.Runtime.SessionTurn do
 
   def context(session, %Signal{}, :full), do: %{jidoka_session: Session.encode(session)}
 
+  @doc "Adds a message to the Turn context."
   def append(session, %Signal{id: id, type: @ai_request} = signal, input, %TurnResult{
         turn_id: id,
         reply: %Signal{type: @ai_response, data: data}

@@ -1,10 +1,12 @@
 defmodule JidokaLink.Operations.Onboarding do
   @moduledoc false
 
+  @doc "Returns the registered onboarding operations."
   def operations do
     [local: [status: 1, access: 2, scan: 1, providers: 1, put_credential: 3, finish: 3]]
   end
 
+  @doc "Dispatches an in-process onboarding operation."
   def local({:status, user}), do: Jidoka.onboarding_status(user)
   def local({:access, surface, user}), do: Jidoka.onboarding_access(surface, user)
   def local({:providers, user}), do: Jidoka.onboarding_providers(user)

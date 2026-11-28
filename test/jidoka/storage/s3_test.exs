@@ -2,7 +2,63 @@ defmodule Jidoka.Storage.S3Test do
   use ExUnit.Case, async: true
 
   alias Jidoka.Storage.S3
-  alias Jidoka.Storage.S3.Client.ExAws
+  alias Jidoka.Storage.S3.Client.ExAws, as: S3Client
+
+  setup do
+    Mimic.verify_on_exit!()
+  end
+
+  test "the ExAws adapter accepts a concurrent bucket creation only if the bucket exists" do
+    config = [region: "us-east-1"]
+
+    Mimic.expect(ExAws, :request, fn %{http_method: :put, bucket: "jidoka"}, ^config ->
+      {:error, {:http_error, 409, %{body: "conflict"}}}
+    end)
+
+    Mimic.expect(ExAws, :request, fn %{http_method: :head, bucket: "jidoka"}, ^config ->
+      {:ok, %{status_code: 200}}
+    end)
+
+    assert :ok = S3Client.create_bucket(config, "jidoka", "us-east-1")
+
+    Mimic.expect(ExAws, :request, fn %{http_method: :put}, ^config ->
+      {:error, {:http_error, 409, %{body: "conflict"}}}
+    end)
+
+    Mimic.expect(ExAws, :request, fn %{http_method: :head}, ^config ->
+      {:error, {:http_error, 404, [], "missing"}}
+    end)
+
+    assert {:error, {:http_error, 409, _response}} =
+             S3Client.create_bucket(config, "jidoka", "us-east-1")
+  end
+
+  test "the ExAws adapter sends and reads the bucket encryption configuration" do
+    Mimic.expect(ExAws, :request, fn operation, [] ->
+      assert %{http_method: :put, resource: "encryption", bucket: "jidoka"} = operation
+      assert operation.body =~ "<SSEAlgorithm>AES256</SSEAlgorithm>"
+      assert operation.headers["content-md5"] == Base.encode64(:crypto.hash(:md5, operation.body))
+      {:ok, %{status_code: 200}}
+    end)
+
+    assert :ok = S3Client.put_bucket_encryption([], "jidoka", :aes256)
+
+    Mimic.expect(ExAws, :request, fn operation, [] ->
+      assert %{http_method: :get, resource: "encryption", bucket: "jidoka"} = operation
+      {:ok, %{body: "<SSEAlgorithm>AES256</SSEAlgorithm>"}}
+    end)
+
+    assert {:ok, :aes256} = S3Client.bucket_encryption([], "jidoka")
+
+    Mimic.expect(ExAws, :request, fn %{resource: "encryption"}, [] ->
+      {:error, {:http_error, 404, %{body: "missing"}}}
+    end)
+
+    assert {:ok, :none} = S3Client.bucket_encryption([], "jidoka")
+
+    assert {:error, {:unsupported_encryption, :none}} =
+             S3Client.put_bucket_encryption([], "jidoka", :none)
+  end
 
   test "disabled storage needs no S3 service" do
     assert :ok = S3.ensure_ready(enabled: false)
@@ -153,13 +209,13 @@ defmodule Jidoka.Storage.S3Test do
 
   test "reads SeaweedFS bucket encryption responses" do
     assert {:ok, :aes256} =
-             ExAws.parse_encryption("<SSEAlgorithm>AES256</SSEAlgorithm>")
+             S3Client.parse_encryption("<SSEAlgorithm>AES256</SSEAlgorithm>")
 
     assert {:ok, :aws_kms} =
-             ExAws.parse_encryption("<s3:SSEAlgorithm>aws:kms</s3:SSEAlgorithm>")
+             S3Client.parse_encryption("<s3:SSEAlgorithm>aws:kms</s3:SSEAlgorithm>")
 
     assert {:error, {:invalid_encryption_response, "<empty/>"}} =
-             ExAws.parse_encryption("<empty/>")
+             S3Client.parse_encryption("<empty/>")
   end
 
   defp options(overrides \\ []) do

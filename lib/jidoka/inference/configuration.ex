@@ -5,6 +5,7 @@ defmodule Jidoka.Inference.Configuration do
 
   @prefix "models."
 
+  @doc "Writes a configuration value for an inference connection."
   @spec put(String.t() | atom(), String.t(), keyword()) :: :ok | {:error, term()}
   def put(name, model, opts) do
     with {:ok, key} <- alias_key(name),
@@ -13,6 +14,7 @@ defmodule Jidoka.Inference.Configuration do
     end
   end
 
+  @doc "Removes an inference configuration entry."
   @spec delete(String.t() | atom(), keyword()) :: :ok | {:error, term()}
   def delete(name, opts) do
     with {:ok, key} <- alias_key(name) do
@@ -20,6 +22,7 @@ defmodule Jidoka.Inference.Configuration do
     end
   end
 
+  @doc "Lists configured inference connections."
   @spec list(keyword()) :: {:ok, %{String.t() => String.t()}} | {:error, term()}
   def list(opts) do
     with {:ok, settings} <- model_settings(opts) do
@@ -64,6 +67,7 @@ defmodule Jidoka.Inference.Configuration do
 
   defp alias_key(_name), do: {:error, :invalid_model_role}
 
+  @doc "Normalizes the selected model reference."
   def canonical_model(model) when is_binary(model) do
     case LLMDB.parse(String.trim(model)) do
       {:ok, reference} -> {:ok, LLMDB.format(reference)}

@@ -1,4 +1,5 @@
 Mimic.copy(Ash)
+Mimic.copy(ExAws)
 Mimic.copy(Jido)
 Mimic.copy(Jido.AgentServer)
 Mimic.copy(Jidoka.Agents.Catalog)

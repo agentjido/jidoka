@@ -4,7 +4,9 @@ defmodule Jidoka.Release do
 
   @moduledoc "Commands that run from a packaged Jidoka release without Mix."
 
-  alias Jidoka.Release.{Audit, Backup, Migrator}
+  alias Jidoka.Release.{Audit, Migrator}
+
+  @desktop? Application.compile_env(:jidoka, [:storage, :target], :server) == :desktop
 
   @doc "Checks that the selected schema is current."
   @spec check_schema(keyword()) :: :ok | {:error, term()}
@@ -34,39 +36,45 @@ defmodule Jidoka.Release do
   end
 
   @doc "Creates one validated Desktop backup."
-  def backup do
-    require_desktop!()
+  @spec backup() :: :ok
+  if @desktop? do
+    def backup do
+      result =
+        case Ecto.Migrator.with_repo(Jidoka.Storage.repo(), fn repo ->
+               Jidoka.Release.Backup.create(repo: repo)
+             end) do
+          {:ok, result, _apps} -> result
+          {:error, _reason} -> {:error, :repo_start}
+        end
 
-    result =
-      case Ecto.Migrator.with_repo(Jidoka.Storage.repo(), fn repo ->
-             Backup.create(repo: repo)
-           end) do
-        {:ok, result, _apps} -> result
-        {:error, _reason} -> {:error, :repo_start}
+      case result do
+        {:ok, manifest} ->
+          IO.puts(Jason.encode!(manifest))
+          :ok
+
+        {:error, reason} ->
+          raise "Jidoka backup failed: #{inspect(reason)}"
       end
-
-    case result do
-      {:ok, manifest} ->
-        IO.puts(Jason.encode!(manifest))
-        :ok
-
-      {:error, reason} ->
-        raise "Jidoka backup failed: #{inspect(reason)}"
     end
+  else
+    def backup, do: raise("command requires the Desktop artifact")
   end
 
   @doc "Restores one validated Desktop backup while Jidoka is stopped."
-  def restore(path) when is_binary(path) do
-    require_desktop!()
+  @spec restore(Path.t()) :: :ok
+  if @desktop? do
+    def restore(path) when is_binary(path) do
+      case Jidoka.Release.Backup.restore(path) do
+        {:ok, manifest} ->
+          IO.puts(Jason.encode!(manifest))
+          :ok
 
-    case Backup.restore(path) do
-      {:ok, manifest} ->
-        IO.puts(Jason.encode!(manifest))
-        :ok
-
-      {:error, reason} ->
-        raise "Jidoka restore failed: #{inspect(reason)}"
+        {:error, reason} ->
+          raise "Jidoka restore failed: #{inspect(reason)}"
+      end
     end
+  else
+    def restore(path) when is_binary(path), do: raise("command requires the Desktop artifact")
   end
 
   @doc "Prints a redacted, read-only storage evidence manifest."
@@ -82,9 +90,5 @@ defmodule Jidoka.Release do
       {:error, _reason} ->
         raise "Jidoka audit failed: repo_start"
     end
-  end
-
-  defp require_desktop! do
-    if Jidoka.Storage.target() != :desktop, do: raise("command requires the Desktop artifact")
   end
 end

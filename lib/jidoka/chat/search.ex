@@ -29,6 +29,7 @@ defmodule Jidoka.Chat.Search do
 
     defp match_query(_room, words), do: Jason.encode!(words)
 
+    @doc "Adds a committed message to the search index."
     def index_message(record) do
       repo = Jidoka.Storage.repo()
 
@@ -64,9 +65,12 @@ defmodule Jidoka.Chat.Search do
     """
 
     defp match_query(_room, words), do: Enum.join(words, " ")
+
+    @doc "Leaves indexing to PostgreSQL when it stores the message."
     def index_message(_record), do: :ok
   end
 
+  @doc "Searches messages in the specified room."
   def read(room_id, terms, opts) do
     with {:ok, words} <- words(terms),
          {:ok, filters} <- filters(opts),

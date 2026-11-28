@@ -7,6 +7,7 @@ defmodule Jidoka.Settings.Store do
 
   @storage_error :settings_storage_error
 
+  @doc "Writes a setting record."
   @spec put(map()) :: :ok | {:error, :settings_storage_error}
   def put(attrs) when is_map(attrs) do
     Setting
@@ -18,6 +19,7 @@ defmodule Jidoka.Settings.Store do
     end
   end
 
+  @doc "Reads a setting by scope and key."
   @spec get(atom(), String.t(), String.t()) ::
           {:ok, Setting.t()} | {:error, :setting_not_found | :settings_storage_error}
   def get(scope_type, scope_id, key) do
@@ -31,6 +33,7 @@ defmodule Jidoka.Settings.Store do
     end
   end
 
+  @doc "Lists the settings in a scope."
   @spec list(atom(), String.t()) :: {:ok, [Setting.t()]} | {:error, :settings_storage_error}
   def list(scope_type, scope_id) do
     Setting
@@ -43,6 +46,7 @@ defmodule Jidoka.Settings.Store do
     end
   end
 
+  @doc "Removes a setting from the specified scope."
   @spec delete(atom(), String.t(), String.t()) :: :ok | {:error, :settings_storage_error}
   def delete(scope_type, scope_id, key) do
     Setting
@@ -50,6 +54,7 @@ defmodule Jidoka.Settings.Store do
     |> destroy_query()
   end
 
+  @doc "Removes all settings in the specified scope."
   @spec delete_all(atom(), String.t()) :: :ok | {:error, :settings_storage_error}
   def delete_all(scope_type, scope_id) do
     Setting

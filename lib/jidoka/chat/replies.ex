@@ -21,6 +21,7 @@ defmodule Jidoka.Chat.Replies do
   @open [:pending, :prepared, :published]
   @available_topic "chat:reply_work"
 
+  @doc "Adds reply work for a committed message."
   def enqueue(message, members) do
     mentions = message |> Message.to_map() |> History.mentions()
 
@@ -40,12 +41,15 @@ defmodule Jidoka.Chat.Replies do
     end
   end
 
+  @doc "Subscribes the calling process to notifications about reply work."
   def subscribe_available, do: Phoenix.PubSub.subscribe(Jidoka.PubSub, @available_topic)
 
+  @doc "Notifies reply workers that work could be available."
   def notify_available do
     Phoenix.PubSub.broadcast(Jidoka.PubSub, @available_topic, :chat_reply_work_available)
   end
 
+  @doc "Adds reply work for a prompt."
   def enqueue_prompt(message, agent_id, nil) do
     with {:ok, record} <- Ash.get(RoomMessage, message.id, @opts),
          {:ok, work} <- enqueue_one(record, {:agent, agent_id}) do
@@ -92,6 +96,7 @@ defmodule Jidoka.Chat.Replies do
     |> result()
   end
 
+  @doc "Reads the reply status for a thread."
   def thread_status(room_id, root_id, caller) do
     thread = "thread:" <> root_id
 
@@ -110,6 +115,7 @@ defmodule Jidoka.Chat.Replies do
     end
   end
 
+  @doc "Reads the reply status for a room."
   def room_status(room_id, caller) do
     ReplyWork
     |> Ash.Query.filter(room_id == ^room_id and agent_id == "operator")
@@ -147,6 +153,7 @@ defmodule Jidoka.Chat.Replies do
     }
   end
 
+  @doc "Gets the next available reply work."
   def next do
     now = System.system_time(:millisecond)
 
@@ -158,6 +165,7 @@ defmodule Jidoka.Chat.Replies do
     |> wrap()
   end
 
+  @doc "Reads the first time at which deferred work can retry."
   def next_retry_at do
     ReplyWork
     |> Ash.Query.filter(status in ^@open)
@@ -172,11 +180,14 @@ defmodule Jidoka.Chat.Replies do
     end
   end
 
+  @doc "Reads reply work by ID."
   def get(id), do: Ash.get(ReplyWork, id, [not_found_error?: false] ++ @opts) |> wrap()
 
+  @doc "Finds the Operator reply work for a message."
   def operator_work_for_message(room_id, message_id),
     do: work_for_turn(room_id, "operator", work_id(room_id, message_id, "operator"))
 
+  @doc "Finds the reply work for a given Turn."
   def work_for_turn(room_id, agent_id, id) do
     case get(id) do
       {:ok, %{room_id: ^room_id, agent_id: ^agent_id} = work} -> {:ok, work}
@@ -185,6 +196,7 @@ defmodule Jidoka.Chat.Replies do
     end
   end
 
+  @doc "Reads the result of reply work."
   def outcome(%{id: id, status: status}) when status in [:pending, :prepared],
     do: {:ok, %{id: id, status: :pending}}
 
@@ -204,6 +216,7 @@ defmodule Jidoka.Chat.Replies do
     end
   end
 
+  @doc "Checks for earlier reply work that can block this work."
   def earlier?(work) do
     ReplyWork
     |> Ash.Query.filter(
@@ -213,6 +226,7 @@ defmodule Jidoka.Chat.Replies do
     |> Ash.exists(@opts)
   end
 
+  @doc "Reads previous work related to a reply."
   def previous(work) do
     ReplyWork
     |> Ash.Query.filter(
@@ -226,6 +240,7 @@ defmodule Jidoka.Chat.Replies do
     |> wrap()
   end
 
+  @doc "Prepares reply work for the requested run."
   def prepare(id, session_id, previous_id) do
     with {:ok, %{status: :pending} = work} <- get(id),
          {:ok, room} <- Rooms.get(work.room_id, "agent:" <> work.agent_id),
@@ -255,6 +270,7 @@ defmodule Jidoka.Chat.Replies do
 
   defp context_query(work, _room), do: {:context, work.trigger_id}
 
+  @doc "Cancels the selected reply work when it is pending."
   def cancel(work) do
     with {:ok, {saved, changed?}} <- Rooms.transact(work.room_id, fn -> cancel_work(work.id) end) do
       if changed?, do: notify_turn(saved)
@@ -279,6 +295,7 @@ defmodule Jidoka.Chat.Replies do
     end
   end
 
+  @doc "Saves and publishes the result of reply work."
   def publish(work, outcome) do
     result =
       Rooms.transact(work.room_id, fn ->
@@ -303,6 +320,7 @@ defmodule Jidoka.Chat.Replies do
     result
   end
 
+  @doc "Gets the notification topic for reply work."
   def topic(id), do: "chat_turn:" <> id
 
   defp notify_turn(work) do
@@ -315,8 +333,10 @@ defmodule Jidoka.Chat.Replies do
     )
   end
 
+  @doc "Marks reply work complete."
   def complete(work), do: transition(work, :published, %{status: :done, context: nil})
 
+  @doc "Sets reply work aside for a later retry."
   def defer(work) do
     transition(work, work.status, %{retry_after: System.system_time(:millisecond) + 2_000})
   end

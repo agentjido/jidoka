@@ -1,4 +1,6 @@
 defmodule JidokaWeb.AuthController do
+  @moduledoc false
+
   use JidokaWeb, :controller
   use AshAuthentication.Phoenix.Controller
 
@@ -59,6 +61,7 @@ defmodule JidokaWeb.AuthController do
     |> redirect(to: JidokaWeb.path(conn, Link.authentication(:sign_in_path)))
   end
 
+  @doc "Requests a sign-in link for the supplied email."
   def request_magic_link(conn, params) do
     if BrowserAuth.magic_link?(conn) do
       email = get_in(params, ["user", "email"])
@@ -74,6 +77,7 @@ defmodule JidokaWeb.AuthController do
     end
   end
 
+  @doc "Starts the sign-in flow that links a provider to the owner."
   def link_provider(conn, %{"provider" => provider}) do
     case BrowserAuth.begin_provider_link(conn, provider) do
       {:ok, conn} ->

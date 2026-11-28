@@ -100,6 +100,7 @@ defmodule JidokaLink.Catalog do
                     }
                   end)
 
+  @doc "Gets the catalog ID for a Signal."
   def operation_id(%Signal{type: @local_type, data: %{"operation" => id}}) when is_binary(id) do
     if Map.has_key?(@local_by_name, id), do: id
   end
@@ -130,6 +131,7 @@ defmodule JidokaLink.Catalog do
     |> Enum.sort()
   end
 
+  @doc "Builds a Signal for the selected operation."
   def request_signal(operation_id, data, source) do
     case Map.fetch(@by_operation, operation_id) do
       {:ok, signal} -> {:ok, new_signal(signal, data, source)}
@@ -137,6 +139,7 @@ defmodule JidokaLink.Catalog do
     end
   end
 
+  @doc "Builds a Link request from the facade selector and arguments."
   def facade_request(group, selector, args) do
     case Map.fetch(@by_facade, {group, selector}) do
       {:ok, {signal, fields}} when length(fields) == length(args) ->
@@ -154,6 +157,7 @@ defmodule JidokaLink.Catalog do
     Signal.new!(definition.type(), data, source: source, dataschema: definition.dataschema())
   end
 
+  @doc "Dispatches the Signal to its registered handler."
   def run(signal, access) do
     with :ok <- check_exposure(signal.type, access),
          {:ok, signal} <- validate(signal) do
@@ -189,6 +193,7 @@ defmodule JidokaLink.Catalog do
     end
   end
 
+  @doc "Finds operations that match the query and grants."
   def search(input, %{grants: grants} = context) do
     kind = input["kind"]
     terms = input |> Map.get("text", "") |> String.downcase() |> String.split()

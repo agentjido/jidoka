@@ -1,4 +1,6 @@
 defmodule JidokaWeb.SystemWorkbenchLive do
+  @moduledoc false
+
   use JidokaWeb, :live_view
 
   @impl true

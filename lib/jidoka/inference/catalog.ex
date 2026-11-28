@@ -3,11 +3,13 @@ defmodule Jidoka.Inference.Catalog do
 
   alias Jidoka.Inference.{Credentials, Scanner}
 
+  @doc "Lists the models for a provider."
   @spec available_models(keyword()) :: [String.t()]
   def available_models(opts \\ []) do
     Enum.map(available_references(opts), &LLMDB.format/1)
   end
 
+  @doc "Selects candidate models for discovery."
   def candidates(servers, opts) do
     installed =
       for %{id: provider, ready: true, models: models} <- servers,
@@ -42,6 +44,7 @@ defmodule Jidoka.Inference.Catalog do
     }
   end
 
+  @doc "Gets the display name of a provider."
   def provider_name(id) when is_atom(id) do
     case LLMDB.provider(id) do
       {:ok, %{name: name}} when is_binary(name) -> name
@@ -49,6 +52,7 @@ defmodule Jidoka.Inference.Catalog do
     end
   end
 
+  @doc "Lists the supported gateway providers."
   def gateway_providers do
     for %{id: id, catalog_only: false, runtime: %{auth: %{type: "bearer", env: [_ | _] = env}}} <-
           LLMDB.providers(),
