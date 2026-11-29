@@ -1,6 +1,7 @@
 defmodule Jidoka.Inference.Client do
   @moduledoc "Runs Jido inference requests through ReqLLM and records usage."
 
+  alias Jidoka.Inference
   alias Jidoka.Inference.{Credentials, Usage}
   alias Jidoka.Inference.Usage.StreamTracker
   alias ReqLLM.{Context, Message}
@@ -12,10 +13,12 @@ defmodule Jidoka.Inference.Client do
           {:ok, ReqLLM.Response.t()} | {:error, term()}
   @impl true
   def generate_text(model, messages, opts) do
+    messages = restore_reasoning_details(messages)
+    Inference.notify_text_request(model, messages, opts)
     opts = Credentials.request_options(model, opts)
 
     Usage.observe(:generate_text, model, fn ->
-      ReqLLM.generate_text(model, restore_reasoning_details(messages), opts)
+      ReqLLM.generate_text(model, messages, opts)
     end)
   end
 
@@ -23,10 +26,12 @@ defmodule Jidoka.Inference.Client do
           {:ok, ReqLLM.StreamResponse.t()} | {:error, term()}
   @impl true
   def stream_text(model, messages, opts) do
+    messages = restore_reasoning_details(messages)
+    Inference.notify_text_request(model, messages, opts)
     opts = Credentials.request_options(model, opts)
 
     StreamTracker.observe(:stream_text, model, opts, fn opts ->
-      ReqLLM.stream_text(model, restore_reasoning_details(messages), opts)
+      ReqLLM.stream_text(model, messages, opts)
     end)
   end
 

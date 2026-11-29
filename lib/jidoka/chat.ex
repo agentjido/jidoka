@@ -23,7 +23,8 @@ defmodule Jidoka.Chat do
     Rooms,
     Storage,
     Store,
-    Summaries
+    Summaries,
+    TurnEvents
   }
 
   @type principal :: {:human | :agent, String.t()} | %{id: String.t()} | String.t()
@@ -321,7 +322,46 @@ defmodule Jidoka.Chat do
   def reply_work({:publish, work, outcome}), do: Replies.publish(work, outcome)
   def reply_work({:cancel, work}), do: Replies.cancel(work)
   def reply_work({:complete, work}), do: Replies.complete(work)
-  def reply_work({:defer, work}), do: Replies.defer(work)
+  def reply_work({:defer, work}), do: Replies.defer(work, :unknown)
+  def reply_work({:defer, work, reason}), do: Replies.defer(work, reason)
+
+  @doc false
+  defdelegate recent_agent_sessions(agent_id), to: Replies, as: :recent_sessions
+
+  @doc "Counts Chat reply work by processing state."
+  defdelegate reply_work_counts(), to: Replies
+
+  @doc "Lists metadata for recent, failed, or related Chat Turns."
+  defdelegate inspect_reply_work(filter), to: Replies, as: :inspect_work
+
+  @doc "Reads the timestamp of a published Chat reply."
+  defdelegate reply_publication_time(turn_id), to: Replies, as: :publication_time
+
+  @doc false
+  defdelegate inspect_turn_message(turn_id, stage), to: Replies, as: :trace_message
+
+  @doc false
+  def record_turn_event(turn_id, stage, details, payload \\ nil) do
+    with :ok <-
+           TurnEvents.record(turn_id, stage, System.system_time(:millisecond), details, payload) do
+      TurnEvents.notify(turn_id, stage)
+    end
+  end
+
+  @doc false
+  defdelegate turn_model_request(turn_id, event_id), to: TurnEvents, as: :model_request
+
+  @doc false
+  defdelegate turn_events(turn_id), to: TurnEvents, as: :list
+  @doc false
+  defdelegate turn_retry_reason(turn_id, retry_at), to: TurnEvents, as: :retry_reason
+  @doc false
+  defdelegate subscribe_turn_events(target), to: TurnEvents, as: :subscribe
+  @doc false
+  defdelegate unsubscribe_turn_events(target), to: TurnEvents, as: :unsubscribe
+
+  @doc "Lists reply work with missing stored references."
+  defdelegate reply_missing_references(), to: Replies, as: :missing_references
 
   @doc false
   defdelegate delete_agent_records(agent_id), to: Store, as: :destroy_for_agent

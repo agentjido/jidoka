@@ -11,6 +11,22 @@ defmodule Jidoka.Accounts do
   @spec owner() :: {:ok, User.t() | nil} | {:error, :accounts_storage_error}
   def owner, do: Store.owner()
 
+  @doc "Reports the configured sign-in options without account identifiers or secrets."
+  def sign_in_configuration do
+    %{
+      profile: Jidoka.Authentication.profile(),
+      local_device?: Jidoka.Authentication.local_device_authentication?(),
+      password_registration?: Jidoka.Authentication.password_registration?(),
+      owner_configured?: is_binary(Application.get_env(:jidoka, :owner_email)),
+      email_delivery?: Application.get_env(:jidoka, :auth_mail_delivery, false),
+      oauth_providers:
+        :jidoka |> Application.get_env(:auth_providers, %{}) |> Map.keys() |> Enum.sort()
+    }
+  end
+
+  @doc "Counts active host bindings and usable Link credentials for the owner."
+  defdelegate owner_access_counts(owner_id), to: AccessStore, as: :counts
+
   @doc "Returns true when the user owns this Jidoka node."
   @spec owner?(term()) :: boolean()
   def owner?(%User{node_owner: true}), do: true

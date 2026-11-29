@@ -134,6 +134,16 @@ defmodule Jidoka.Realm do
     with {:ok, realm, profile, provider} <- resolve(id), do: provider.binding(realm, profile)
   end
 
+  @doc "Inspects the saved Realm and profile without opening or creating its file tree."
+  def inspection(%{profile_id: id} = realm, %{id: id, provider: name} = profile) do
+    with :ok <- validate_id(realm.id),
+         {:ok, provider} <- Provider.fetch(name) do
+      {:ok, provider.inspection(realm, profile)}
+    end
+  end
+
+  def inspection(_realm, _profile), do: {:error, :realm_profile_unavailable}
+
   @doc "Binds the default Realm, using the default profile to create it when necessary."
   @spec default_binding() :: result(keyword())
   def default_binding do

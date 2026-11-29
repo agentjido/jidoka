@@ -10,7 +10,7 @@ defmodule Jidoka.Runtime do
   alias Jido.AgentServer
   alias Jido.AgentServer.{Pending, TurnResult}
   alias Jidoka.{Agents, Chat}
-  alias Jidoka.Runtime.{ChatReplyStream, OperatorSkills, SessionStore, SessionTurn}
+  alias Jidoka.Runtime.{ChatReplyStream, OperatorSkills, SessionStore, SessionTurn, TurnTrace}
 
   @doc "Lists the skills available in the owner's private Operator Chat."
   defdelegate operator_skills(), to: OperatorSkills, as: :catalog
@@ -26,16 +26,97 @@ defmodule Jidoka.Runtime do
       when is_integer(version) and version > 0 do
     with {:ok, address} <- Jido.agent_address(@instance, agent_id) do
       locked({:agent, address.id}, fn ->
-        with :ok <- ensure_checkpoint(address, version),
-             {:ok, worker} <- Jido.activate_agent(@instance, address),
-             :ok <- AgentServer.await_ready(worker) do
-          {:ok, %{definition_version: version, residency: :active}}
-        end
+        activate_revision(address, version, :exact)
       end)
     end
   end
 
   def activate_agent(_agent_id, _opts), do: {:error, :invalid_activation_options}
+
+  @doc "Activates the saved Operator revision if the expected version is still current."
+  def activate_operator(version) do
+    with {:ok, address} <- Jido.agent_address(@instance, Agents.operator_id()) do
+      locked({:agent, address.id}, fn ->
+        case Agents.operator() do
+          {:ok, %{definition_version: ^version}} ->
+            activate_revision(address, version, :replace_older)
+
+          {:ok, %{definition_version: current}} ->
+            {:error, {:agent_stream_conflict, current}}
+
+          {:error, _reason} = error ->
+            error
+        end
+      end)
+    end
+  end
+
+  defp activate_revision(address, version, policy) do
+    with :ok <- ensure_checkpoint(address, version, policy),
+         {:ok, worker} <- Jido.activate_agent(@instance, address),
+         :ok <- AgentServer.await_ready(worker) do
+      {:ok, %{definition_version: version, residency: :active}}
+    end
+  end
+
+  @doc "Reads resident Agent and Chat room status without changing residency."
+  def resident_agents do
+    with agents when is_list(agents) <- Jido.list_agents(@instance),
+         rooms when is_list(rooms) <- Jido.list_agents(@instance, partition: "chat") do
+      entries =
+        Enum.map(agents, fn {id, pid} -> {"Agents", id, pid} end) ++
+          Enum.map(rooms, fn {id, pid} -> {"Chat", id, pid} end)
+
+      rows =
+        entries
+        |> Enum.sort()
+        |> Task.async_stream(&resident_summary/1)
+        |> Enum.map(fn {:ok, row} -> row end)
+
+      {:ok, rows}
+    else
+      {:error, _reason} -> {:error, :runtime_unavailable}
+    end
+  end
+
+  @doc "Reports the configured Runtime and which services are running."
+  def configuration_status do
+    config = @instance.runtime_configuration()
+
+    %{
+      namespace: config.namespace,
+      persistence: persistence_adapter(config.persistence),
+      enabled?: Application.get_env(:jidoka, :jido_enabled, true),
+      enabled_source:
+        Application.get_env(
+          :jidoka,
+          :runtime_enabled_source,
+          if(Application.get_env(:jidoka, :jido_enabled) == nil, do: :default, else: :application)
+        ),
+      runtime_running?: is_pid(Process.whereis(@instance)),
+      reply_worker_running?: is_pid(Process.whereis(Jidoka.Runtime.ChatReplies))
+    }
+  end
+
+  defp persistence_adapter({adapter, _opts}), do: adapter
+  defp persistence_adapter(adapter), do: adapter
+
+  defp resident_summary({partition, id, pid}) do
+    details =
+      case AgentServer.status(pid, 500) do
+        %AgentServer.Status{} = status ->
+          status
+          |> Map.take([:residency, :ready?, :work_state, :queue_depth, :active_turn_id])
+          |> Map.put(:namespace, status.agent_address.namespace)
+
+        _unavailable ->
+          %{residency: :unavailable}
+      end
+
+    Map.merge(details, %{id: id, partition: partition})
+  catch
+    :exit, _reason -> %{id: id, partition: partition, residency: :unavailable}
+  end
 
   @doc "Reads Runtime residency without starting an Agent."
   def agent_status(agent_id) do
@@ -123,6 +204,17 @@ defmodule Jidoka.Runtime do
   @doc "Reads a saved Session and its Thread without activating an Agent."
   @spec get_session(String.t()) :: {:ok, Session.t()} | {:error, term()}
   defdelegate get_session(session_id), to: SessionStore, as: :get
+
+  @doc "Reads a saved session trace for the specified Agent."
+  defdelegate session_trace(agent_id, session_id), to: SessionStore, as: :trace
+
+  @doc false
+  defdelegate session_trace_payload(agent_id, session_id, entry_id),
+    to: SessionStore,
+    as: :trace_payload
+
+  @doc "Finds the Agent and trace metadata for an exact saved Session ID."
+  def session_trace(session_id), do: SessionStore.trace(nil, session_id)
 
   @doc false
   defdelegate lua_calls(session_id, turn_id), to: SessionStore
@@ -219,9 +311,16 @@ defmodule Jidoka.Runtime do
 
   defp retained_turn(address, room, session, signal, input) do
     with {:ok, turn} <- find_or_submit(address, room, session, signal) do
+      observe_chat_turn(signal.id, :runtime_result, %{
+        status: turn.status,
+        activation_id: turn.agent_activation_id,
+        durability: turn.durability
+      })
+
       case turn do
         %TurnResult{status: :committed} ->
           with :ok <- save_chat_turn(address.id, session, signal, input, turn) do
+            observe_chat_turn(signal.id, :session_saved, %{status: :ok})
             {:ok, turn}
           end
 
@@ -277,9 +376,15 @@ defmodule Jidoka.Runtime do
 
       {:error, :not_found} ->
         with {:ok, worker} <- activate_current(address),
-             %AgentServer.Status{work_state: :idle, queue_depth: 0, admission: :open} <-
+             %AgentServer.Status{
+               work_state: :idle,
+               queue_depth: 0,
+               admission: :open,
+               agent_activation_id: activation_id
+             } <-
                AgentServer.status(worker),
              {:error, :not_found} <- Jido.turn_result(@instance, address, signal.id) do
+          observe_chat_turn(signal.id, :agent_ready, %{activation_id: activation_id})
           context = chat_turn_context(address.id, room, work)
           signal = put_in(signal.data.stream, Map.has_key?(context, :jido_ai_dispatch))
 
@@ -291,7 +396,11 @@ defmodule Jidoka.Runtime do
 
           # The status call follows submission from this process. Keep the
           # admission lock until the worker has handled the submission.
-          if match?(%Pending{}, pending), do: AgentServer.status(worker)
+          if match?(%Pending{}, pending) do
+            observe_chat_turn(signal.id, :submitted, %{activation_id: activation_id})
+            AgentServer.status(worker)
+          end
+
           pending
         else
           {:ok, %TurnResult{}} = result -> result
@@ -302,6 +411,16 @@ defmodule Jidoka.Runtime do
       {:error, _reason} = error ->
         error
     end
+  end
+
+  defp observe_chat_turn(turn_id, stage, details) do
+    TurnTrace.record(turn_id, stage, details)
+
+    :telemetry.execute(
+      [:jidoka, :runtime, :turn],
+      %{system_time: System.system_time(:millisecond)},
+      Map.merge(details, %{turn_id: turn_id, stage: stage})
+    )
   end
 
   defp chat_turn_context(

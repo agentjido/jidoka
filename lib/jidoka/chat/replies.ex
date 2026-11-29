@@ -1,6 +1,7 @@
 defmodule Jidoka.Chat.Replies do
   @moduledoc false
 
+  import Ecto.Query, only: [from: 2]
   require Ash.Query
 
   alias Jido.Chat.Message
@@ -14,7 +15,8 @@ defmodule Jidoka.Chat.Replies do
     RoomMessage,
     Rooms,
     Storage,
-    Summaries
+    Summaries,
+    TurnEvents
   }
 
   @opts [domain: Domain, authorize?: false]
@@ -46,6 +48,7 @@ defmodule Jidoka.Chat.Replies do
 
   @doc "Notifies reply workers that work could be available."
   def notify_available do
+    TurnEvents.queued()
     Phoenix.PubSub.broadcast(Jidoka.PubSub, @available_topic, :chat_reply_work_available)
   end
 
@@ -183,6 +186,132 @@ defmodule Jidoka.Chat.Replies do
   @doc "Reads reply work by ID."
   def get(id), do: Ash.get(ReplyWork, id, [not_found_error?: false] ++ @opts) |> wrap()
 
+  @doc "Reads bounded reply work metadata without loading prompts or replies."
+  def inspect_work(filter) do
+    query =
+      from work in "jidoka_chat_reply_work",
+        left_join: message in "jidoka_chat_messages",
+        on: message.id == work.trigger_id,
+        order_by: [desc: message.occurred_at_ms, desc: work.sequence, asc: work.id],
+        limit: 51,
+        select: %{
+          id: work.id,
+          room_id: work.room_id,
+          agent_id: work.agent_id,
+          trigger_id: work.trigger_id,
+          session_id: work.session_id,
+          status: work.status,
+          failure: work.failure,
+          retry_after: work.retry_after,
+          queued_at: message.occurred_at_ms
+        }
+
+    filtered =
+      case filter do
+        :recent ->
+          query
+
+        :failures ->
+          from [work] in query,
+            where:
+              (not is_nil(work.failure) and work.failure != "cancelled") or
+                (work.status in ["pending", "prepared", "published"] and work.retry_after > 0)
+
+        {field, id} when field in [:id, :room_id, :agent_id, :session_id] and is_binary(id) ->
+          from [work] in query, where: field(work, ^field) == ^id
+      end
+
+    {:ok, Jidoka.Storage.repo().all(filtered)}
+  rescue
+    _error in [Ecto.QueryError, DBConnection.ConnectionError, Postgrex.Error, Sediment.Error] ->
+      {:error, :chat_storage_error}
+  end
+
+  @doc "Reads the timestamp of a published reply without reading its body."
+  def publication_time(turn_id) do
+    id = reply_id(turn_id)
+
+    query =
+      from message in "jidoka_chat_messages",
+        where: message.id == ^id,
+        select: message.occurred_at_ms
+
+    Jidoka.Storage.repo().one(query)
+  rescue
+    _error in [Ecto.QueryError, DBConnection.ConnectionError, Postgrex.Error, Sediment.Error] ->
+      nil
+  end
+
+  @doc false
+  def trace_message(turn_id, stage) when stage in [:submitted, :published] do
+    with {:ok, %{room_id: room, trigger_id: trigger}} <- get(turn_id) do
+      id = if stage == :submitted, do: trigger, else: reply_id(turn_id)
+      History.read(room, nil, {:message_view, id})
+    else
+      {:ok, nil} -> {:error, :turn_not_found}
+      {:error, _reason} = error -> error
+    end
+  end
+
+  @doc "Finds reply work with missing Room or trigger records."
+  def missing_references do
+    query =
+      from work in "jidoka_chat_reply_work",
+        left_join: room in "jidoka_chat_rooms",
+        on: room.id == work.room_id,
+        left_join: message in "jidoka_chat_messages",
+        on: message.id == work.trigger_id and message.room_id == work.room_id,
+        where: is_nil(room.id) or is_nil(message.id),
+        order_by: [desc: work.sequence, asc: work.id],
+        limit: 51,
+        select: %{
+          id: work.id,
+          room_id: work.room_id,
+          agent_id: work.agent_id,
+          room_missing?: is_nil(room.id),
+          trigger_missing?: is_nil(message.id)
+        }
+
+    {:ok, Jidoka.Storage.repo().all(query)}
+  rescue
+    _error in [Ecto.QueryError, DBConnection.ConnectionError, Postgrex.Error, Sediment.Error] ->
+      {:error, :chat_storage_error}
+  end
+
+  @doc "Counts reply work without reading message contents."
+  def reply_work_counts do
+    query =
+      from work in "jidoka_chat_reply_work",
+        group_by: work.status,
+        select: {work.status, count()}
+
+    counts = Jidoka.Storage.repo().all(query) |> Map.new()
+    {:ok, Enum.map(@open ++ [:done], &{&1, Map.get(counts, Atom.to_string(&1), 0)})}
+  rescue
+    _error in [Ecto.QueryError, DBConnection.ConnectionError, Postgrex.Error, Sediment.Error] ->
+      {:error, :chat_storage_error}
+  end
+
+  @doc "Lists up to 20 sessions by the time of their latest successful Chat turn."
+  def recent_sessions(agent_id) do
+    query =
+      from work in "jidoka_chat_reply_work",
+        join: trigger in "jidoka_chat_messages",
+        on: trigger.id == work.trigger_id,
+        where:
+          work.agent_id == ^agent_id and not is_nil(work.session_id) and
+            work.status in ["published", "done"] and is_nil(work.failure),
+        group_by: [work.session_id, work.room_id],
+        order_by: [desc: max(trigger.occurred_at_ms), asc: work.session_id],
+        limit: 20,
+        select: %{id: work.session_id, room_id: work.room_id, at: max(trigger.occurred_at_ms)}
+
+    {:ok, Jidoka.Storage.repo().all(query)}
+  rescue
+    _error in [Ecto.QueryError, DBConnection.ConnectionError, Postgrex.Error, Sediment.Error] ->
+      {:error, :chat_storage_error}
+  end
+
   @doc "Finds the Operator reply work for a message."
   def operator_work_for_message(room_id, message_id),
     do: work_for_turn(room_id, "operator", work_id(room_id, message_id, "operator"))
@@ -254,8 +383,14 @@ defmodule Jidoka.Chat.Replies do
       saved = %{"packet" => context, "previous_session_id" => previous_id}
 
       Rooms.transact(work.room_id, fn ->
-        transition(work, :pending, %{status: :prepared, context: saved, session_id: session_id})
+        traced_transition(
+          work,
+          :pending,
+          %{status: :prepared, context: saved, session_id: session_id, retry_after: 0},
+          :prepared
+        )
       end)
+      |> announce_transition()
     else
       {:ok, _work} -> {:error, :reply_conflict}
       {:error, _reason} = error -> error
@@ -272,15 +407,19 @@ defmodule Jidoka.Chat.Replies do
 
   @doc "Cancels the selected reply work when it is pending."
   def cancel(work) do
-    with {:ok, {saved, changed?}} <- Rooms.transact(work.room_id, fn -> cancel_work(work.id) end) do
-      if changed?, do: notify_turn(saved)
+    with {:ok, {saved, event}} <- Rooms.transact(work.room_id, fn -> cancel_work(work.id) end) do
+      if event do
+        announce_transition({:ok, {saved, event}})
+        notify_turn(saved)
+      end
+
       outcome(saved)
     end
   end
 
   defp cancel_work(id) do
     case get(id) do
-      {:ok, %{failure: "cancelled"} = current} -> {:ok, {current, false}}
+      {:ok, %{failure: "cancelled"} = current} -> {:ok, {current, nil}}
       {:ok, %{status: :pending} = current} -> save_cancellation(current, :done)
       {:ok, %{status: :prepared} = current} -> save_cancellation(current, :published)
       {:ok, _current} -> {:error, :turn_not_cancelable}
@@ -289,10 +428,7 @@ defmodule Jidoka.Chat.Replies do
   end
 
   defp save_cancellation(work, next_status) do
-    with {:ok, saved} <-
-           transition(work, work.status, %{status: next_status, failure: "cancelled"}) do
-      {:ok, {saved, true}}
-    end
+    traced_transition(work, work.status, %{status: next_status, failure: "cancelled"}, :cancelled)
   end
 
   @doc "Saves and publishes the result of reply work."
@@ -302,14 +438,22 @@ defmodule Jidoka.Chat.Replies do
         with {:ok, %{status: status} = current} when status in [:pending, :prepared] <-
                get(work.id),
              {:ok, failure} <- publish_result(current, outcome),
+             stage = if(is_nil(failure), do: :reply_published, else: :failed),
              {:ok, updated} <-
-               transition(current, status, %{status: :published, failure: failure}) do
+               traced_transition(
+                 current,
+                 status,
+                 %{status: :published, failure: failure, retry_after: 0},
+                 stage,
+                 %{reason: failure}
+               ) do
           {:ok, updated}
         else
           {:ok, _other} -> {:error, :reply_conflict}
           {:error, _reason} = error -> error
         end
       end)
+      |> announce_transition()
 
     with {:ok, saved} <- result do
       notify_turn(saved)
@@ -334,12 +478,52 @@ defmodule Jidoka.Chat.Replies do
   end
 
   @doc "Marks reply work complete."
-  def complete(work), do: transition(work, :published, %{status: :done, context: nil})
+  def complete(work) do
+    Rooms.transact(work.room_id, fn ->
+      traced_transition(
+        work,
+        :published,
+        %{status: :done, context: nil, retry_after: 0},
+        :completed
+      )
+    end)
+    |> announce_transition()
+  end
 
   @doc "Sets reply work aside for a later retry."
-  def defer(work) do
-    transition(work, work.status, %{retry_after: System.system_time(:millisecond) + 2_000})
+  def defer(work, reason) do
+    retry_at = System.system_time(:millisecond) + 2_000
+
+    Rooms.transact(work.room_id, fn ->
+      traced_transition(work, work.status, %{retry_after: retry_at}, :retry_scheduled, %{
+        reason: reason,
+        retry_at: retry_at
+      })
+    end)
+    |> announce_transition()
   end
+
+  defp traced_transition(work, expected, attrs, stage, details \\ %{}) do
+    with {:ok, saved} <- transition(work, expected, attrs),
+         at = System.system_time(:millisecond),
+         :ok <- TurnEvents.record(work.id, stage, at, details) do
+      {:ok, {saved, {stage, at, details}}}
+    end
+  end
+
+  defp announce_transition({:ok, {work, {stage, at, details}}}) do
+    TurnEvents.notify(work.id, stage)
+
+    :telemetry.execute(
+      [:jidoka, :runtime, :turn],
+      %{system_time: at},
+      Map.merge(details, %{turn_id: work.id, stage: stage})
+    )
+
+    {:ok, work}
+  end
+
+  defp announce_transition({:error, _reason} = error), do: error
 
   defp publish_result(work, {:ok, text}) do
     case Rooms.lock_for_post(work.room_id, "agent:" <> work.agent_id) do

@@ -223,6 +223,15 @@ defmodule JidokaLink do
   @doc false
   def credential_active?(context), do: ManagedAccess.active?(context)
 
+  @doc "Lists managed Signal Link credentials for local inspection without returning secrets."
+  defdelegate inspect_managed_credentials(), to: ManagedAccess, as: :inspect_credentials
+
+  @doc "Lists grant IDs that can be inspected without dispatch."
+  def inspect_grant_operations, do: ManagedAccess.grants("link")
+
+  @doc "Evaluates one managed Link credential's grant using the published operation rules."
+  defdelegate inspect_grant(id, operation, target), to: ManagedAccess
+
   @doc false
   def watch_credential(context), do: ManagedAccess.watch(context)
 

@@ -2,6 +2,7 @@ defmodule Jidoka.Inference.Usage do
   @moduledoc false
 
   require Logger
+  import Ecto.Query, only: [from: 2]
 
   alias Jidoka.Inference.Usage.{Domain, Request}
 
@@ -31,6 +32,32 @@ defmodule Jidoka.Inference.Usage do
   end
 
   def list(_limit), do: {:error, :invalid_limit}
+
+  @doc "Aggregates all recorded inference requests inside the selected window."
+  def trends(since, until) do
+    query =
+      from request in "jidoka_inference_usage",
+        where: request.inserted_at >= ^since and request.inserted_at <= ^until,
+        group_by: [request.provider, request.model],
+        order_by: [desc: count(), asc: request.provider, asc: request.model],
+        limit: 101,
+        select: %{
+          provider: request.provider,
+          model: request.model,
+          requests: count(),
+          errors: sum(fragment("CASE WHEN ? = 'error' THEN 1 ELSE 0 END", request.status)),
+          cancelled: sum(fragment("CASE WHEN ? = 'cancelled' THEN 1 ELSE 0 END", request.status)),
+          tokens: sum(request.total_tokens),
+          measured_tokens: count(request.total_tokens),
+          average_us: avg(request.duration_us),
+          max_us: max(request.duration_us)
+        }
+
+    {:ok, Jidoka.Storage.repo().all(query)}
+  rescue
+    _error in [Ecto.QueryError, DBConnection.ConnectionError, Postgrex.Error, Sediment.Error] ->
+      {:error, :usage_storage_error}
+  end
 
   @doc "Runs a request and records its result."
   def observe(operation, model, request) do

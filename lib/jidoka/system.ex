@@ -3,7 +3,15 @@ defmodule Jidoka.System do
 
   @moduledoc "Reports storage health and checks for application upgrades."
 
-  alias Jidoka.System.UpgradeCheck
+  alias Jidoka.System.{AdminHistory, UpgradeCheck}
+
+  @doc false
+  def admin_history_child(services) do
+    {AdminHistory, [{"Upgrade check", UpgradeCheck} | services]}
+  end
+
+  @doc "Returns observed service and reply queue events for this VM."
+  defdelegate admin_events(filter), to: AdminHistory, as: :events
 
   @doc false
   def upgrade_check_child do
@@ -12,6 +20,15 @@ defmodule Jidoka.System do
 
   @doc "Reads the last upgrade check result."
   def upgrade_status, do: UpgradeCheck.status(installed_version())
+
+  @doc "Reports how this application is configured to start and check for updates."
+  def configuration do
+    %{
+      autostart?: Application.get_env(:jidoka, :autostart, false),
+      upgrade_source_configured?: is_binary(Application.get_env(:jidoka, :upgrade_repository)),
+      upgrade_worker_running?: is_pid(Process.whereis(UpgradeCheck))
+    }
+  end
 
   @doc "Saves the preference for automatic upgrade checks."
   def set_automatic_upgrade_checks(enabled), do: UpgradeCheck.set_automatic(enabled)

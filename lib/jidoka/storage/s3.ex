@@ -9,6 +9,20 @@ defmodule Jidoka.Storage.S3 do
           encryption: Client.encryption()
         }
 
+  @doc false
+  def enabled?, do: Keyword.get(configured_options(), :enabled, false)
+
+  @doc false
+  def configuration do
+    options = configured_options()
+
+    if Keyword.get(options, :enabled, false) do
+      %{enabled?: true, region: options[:region], encryption: options[:encryption]}
+    else
+      %{enabled?: false, region: nil, encryption: nil}
+    end
+  end
+
   @doc "Creates the configured bucket and verifies its default encryption."
   @spec ensure_ready(keyword()) :: :ok | {:error, term()}
   def ensure_ready(opts \\ configured_options()) do

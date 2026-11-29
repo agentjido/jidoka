@@ -20,6 +20,130 @@ defmodule Jidoka.Runtime.SessionStore do
 
   def get(_id), do: {:error, :invalid_session_id}
 
+  @doc "Projects trace metadata for a session owned by the specified Agent."
+  def trace(agent_id, id) when is_binary(id) and byte_size(id) in 1..255 do
+    with {:ok, head, session} <- trace_session(agent_id, id) do
+      {:ok,
+       %{
+         id: session.id,
+         agent_id: head.agent_id,
+         status: session.status,
+         thread_id: session.thread.id,
+         room_id: session.metadata["chat_room_id"],
+         previous_id: session.metadata["previous_session_id"],
+         updated_at: session.updated_at,
+         checkpoint_head_bytes: head.bytes,
+         entries: Enum.map(session.thread.entries, &trace_entry/1)
+       }}
+    end
+  end
+
+  def trace(_agent_id, _id), do: {:error, :invalid_session_id}
+
+  @doc false
+  def trace_payload(agent_id, id, entry_id) do
+    with {:ok, _head, session} <- trace_session(agent_id, id),
+         %Entry{payload: payload} <-
+           Enum.find(session.thread.entries, &(&1.id == entry_id)) do
+      {:ok, payload}
+    else
+      nil -> {:error, :trace_payload_not_found}
+      {:error, _reason} = error -> error
+    end
+  end
+
+  defp trace_session(agent_id, id) when is_binary(id) and byte_size(id) in 1..255 do
+    with {:ok, config} <- Config.open(Storage.checkpoint_adapter()),
+         {:ok, %{agent_id: owner} = head, _condition} <- read_head(config, id),
+         true <- is_nil(agent_id) or agent_id == owner,
+         {:ok, session} <- restore(config, id, head) do
+      {:ok, head, session}
+    else
+      false -> {:error, :session_not_found}
+      {:error, _reason} = error -> error
+    end
+  end
+
+  defp trace_session(_agent_id, _id), do: {:error, :invalid_session_id}
+
+  defp trace_entry(entry) do
+    payload = entry.payload
+    outcome = payload["outcome"] || %{}
+
+    %{
+      id: entry.id,
+      seq: entry.seq,
+      at: entry.at,
+      kind: to_string(entry.kind),
+      turn_id: entry.refs[:request_id] || entry.refs["request_id"] || entry.refs["turn_id"],
+      name: trace_identifier(payload["tool_name"] || payload["model"] || payload["role"]),
+      status: trace_identifier(payload["status"]),
+      duration_ms: trace_duration(payload["outcome"] || payload),
+      details: trace_details(entry.kind, payload, outcome)
+    }
+  end
+
+  defp trace_details(:ai_model_attempt, payload, outcome) do
+    %{
+      request_id: trace_identifier(payload["req_llm_request_id"]),
+      call: trace_number(payload["model_call"]),
+      attempt: trace_number(payload["model_attempt"]),
+      started_at_ms: trace_number(outcome["started_at_ms"]),
+      finish_reason: trace_identifier(outcome["finish_reason"]),
+      category: trace_identifier(outcome["category"]),
+      retryable: trace_flag(outcome["retryable"]),
+      accepted_output: trace_flag(payload["output_allowed"]),
+      input_tokens: trace_number(get_in(outcome, ["usage", "input_tokens"])),
+      output_tokens: trace_number(get_in(outcome, ["usage", "output_tokens"])),
+      total_tokens: trace_number(get_in(outcome, ["usage", "total_tokens"]))
+    }
+  end
+
+  defp trace_details(:ai_tool_attempt, payload, _outcome) do
+    %{
+      call_id: trace_identifier(payload["tool_call_id"]),
+      round: trace_number(payload["tool_round"]),
+      started_at_ms: trace_number(payload["started_at_ms"]),
+      effects: trace_number(payload["effects_count"]),
+      review: trace_identifier(get_in(payload, ["review", "status"]))
+    }
+  end
+
+  defp trace_details(:ai_request_outcome, payload, _outcome) do
+    %{
+      reason_code: trace_identifier(payload["reason_code"]),
+      model_calls: trace_number(payload["model_calls"]),
+      action_calls: trace_number(payload["tool_calls"]),
+      action_errors: trace_number(payload["tool_errors"]),
+      tool_cycles: trace_number(payload["tool_cycles"]),
+      retries: trace_number(payload["retries"]),
+      total_tokens: trace_number(get_in(payload, ["usage", "total_tokens"]))
+    }
+  end
+
+  defp trace_details(_kind, _payload, _outcome), do: %{}
+
+  defp trace_identifier(value) when is_binary(value) and byte_size(value) <= 255, do: value
+
+  defp trace_identifier(value) when is_atom(value) and not is_nil(value),
+    do: Atom.to_string(value)
+
+  defp trace_identifier(_value), do: nil
+
+  defp trace_number(value) when is_integer(value) and value >= 0, do: value
+  defp trace_number(_value), do: nil
+
+  defp trace_flag(value) when is_boolean(value), do: if(value, do: "Yes", else: "No")
+  defp trace_flag(_value), do: nil
+
+  defp trace_duration(%{"duration_ms" => duration}) when is_integer(duration), do: duration
+
+  defp trace_duration(%{"started_at_ms" => start, "completed_at_ms" => finish})
+       when is_integer(start) and is_integer(finish) and finish >= start,
+       do: finish - start
+
+  defp trace_duration(_payload), do: nil
+
   @doc "Gets the Lua calls recorded for the selected Turn."
   def lua_calls(nil, _turn_id), do: {:ok, []}
 
@@ -196,11 +320,12 @@ defmodule Jidoka.Runtime.SessionStore do
           {:ok,
            %{agent_id: agent_id, session: %{"id" => ^id}, last: _, history_hash: hash} = head}
           when is_binary(agent_id) and is_binary(hash) and byte_size(hash) == 32 ->
-            {:ok, head, condition}
+            {:ok, Map.put(head, :bytes, byte_size(bytes)), condition}
 
           {:ok, %{"agent_id" => agent_id, "session" => %{"id" => ^id} = session}}
           when is_binary(agent_id) ->
-            {:ok, %{agent_id: agent_id, session: session, legacy: true}, condition}
+            {:ok, %{agent_id: agent_id, session: session, legacy: true, bytes: byte_size(bytes)},
+             condition}
 
           _invalid ->
             {:error, :invalid_saved_session}

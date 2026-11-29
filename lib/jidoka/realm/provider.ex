@@ -9,6 +9,7 @@ defmodule Jidoka.Realm.Provider do
   @callback open(Realm.definition(), Realm.profile(), keyword()) ::
               Realm.result(Jido.Realm.Host.t())
   @callback binding(Realm.definition(), Realm.profile()) :: Realm.result(keyword())
+  @callback inspection(Realm.definition(), Realm.profile()) :: map()
 
   @doc "Gets the configuration for the selected Realm provider."
   def fetch("local"), do: {:ok, Local}

@@ -6,6 +6,7 @@ defmodule Jidoka.Agents do
   alias Jidoka.Agents.{Catalog, Definition, DraftStore, Operator, Store}
 
   @operator_id "operator"
+  @operator_base_version 1
 
   @doc "Returns the reserved ID of the built-in Operator."
   def operator_id, do: @operator_id
@@ -59,6 +60,56 @@ defmodule Jidoka.Agents do
   end
 
   def configure_operator_model(_model, _effort), do: {:error, :invalid_model_configuration}
+
+  @doc "Reads the saved Operator revision and the settings from its setup revision."
+  def operator_version do
+    with {:ok, current} <- operator(),
+         {:ok, base} <- operator_base(),
+         {:ok, document, _} <- operator_base_document(base) do
+      {:ok,
+       %{
+         saved: operator_version_info(current),
+         base: operator_version_info(base),
+         at_base?: current.document == document
+       }}
+    end
+  end
+
+  @doc "Saves the bundled Operator definition with the original setup settings."
+  def reset_operator(expected_stream_version) do
+    with {:ok, expected} <- expected_version(expected_stream_version: expected_stream_version),
+         {:ok, _current} <- operator(),
+         {:ok, base} <- operator_base(),
+         {:ok, document, _} <- operator_base_document(base) do
+      Store.revise(@operator_id, document, expected, base.definition_version)
+    end
+  end
+
+  defp operator_base do
+    with {:ok, revision} <- Store.revision(@operator_id, @operator_base_version) do
+      if Operator.document?(revision.document),
+        do: {:ok, revision},
+        else: {:error, :operator_conflict}
+    end
+  end
+
+  defp operator_base_document(base) do
+    case Definition.model_config(base.document) do
+      %{} = config -> operator_document(base.document["name"], config)
+      nil -> {:error, :agent_definition_unavailable}
+    end
+  end
+
+  defp operator_version_info(revision) do
+    config = Definition.model_config(revision.document) || %{}
+
+    revision
+    |> Map.take([:definition_version, :stream_version, :restored_from_definition_version])
+    |> Map.merge(%{
+      model: config["model"],
+      reasoning_effort: get_in(config, ["options", "reasoning_effort"])
+    })
+  end
 
   defp revise_operator(revision, model_config) do
     with {:ok, document, _} <- operator_document(revision.document["name"], model_config) do
@@ -417,9 +468,46 @@ defmodule Jidoka.Agents do
   @doc "Lists the current Agent definitions."
   def list, do: Store.list()
 
+  @doc "Counts saved Agents and definition revisions."
+  defdelegate definition_counts(), to: Store
+
   @doc "Lists the saved revisions of an Agent definition."
   def history(id) do
     with {:ok, id} <- Definition.identity(id), do: Store.history(id)
+  end
+
+  @doc "Reads the document and effective capability references for an exact revision."
+  def inspection_revision(id, version) when is_integer(version) and version > 0 do
+    with {:ok, id} <- Definition.identity(id),
+         {:ok, revision} <- Store.revision(id, version) do
+      encoded = revision.document["definition"]
+      catalog = Catalog.open()
+      plugins = get_in(encoded, ["definition", "plugins"])
+
+      result = %{
+        version: revision.definition_version,
+        model: Definition.model_config(revision.document),
+        capabilities: Definition.effective(encoded, catalog),
+        name: revision.document["name"],
+        plugins: Enum.map(plugins, & &1["provider"]),
+        realm_plugins: revision_realm_plugins(plugins, catalog.registry)
+      }
+
+      {:ok, result}
+    end
+  end
+
+  defp revision_realm_plugins(plugins, registry) do
+    for %{"provider" => %{"id" => provider}, "data" => data} <- plugins,
+        {:ok, %{} = config} <- [Jido.Codec.Value.decode(data, registry)],
+        realms when is_list(realms) <- [config[:realms] || config["realms"]],
+        %{} = realm <- realms do
+      %{
+        plugin: provider,
+        name: realm[:name] || realm["name"],
+        profile: realm[:profile] || realm["profile"]
+      }
+    end
   end
 
   defp preview_result(document, capabilities, revision \\ nil) do

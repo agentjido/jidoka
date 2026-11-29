@@ -25,12 +25,29 @@ defmodule Jidoka.Supervisor do
       Jidoka.Inference.Usage.StreamTracker,
       JidokaLink.MCP,
       {Jidoka.Startup, Keyword.get(opts, :startup, [])}
-    ] ++ runtime_children()
+    ] ++ admin_children() ++ runtime_children()
   end
 
   @doc false
   def standalone_storage_credentials do
     Jidoka.Storage.sync_object_credentials(environment: :standalone)
+  end
+
+  defp admin_children do
+    if Application.get_env(:jidoka, :dev_routes, false) do
+      {reply_worker, _options} = Jidoka.Runtime.chat_reply_child()
+      {_, test_worker} = Jidoka.Runtime.test_run_child()
+
+      [
+        Jidoka.System.admin_history_child([
+          {"Jido runtime", Jidoka.Jido},
+          {"Chat reply worker", reply_worker},
+          {"Agent test runs", Keyword.fetch!(test_worker, :name)}
+        ])
+      ]
+    else
+      []
+    end
   end
 
   defp runtime_children do

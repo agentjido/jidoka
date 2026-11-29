@@ -283,7 +283,8 @@ defmodule Jidoka.Agents.Definition do
     end)
   end
 
-  defp effective(encoded, catalog) do
+  @doc false
+  def effective(encoded, catalog) do
     encoded["definition"]
     |> Map.take(["plugins", "routes"])
     |> references()

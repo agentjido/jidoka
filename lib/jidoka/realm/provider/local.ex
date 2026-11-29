@@ -50,19 +50,46 @@ defmodule Jidoka.Realm.Provider.Local do
     end
   end
 
+  @impl true
+  def inspection(realm, profile) do
+    access =
+      cond do
+        realm.archived -> :blocked
+        :write in grants(realm, profile) -> :read_write
+        true -> :read_only
+      end
+
+    %{access: access, tree: tree_status(realm.id)}
+  end
+
+  defp tree_status(id) do
+    with {:ok, root} <- root_path(id),
+         {:ok, %{type: :directory}} <- File.lstat(root) do
+      :present
+    else
+      {:error, :enoent} -> :not_created
+      {:error, :realm_storage_unconfigured} -> :not_configured
+      _other -> :unavailable
+    end
+  end
+
   defp storage_root(id) do
+    with {:ok, root} <- root_path(id) do
+      with :ok <- File.mkdir_p(root),
+           {:ok, %{type: :directory}} <- File.lstat(root) do
+        {:ok, root}
+      else
+        _other -> {:error, :realm_storage_unavailable}
+      end
+    end
+  end
+
+  defp root_path(id) do
     case Application.get_env(:jidoka, :data_root) do
       directory when is_binary(directory) and directory != "" ->
-        root = Path.expand(Path.join([directory, "realms", id]))
+        {:ok, Path.expand(Path.join([directory, "realms", id]))}
 
-        with :ok <- File.mkdir_p(root),
-             {:ok, %{type: :directory}} <- File.lstat(root) do
-          {:ok, root}
-        else
-          _ -> {:error, :realm_storage_unavailable}
-        end
-
-      _ ->
+      _other ->
         {:error, :realm_storage_unconfigured}
     end
   end

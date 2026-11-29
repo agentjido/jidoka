@@ -103,6 +103,32 @@ defmodule Jidoka.Accounts.AccessStore do
     end
   end
 
+  def counts(owner_id) do
+    bindings =
+      IdentityBinding
+      |> Ash.Query.filter(user_id == ^owner_id and is_nil(revoked_at))
+      |> Ash.Query.select([:id, :strategy])
+
+    now = DateTime.utc_now()
+
+    with {:ok, records} <- Ash.read(bindings, @options) do
+      ids = for %{id: id, strategy: "host:" <> _} <- records, do: id
+
+      LinkCredential
+      |> Ash.Query.filter(
+        owner_id == ^owner_id and is_nil(revoked_at) and expires_at > ^now and
+          (is_nil(binding_id) or binding_id in ^ids)
+      )
+      |> Ash.count(@options)
+      |> case do
+        {:ok, count} -> {:ok, %{host_bindings: length(ids), link_credentials: count}}
+        {:error, _reason} -> {:error, :accounts_storage_error}
+      end
+    else
+      {:error, _reason} -> {:error, :accounts_storage_error}
+    end
+  end
+
   @doc "Revokes a credential that belongs to the selected owner and binding."
   def revoke(owner_id, binding_id, id) do
     with :ok <- authorize_owner(owner_id, binding_id),

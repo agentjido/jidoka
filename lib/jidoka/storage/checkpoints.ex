@@ -67,6 +67,21 @@ defmodule Jidoka.Storage.Checkpoints do
 
   defp write_token, do: :crypto.strong_rand_bytes(16)
 
+  def usage do
+    query =
+      from record in Record,
+        select: %{
+          count: count(),
+          bytes: sum(fragment("length(?)", record.value)),
+          largest_bytes: max(fragment("length(?)", record.value))
+        }
+
+    {:ok, Database.repo().one!(query)}
+  rescue
+    _error in [Ecto.QueryError, DBConnection.ConnectionError, Postgrex.Error, Sediment.Error] ->
+      {:error, :checkpoint_read_failed}
+  end
+
   @doc false
   def page(prefix, cursor, limit) do
     upper = prefix <> <<255>>

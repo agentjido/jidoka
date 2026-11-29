@@ -18,6 +18,9 @@ defmodule Jidoka.Release.Schema do
   @desktop_auth_migration 20_261_125_154_626
   @agent_drafts_migration 20_261_128_180_000
   @revision_proposals_migration 20_261_129_022_500
+  @chat_turn_events_migration 20_261_129_204_253
+  @server_turn_payload_migration 20_261_129_205_530
+  @desktop_turn_payload_migration 20_261_129_205_531
 
   @required_columns %{
     "jidoka_agent_drafts" =>
@@ -43,6 +46,7 @@ defmodule Jidoka.Release.Schema do
       ~w(room_id scope revision first_sequence last_sequence text sources),
     "jidoka_chat_reply_work" =>
       ~w(id room_id agent_id trigger_id scope sequence status retry_after session_id context failure),
+    "jidoka_chat_turn_events" => ~w(id turn_id at stage details payload),
     "jidoka_chat_rooms" =>
       ~w(id owner_user_id title status members metadata inserted_at updated_at),
     "jidoka_inference_usage" =>
@@ -310,6 +314,7 @@ defmodule Jidoka.Release.Schema do
     "jidoka_chat_room_settings" => ~w(room_id),
     "jidoka_chat_summaries" => ~w(room_id scope revision),
     "jidoka_chat_reply_work" => ~w(id),
+    "jidoka_chat_turn_events" => ~w(id),
     "jidoka_chat_rooms" => ["id"],
     "jidoka_inference_usage" => ["id"],
     "jidoka_provider_credentials" => ["provider"],
@@ -338,6 +343,10 @@ defmodule Jidoka.Release.Schema do
     "jidoka_chat_reply_work_scope_index" => %{
       table: "jidoka_chat_reply_work",
       tokens: ~w(room_id agent_id scope sequence)
+    },
+    "jidoka_chat_turn_events_turn_id_id_index" => %{
+      table: "jidoka_chat_turn_events",
+      tokens: ~w(turn_id id)
     },
     "jidoka_chat_memberships_principal_index" => %{
       table: "jidoka_chat_memberships",
@@ -732,7 +741,9 @@ defmodule Jidoka.Release.Schema do
         @desktop_realm_profiles_migration in catalog.migration_versions and
         @desktop_auth_migration in catalog.migration_versions and
         @agent_drafts_migration in catalog.migration_versions and
-        @revision_proposals_migration in catalog.migration_versions
+        @revision_proposals_migration in catalog.migration_versions and
+        @chat_turn_events_migration in catalog.migration_versions and
+        @desktop_turn_payload_migration in catalog.migration_versions
 
   defp current_migration?(catalog, :server),
     do:
@@ -746,7 +757,9 @@ defmodule Jidoka.Release.Schema do
         @server_realm_profiles_migration in catalog.migration_versions and
         @server_auth_migration in catalog.migration_versions and
         @agent_drafts_migration in catalog.migration_versions and
-        @revision_proposals_migration in catalog.migration_versions
+        @revision_proposals_migration in catalog.migration_versions and
+        @chat_turn_events_migration in catalog.migration_versions and
+        @server_turn_payload_migration in catalog.migration_versions
 
   defp normalize_type(type), do: type |> to_string() |> String.downcase() |> String.trim()
 

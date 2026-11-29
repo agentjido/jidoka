@@ -49,20 +49,69 @@ defmodule JidokaLink.ManagedAccess do
   @doc "Resolves a managed Link bearer token to its connection context."
   def context(token, transport) do
     with {:ok, credential} <- Accounts.authenticate_link_credential(token, transport) do
-      grants =
-        for {operation, targets} <- credential.grants,
-            target <- targets,
-            into: MapSet.new(),
-            do: {operation, target}
+      {:ok, credential_context(credential)}
+    end
+  end
 
+  @doc false
+  def inspect_credentials do
+    with {:ok, %{id: owner}} <- Accounts.owner(),
+         {:ok, records} <- Accounts.list_link_credentials(owner, nil) do
       {:ok,
-       %{
-         principal: {:human, credential.owner_id},
-         grants: grants,
-         credential_id: credential.id,
-         binding_id: credential.binding_id,
-         expires_at: credential.expires_at
-       }}
+       for credential <- records, credential.transport == "link" do
+         credential
+         |> Map.take([:id, :label, :expires_at])
+         |> Map.put(:state, credential_state(credential))
+       end}
+    else
+      {:ok, nil} -> {:ok, []}
+      {:error, _reason} = error -> error
+    end
+  end
+
+  @doc false
+  def inspect_grant(id, operation, target) do
+    with true <- operation in grants("link") || {:error, :unknown_operation},
+         {:ok, %{id: owner}} <- Accounts.owner(),
+         {:ok, records} <- Accounts.list_link_credentials(owner, nil),
+         %{transport: "link"} = credential <- Enum.find(records, &(&1.id == id)),
+         :active <- credential_state(credential) do
+      case Catalog.inspect_grant(operation, target, credential_context(credential)) do
+        {:ok, actual} -> {:ok, %{allowed?: true, reason: :grant_matches, target: actual}}
+        {{:error, reason}, actual} -> {:ok, %{allowed?: false, reason: reason, target: actual}}
+        {:error, _reason} = error -> error
+      end
+    else
+      nil -> {:error, :credential_not_found}
+      {:ok, nil} -> {:error, :credential_not_found}
+      {:error, _reason} = error -> error
+      state when is_atom(state) -> {:ok, %{allowed?: false, reason: state, target: nil}}
+      _other -> {:error, :credential_not_found}
+    end
+  end
+
+  defp credential_context(credential) do
+    grants =
+      for {operation, targets} <- credential.grants,
+          target <- targets,
+          into: MapSet.new(),
+          do: {operation, target}
+
+    %{
+      principal: {:human, credential.owner_id},
+      grants: grants,
+      credential_id: credential.id,
+      binding_id: credential.binding_id,
+      expires_at: credential.expires_at
+    }
+  end
+
+  defp credential_state(credential) do
+    cond do
+      credential.revoked_at -> :revoked
+      DateTime.compare(credential.expires_at, DateTime.utc_now()) != :gt -> :expired
+      active?(%{credential_id: credential.id}) -> :active
+      true -> :binding_or_owner_inactive
     end
   end
 

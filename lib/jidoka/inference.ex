@@ -20,6 +20,19 @@ defmodule Jidoka.Inference do
   }
 
   @type probe_error :: :incompatible_model | :timeout | :rate_limited | :unavailable
+  @text_request_observer {__MODULE__, :text_request_observer}
+
+  @doc false
+  def observe_text_requests(observer) when is_function(observer, 3) do
+    Process.put(@text_request_observer, observer)
+  end
+
+  def observe_text_requests(nil), do: Process.delete(@text_request_observer)
+
+  @doc false
+  def notify_text_request(model, messages, opts) do
+    if observer = Process.get(@text_request_observer), do: observer.(model, messages, opts)
+  end
 
   @doc "Lists catalog models available through configured ReqLLM providers."
   defdelegate available_models(), to: Catalog
@@ -95,6 +108,9 @@ defmodule Jidoka.Inference do
   @spec list_usage(pos_integer()) ::
           {:ok, [map()]} | {:error, :invalid_limit | :usage_storage_error}
   defdelegate list_usage(limit \\ 50), to: Usage, as: :list
+
+  @doc "Aggregates recorded inference usage for a time window."
+  defdelegate usage_trends(since, until), to: Usage, as: :trends
 
   @doc false
   defdelegate sync_credentials(), to: Credentials, as: :sync

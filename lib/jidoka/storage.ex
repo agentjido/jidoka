@@ -27,6 +27,12 @@ defmodule Jidoka.Storage do
   @spec health() :: {:ok, health()} | {:error, term()}
   def health, do: S3.health()
 
+  @doc "Reports whether object storage is enabled in this installation."
+  defdelegate object_storage_enabled?(), to: S3, as: :enabled?
+
+  @doc "Reports non-secret object storage configuration."
+  defdelegate object_storage_configuration(), to: S3, as: :configuration
+
   @doc false
   @spec config_target() :: map()
   def config_target, do: Database.config_target()
@@ -42,6 +48,17 @@ defmodule Jidoka.Storage do
   @doc false
   @spec migration_path() :: String.t()
   def migration_path, do: Database.migration_path()
+
+  @doc "Compares the selected database schema with migration files without creating a table."
+  def migration_status do
+    {:ok, Ecto.Migrator.migrations(repo(), migration_path(), skip_table_creation: true)}
+  rescue
+    _error in [Ecto.QueryError, DBConnection.ConnectionError, Postgrex.Error, Sediment.Error] ->
+      {:error, :migration_read_failed}
+  end
+
+  @doc "Counts checkpoint rows and stored bytes without loading checkpoint data."
+  defdelegate checkpoint_usage(), to: Checkpoints, as: :usage
 
   @doc false
   @spec snapshot_path() :: String.t()

@@ -6,7 +6,7 @@ defmodule Jidoka.Runtime.ChatReplies do
 
   alias Jido.{Session, Signal}
   alias Jidoka.{Chat, Runtime}
-  alias Jidoka.Runtime.ChatInput
+  alias Jidoka.Runtime.{ChatInput, TurnTrace}
 
   @max_entries 64
   @max_session_bytes 64_000
@@ -17,9 +17,13 @@ defmodule Jidoka.Runtime.ChatReplies do
 
   @impl true
   def init(_opts) do
+    :ok = TurnTrace.attach()
     :ok = Chat.subscribe_reply_work()
     {:ok, nil, {:continue, :drain}}
   end
+
+  @impl true
+  def terminate(_reason, _state), do: TurnTrace.detach()
 
   @impl true
   def handle_continue(:drain, nil), do: {:noreply, schedule(next_delay())}
@@ -85,7 +89,8 @@ defmodule Jidoka.Runtime.ChatReplies do
 
                 with {:ok, %{status: status} = current} when status != :done <-
                        Chat.reply_work({:get, work.id}),
-                     {:ok, _deferred} <- Chat.reply_work({:defer, current}) do
+                     {:ok, _deferred} <-
+                       Chat.reply_work({:defer, current, retry_category(reason)}) do
                   :retry
                 else
                   {:ok, _closed} -> :processed
@@ -115,6 +120,12 @@ defmodule Jidoka.Runtime.ChatReplies do
   defp retry_reason(%{code: code}) when is_atom(code), do: Atom.to_string(code)
   defp retry_reason({tag, _detail}) when is_atom(tag), do: Atom.to_string(tag)
   defp retry_reason(_reason), do: "unknown"
+
+  defp retry_category(reason) when is_atom(reason), do: reason
+  defp retry_category(%{code: code}) when is_atom(code), do: code
+  defp retry_category(%{type: type}) when is_atom(type), do: type
+  defp retry_category({tag, _detail}) when is_atom(tag), do: tag
+  defp retry_category(_reason), do: :unknown
 
   defp process_work(%{status: :published} = work) do
     with :ok <- acknowledge(work), do: Chat.reply_work({:complete, work})

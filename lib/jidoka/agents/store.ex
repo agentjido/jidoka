@@ -4,6 +4,7 @@ defmodule Jidoka.Agents.Store do
   require Ash.Query
 
   alias Jidoka.Agents.{Domain, Revision}
+  import Ecto.Query, only: [from: 2]
 
   @options [domain: Domain, authorize?: false]
 
@@ -68,6 +69,21 @@ defmodule Jidoka.Agents.Store do
       {:error, :agent_storage_error}
   end
 
+  @doc "Counts saved Agents and revisions without reading their documents."
+  def definition_counts do
+    query =
+      from revision in "jidoka_agent_revision",
+        select: %{
+          agent_count: count(revision.agent_id, :distinct),
+          revision_count: count()
+        }
+
+    {:ok, Jidoka.Storage.repo().one!(query)}
+  rescue
+    _error in [Ecto.QueryError, DBConnection.ConnectionError, Postgrex.Error, Sediment.Error] ->
+      {:error, :agent_storage_error}
+  end
+
   @doc "Writes a revision with a stream version check."
   def revise(id, document, expected, restored_from \\ nil) do
     with {:ok, current} <- head(id) do
@@ -110,8 +126,6 @@ defmodule Jidoka.Agents.Store do
   end
 
   defp from_revisions do
-    import Ecto.Query
-
     repo = Jidoka.Storage.repo()
 
     heads =

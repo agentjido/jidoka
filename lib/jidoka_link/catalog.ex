@@ -131,6 +131,27 @@ defmodule JidokaLink.Catalog do
     |> Enum.sort()
   end
 
+  @doc false
+  def inspect_grant(operation, target, context) do
+    Enum.find_value(@published, {:error, :unknown_operation}, fn
+      %{grant: ^operation, target: :principal} = entry ->
+        {_kind, principal} = context.principal
+        {authorize(entry, context, %{}), principal}
+
+      %{grant: ^operation, target: field} = entry when is_binary(field) ->
+        {authorize(entry, context, %{field => target}), target}
+
+      %{grant: {selector, choices}, target: field} = entry ->
+        Enum.find_value(choices, fn {value, grant} ->
+          if grant == operation,
+            do: {authorize(entry, context, %{selector => value, field => target}), target}
+        end)
+
+      _entry ->
+        nil
+    end)
+  end
+
   @doc "Builds a Signal for the selected operation."
   def request_signal(operation_id, data, source) do
     case Map.fetch(@by_operation, operation_id) do

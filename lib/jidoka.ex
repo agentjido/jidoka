@@ -180,6 +180,22 @@ defmodule Jidoka do
   @doc "Saves the built-in Operator's model and reasoning effort."
   defdelegate configure_operator_model(model, effort), to: Jidoka.Agents
 
+  @doc "Reads the saved and base Operator revisions."
+  defdelegate operator_version(), to: Jidoka.Agents
+
+  @doc "Restores the Operator's setup settings in a new revision."
+  defdelegate reset_operator(expected_stream_version), to: Jidoka.Agents
+
+  @doc "Activates the expected saved Operator revision, replacing an older idle instance."
+  defdelegate activate_operator(expected_version), to: Jidoka.Runtime
+
+  @doc "Lists recent Operator Chat sessions."
+  def recent_operator_sessions, do: Jidoka.Chat.recent_agent_sessions(operator_id())
+
+  @doc "Reads the saved events for an Operator session."
+  def operator_session_trace(session_id),
+    do: Jidoka.Runtime.session_trace(operator_id(), session_id)
+
   @doc "Returns the first-run setup status for the caller."
   defdelegate onboarding_status(user), to: Onboarding, as: :status
 
