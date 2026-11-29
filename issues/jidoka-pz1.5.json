@@ -3,7 +3,9 @@
   "blocked_by": [
     "jidoka-pz1.4"
   ],
-  "blocks": [],
+  "blocks": [
+    "jidoka-pz1.6"
+  ],
   "created": "2026-11-29T02:01:06Z",
   "description": "Group the workbench into Definition, Tests, and Revision history. Provide a field-based editor with Save revision, Cancel, field errors, and a reload path for a stale revision. Keep entered values visible on a failed save. Show the saved revision and, when it differs, the live revision. Keep JSON edit and import under Advanced and retain restore. Route failed tests to this same editor and keep the run link.\n\nChecks: Edit a name and model without using JSON. Cancel an edit. Verify invalid and stale saves preserve the draft and saved revision. Correct a failed test and run the exact same input against the new revision while preserving the original result. Check Advanced JSON, restore, and the reserved Operator.",
   "id": "jidoka-pz1.5",
