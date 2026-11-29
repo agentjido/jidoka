@@ -5,7 +5,8 @@
     "jidoka-9u6.2"
   ],
   "blocks": [
-    "jidoka-9u6.5"
+    "jidoka-9u6.5",
+    "jidoka-9u6.7"
   ],
   "created": "2026-11-29T14:18:01Z",
   "description": "C4 from the approved Chat composer and dictation plan.",
@@ -16,5 +17,5 @@
   "status": "open",
   "title": "Capture and stop microphone recordings",
   "type": "task",
-  "updated_at": "2026-11-29T14:18:01Z"
+  "updated_at": "2026-11-29T14:18:02Z"
 }
