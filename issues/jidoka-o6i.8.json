@@ -1,0 +1,15 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-11-29T01:47:07Z",
+  "description": "Keep the Operator pinned. Add an Agent immediately after approval. One click opens or reuses its private Chat. Verify that the first reply appears and that the same Chat keeps its history.",
+  "id": "jidoka-o6i.8",
+  "labels": [],
+  "parent": "jidoka-o6i",
+  "priority": 1,
+  "status": "open",
+  "title": "Show approved Agents in the Chat sidebar",
+  "type": "task",
+  "updated_at": "2026-11-29T01:47:07Z"
+}
