@@ -1,7 +1,8 @@
 {
   "assignee": "",
   "blocked_by": [
-    "jidoka-9u6.1"
+    "jidoka-9u6.1",
+    "jidoka-9u6.2"
   ],
   "blocks": [],
   "created": "2026-11-29T14:18:01Z",
