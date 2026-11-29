@@ -6,6 +6,8 @@
   "blocks": [
     "jidoka-pz1.3"
   ],
+  "closed_at": "2026-11-29T02:16:06Z",
+  "close_reason": "Chat navigation checks passed",
   "created": "2026-11-29T02:01:05Z",
   "description": "Replace Direct messages and its picker with one Agent row and a labeled Chats menu. Keep the Operator pinned and the sidebar and approved card on the main Chat. The menu opens Main chat, previously saved separate Chats, or New chat. Use the API retry key for New chat. Mark the Agent selected in either kind of Chat. Keep other authorized conversations available under Rooms.\n\nChecks: Approval shows one row without reload, including after repeat approval. Seed a separate Chat with history before the change. Reopen both Chats through the UI and their existing links. The extra history stays reachable after reload and the sidebar still has one Agent entry.",
   "id": "jidoka-pz1.2",
@@ -18,7 +20,7 @@
     }
   ],
   "priority": 1,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Show one Chat entry per Agent",
   "type": "task",
   "updated_at": "2026-11-29T02:16:06Z"
