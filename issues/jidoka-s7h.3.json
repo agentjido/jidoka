@@ -4,7 +4,9 @@
     "jidoka-s7h.1",
     "jidoka-s7h.2"
   ],
-  "blocks": [],
+  "blocks": [
+    "jidoka-s7h.4"
+  ],
   "created": "2026-11-29T02:24:11Z",
   "description": "Start a test from an approved draft in Operator Chat. Show its result. Let the Operator read the failure and propose an exact fix when the owner asks in Chat. Offer a room-bound approval and same-input rerun. Keep both results and the saved and live revision labels visible. Preserve the workbench paths.",
   "id": "jidoka-s7h.3",
