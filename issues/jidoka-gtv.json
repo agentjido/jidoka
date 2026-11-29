@@ -6,9 +6,15 @@
   "description": "",
   "id": "jidoka-gtv",
   "labels": [],
+  "comments": [
+    {
+      "text": "Working tree: compact catalog.search detail=summary (Operator default), lua_output_too_large, Turn limits raised to 8 rounds with a fixed reply on limits, Operator prompt names arguments. 451/460 tests pass; 9 socket tests blocked by sandbox. Limit reply not exercised by a test.",
+      "timestamp": "2026-11-29T23:48:24Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "Fix Operator discovery and silent Turn-limit failures",
   "type": "task",
-  "updated_at": "2026-11-29T23:43:48Z"
+  "updated_at": "2026-11-29T23:48:24Z"
 }
