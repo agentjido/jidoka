@@ -10,9 +10,15 @@
   "id": "jidoka-9u6.1",
   "labels": [],
   "parent": "jidoka-9u6",
+  "comments": [
+    {
+      "text": "Verified WebM and MP4 recording in the Codex browser with generated speech. Verified OpenAI and ElevenLabs request formats through local ReqLLM fixtures. Hardware microphone permission remained pending.",
+      "timestamp": "2026-11-29T14:40:48Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "Verify browser capture and provider formats",
   "type": "task",
-  "updated_at": "2026-11-29T14:18:02Z"
+  "updated_at": "2026-11-29T14:40:48Z"
 }
