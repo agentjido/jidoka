@@ -1,6 +1,8 @@
 {
   "assignee": "",
-  "blocked_by": [],
+  "blocked_by": [
+    "jidoka-pz1.3"
+  ],
   "blocks": [],
   "created": "2026-11-29T02:01:06Z",
   "description": "Link private Chat to the Agent editor and route the approved card's Run a test action to Tests. Confirm setup selects a text model and opens the Operator, and the approved draft displays the selected model and a primary Open chat action.\n\nChecks: In the Codex in-app browser, approve a Release Notes Reviewer, receive a reply and follow-up, reopen main and separate Chats with one sidebar entry, and edit and save revision 2. Rerun the same input after a known test failure and verify both results survive reload. Check a stale edit and the live versus saved version display. Run focused API and LiveView checks and mix precommit. Record evidence and any remaining limitation for the requester.",
