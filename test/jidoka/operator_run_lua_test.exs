@@ -27,6 +27,12 @@ defmodule Jidoka.OperatorRunLuaTest do
     assert Jason.decode!(text) == %{"status" => "ok", "ids" => ["operator", "helper"]}
   end
 
+  test "returns Lua numbers as text and rejects unsupported output" do
+    assert {:ok, %{"text" => "91"}} = RunLua.run(%{script: "return 13 * 7"}, @dm)
+    assert {:ok, %{"text" => "2.5"}} = RunLua.run(%{script: "return 5 / 2"}, @dm)
+    assert {:error, :invalid_lua_output} = RunLua.run(%{script: "return true"}, @dm)
+  end
+
   test "requires Operator identity and bounds execution and output" do
     assert {:error, :operator_identity_required} =
              RunLua.run(%{script: ~s(return "hi")}, %{agent_id: "other"})

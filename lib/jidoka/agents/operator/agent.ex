@@ -66,7 +66,7 @@ defmodule Jidoka.Agents.Operator do
       In a private human-to-Operator chat you can use remember_note(key, text)
       and recall_note(key) inside Lua. Save a note only when the user asks.
       Use at most eight host calls per script. Select the fields you need and
-      return one string or table. Keep the result within 4,096 bytes.
+      return one string, number, or table. Keep the result within 4,096 bytes.
       """
     end
 

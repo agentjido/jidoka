@@ -18,7 +18,7 @@ defmodule Jidoka.Agents.Operator.RunInventoryLua do
     description:
       "Inspect and act on Jidoka. Use call(operation_id, arguments) as a Link client. " <>
         "On error it returns nil and a code. Find operation schemas with catalog.search. " <>
-        "Use at most eight host calls and return one short string or table.",
+        "Use at most eight host calls and return one short string, number, or table.",
     schema:
       Joi.object(
         %{script: Joi.string() |> Joi.min(1) |> Joi.max(@script_bytes) |> Joi.required()},
@@ -200,8 +200,13 @@ defmodule Jidoka.Agents.Operator.RunInventoryLua do
   defp output(value, _lua) when is_binary(value), do: {:ok, value}
 
   defp output(value, lua) do
-    with {:ok, table} when is_map(table) or is_list(table) <- json_value(Lua.decode!(lua, value)),
-         do: Jason.encode(table)
+    case json_value(Lua.decode!(lua, value)) do
+      {:ok, result} when is_number(result) or is_map(result) or is_list(result) ->
+        Jason.encode(result)
+
+      _unsupported ->
+        :error
+    end
   end
 
   defp json_value(value) when is_number(value) or is_boolean(value) or is_nil(value),
