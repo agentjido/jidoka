@@ -334,9 +334,7 @@ defmodule JidokaLink.Operations.ChatRooms do
     end
   end
 
-  def run(:post, %{"room_id" => room_id, "text" => text, "retry_key" => key} = input, %{
-        principal: caller
-      }) do
+  def run(:post, %{"room_id" => room_id, "text" => text, "retry_key" => key} = input, context) do
     options = Map.get(input, "options", %{})
     mentions = Map.get(options, "mention_agent_ids", Map.get(input, "mention_agent_ids", []))
 
@@ -347,7 +345,9 @@ defmodule JidokaLink.Operations.ChatRooms do
       mentions: Enum.map(mentions, &{:agent, &1})
     }
 
-    case Jidoka.post_chat_message(caller, room_id, attrs, idempotency_key: key) do
+    opts = [idempotency_key: key, approved_link_receipt: context[:approved_chat_receipt]]
+
+    case Jidoka.post_chat_message(context.principal, room_id, attrs, opts) do
       {:ok, message} -> {:ok, %{"room_id" => room_id, "message_id" => message.id}}
       error -> public_error(error)
     end

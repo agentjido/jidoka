@@ -137,32 +137,68 @@ defmodule JidokaAdmin.OperatorLiveTest do
   } do
     Mimic.set_mimic_global()
     test = self()
+    model_events? = function_exported?(Jido.Telemetry.AI, :model_events, 0)
 
-    Mimic.expect(ReqLLM, :stream_text, 2, fn model, context, _opts ->
-      case List.last(ReqLLM.Context.to_list(context)) do
-        %{role: :user} ->
-          wait_for_release(test, :first)
+    Mimic.expect(ReqLLM, :stream_text, 2, fn model, context, opts ->
+      provider_trace = report_provider_start(opts)
 
-          call =
-            ReqLLM.ToolCall.new("live-tool", "run_lua", ~s|{"script":"return tostring(17 + 25)"}|)
+      response =
+        case List.last(ReqLLM.Context.to_list(context)) do
+          %{role: :user} ->
+            wait_for_release(test, :first)
 
-          message = ReqLLM.Context.assistant("", tool_calls: [call])
-          JidokaTest.InferenceStream.reply(model, context, :tool_calls, message)
+            call =
+              ReqLLM.ToolCall.new(
+                "live-tool",
+                "run_lua",
+                ~s|{"script":"return tostring(17 + 25)"}|
+              )
 
-        %{role: :tool} ->
-          wait_for_release(test, :second)
-          message = ReqLLM.Context.assistant("42")
-          JidokaTest.InferenceStream.reply(model, context, :stop, message)
-      end
+            message = ReqLLM.Context.assistant("", tool_calls: [call])
+            JidokaTest.InferenceStream.reply(model, context, :tool_calls, message)
+
+          %{role: :tool} ->
+            wait_for_release(test, :second)
+            message = ReqLLM.Context.assistant("42")
+            JidokaTest.InferenceStream.reply(model, context, :stop, message)
+        end
+
+      report_provider_finish(provider_trace)
+      response
     end)
 
     Jidoka.StorageCase.start_chat_runtime!()
     {:ok, view, _html} = live(conn, ~p"/admin/traces?#{%{agent: "operator"}}")
     assert {:ok, %{id: room}} = Jidoka.start_chat_conversation(owner, "operator")
     assert :ok = Jidoka.subscribe_chat(owner, room)
+    scope = JidokaLink.authentication({:scope, owner})
 
-    assert {:ok, turn} =
-             Jidoka.prompt_chat(owner, room, "operator", "Run the test tool.", "live-trace")
+    assert {:ok, %{token: token}} =
+             JidokaLink.authentication(
+               {:issue_link_credential, scope,
+                %{
+                  "transport" => "link",
+                  "label" => "Trace fixture",
+                  "grants" => %{"chat.post.approved" => [room]}
+                }}
+             )
+
+    input = %{
+      "room_id" => room,
+      "text" => "Run the test tool.",
+      "retry_key" => "live-trace-key",
+      "mention_agent_ids" => ["operator"]
+    }
+
+    assert {:ok, approval} = JidokaLink.approve_chat_post(scope, token, input)
+
+    assert {:ok, %{"message_id" => message}} =
+             JidokaLink.post_approved_chat(token, input, approval)
+
+    assert {:ok, %{"message_id" => ^message}} =
+             JidokaLink.post_approved_chat(token, input, approval)
+
+    assert {:ok, %{id: turn}} = Jidoka.Chat.Replies.operator_work_for_message(room, message)
 
     assert :ok = Jidoka.Chat.subscribe_turn_events(turn)
     assert_receive {:model_in_progress, :first, worker}, 5_000
@@ -187,7 +223,8 @@ defmodule JidokaAdmin.OperatorLiveTest do
       {"prepared", "Jidoka Chat reply queue"},
       {"agent_ready", "Jidoka Runtime"},
       {"submitted", "Jido Signal submission · jido.ai.request"},
-      {"model_started", "Jido telemetry · [:jido, :action]"},
+      {"model_started",
+       if(model_events?, do: "Jido model telemetry", else: "Jido telemetry · [:jido, :action]")},
       {"model_request", "Jidoka Inference snapshot"}
     ]
 
@@ -244,6 +281,45 @@ defmodule JidokaAdmin.OperatorLiveTest do
 
     {:ok, reloaded, _html} = live(conn, ~p"/admin/traces?#{%{turn: turn}}")
     assert {:ok, %{events: events}} = JidokaAdmin.Traces.turn(turn)
+
+    assert [%{name: "chat.post", status: "committed", details: receipt}] =
+             Enum.filter(events, &(&1.stage == "link_write"))
+
+    assert %{approval_id: id, grant: "chat.post.approved", message_id: ^message, target_id: ^room} =
+             receipt
+
+    assert is_binary(id)
+    assert is_binary(receipt.input_digest)
+    assert is_binary(receipt.retry_key_digest)
+    refute inspect(receipt) =~ token
+    refute inspect(receipt) =~ input["retry_key"]
+    refute inspect(receipt) =~ input["text"]
+
+    if model_events? do
+      for {prefix, index} <- [{first_call, 1}, {second_call, 2}] do
+        for stage <- ~w(model_context_ready model_snapshot_finished model_provider_started
+                        model_provider_finished ai_model_attempt) do
+          assert has_element?(reloaded, "#{prefix} [data-stage=#{stage}]")
+        end
+
+        event_stages =
+          ~w(model_started model_context_ready model_request model_snapshot_finished
+                         model_provider_started model_provider_finished model_finished ai_model_attempt)
+
+        attempts =
+          events
+          |> Enum.filter(&(&1.stage == "model_started"))
+          |> Enum.at(index - 1)
+
+        model_attempt_id = attempts.details.model_attempt_id
+        correlated = Enum.filter(events, &(&1.details[:model_attempt_id] == model_attempt_id))
+        assert Enum.sort(Enum.map(correlated, & &1.stage)) == Enum.sort(event_stages)
+
+        assert %{details: %{time_to_first_chunk_ms: 7}} =
+                 Enum.find(correlated, &(&1.stage == "model_provider_finished"))
+      end
+    end
+
     assert has_element?(reloaded, "#{first_call} summary [data-call-actions='1']", "1 Action")
     assert has_element?(reloaded, "#{second_call} summary [data-call-actions='0']", "0 Actions")
 
@@ -284,6 +360,119 @@ defmodule JidokaAdmin.OperatorLiveTest do
     action = "[data-stage=ai_tool_attempt] [data-payload-kind=action]"
     reloaded |> element("#{first_call} #{action} summary") |> render_click()
     assert has_element?(reloaded, "#{first_call} #{action} pre", ~r/return tostring\(17 \+ 25\)/)
+  end
+
+  defp report_provider_start(opts) do
+    case get_in(opts, [:telemetry, :extra_metadata, :jido_model_attempt]) do
+      %{model_attempt_id: attempt_id} = attempt ->
+        metadata = %{
+          request_id: "provider-#{attempt_id}",
+          extra_metadata: %{jido_model_attempt: attempt}
+        }
+
+        :telemetry.execute(
+          [:req_llm, :request, :start],
+          %{system_time: System.system_time()},
+          metadata
+        )
+
+        metadata
+
+      nil ->
+        nil
+    end
+  end
+
+  defp report_provider_finish(nil), do: :ok
+
+  defp report_provider_finish(metadata) do
+    measurements = %{
+      system_time: System.system_time(),
+      duration: System.convert_time_unit(15, :millisecond, :native)
+    }
+
+    streaming = %{time_to_first_chunk: System.convert_time_unit(7, :millisecond, :native)}
+
+    :telemetry.execute(
+      [:req_llm, :request, :stop],
+      measurements,
+      Map.put(metadata, :streaming, streaming)
+    )
+  end
+
+  test "keeps the approved write receipt across a worker crash and distinguishes the replay", %{
+    owner: owner
+  } do
+    principal = {:human, owner.id}
+    scope = JidokaLink.authentication({:scope, owner})
+    assert {:ok, %{id: source}} = Jidoka.start_chat_conversation(principal, "operator")
+
+    assert {:ok, turn} =
+             Jidoka.prompt_chat(principal, source, "operator", "Trace a write.", "source")
+
+    assert {:ok, %{id: target}} = JidokaLink.chat({:create_group, principal, "Trace test"})
+
+    assert {:ok, %{token: token}} =
+             JidokaLink.authentication(
+               {:issue_link_credential, scope,
+                %{
+                  "transport" => "link",
+                  "label" => "Trace fixture",
+                  "grants" => %{"chat.post.approved" => [target]}
+                }}
+             )
+
+    input = %{"room_id" => target, "text" => "Approved fixture", "retry_key" => "fixture-write"}
+    assert {:ok, approval} = JidokaLink.approve_chat_post(scope, token, input)
+    trace = %{turn_id: turn, jido_tool_call_id: "initial-call"}
+
+    worker =
+      start_supervised!(
+        {Task,
+         fn ->
+           receive do
+             :dispatch ->
+               {:ok, _result} = JidokaLink.post_approved_chat(token, input, approval, trace)
+               Process.exit(self(), :kill)
+           end
+         end},
+        restart: :temporary
+      )
+
+    monitor = Process.monitor(worker)
+    send(worker, :dispatch)
+    assert_receive {:DOWN, ^monitor, :process, ^worker, :killed}, 5_000
+
+    assert {:ok, [%{stage: "link_write", details: committed}]} = Jidoka.Chat.turn_events(turn)
+
+    assert %{
+             message_id: id,
+             status: "committed",
+             approval_id: approval_id,
+             call_id: "initial-call"
+           } =
+             committed
+
+    retry = %{trace | jido_tool_call_id: "retry-call"}
+
+    assert {:ok, %{"message_id" => ^id}} =
+             JidokaLink.post_approved_chat(token, input, approval, retry)
+
+    assert {:ok, [_, %{stage: "link_write", details: replayed}]} = Jidoka.Chat.turn_events(turn)
+
+    assert %{
+             message_id: ^id,
+             status: "replayed",
+             approval_id: ^approval_id,
+             call_id: "retry-call"
+           } =
+             replayed
+
+    assert replayed.retry_key_digest == committed.retry_key_digest
+    assert replayed.link_request_id != committed.link_request_id
+
+    assert {:ok, %{messages: [%{id: ^id}]}} =
+             JidokaLink.chat({:history, principal, target, {:timeline, []}})
   end
 
   test "a reply can publish after two failed Actions and no automatic retry", %{

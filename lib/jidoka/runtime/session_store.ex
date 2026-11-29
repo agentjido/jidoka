@@ -86,6 +86,7 @@ defmodule Jidoka.Runtime.SessionStore do
   defp trace_details(:ai_model_attempt, payload, outcome) do
     %{
       request_id: trace_identifier(payload["req_llm_request_id"]),
+      model_attempt_id: trace_identifier(payload["model_attempt_id"]),
       call: trace_number(payload["model_call"]),
       attempt: trace_number(payload["model_attempt"]),
       started_at_ms: trace_number(outcome["started_at_ms"]),

@@ -94,6 +94,7 @@ defmodule Jidoka.Agents.Operator.RunInventoryLua do
 
   defp evaluate(script, context) do
     room = context[:jidoka_chat_room_id] || context[:jidoka_operator_dm_id]
+    trace = Map.take(context, [:turn_id, :jido_tool_call_id])
 
     lua =
       Lua.new(max_call_depth: 24, max_instructions: 50_000, max_string_bytes: @output_bytes)
@@ -101,7 +102,9 @@ defmodule Jidoka.Agents.Operator.RunInventoryLua do
       |> Lua.put_private(:host_calls, 0)
       |> Lua.put_private(:note_directives, [])
       |> Lua.set!(:current_room, room)
-      |> Lua.set!(:call, fn args, state -> host_call(args, state, &link_call(&1, &2, room)) end)
+      |> Lua.set!(:call, fn args, state ->
+        host_call(args, state, &link_call(&1, &2, room, trace))
+      end)
       |> install_note_functions(context)
 
     with {[value], lua} <- Lua.eval!(lua, script, decode: false),
@@ -138,17 +141,17 @@ defmodule Jidoka.Agents.Operator.RunInventoryLua do
     end
   end
 
-  defp link_call([operation, args], lua, room) when is_binary(operation) do
+  defp link_call([operation, args], lua, room, trace) when is_binary(operation) do
     with true <- String.valid?(operation),
          {:ok, input} when is_map(input) <- json_value(Lua.decode!(lua, args)) do
       link = Application.fetch_env!(:jidoka, :operator_link)
-      host_result(link.operator_call(room, operation, input), lua)
+      host_result(link.operator_call(room, operation, input, trace), lua)
     else
       _error -> {[nil, "invalid_input"], lua}
     end
   end
 
-  defp link_call(_args, lua, _room), do: {[nil, "invalid_input"], lua}
+  defp link_call(_args, lua, _room, _trace), do: {[nil, "invalid_input"], lua}
 
   defp install_note_functions(lua, %{jidoka_operator_dm_id: room} = context)
        when is_binary(room) do

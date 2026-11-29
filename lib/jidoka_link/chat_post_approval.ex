@@ -2,10 +2,11 @@ defmodule JidokaLink.ChatPostApproval do
   @moduledoc false
 
   @valid_for_seconds 300
-  @enforce_keys [:credential_id, :principal, :input_digest, :expires_at]
+  @enforce_keys [:id, :credential_id, :principal, :input_digest, :expires_at]
   defstruct @enforce_keys
 
   @opaque t :: %__MODULE__{
+            id: String.t(),
             credential_id: String.t(),
             principal: {:human, String.t()},
             input_digest: binary(),
@@ -14,6 +15,7 @@ defmodule JidokaLink.ChatPostApproval do
 
   def issue(context, input) do
     %__MODULE__{
+      id: Jido.Id.uuid7(),
       credential_id: context.credential_id,
       principal: context.principal,
       input_digest: digest(input),
@@ -35,6 +37,19 @@ defmodule JidokaLink.ChatPostApproval do
   end
 
   def check(_approval, _operation, _context, _input), do: {:error, :approval_mismatch}
+
+  def receipt(%__MODULE__{} = approval, signal_id, input) do
+    %{
+      name: "chat.post",
+      status: :committed,
+      approval_id: approval.id,
+      grant: "chat.post.approved",
+      target_id: input["room_id"],
+      link_request_id: signal_id,
+      input_digest: Base.encode16(approval.input_digest, case: :lower),
+      retry_key_digest: input["retry_key"] |> digest() |> Base.encode16(case: :lower)
+    }
+  end
 
   defp digest(input), do: :crypto.hash(:sha256, :erlang.term_to_binary(input, [:deterministic]))
 end

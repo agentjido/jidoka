@@ -341,9 +341,15 @@ defmodule Jidoka.Chat do
   defdelegate inspect_turn_message(turn_id, stage), to: Replies, as: :trace_message
 
   @doc false
-  def record_turn_event(turn_id, stage, details, payload \\ nil) do
+  def record_turn_event(turn_id, stage, details, payload \\ nil, at \\ nil) do
     with :ok <-
-           TurnEvents.record(turn_id, stage, System.system_time(:millisecond), details, payload) do
+           TurnEvents.record(
+             turn_id,
+             stage,
+             at || System.system_time(:millisecond),
+             details,
+             payload
+           ) do
       TurnEvents.notify(turn_id, stage)
     end
   end

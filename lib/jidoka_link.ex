@@ -100,15 +100,20 @@ defmodule JidokaLink do
   Dispatches the approved Chat post after loading the current credential grants.
 
   Keep the same input and retry key when the result is lost.
+  A trusted host may provide the Turn and Action call IDs for the write receipt.
   """
-  def post_approved_chat(token, input, %ChatPostApproval{} = approval) when is_map(input) do
+  def post_approved_chat(token, input, approval, trace \\ %{})
+
+  def post_approved_chat(token, input, %ChatPostApproval{} = approval, trace)
+      when is_map(input) and is_map(trace) do
     with {:ok, context} <- ManagedAccess.context(token, "link"),
          {:ok, signal} <- Catalog.request_signal("chat.post", input, "/jidoka/link/approval") do
-      unwrap_reply(Map.put(context, :chat_post_approval, approval), signal)
+      context = Map.merge(context, %{chat_post_approval: approval, link_turn: trace})
+      unwrap_reply(context, signal)
     end
   end
 
-  def post_approved_chat(_token, _input, _approval), do: {:error, :approval_required}
+  def post_approved_chat(_token, _input, _approval, _trace), do: {:error, :approval_required}
 
   @doc "Finds published Link operations available to the caller."
   defsignal(catalog(context, request), [context, :catalog, request])
@@ -137,8 +142,9 @@ defmodule JidokaLink do
   end
 
   @doc "Calls a published operation under the built-in Operator's Link identity."
-  def operator_call(room_id, operation, input) when is_binary(operation) and is_map(input) do
-    context = operator_context(room_id, operation, input)
+  def operator_call(room_id, operation, input, trace \\ %{})
+      when is_binary(operation) and is_map(input) and is_map(trace) do
+    context = room_id |> operator_context(operation, input) |> Map.put(:link_turn, trace)
 
     with {:ok, signal} <- Catalog.request_signal(operation, input, "/jidoka/link/operator") do
       unwrap_reply(context, signal)

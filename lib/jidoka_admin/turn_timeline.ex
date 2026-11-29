@@ -1,12 +1,14 @@
 defmodule JidokaAdmin.TurnTimeline do
   @moduledoc false
 
-  @live_stages ~w(model_started model_request model_finished action_started action_finished action_result)
+  @live_stages ~w(model_started model_context_ready model_request model_snapshot_finished
+                  model_provider_started model_provider_finished model_finished action_started
+                  action_finished action_result)
   @saved_stages ~w(ai_model_attempt ai_tool_attempt ai_review)
 
   def rows(events, state) do
     order = events |> Enum.with_index() |> Map.new(fn {event, index} -> {event.id, index} end)
-    live = events |> Enum.filter(&(&1.stage in @live_stages)) |> calls("model_started")
+    live = live_calls(events)
 
     saved =
       events
@@ -52,6 +54,29 @@ defmodule JidokaAdmin.TurnTimeline do
       (event.stage == "ai_message" and event.name in ["assistant", "tool"])
   end
 
+  defp live_calls(events) do
+    {_current, groups} =
+      Enum.reduce(events, {nil, %{}}, fn
+        %{stage: "model_started"} = entry, {_current, groups} ->
+          key = entry.details[:model_attempt_id] || entry.id
+          {key, Map.put(groups, key, [entry])}
+
+        event, {current, groups} ->
+          key = event.details[:model_attempt_id] || current
+
+          if live_call_event?(event) and Map.has_key?(groups, key),
+            do: {current, Map.update!(groups, key, &[event | &1])},
+            else: {current, groups}
+      end)
+
+    for %{stage: "model_started"} = entry <- events do
+      groups |> Map.fetch!(entry.details[:model_attempt_id] || entry.id) |> Enum.reverse()
+    end
+  end
+
+  defp live_call_event?(%{stage: "link_write", details: %{call_id: id}}), do: is_binary(id)
+  defp live_call_event?(event), do: event.stage in @live_stages
+
   defp calls(events, start_stage) do
     events
     |> Enum.reduce([], fn
@@ -66,7 +91,7 @@ defmodule JidokaAdmin.TurnTimeline do
   defp join_calls(saved, live) do
     {unmatched, matched} =
       Enum.reduce(saved, {live, []}, fn [attempt | _] = entries, {available, matched} ->
-        case matching_live_call(available, attempt.details[:started_at_ms]) do
+        case matching_live_call(available, attempt.details) do
           nil ->
             {available, [entries | matched]}
 
@@ -79,11 +104,15 @@ defmodule JidokaAdmin.TurnTimeline do
     unmatched ++ matched
   end
 
-  # Session entries arrive after execution. Compare the actual model start
-  # inside the saved attempt with the live span, rather than its save time.
-  defp matching_live_call(live, started_at) when is_integer(started_at) do
+  defp matching_live_call(live, %{model_attempt_id: id}) when is_binary(id) do
+    Enum.find_index(live, fn [start | _entries] -> start.details[:model_attempt_id] == id end)
+  end
+
+  # Keep timestamp matching for records from before Core supplied the attempt ID.
+  defp matching_live_call(live, %{started_at_ms: started_at}) when is_integer(started_at) do
     matches =
       for {[start | entries], index} <- Enum.with_index(live),
+          is_nil(start.details[:model_attempt_id]),
           start.at <= started_at,
           stop <- [Enum.find(entries, &(&1.stage == "model_finished"))],
           is_nil(stop) or started_at <= stop.at do
@@ -100,7 +129,7 @@ defmodule JidokaAdmin.TurnTimeline do
 
   defp model_name(entries) do
     Enum.find_value(entries, fn entry ->
-      if entry.stage in ["model_request", "ai_model_attempt"], do: entry.name
+      if entry.stage in ["model_started", "model_request", "ai_model_attempt"], do: entry.name
     end)
   end
 

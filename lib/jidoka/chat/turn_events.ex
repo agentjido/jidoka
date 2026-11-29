@@ -9,7 +9,8 @@ defmodule Jidoka.Chat.TurnEvents do
 
   @queue_stages [:prepared, :retry_scheduled, :reply_published, :failed, :cancelled, :completed]
   @detail_keys ~w(reason retry_at status activation_id durability name duration_ms attempt_id
-                  attempt call_id round effects)a
+                  attempt call_id round effects model_attempt_id request_id time_to_first_chunk_ms
+                  approval_id grant target_id input_digest retry_key_digest message_id link_request_id)a
   @storage_errors [DBConnection.ConnectionError, Postgrex.Error, Sediment.Error]
 
   schema "jidoka_chat_turn_events" do

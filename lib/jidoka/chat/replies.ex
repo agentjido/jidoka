@@ -24,7 +24,7 @@ defmodule Jidoka.Chat.Replies do
   @available_topic "chat:reply_work"
 
   @doc "Adds reply work for a committed message."
-  def enqueue(message, members) do
+  def enqueue(message, members, receipt) do
     mentions = message |> Message.to_map() |> History.mentions()
 
     case Enum.filter(members, &selected?(&1, message.actor, mentions)) do
@@ -34,13 +34,28 @@ defmodule Jidoka.Chat.Replies do
       selected ->
         with {:ok, record} <- Ash.get(RoomMessage, message.id, @opts) do
           Enum.reduce_while(selected, {:ok, true}, fn member, success ->
-            case enqueue_one(record, Rooms.identity(member.principal_key)) do
-              {:ok, _record} -> {:cont, success}
+            with {:ok, work} <- enqueue_one(record, Rooms.identity(member.principal_key)),
+                 :ok <- record_link_write(work.id, message.id, receipt) do
+              {:cont, success}
+            else
               {:error, _reason} = error -> {:halt, error}
             end
           end)
         end
     end
+  end
+
+  defp record_link_write(_turn_id, _message_id, nil), do: :ok
+
+  defp record_link_write(turn_id, message_id, receipt) do
+    details = receipt |> Map.drop([:turn_id, :call_id]) |> Map.put(:message_id, message_id)
+
+    TurnEvents.record(
+      turn_id,
+      :link_write,
+      System.system_time(:millisecond),
+      details
+    )
   end
 
   @doc "Subscribes the calling process to notifications about reply work."

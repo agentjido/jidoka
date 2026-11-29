@@ -17,6 +17,7 @@ defmodule JidokaLink.Catalog do
     System
   }
 
+  alias JidokaLink.ChatPostApproval
   alias JidokaLink.Signals.LocalRequest
 
   @approved_chat_post_grant "chat.post.approved"
@@ -224,13 +225,75 @@ defmodule JidokaLink.Catalog do
 
   defp execute(signal, context) do
     entry = Map.fetch!(@by_message, {signal.type, signal.dataschema})
+    grant = execution_grant(entry, context)
 
-    with :ok <- check_event_stream(entry, context),
-         :ok <- authorize(execution_grant(entry, context), context, signal.data),
-         :ok <- check_approval(context, signal) do
-      entry.group.run(entry.handler, signal.data, context)
-    end
+    result =
+      with :ok <- check_event_stream(entry, context),
+           :ok <- authorize(grant, context, signal.data),
+           :ok <- check_approval(context, signal) do
+        entry.group.run(entry.handler, signal.data, attach_receipt(context, signal))
+      end
+
+    observe_write(entry, grant, signal, context, result)
+    result
   end
+
+  defp attach_receipt(%{chat_post_approval: approval} = context, signal) do
+    receipt = ChatPostApproval.receipt(approval, signal.id, signal.data)
+
+    receipt =
+      case context[:link_turn] do
+        %{turn_id: "reply_" <> _ = turn, jido_tool_call_id: id} when is_binary(id) ->
+          Map.merge(receipt, %{turn_id: turn, call_id: id})
+
+        _other ->
+          receipt
+      end
+
+    Map.put(context, :approved_chat_receipt, receipt)
+  end
+
+  defp attach_receipt(context, _signal), do: context
+
+  # Successful approved posts save their own receipt with the Chat transaction.
+  defp observe_write(%{id: "chat.post"}, _grant, _signal, %{chat_post_approval: _}, {:ok, _}),
+    do: :ok
+
+  defp observe_write(
+         %{kind: "command"} = entry,
+         grant,
+         signal,
+         %{link_turn: %{turn_id: "reply_" <> _ = turn, jido_tool_call_id: call_id}},
+         result
+       )
+       when is_binary(call_id) do
+    {status, message_id, reason} =
+      case result do
+        {:ok, %{"message_id" => id}} -> {:ok, id, nil}
+        {:ok, _result} -> {:ok, nil, nil}
+        {:error, %{"code" => code}} -> {:error, nil, code}
+        {:error, code} when is_atom(code) -> {:error, nil, code}
+        _other -> {:error, nil, :operation_failed}
+      end
+
+    :telemetry.execute(
+      [:jidoka, :link, :write, :result],
+      %{system_time: Elixir.System.system_time()},
+      %{
+        turn_id: turn,
+        call_id: call_id,
+        link_request_id: signal.id,
+        name: entry.id,
+        target_id: signal.data[grant.target],
+        grant: grant_id(grant.grant, signal.data),
+        status: status,
+        message_id: message_id,
+        reason: reason
+      }
+    )
+  end
+
+  defp observe_write(_entry, _grant, _signal, _context, _result), do: :ok
 
   defp execution_grant(%{id: "chat.post"}, %{chat_post_approval: _approval}),
     do: @approved_chat_post
@@ -238,7 +301,7 @@ defmodule JidokaLink.Catalog do
   defp execution_grant(entry, _context), do: entry
 
   defp check_approval(%{chat_post_approval: approval} = context, signal) do
-    JidokaLink.ChatPostApproval.check(approval, operation_id(signal), context, signal.data)
+    ChatPostApproval.check(approval, operation_id(signal), context, signal.data)
   end
 
   defp check_approval(_context, _signal), do: :ok

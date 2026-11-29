@@ -56,6 +56,41 @@ defmodule JidokaAdmin.TurnTimelineTest do
              TurnTimeline.rows(events ++ [event("next-start", "model_started", 7)], :running)
   end
 
+  test "joins interleaved model phases and saved attempts by ID" do
+    events = [
+      event("start-1", "model_started", 10, model_attempt_id: "one"),
+      event("start-2", "model_started", 10, model_attempt_id: "two"),
+      event("context-1", "model_context_ready", 10, model_attempt_id: "one"),
+      event("provider-2", "model_provider_finished", 10, model_attempt_id: "two"),
+      event("saved-2", "ai_model_attempt", 10,
+        sequence: 1,
+        started_at: 10,
+        model_attempt_id: "two"
+      ),
+      event("saved-1", "ai_model_attempt", 10,
+        sequence: 2,
+        started_at: 10,
+        model_attempt_id: "one"
+      ),
+      event("unmatched", "ai_model_attempt", 10,
+        sequence: 3,
+        started_at: 10,
+        model_attempt_id: "three"
+      ),
+      event("link-receipt", "link_write", 10)
+    ]
+
+    assert [
+             %{id: "call-start-1", members: first},
+             %{id: "call-start-2", members: second},
+             %{id: "call-unmatched"},
+             %{id: "link-receipt"}
+           ] = TurnTimeline.rows(events, :completed)
+
+    assert ids(first) == ~w(start-1 context-1 saved-1)
+    assert ids(second) == ~w(start-2 provider-2 saved-2)
+  end
+
   test "groups older Turns from saved Session entries" do
     events = [
       event("user", "ai_message", 0, sequence: 0, name: "user"),
@@ -88,7 +123,11 @@ defmodule JidokaAdmin.TurnTimelineTest do
       sequence: opts[:sequence],
       name: opts[:name],
       duration_ms: opts[:duration_ms],
-      details: %{started_at_ms: opts[:started_at], call_id: opts[:call_id]}
+      details: %{
+        started_at_ms: opts[:started_at],
+        call_id: opts[:call_id],
+        model_attempt_id: opts[:model_attempt_id]
+      }
     }
   end
 end

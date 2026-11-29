@@ -277,6 +277,10 @@ defmodule JidokaAdmin.DiagnosticsLive do
   defp trace_source(%{stage: "submitted"}), do: "Jido Signal submission · jido.ai.request"
   defp trace_source(%{stage: "runtime_result"}), do: "Jido Turn result"
 
+  defp trace_source(%{stage: stage, details: %{model_attempt_id: _id}})
+       when stage in ~w(model_started model_context_ready model_finished),
+       do: "Jido model telemetry"
+
   defp trace_source(%{stage: stage}) when stage in ~w(model_started model_finished),
     do: "Jido telemetry · [:jido, :action]"
 
@@ -287,6 +291,14 @@ defmodule JidokaAdmin.DiagnosticsLive do
     do: "Jido telemetry · [:jido, :ai, :tool, :result]"
 
   defp trace_source(%{stage: "model_request"}), do: "Jidoka Inference snapshot"
+
+  defp trace_source(%{stage: "model_snapshot_finished"}), do: "Jidoka Inference snapshot"
+
+  defp trace_source(%{stage: stage})
+       when stage in ~w(model_provider_started model_provider_finished),
+       do: "ReqLLM request telemetry"
+
+  defp trace_source(%{stage: "link_write"}), do: "Jidoka Link"
 
   defp trace_source(%{stage: stage}) when stage in ~w(agent_ready session_saved),
     do: "Jidoka Runtime"
@@ -428,6 +440,11 @@ defmodule JidokaAdmin.DiagnosticsLive do
 
   defp label("ai_message"), do: "AI message"
   defp label("ai_model_attempt"), do: "Model attempt"
+  defp label("model_context_ready"), do: "Model context prepared"
+  defp label("model_snapshot_finished"), do: "Request snapshot capture"
+  defp label("model_provider_started"), do: "Provider request started"
+  defp label("model_provider_finished"), do: "Provider request finished"
+  defp label("link_write"), do: "Link write outcome"
   defp label("ai_tool_attempt"), do: "Action attempt"
   defp label("action_started"), do: "Action span started"
   defp label("action_finished"), do: "Action span finished"
@@ -439,14 +456,24 @@ defmodule JidokaAdmin.DiagnosticsLive do
   defp label(:retries), do: "Automatic retries"
   defp label(:call_id), do: "Call ID"
   defp label(:attempt_id), do: "Attempt ID"
-  defp label(:request_id), do: "Model request ID"
+  defp label(:request_id), do: "ReqLLM request ID"
+  defp label(:model_attempt_id), do: "Model attempt ID"
+  defp label(:time_to_first_chunk_ms), do: "Time to first chunk"
+  defp label(:link_request_id), do: "Link request ID"
+  defp label(:approval_id), do: "Approval ID"
   defp label(:activation_id), do: "Agent activation ID"
   defp label(:started_at_ms), do: "Started"
   defp label(value), do: Phoenix.Naming.humanize(value)
 
   defp detail_rows(details) do
     for {key, value} <- Enum.sort(details), not is_nil(value) do
-      display = if key in [:retry_at, :started_at_ms], do: time(value), else: value
+      display =
+        case key do
+          key when key in [:retry_at, :started_at_ms] -> time(value)
+          :time_to_first_chunk_ms -> "#{value} ms"
+          _key -> value
+        end
+
       {label(key), display}
     end
   end

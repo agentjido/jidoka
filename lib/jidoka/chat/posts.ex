@@ -12,7 +12,8 @@ defmodule Jidoka.Chat.Posts do
     NativeStorage,
     Replies,
     Rooms,
-    Storage
+    Storage,
+    TurnEvents
   }
 
   @post_fields [:text, :thread_id, :reply_to_id, :mentions, :attachments]
@@ -25,10 +26,15 @@ defmodule Jidoka.Chat.Posts do
   def post(caller, room_id, attrs, opts) when is_binary(room_id) and is_map(attrs) do
     files = Map.get(attrs, :attachments, [])
 
-    with {:ok, key} <- Rooms.principal(caller),
-         {:ok, id} <- message_id(room_id, key, opts),
+    with true <- Keyword.keyword?(opts),
+         {receipt, message_opts} <- Keyword.pop(opts, :approved_link_receipt),
+         {:ok, key} <- Rooms.principal(caller),
+         {:ok, id} <- message_id(room_id, key, message_opts),
          {:ok, message} <- message(room_id, key, id, attrs) do
-      commit(message, key, :post, files)
+      commit(message, key, :post, files, receipt)
+    else
+      false -> {:error, :invalid_chat_post}
+      {:error, _reason} = error -> error
     end
   end
 
@@ -65,7 +71,7 @@ defmodule Jidoka.Chat.Posts do
     end
   end
 
-  defp commit(%Message{room_id: room_id} = message, key, delivery, files) do
+  defp commit(%Message{room_id: room_id} = message, key, delivery, files, receipt \\ nil) do
     with {:ok, {result, notification, reply_work_added?}} <-
            Rooms.transact(room_id, fn ->
              with {:ok, room} <- lock_room(room_id, key, delivery),
@@ -73,7 +79,8 @@ defmodule Jidoka.Chat.Posts do
                   {:ok, members} <- Rooms.active_members(room.id),
                   {:ok, committed} <- append(message, existing, delivery),
                   {:ok, result, reply_work_added?} <-
-                    enqueue(committed, members, existing, delivery),
+                    enqueue(committed, members, existing, delivery, receipt),
+                  :ok <- record_approved_write(receipt, committed.id, existing),
                   :ok <- store_attachments(existing, files) do
                notification =
                  if is_nil(existing) or delivery == :post,
@@ -89,10 +96,23 @@ defmodule Jidoka.Chat.Posts do
       end
 
       if reply_work_added?, do: Replies.notify_available()
+      if match?(%{turn_id: _}, receipt), do: TurnEvents.notify(receipt.turn_id, :link_write)
 
       {:ok, result}
     end
   end
+
+  defp record_approved_write(%{turn_id: turn} = receipt, message_id, existing) do
+    details =
+      Map.merge(receipt, %{
+        message_id: message_id,
+        status: if(existing, do: :replayed, else: :committed)
+      })
+
+    TurnEvents.record(turn, :link_write, System.system_time(:millisecond), details)
+  end
+
+  defp record_approved_write(_receipt, _message_id, _existing), do: :ok
 
   defp store_attachments(nil, files), do: Attachments.store(files)
   defp store_attachments(%Message{}, _files), do: :ok
@@ -134,18 +154,18 @@ defmodule Jidoka.Chat.Posts do
     end
   end
 
-  defp enqueue(message, _members, %Message{}, :post), do: {:ok, message, false}
+  defp enqueue(message, _members, %Message{}, :post, _receipt), do: {:ok, message, false}
 
-  defp enqueue(message, members, nil, :post) do
-    with {:ok, added?} <- Replies.enqueue(message, members), do: {:ok, message, added?}
+  defp enqueue(message, members, nil, :post, receipt) do
+    with {:ok, added?} <- Replies.enqueue(message, members, receipt), do: {:ok, message, added?}
   end
 
-  defp enqueue(message, _members, existing, {:prompt, agent_id}) do
+  defp enqueue(message, _members, existing, {:prompt, agent_id}, nil) do
     with {:ok, id} <- Replies.enqueue_prompt(message, agent_id, existing),
          do: {:ok, id, is_nil(existing)}
   end
 
-  defp enqueue(message, _members, existing, {:card, agent}) do
+  defp enqueue(message, _members, existing, {:card, agent}, nil) do
     with {:ok, _turn} <- Replies.enqueue_prompt(message, agent, existing),
          do: {:ok, message, is_nil(existing)}
   end
