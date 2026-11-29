@@ -11,6 +11,12 @@
   "id": "jidoka-9u6.6",
   "labels": [],
   "parent": "jidoka-9u6",
+  "comments": [
+    {
+      "text": "Checked that Settings saves a separate speech model and that the composer discloses the configured provider.",
+      "timestamp": "2026-11-29T14:40:48Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "Configure a transcription model in Settings",
