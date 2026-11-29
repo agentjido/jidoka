@@ -4,6 +4,8 @@
   "blocks": [
     "jidoka-s7h.3"
   ],
+  "closed_at": "2026-11-29T02:31:45Z",
+  "close_reason": "Durable isolated test checks passed",
   "created": "2026-11-29T02:24:11Z",
   "description": "Use the existing runner. Bind test IDs to the private Operator room, persist both outcomes, and expose only room-authorized data. Reuse the exact saved input for reruns. Show the failed stage and a safe next action. Check reload, retries, cross-room denial, and separation from the live Agent.",
   "id": "jidoka-s7h.2",
@@ -16,7 +18,7 @@
     }
   ],
   "priority": 1,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Keep isolated test outcomes with their Operator Chat",
   "type": "task",
   "updated_at": "2026-11-29T02:31:45Z"
