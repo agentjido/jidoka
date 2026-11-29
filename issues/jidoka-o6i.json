@@ -1,5 +1,5 @@
 {
-  "assignee": "",
+  "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
   "created": "2026-11-29T00:17:18Z",
@@ -7,8 +7,8 @@
   "id": "jidoka-o6i",
   "labels": [],
   "priority": 2,
-  "status": "open",
+  "status": "in_progress",
   "title": "Create, test, and fix a Jido Agent from Operator chat",
   "type": "epic",
-  "updated_at": "2026-11-29T00:17:18Z"
+  "updated_at": "2026-11-29T01:14:53Z"
 }
