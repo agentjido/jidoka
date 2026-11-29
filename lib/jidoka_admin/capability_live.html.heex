@@ -1,0 +1,145 @@
+<Layouts.app flash={@flash} page={@live_action}>
+  <%= case @detail do %>
+    <% {:ok, entry} -> %>
+      <UI.Layout.page_header
+        id="admin-capability-heading"
+        title={entry["label"]}
+        description={entry["description"]}
+      >
+        <:back>
+          <UI.Navigation.link patch={path(@filters, @page)}>Back to capability catalog</UI.Navigation.link>
+        </:back>
+        <:meta><.readiness status={entry["readiness"]} /></:meta>
+      </UI.Layout.page_header>
+
+      <UI.Layout.panel id="admin-capability-details" title="Capability details">
+        <UI.Data.facts>
+          <:item label="ID"><code>{entry["id"]}</code></:item>
+          <:item label="Version">{entry["vsn"]}</:item>
+          <:item label="Type">{String.capitalize(entry["kind"])}</:item>
+          <:item label="Assignable to an Agent">{yes_no(entry["assignable_to_agent"])}</:item>
+          <:item label="Testable in the workbench">{yes_no(entry["workbench_testable"])}</:item>
+          <:item :if={entry["tags"] != []} label="Tags">{Enum.join(entry["tags"], ", ")}</:item>
+          <:item :if={entry["readiness"]["reasons"] != []} label="Readiness reasons">
+            {Enum.map_join(entry["readiness"]["reasons"], ", ", &Phoenix.Naming.humanize/1)}
+          </:item>
+        </UI.Data.facts>
+      </UI.Layout.panel>
+
+      <UI.Layout.panel
+        :if={entry["input_schema"]}
+        id="admin-capability-input"
+        title="Input schema"
+      >
+        <UI.Content.code_block text={Jason.encode!(entry["input_schema"], pretty: true)} />
+      </UI.Layout.panel>
+
+      <UI.Layout.panel
+        :if={entry["output_schema"]}
+        id="admin-capability-output"
+        title="Output schema"
+      >
+        <UI.Content.code_block text={Jason.encode!(entry["output_schema"], pretty: true)} />
+      </UI.Layout.panel>
+    <% {:error, _reason} -> %>
+      <UI.Layout.page_header title="Capability unavailable">
+        <:back>
+          <UI.Navigation.link patch={path(@filters, @page)}>Back to capability catalog</UI.Navigation.link>
+        </:back>
+      </UI.Layout.page_header>
+      <UI.Feedback.alert id="admin-capability-missing" tone="warning">
+        This ID and version are not in the current catalog.
+      </UI.Feedback.alert>
+    <% nil -> %>
+      <UI.Layout.page_header id="admin-capability-heading" title="Capability catalog" />
+
+      <.form for={@form} id="admin-capability-filters" phx-change="filter" phx-submit="filter">
+        <UI.Collection.filter_bar label="Catalog filters" class="jidoka-admin-catalog-filters">
+          <UI.Field.input
+            field={@form[:q]}
+            type="search"
+            label="Search"
+            placeholder="Name, ID, description, or tag"
+            maxlength="160"
+            phx-debounce="250"
+          />
+          <UI.Field.input
+            field={@form[:kind]}
+            type="select"
+            label="Type"
+            options={[{"All types", ""} | @types]}
+          />
+          <UI.Field.input
+            field={@form[:readiness]}
+            type="select"
+            label="Readiness"
+            options={[{"Any status", ""}, {"Ready", "ready"}, {"Unavailable", "unavailable"}]}
+          />
+          <:actions :if={Enum.any?(@filters, fn {_key, value} -> value != "" end)}>
+            <UI.Navigation.link patch="/admin/capabilities" variant="quiet">Clear filters</UI.Navigation.link>
+          </:actions>
+        </UI.Collection.filter_bar>
+      </.form>
+
+      <UI.Layout.panel
+        id="admin-capability-results"
+        title="Catalog entries"
+        class="jidoka-admin-context"
+      >
+        <div class="jidoka-stack">
+          <UI.Feedback.empty_state
+            :if={@count == 0}
+            id="admin-capability-empty"
+            title="No matching capabilities"
+            description="Change the search or filters."
+            variant="inline"
+          />
+
+          <p :if={@count > 0} id="admin-capability-count" class="jidoka-admin-muted" role="status">
+            {@range} of {@count}
+          </p>
+
+          <UI.Table.table
+            :if={@count > 0}
+            label="Capability catalog"
+            class="jidoka-admin-catalog-table"
+          >
+            <thead>
+              <tr>
+                <th scope="col">Capability</th>
+                <th scope="col" class="jidoka-admin-catalog-desktop">Type</th>
+                <th scope="col" class="jidoka-admin-catalog-desktop">Version</th>
+                <th scope="col">Readiness</th>
+              </tr>
+            </thead>
+            <tbody id="admin-capability-entries" phx-update="stream">
+              <%= for {dom_id, entry} <- @streams.capabilities do %>
+                <tr id={dom_id}>
+                  <th scope="row">
+                    <UI.Navigation.link patch={path(@filters, @page, entry)}>{entry["label"]}</UI.Navigation.link>
+                    <code :if={entry["id"] != entry["label"]} class="jidoka-admin-catalog-id">{entry[
+                      "id"
+                    ]}</code>
+                    <span class="jidoka-admin-catalog-mobile-meta">
+                      {String.capitalize(entry["kind"])} · v{entry["vsn"]}
+                    </span>
+                  </th>
+                  <td class="jidoka-admin-catalog-desktop">{String.capitalize(entry["kind"])}</td>
+                  <td class="jidoka-admin-catalog-desktop">{entry["vsn"]}</td>
+                  <td><.readiness status={entry["readiness"]} /></td>
+                </tr>
+              <% end %>
+            </tbody>
+          </UI.Table.table>
+
+          <UI.Navigation.pagination
+            id="admin-capability-pagination"
+            label="Catalog pages"
+            page={@page}
+            total={@pages}
+            on_select="page"
+          />
+        </div>
+      </UI.Layout.panel>
+  <% end %>
+</Layouts.app>

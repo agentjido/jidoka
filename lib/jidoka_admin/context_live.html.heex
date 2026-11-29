@@ -1,0 +1,119 @@
+<Layouts.app flash={@flash} page={@live_action}>
+  <UI.Layout.page_header id="admin-context-heading" title={@page_title}>
+    <:meta>
+      <time datetime={DateTime.to_iso8601(@refreshed_at)}>
+        Read {Calendar.strftime(@refreshed_at, "%H:%M:%S UTC")}
+      </time>
+    </:meta>
+    <:actions>
+      <UI.Navigation.link
+        :if={@live_action == :accounts}
+        navigate="/admin/access"
+        variant="secondary"
+      >
+        Inspect Link access
+      </UI.Navigation.link>
+      <UI.Navigation.link
+        :if={@live_action == :chat}
+        navigate="/admin/failures"
+        variant="secondary"
+      >
+        Failed and delayed Turns
+      </UI.Navigation.link>
+      <UI.Button.button id="admin-context-refresh" variant="secondary" phx-click="refresh">
+        Refresh status
+      </UI.Button.button>
+    </:actions>
+  </UI.Layout.page_header>
+
+  <UI.Navigation.section_nav
+    :if={length(@panels) + length(@check_panels) >= 3}
+    id="admin-page-sections"
+  >
+    <:item
+      :for={panel <- panels(@panels, @check_panels)}
+      label={panel.title}
+      section={"admin-context-#{panel.id}"}
+    />
+  </UI.Navigation.section_nav>
+
+  <UI.Layout.panel
+    :for={panel <- panels(@panels, @check_panels)}
+    id={"admin-context-#{panel.id}"}
+    title={panel.title}
+    class="jidoka-admin-context"
+  >
+    <div class="jidoka-stack">
+      <p :if={panel.description}>{panel.description}</p>
+      <.form
+        :if={panel[:comparison]}
+        for={@compare_form}
+        id="admin-compare-revisions"
+        phx-submit="compare"
+        class="flex flex-wrap items-end gap-3"
+      >
+        <UI.Field.input
+          field={@compare_form[:from]}
+          type="select"
+          label="Base revision"
+          options={panel.comparison.versions}
+        />
+        <UI.Field.input
+          field={@compare_form[:to]}
+          type="select"
+          label="Compare with"
+          options={panel.comparison.versions}
+        />
+        <UI.Button.button type="submit" variant="secondary">Compare revisions</UI.Button.button>
+      </.form>
+      <UI.Navigation.nav :if={panel[:windows]} label="Inference time window" variant="tabs">
+        <:item :for={{label, path, current?} <- panel.windows}>
+          <UI.Navigation.link patch={path} current={current?} variant="nav">{label}</UI.Navigation.link>
+        </:item>
+      </UI.Navigation.nav>
+      <div :if={panel.id == :capabilities}>
+        <UI.Navigation.link navigate="/admin/capabilities" variant="secondary">
+          Open capability catalog
+        </UI.Navigation.link>
+      </div>
+      <UI.Navigation.nav :if={panel[:filters]} label="Resident partitions" variant="tabs">
+        <:item :for={filter <- panel.filters}>
+          <UI.Navigation.link patch={filter.path} current={filter.current?} variant="nav">
+            {filter.label}
+          </UI.Navigation.link>
+        </:item>
+      </UI.Navigation.nav>
+      <%= case panel.state do %>
+        <% :pending -> %>
+          <p id={"admin-context-#{panel.id}-pending"} role="status">{panel.message}</p>
+        <% :unavailable -> %>
+          <UI.Feedback.alert id={"admin-context-#{panel.id}-unavailable"} tone="warning">
+            {panel.message}
+          </UI.Feedback.alert>
+        <% :empty -> %>
+          <p id={"admin-context-#{panel.id}-empty"}>{panel.message}</p>
+        <% :ready -> %>
+          <UI.Table.table label={panel.title}>
+            <thead>
+              <tr>
+                <th :for={heading <- panel.columns} scope="col">{heading}</th>
+              </tr>
+            </thead>
+            <tbody id={"admin-context-#{panel.id}-rows"} phx-update="stream">
+              <%= for {dom_id, row} <- @streams[panel.id] do %>
+                <tr id={dom_id}>
+                  <td :for={value <- row.cells}><.cell value={value} /></td>
+                </tr>
+              <% end %>
+            </tbody>
+          </UI.Table.table>
+      <% end %>
+
+      <div :if={panel.links != []} class="flex flex-wrap gap-2">
+        <UI.Navigation.link :for={{label, path} <- panel.links} patch={path} variant="secondary">
+          {label}
+        </UI.Navigation.link>
+      </div>
+    </div>
+  </UI.Layout.panel>
+</Layouts.app>

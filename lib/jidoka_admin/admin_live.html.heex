@@ -1,0 +1,261 @@
+<Layouts.app flash={@flash} page={@live_action}>
+  <UI.Layout.page_header id="admin-heading" title={@page_title}>
+    <:meta :if={@live_action == :index}>
+      <time datetime={DateTime.to_iso8601(@refreshed_at)}>
+        Read {Calendar.strftime(@refreshed_at, "%H:%M:%S UTC")}
+      </time>
+    </:meta>
+    <:actions>
+      <UI.Button.button id="admin-refresh" variant="secondary" phx-click="refresh">
+        Refresh status
+      </UI.Button.button>
+    </:actions>
+  </UI.Layout.page_header>
+
+  <%= case @live_action do %>
+    <% :index -> %>
+      <UI.Layout.panel id="admin-running-system" title="Running system">
+        <UI.Data.metric_group label="Service status" class="jidoka-admin-overview-grid">
+          <UI.Data.metric label="Owner setup" value={@owner_setup} navigate="/admin/accounts" />
+          <UI.Data.metric
+            label="Jido runtime"
+            value={if(@runtime_running?, do: "Running", else: "Stopped")}
+            navigate="/admin/runtime"
+          />
+          <UI.Data.metric
+            label="Chat reply worker"
+            value={if(@reply_worker_running?, do: "Running", else: "Stopped")}
+            navigate="/admin/chat"
+          />
+          <UI.Data.metric
+            label="Upgrade checks"
+            value={Phoenix.Naming.humanize(@upgrade_status)}
+            navigate="/admin/system"
+          />
+        </UI.Data.metric_group>
+      </UI.Layout.panel>
+
+      <UI.Layout.panel id="admin-storage" title="Definition storage">
+        <div class="jidoka-stack">
+          <%= case @definitions do %>
+            <% {:ok, counts} -> %>
+              <UI.Data.metric_group label="Storage details" class="jidoka-admin-overview-grid">
+                <UI.Data.metric
+                  label="Database target"
+                  value={Phoenix.Naming.humanize(@storage_target)}
+                  navigate="/admin/storage"
+                />
+                <UI.Data.metric
+                  label="Definition storage"
+                  value="Readable"
+                  navigate="/admin/storage#admin-context-definition_health"
+                />
+                <UI.Data.metric
+                  label="Saved Agents"
+                  value={counts.agent_count}
+                  navigate="/admin/agents"
+                />
+                <UI.Data.metric
+                  label="Saved revisions"
+                  value={counts.revision_count}
+                  navigate="/admin/agents"
+                />
+              </UI.Data.metric_group>
+            <% {:error, _reason} -> %>
+              <UI.Feedback.alert id="admin-storage-status" tone="warning">
+                Definition storage is unavailable.
+                <UI.Navigation.link navigate="/admin/storage">View Storage</UI.Navigation.link>
+              </UI.Feedback.alert>
+          <% end %>
+        </div>
+      </UI.Layout.panel>
+    <% :operator -> %>
+      <UI.Layout.panel id="admin-operator-version" title="Operator version">
+        <%= case @operator_version do %>
+          <% {:ok, version} -> %>
+            <div class="jidoka-stack">
+              <UI.Data.metric_group label="Definition revisions">
+                <UI.Data.metric
+                  id="admin-operator-saved-version"
+                  label="Saved revision"
+                  value={version.saved.definition_version}
+                />
+                <UI.Data.metric label="Base revision" value={version.base.definition_version} />
+              </UI.Data.metric_group>
+              <UI.Data.facts>
+                <:item label="Saved model"><code>{version.saved.model || "—"}</code></:item>
+                <:item label="Saved reasoning">
+                  {version.saved.reasoning_effort || "Default"}
+                </:item>
+                <:item label="Base model"><code>{version.base.model || "—"}</code></:item>
+                <:item label="Base reasoning">{version.base.reasoning_effort || "Default"}</:item>
+                <:item
+                  :if={version.saved[:restored_from_definition_version]}
+                  label="Restored from"
+                >
+                  Revision {version.saved.restored_from_definition_version}
+                </:item>
+              </UI.Data.facts>
+              <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+                <UI.Button.button
+                  id="admin-reset-operator"
+                  variant="danger-outline"
+                  phx-click="reset-operator"
+                  phx-disable-with="Resetting…"
+                  data-confirm="Save the bundled Operator definition with the original setup settings?"
+                  disabled={version.at_base?}
+                >
+                  Reset to base
+                </UI.Button.button>
+                <p class="text-sm text-[var(--jidoka-muted)]">
+                  {if(version.at_base?,
+                    do: "The saved revision uses the base settings.",
+                    else:
+                      "Saves the bundled definition with the setup settings. The next chat turn loads it."
+                  )}
+                </p>
+              </div>
+            </div>
+          <% {:error, _reason} -> %>
+            <UI.Feedback.alert id="admin-operator-version-unavailable" tone="warning">
+              Operator version is unavailable.
+            </UI.Feedback.alert>
+        <% end %>
+      </UI.Layout.panel>
+
+      <UI.Layout.panel id="admin-operator" title="Operator runtime">
+        <%= case @operator_status do %>
+          <% {:ok, status} -> %>
+            <div class="jidoka-stack">
+              <UI.Data.metric_group label="Operator status">
+                <UI.Data.metric
+                  id="admin-operator-residency"
+                  label="Residency"
+                  value={Phoenix.Naming.humanize(status.residency)}
+                />
+                <UI.Data.metric
+                  label="Active revision"
+                  value={Map.get(status, :definition_version, "—")}
+                />
+              </UI.Data.metric_group>
+              <UI.Button.button
+                id="admin-activate-operator"
+                class="justify-self-start"
+                phx-click="activate-operator"
+                phx-disable-with="Activating…"
+                disabled={
+                  status.residency in [:activating, :passivating] ||
+                    Map.get(status, :definition_version) == status.saved_definition_version
+                }
+              >
+                Activate saved revision
+              </UI.Button.button>
+            </div>
+          <% {:error, _reason} -> %>
+            <UI.Feedback.alert id="admin-operator-unavailable" tone="warning">
+              Operator status is unavailable.
+            </UI.Feedback.alert>
+        <% end %>
+      </UI.Layout.panel>
+
+      <UI.Layout.panel id="admin-operator-sessions" title="Session trace">
+        <div class="jidoka-stack">
+          <div>
+            <UI.Navigation.link
+              id="admin-operator-turns"
+              navigate={JidokaAdmin.Traces.path(:traces, agent: "operator")}
+              variant="secondary"
+            >
+              View Operator Turns
+            </UI.Navigation.link>
+          </div>
+
+          <.form
+            :if={@session_options != []}
+            for={@session_form}
+            id="admin-operator-session-select"
+            phx-change="select-session"
+          >
+            <UI.Field.input
+              field={@session_form[:id]}
+              label="Recent chat sessions"
+              type="select"
+              options={@session_options}
+            />
+          </.form>
+
+          <UI.Feedback.alert
+            :if={match?({:error, _}, @sessions)}
+            id="admin-sessions-unavailable"
+            tone="warning"
+          >
+            The recent session list is unavailable.
+          </UI.Feedback.alert>
+
+          <%= case @session_trace do %>
+            <% {:ok, trace} -> %>
+              <UI.Data.facts
+                id="admin-operator-session-details"
+                class="jidoka-admin-trace-details"
+              >
+                <:item label="Session"><code>{trace.id}</code></:item>
+                <:item label="Thread"><code>{trace.thread_id}</code></:item>
+                <:item :if={trace.room_id} label="Chat room"><code>{trace.room_id}</code></:item>
+                <:item label="Status">{Phoenix.Naming.humanize(trace.status)}</:item>
+                <:item label="Updated">{trace_time(trace.updated_at)}</:item>
+                <:item label="Full timeline">
+                  <UI.Navigation.link navigate={
+                    JidokaAdmin.Traces.path(:traces, session: trace.id)
+                  }>
+                    View detailed Session trace
+                  </UI.Navigation.link>
+                </:item>
+                <:item :if={trace.previous_id} label="Previous session">
+                  <UI.Navigation.link patch={session_path(trace.previous_id)}>
+                    <code>{trace.previous_id}</code>
+                  </UI.Navigation.link>
+                </:item>
+              </UI.Data.facts>
+              <UI.Table.data_table
+                id="admin-operator-trace"
+                label="Saved session events"
+                rows={@streams.trace_entries}
+                stream_id="admin-operator-trace-entries"
+                empty={@trace_empty?}
+              >
+                <:col :let={{_, entry}} label="#" row_header>{entry.seq}</:col>
+                <:col :let={{_, entry}} label="Event">
+                  {Phoenix.Naming.humanize(String.replace_prefix(entry.kind, "ai_", ""))}
+                </:col>
+                <:col :let={{_, entry}} label="Time (UTC)">
+                  <span title={trace_time(entry.at)}>{trace_time(entry.at, "%H:%M:%S")}</span>
+                </:col>
+                <:col :let={{_, entry}} label="Source">{entry.name || "—"}</:col>
+                <:col :let={{_, entry}} label="Status">{entry.status || "—"}</:col>
+                <:col :let={{_, entry}} label="Duration">
+                  {if(entry.duration_ms, do: "#{entry.duration_ms} ms", else: "—")}
+                </:col>
+                <:col :let={{_, entry}} label="Turn">
+                  <UI.Navigation.link
+                    :if={entry.turn_id}
+                    navigate={JidokaAdmin.Traces.path(:traces, turn: entry.turn_id)}
+                  >
+                    <code class="break-all">{entry.turn_id}</code>
+                  </UI.Navigation.link>
+                  <span :if={!entry.turn_id}>—</span>
+                </:col>
+                <:empty_state>No events in this session.</:empty_state>
+              </UI.Table.data_table>
+            <% {:error, _reason} -> %>
+              <UI.Feedback.alert id="admin-operator-session-unavailable" tone="warning">
+                This Operator session is unavailable.
+              </UI.Feedback.alert>
+            <% nil -> %>
+              <p :if={@sessions == {:ok, []}} id="admin-operator-session-empty">
+                No saved Operator chat sessions.
+              </p>
+          <% end %>
+        </div>
+      </UI.Layout.panel>
+  <% end %>
+</Layouts.app>

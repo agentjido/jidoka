@@ -15,8 +15,11 @@ defmodule JidokaWeb.Router do
 
   jidoka_routes("/", standalone: true)
 
-  # Enable LiveDashboard and Swoosh mailbox preview in development
+  # Mount the admin spike and the development tools only when dev routes are enabled.
   if Application.compile_env(:jidoka, :dev_routes) do
+    require JidokaAdmin.Routes
+    JidokaAdmin.Routes.admin_routes()
+
     # If you want to use the LiveDashboard in production, you should put
     # it behind authentication and allow only admins to access it.
     # If your application does not have an admins-only section yet,

@@ -22,6 +22,12 @@ defmodule JidokaWeb.Endpoint do
     websocket: [check_origin: true, max_frame_size: 1_048_576],
     longpoll: false
 
+  # The Jidoka UI stylesheet loads fonts relative to the app CSS bundle.
+  plug Plug.Static,
+    at: "/assets/css",
+    from: {:jidoka_ui, "priv/static/jidoka_ui"},
+    only: ~w(fonts)
+
   # Serve at "/" the static files from "priv/static" directory.
   #
   # When code reloading is disabled (e.g., in production),

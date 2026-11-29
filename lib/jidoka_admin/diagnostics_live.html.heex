@@ -1,0 +1,294 @@
+<Layouts.app flash={@flash} page={@live_action}>
+  <UI.Layout.page_header id="admin-diagnostics-heading" title={@page_title}>
+    <:actions>
+      <UI.Navigation.link
+        :if={@live_action == :traces and @mode != :list}
+        patch={Traces.path(:traces)}
+        variant="secondary"
+      >
+        All recent Turns
+      </UI.Navigation.link>
+      <UI.Button.button
+        :if={@live_action in [:traces, :failures, :access]}
+        id="admin-diagnostics-refresh"
+        phx-click="refresh"
+        variant="secondary"
+      >
+        Refresh
+      </UI.Button.button>
+    </:actions>
+  </UI.Layout.page_header>
+
+  <%= case @live_action do %>
+    <% page when page in [:traces, :failures] -> %>
+      <%= if @mode in [:turn, :session] do %>
+        <%= case @trace do %>
+          <% {:ok, %{work: work, session: session}} -> %>
+            <UI.Layout.panel id="admin-turn-summary" title="Turn details">
+              <div class="jidoka-stack">
+                <UI.Data.facts id="admin-turn-facts">
+                  <:item label="Turn ID"><code class="break-all">{work.id}</code></:item>
+                  <:item label="State">
+                    <span id="admin-turn-state" role="status">{label(work.state)}</span>
+                  </:item>
+                  <:item :if={work.reason} label="Reason">{label(work.reason)}</:item>
+                  <:item :if={work.retry_at} label="Next retry">{time(work.retry_at)}</:item>
+                  <:item label="Agent">
+                    <UI.Navigation.link navigate={Traces.path(:agents, agent: work.agent_id)}>
+                      {work.agent_id}
+                    </UI.Navigation.link>
+                  </:item>
+                  <:item label="Room">
+                    <UI.Navigation.link navigate={Traces.path(:chat, room: work.room_id)}>
+                      <code class="break-all">{work.room_id}</code>
+                    </UI.Navigation.link>
+                  </:item>
+                  <:item :if={work.session_id} label="Session">
+                    <UI.Navigation.link patch={Traces.path(:traces, session: work.session_id)}>
+                      <code class="break-all">{work.session_id}</code>
+                    </UI.Navigation.link>
+                  </:item>
+                  <:item label="Trigger message">
+                    <code class="break-all">{work.trigger_id}</code>
+                  </:item>
+                </UI.Data.facts>
+                <p :if={is_nil(session)}>No saved Session entries are available for this Turn.</p>
+                <UI.Navigation.link navigate={Traces.path(:diagnostics, turn: work.id)}>
+                  Preview redacted export
+                </UI.Navigation.link>
+              </div>
+            </UI.Layout.panel>
+          <% {:ok, session} -> %>
+            <UI.Layout.panel id="admin-session-summary" title="Session details">
+              <UI.Data.facts id="admin-session-facts">
+                <:item label="Session ID"><code class="break-all">{session.id}</code></:item>
+                <:item label="State">{label(session.status)}</:item>
+                <:item label="Updated">{time(session.updated_at)}</:item>
+                <:item label="Agent">
+                  <UI.Navigation.link navigate={Traces.path(:agents, agent: session.agent_id)}>
+                    {session.agent_id}
+                  </UI.Navigation.link>
+                </:item>
+                <:item :if={session.room_id} label="Room">
+                  <UI.Navigation.link navigate={Traces.path(:chat, room: session.room_id)}>
+                    <code class="break-all">{session.room_id}</code>
+                  </UI.Navigation.link>
+                </:item>
+                <:item :if={session.previous_id} label="Previous Session">
+                  <UI.Navigation.link patch={Traces.path(:traces, session: session.previous_id)}>
+                    <code class="break-all">{session.previous_id}</code>
+                  </UI.Navigation.link>
+                </:item>
+              </UI.Data.facts>
+            </UI.Layout.panel>
+          <% {:error, _reason} -> %>
+            <UI.Feedback.alert id="admin-trace-unavailable" tone="warning">
+              This trace is unavailable. Check the ID and the saved records.
+            </UI.Feedback.alert>
+        <% end %>
+      <% end %>
+
+      <UI.Layout.panel
+        :if={@mode in [:list, :session]}
+        id="admin-turn-list"
+        title={@turns_label}
+        class="jidoka-admin-context"
+      >
+        <div class="jidoka-stack">
+          <p :if={@turns_limited?}>
+            Showing the latest 50 matching Turns. Use Find by ID for an older Turn.
+          </p>
+          <p :if={@turns_unavailable?} id="admin-turns-unavailable">
+            The Turn list is unavailable.
+          </p>
+          <p :if={@turns_empty? and !@turns_unavailable?} id="admin-turns-empty">
+            No matching Turns.
+          </p>
+          <UI.Table.table :if={!@turns_empty?} label={@turns_label}>
+            <thead>
+              <tr>
+                <th scope="col">Turn</th>
+                <th scope="col">Agent</th>
+                <th scope="col">Room</th>
+                <th scope="col">State</th>
+                <th scope="col">Age</th>
+                <th scope="col">Reason</th>
+                <th scope="col">Next retry</th>
+              </tr>
+            </thead>
+            <tbody id="admin-turn-rows" phx-update="stream">
+              <%= for {id, turn} <- @streams.turns do %>
+                <tr id={id}>
+                  <th scope="row">
+                    <UI.Navigation.link
+                      patch={if(@live_action == :traces, do: Traces.path(:traces, turn: turn.id))}
+                      navigate={
+                        if(@live_action == :failures, do: Traces.path(:traces, turn: turn.id))
+                      }
+                    >
+                      <code class="break-all">{turn.id}</code>
+                    </UI.Navigation.link>
+                  </th>
+                  <td>{turn.agent_id}</td>
+                  <td><code class="break-all">{turn.room_id}</code></td>
+                  <td data-state={turn.state}>{label(turn.state)}</td>
+                  <td>{if(turn.age_s, do: "#{turn.age_s}s", else: "—")}</td>
+                  <td>{label(turn.reason)}</td>
+                  <td>{time(turn.retry_at)}</td>
+                </tr>
+              <% end %>
+            </tbody>
+          </UI.Table.table>
+        </div>
+      </UI.Layout.panel>
+
+      <UI.Layout.panel
+        :if={@mode in [:turn, :session] and match?({:ok, _}, @trace)}
+        id="admin-trace-timeline"
+        title={if(@mode == :turn, do: "Turn timeline", else: "Saved Session timeline")}
+      >
+        <div class="jidoka-stack">
+          <p :if={@mode == :turn}>
+            New events appear as the Turn runs. The timeline is saved across restarts.
+            Older Turns show the records available for them.
+          </p>
+          <UI.Activity.timeline
+            id="admin-trace-events"
+            phx-update="stream"
+            label={if(@mode == :turn, do: "Turn timeline", else: "Saved Session timeline")}
+          >
+            <li id="admin-trace-events-empty" class="hidden only:block">No recorded events.</li>
+            <%= for {id, row} <- @streams.trace_events do %>
+              <%= if row[:call] do %>
+                <.model_call id={id} row={row} />
+              <% else %>
+                <.trace_event id={id} event={row} mode={@mode} />
+              <% end %>
+            <% end %>
+          </UI.Activity.timeline>
+        </div>
+      </UI.Layout.panel>
+    <% :find -> %>
+      <UI.Layout.panel id="admin-find-id" title="Exact match">
+        <div class="jidoka-stack">
+          <.form
+            for={@lookup_form}
+            id="admin-lookup-form"
+            phx-submit="find"
+            class="flex flex-wrap items-end gap-3"
+          >
+            <UI.Field.input
+              field={@lookup_form[:id]}
+              label="Room, Session, Turn, or Agent ID"
+              maxlength="255"
+              required
+            />
+            <UI.Button.button type="submit" variant="primary">Find</UI.Button.button>
+          </.form>
+          <p :if={@lookup_id && @lookup == []} id="admin-find-empty">
+            No readable record matches this ID.
+          </p>
+          <ul :if={@lookup != []} id="admin-find-results" class="jidoka-stack">
+            <li :for={result <- @lookup}>
+              <UI.Navigation.link navigate={result.path}>
+                {result.kind} · <code class="break-all">{@lookup_id}</code>
+              </UI.Navigation.link>
+            </li>
+          </ul>
+        </div>
+      </UI.Layout.panel>
+    <% :access -> %>
+      <UI.Layout.panel id="admin-access-inspector" title="Check a managed Signal Link grant">
+        <div class="jidoka-stack">
+          <p>
+            This checks the grant and credential state. Operation handlers are outside this check.
+          </p>
+          <%= case @credentials do %>
+            <% {:ok, []} -> %>
+              <p id="admin-access-empty">No managed Signal Link credentials.</p>
+            <% {:ok, credentials} -> %>
+              <.form
+                for={@grant_form}
+                id="admin-grant-form"
+                phx-submit="inspect-grant"
+                class="flex flex-wrap items-end gap-3"
+              >
+                <UI.Field.input
+                  field={@grant_form[:credential]}
+                  type="select"
+                  label="Credential"
+                  prompt="Select a credential"
+                  options={Enum.map(credentials, &{"#{&1.label} · #{label(&1.state)}", &1.id})}
+                  required
+                />
+                <UI.Field.input
+                  field={@grant_form[:operation]}
+                  type="select"
+                  label="Operation"
+                  prompt="Select an operation"
+                  options={@operations}
+                  required
+                />
+                <UI.Field.input field={@grant_form[:target]} label="Target ID" maxlength="255" />
+                <UI.Button.button type="submit" variant="primary">Check grant</UI.Button.button>
+              </.form>
+            <% {:error, _reason} -> %>
+              <UI.Feedback.alert id="admin-access-unavailable" tone="warning">
+                Credential metadata is unavailable.
+              </UI.Feedback.alert>
+          <% end %>
+          <%= case @grant_result do %>
+            <% {:ok, result} -> %>
+              <UI.Feedback.alert
+                id="admin-grant-result"
+                tone={if(result.allowed?, do: "success", else: "warning")}
+              >
+                <strong>{if(result.allowed?, do: "Grant allows", else: "Grant denies")}</strong>
+                <p>{grant_message(result.reason)}</p>
+                <p :if={result.target}>
+                  Target checked <code class="break-all">{result.target}</code>
+                </p>
+              </UI.Feedback.alert>
+            <% {:error, _reason} -> %>
+              <UI.Feedback.alert id="admin-grant-result" tone="warning">
+                The selected credential or grant is unavailable.
+              </UI.Feedback.alert>
+            <% nil -> %>
+          <% end %>
+        </div>
+      </UI.Layout.panel>
+    <% :diagnostics -> %>
+      <UI.Layout.panel id="admin-report-preview" title="Redacted JSON preview">
+        <div class="jidoka-stack">
+          <p>
+            Includes versions, service status, queue counts, and optional Turn event metadata. Review the JSON before sharing it.
+          </p>
+          <.form
+            for={@export_form}
+            id="admin-report-form"
+            phx-submit="preview"
+            class="flex flex-wrap items-end gap-3"
+          >
+            <UI.Field.input
+              field={@export_form[:turn]}
+              label="Turn ID (optional)"
+              maxlength="255"
+            />
+            <UI.Button.button type="submit" variant="secondary">Update preview</UI.Button.button>
+          </.form>
+          <.form
+            for={@download_form}
+            action="/admin/diagnostics/download"
+            method="post"
+            id="admin-report-download-form"
+          >
+            <UI.Field.input field={@download_form[:preview]} type="hidden" />
+            <UI.Button.button id="admin-report-download" type="submit" variant="secondary">
+              Download JSON
+            </UI.Button.button>
+          </.form>
+          <div id="admin-report-json"><UI.Content.code_block text={@preview} /></div>
+        </div>
+      </UI.Layout.panel>
+  <% end %>
+</Layouts.app>

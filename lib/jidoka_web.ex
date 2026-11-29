@@ -1,7 +1,7 @@
 defmodule JidokaWeb do
   use Boundary,
     top_level?: true,
-    deps: [JidokaLink],
+    deps: [JidokaLink, JidokaAdmin],
     check: [in: true, out: true, aliases: true],
     exports: [Endpoint, HostAuth, Routes]
 
