@@ -195,6 +195,34 @@
       </div>
     </section>
 
+    <section id="dictation" class="jidoka-settings-section">
+      <header>
+        <div class="jidoka-section-title">
+          <h2>Chat dictation</h2>
+          <p>Convert microphone recordings into editable Chat drafts.</p>
+        </div>
+      </header>
+      <div class="jidoka-settings-section-body">
+        <p :if={@dictation_options == []}>
+          Add an OpenAI or ElevenLabs provider key to choose a transcription model.
+        </p>
+        <p :if={@dictation_model}>Jidoka sends recordings to {@dictation_model.provider}.</p>
+        <.form
+          for={@dictation_form}
+          id="dictation-settings-form"
+          phx-submit="save-dictation-model"
+        >
+          <.input
+            field={@dictation_form[:model]}
+            type="select"
+            label="Transcription model"
+            options={[{"Off", ""} | @dictation_options]}
+          />
+          <button type="submit" class="jidoka-button primary">Save dictation settings</button>
+        </.form>
+      </div>
+    </section>
+
     <section id="model-aliases" class="jidoka-settings-section">
       <header>
         <div class="jidoka-section-title">

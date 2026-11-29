@@ -8,6 +8,7 @@ defmodule JidokaWeb.ChatLive do
   alias JidokaWeb.Chat.{
     Attachments,
     Composer,
+    Dictation,
     LuaCalls,
     Message,
     OperatorWork,
@@ -79,6 +80,7 @@ defmodule JidokaWeb.ChatLive do
      |> stream(:search_hits, [])
      |> stream(:link_operations, [], dom_id: &("chat-link-" <> &1["id"]))
      |> allow_upload(:attachments, [{:accept, :any} | Map.to_list(limits)])
+     |> Dictation.mount()
      |> load_rooms(nil)}
   end
 
@@ -279,6 +281,13 @@ defmodule JidokaWeb.ChatLive do
     end
   end
 
+  def handle_event("validate-dictation", _params, socket), do: {:noreply, socket}
+
+  def handle_event("begin-dictation", params, socket), do: Dictation.begin(socket, params)
+
+  def handle_event("cancel-dictation", %{"id" => id}, socket),
+    do: {:noreply, Dictation.cancel(socket, id)}
+
   def handle_event("validate-post", %{"post" => params}, socket),
     do: {:noreply, assign(socket, post_form: to_form(params, as: :post))}
 
@@ -303,7 +312,11 @@ defmodule JidokaWeb.ChatLive do
     with {:ok, files} <- attachment_files(socket),
          attrs = %{text: text, thread_id: thread_id, mentions: mentions, attachments: files},
          {:ok, message_id} <- send_message(socket, room, attrs, retry) do
-      {:noreply, socket |> cancel_attachments() |> show_post(room_id, message_id, mentions)}
+      {:noreply,
+       socket
+       |> Dictation.cancel()
+       |> cancel_attachments()
+       |> show_post(room_id, message_id, mentions)}
     else
       {:error, reason} when reason in [:room_not_found, %{"code" => "room_not_found"}] ->
         {:noreply, missing_room(socket)}
@@ -470,6 +483,10 @@ defmodule JidokaWeb.ChatLive do
   end
 
   def handle_event(_event, _params, socket), do: {:noreply, socket}
+
+  @impl true
+  def handle_async({:dictation, id}, result, socket),
+    do: {:noreply, Dictation.finish(socket, id, result)}
 
   @impl true
   def handle_info(
@@ -646,6 +663,7 @@ defmodule JidokaWeb.ChatLive do
     {:ok,
      socket
      |> unsubscribe()
+     |> Dictation.cancel()
      |> cancel_attachments()
      |> assign(room: nil, drafts: [], reply_preview: nil, lua_calls: nil, page_title: "Chat")}
   end
@@ -662,6 +680,7 @@ defmodule JidokaWeb.ChatLive do
 
       {:ok,
        socket
+       |> Dictation.cancel()
        |> cancel_attachments()
        |> assign(
          room: room,
@@ -1163,6 +1182,7 @@ defmodule JidokaWeb.ChatLive do
   defp missing_room(socket) do
     socket
     |> unsubscribe()
+    |> Dictation.cancel()
     |> cancel_attachments()
     |> assign(room: nil, drafts: [], reply_preview: nil, lua_calls: nil, page_title: "Chat")
     |> select_sidebar_room(socket.assigns.room)

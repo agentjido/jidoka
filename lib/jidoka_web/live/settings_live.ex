@@ -229,6 +229,16 @@ defmodule JidokaWeb.SettingsLive do
     end
   end
 
+  def handle_event("save-dictation-model", %{"dictation" => %{"model" => model}}, socket) do
+    with true <- current_owner?(socket),
+         :ok <- Link.inference({:configure_dictation, model}) do
+      {:noreply, socket |> load_dictation() |> put_flash(:info, "Dictation settings saved.")}
+    else
+      _other ->
+        {:noreply, put_flash(socket, :error, "Select an available transcription model.")}
+    end
+  end
+
   def handle_event("rescan-local-models", _params, socket) do
     {:noreply, start_scan(socket)}
   end
@@ -330,7 +340,19 @@ defmodule JidokaWeb.SettingsLive do
   end
 
   defp load_credentials(socket) do
-    assign(socket, :providers, Link.inference(:providers))
+    socket
+    |> assign(:providers, Link.inference(:providers))
+    |> load_dictation()
+  end
+
+  defp load_dictation(socket) do
+    model = Link.inference(:dictation_model)
+
+    assign(socket,
+      dictation_model: model,
+      dictation_options: Link.inference(:dictation_options),
+      dictation_form: to_form(%{"model" => (model && model.model) || ""}, as: :dictation)
+    )
   end
 
   defp configured_providers(providers),
