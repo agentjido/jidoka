@@ -11,9 +11,15 @@
   "id": "jidoka-pz1.3",
   "labels": [],
   "parent": "jidoka-pz1",
+  "comments": [
+    {
+      "text": "Integration checks passed for two messages in each private Chat type, continuity of model context, pending and stopped status, and failed reply status. Existing private and shared-room thread links still open their threads.",
+      "timestamp": "2026-11-29T02:17:13Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "Keep private replies in the transcript",
   "type": "task",
-  "updated_at": "2026-11-29T02:16:06Z"
+  "updated_at": "2026-11-29T02:17:13Z"
 }
