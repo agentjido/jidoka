@@ -12,12 +12,19 @@ defmodule JidokaWeb.ChatDictationTest do
     assert has_element?(view, "#dictation-settings-form")
 
     assert :ok = Jidoka.put_inference_provider_credential("openai", "dictation-test-key")
+    assert :ok = Jidoka.put_inference_provider_credential("elevenlabs", "dictation-test-key")
     {:ok, view, _html} = live(conn, ~p"/settings")
     assert has_element?(view, "#dictation-settings-form option[value='#{@model}']")
 
     view |> form("#dictation-settings-form", dictation: %{model: @model}) |> render_submit()
     assert %{model: @model, provider: "OpenAI"} = Jidoka.dictation_model()
     assert {:error, :unsupported_model} = Jidoka.configure_dictation("openai:gpt-5-mini")
+
+    view
+    |> form("#dictation-settings-form", dictation: %{model: "elevenlabs:scribe_v2"})
+    |> render_submit()
+
+    assert %{model: "elevenlabs:scribe_v2", provider: "ElevenLabs"} = Jidoka.dictation_model()
 
     view |> form("#dictation-settings-form", dictation: %{model: ""}) |> render_submit()
     assert is_nil(Jidoka.dictation_model())

@@ -48,18 +48,6 @@ export const ChatEditor = {
         }
       }
     }, options)
-    this.handleEvent("chat:starter", ({editor, text}) => {
-      if (editor !== this.el.id) return
-
-      const acceptsStarter = !this.field.value.trim() || this.field.value === this.starter
-      this.surface.focus()
-      if (!acceptsStarter) return
-
-      this.surface.textContent = text
-      this.select(this.endRange())
-      this.starter = text
-      this.sync()
-    })
 
     this.tools.addEventListener("mousedown", (event) => {
       if (event.target.closest("button")) event.preventDefault()

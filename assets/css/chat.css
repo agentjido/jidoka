@@ -292,7 +292,6 @@
   background: var(--jidoka-panel-raised);
 }
 .chat-composer [hidden] { display: none; }
-.chat-keyboard-hint { padding-inline: 3px; color: var(--jidoka-muted); font-size: 12px; }
 .chat-editor-input .fieldset { min-width: 0; margin: 0; padding: 0; }
 .chat-composer:focus-within { border-color: var(--jidoka-accent); }
 .chat-editor-input { flex: 1; min-width: 0; }

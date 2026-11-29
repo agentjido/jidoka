@@ -5,7 +5,7 @@ defmodule Jidoka.Inference.Dictation do
   alias Jidoka.Settings
 
   @setting "dictation.model"
-  @providers [:openai, :elevenlabs]
+  @scribe "elevenlabs:scribe_v2"
   @max_bytes 5_000_000
   @max_duration_ms 90_000
 
@@ -14,11 +14,15 @@ defmodule Jidoka.Inference.Dictation do
   def options do
     configured = Credentials.configured_sources()
 
-    for provider <- @providers,
-        Map.has_key?(configured, provider),
-        model <- LLMDB.models(provider),
-        supported?(model),
-        do: {"#{Catalog.provider_name(provider)} · #{model.name || model.id}", reference(model)}
+    openai =
+      for model <- LLMDB.models(:openai),
+          Map.has_key?(configured, :openai),
+          supported?(model),
+          do: {"OpenAI · #{model.name || model.id}", reference(model)}
+
+    if Map.has_key?(configured, :elevenlabs),
+      do: openai ++ [{"ElevenLabs · Scribe v2", @scribe}],
+      else: openai
   end
 
   def current do
@@ -44,7 +48,10 @@ defmodule Jidoka.Inference.Dictation do
     with %{model: ^model} <- current(),
          {:ok, mime} <- media_type(bytes),
          {:ok, %{text: text}} when is_binary(text) <-
-           Client.transcribe(model, {:binary, bytes, mime}, total_timeout: 30_000, max_retries: 0) do
+           Client.transcribe(model_input(model), {:binary, bytes, mime},
+             total_timeout: 30_000,
+             max_retries: 0
+           ) do
       case String.trim(text) do
         "" -> {:error, :no_speech}
         transcript -> {:ok, transcript}
@@ -60,7 +67,7 @@ defmodule Jidoka.Inference.Dictation do
   def transcribe(_model, _bytes, _duration_ms), do: {:error, :invalid_recording}
 
   defp resolve(model) when is_binary(model) do
-    with {:ok, %LLMDB.Model{provider: provider} = resolved} <- ReqLLM.model(model),
+    with {:ok, %LLMDB.Model{provider: provider} = resolved} <- ReqLLM.model(model_input(model)),
          true <- supported?(resolved) and is_binary(Credentials.discovery_key(provider)) do
       {:ok, resolved}
     else
@@ -70,13 +77,20 @@ defmodule Jidoka.Inference.Dictation do
 
   defp resolve(_model), do: {:error, :unsupported_model}
 
+  # The package's ElevenLabs adapter accepts this inline model. LLMDB has only
+  # the provider's speech synthesis models in the locked catalog.
+  defp model_input(@scribe), do: %{provider: :elevenlabs, id: "scribe_v2"}
+  defp model_input(model), do: model
+
+  defp supported?(%LLMDB.Model{provider: :elevenlabs, id: "scribe_v2"}), do: true
+
   defp supported?(%LLMDB.Model{
-         provider: provider,
+         provider: :openai,
          execution: %{transcription: %{supported: true}},
          retired: retired,
          catalog_only: catalog_only
        }) do
-    provider in @providers and !retired and !catalog_only
+    !retired and !catalog_only
   end
 
   defp supported?(_model), do: false
