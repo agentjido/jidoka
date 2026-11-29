@@ -4,7 +4,9 @@
     "jidoka-9u6.1",
     "jidoka-9u6.2"
   ],
-  "blocks": [],
+  "blocks": [
+    "jidoka-9u6.5"
+  ],
   "created": "2026-11-29T14:18:01Z",
   "description": "C4 from the approved Chat composer and dictation plan.",
   "id": "jidoka-9u6.4",
