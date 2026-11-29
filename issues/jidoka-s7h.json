@@ -6,9 +6,15 @@
   "description": "Goal: the private Operator Chat is where the owner creates, tests, and improves a basic Jido Agent. Milestone 1 covers the scoped improvements for Agent identity, exact approval, stale approval recovery, tests, failure explanation, and same-input rerun. The requester accepts the milestone. Keep live activation separate. Use the current jidoka-pz1 checkout as baseline. Later themes: start and resume, draft refinement, restore, test cases, and recovery.",
   "id": "jidoka-s7h",
   "labels": [],
+  "comments": [
+    {
+      "text": "Milestone 1 is implemented and verified. All four tasks are complete. The milestone is ready for owner acceptance. Work plan: docs/plans/2026-11-28-operator-chat-improvement-goal.md.",
+      "timestamp": "2026-11-29T02:36:51Z"
+    }
+  ],
   "priority": 1,
   "status": "in_progress",
   "title": "Complete the Agent improvement loop in Operator Chat",
   "type": "epic",
-  "updated_at": "2026-11-29T02:24:11Z"
+  "updated_at": "2026-11-29T02:36:51Z"
 }
