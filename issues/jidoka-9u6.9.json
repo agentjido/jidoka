@@ -11,6 +11,12 @@
   "id": "jidoka-9u6.9",
   "labels": [],
   "parent": "jidoka-9u6",
+  "comments": [
+    {
+      "text": "The isolated branch passed mix precommit with 427 passing and 12 skipped. All 27 focused tests passed in the merge rehearsal. Browser verification used generated speech and local provider fixtures. The physical microphone check is still open because the permission request stayed pending.",
+      "timestamp": "2026-11-29T14:40:49Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "Verify the composer and dictation flow",
