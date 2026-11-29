@@ -6,9 +6,15 @@
   "description": "",
   "id": "jidoka-nah",
   "labels": [],
+  "comments": [
+    {
+      "text": "Implemented owner-enabled cron prompts for AI Agents and a five-minute Operator schedule. Verified approval, private Chat delivery, retry deduplication, missed slots, and revision changes. The focused PostgreSQL run passed all 15 tests. The full Server run showed failures also present on the original revision.",
+      "timestamp": "2026-11-29T22:57:01Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "Restore Agent prompt schedules",
   "type": "task",
-  "updated_at": "2026-11-29T22:45:32Z"
+  "updated_at": "2026-11-29T22:57:01Z"
 }
