@@ -1,0 +1,24 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [
+    "jidoka-5bx.1"
+  ],
+  "blocks": [],
+  "closed_at": "2026-11-29T20:24:06Z",
+  "created": "2026-11-29T15:54:49Z",
+  "description": "",
+  "id": "jidoka-5bx.2",
+  "labels": [],
+  "parent": "jidoka-5bx",
+  "comments": [
+    {
+      "text": "Verified failed and delayed work, next retry and reason, and exact lookup for Agent, Room, Session, and Turn.",
+      "timestamp": "2026-11-29T20:24:06Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Find Agent work and inspect failures",
+  "type": "task",
+  "updated_at": "2026-11-29T20:24:06Z"
+}

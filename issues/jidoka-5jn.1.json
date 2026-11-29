@@ -1,0 +1,24 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [],
+  "blocks": [
+    "jidoka-5jn.3"
+  ],
+  "closed_at": "2026-11-29T03:27:57Z",
+  "created": "2026-11-29T03:18:03Z",
+  "description": "Add a visible Create Agent entry, editable starter prompts, a keyboard send shortcut, and a sidebar filter that keeps the Operator pinned.",
+  "id": "jidoka-5jn.1",
+  "labels": [],
+  "parent": "jidoka-5jn",
+  "comments": [
+    {
+      "text": "Verified editable starters, keyboard send, one pinned Operator row, and filtering by Agent name or ID.",
+      "timestamp": "2026-11-29T03:27:57Z"
+    }
+  ],
+  "priority": 1,
+  "status": "closed",
+  "title": "Start an Agent from Chat and find saved Agents",
+  "type": "task",
+  "updated_at": "2026-11-29T03:27:57Z"
+}

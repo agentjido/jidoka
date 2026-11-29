@@ -2,6 +2,8 @@
   "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
+  "closed_at": "2026-11-29T22:37:19Z",
+  "close_reason": "Owner requested completion. The current LiveView test confirms the Operator stays pinned, approval adds the Agent immediately, one click reuses its private Chat, and the first reply survives reload. Current local Core precommit passed with 455 tests and 12 skipped.",
   "created": "2026-11-29T01:47:07Z",
   "description": "Keep the Operator pinned. Add an Agent immediately after approval. One click opens or reuses its private Chat. Verify that the first reply appears and that the same Chat keeps its history.",
   "id": "jidoka-o6i.8",
@@ -14,8 +16,8 @@
     }
   ],
   "priority": 1,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Show approved Agents in the Chat sidebar",
   "type": "task",
-  "updated_at": "2026-11-29T01:51:46Z"
+  "updated_at": "2026-11-29T22:37:19Z"
 }

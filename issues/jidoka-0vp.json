@@ -1,0 +1,21 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [],
+  "blocks": [],
+  "closed_at": "2026-11-29T20:52:08Z",
+  "created": "2026-11-29T20:50:49Z",
+  "description": "Use the installed Activity timeline and event components for the Turn and Session views. Preserve live streaming and event details.",
+  "id": "jidoka-0vp",
+  "labels": [],
+  "comments": [
+    {
+      "text": "Verified the real Operator Turn in the Codex in-app browser. The shared timeline rendered all 30 events with timestamps and an expandable Action detail. The precommit suite passed, including the live trace regression.",
+      "timestamp": "2026-11-29T20:52:08Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Use Jidoka UI for the admin trace timeline",
+  "type": "task",
+  "updated_at": "2026-11-29T20:52:08Z"
+}

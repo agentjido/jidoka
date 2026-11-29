@@ -1,0 +1,25 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [],
+  "blocks": [
+    "jidoka-y4j.5"
+  ],
+  "closed_at": "2026-11-29T22:07:42Z",
+  "close_reason": "closed with parent jidoka-y4j",
+  "created": "2026-11-29T21:46:21Z",
+  "description": "",
+  "id": "jidoka-y4j.2",
+  "labels": [],
+  "parent": "jidoka-y4j",
+  "comments": [
+    {
+      "text": "Replayed two failed Actions with one model-selected repeat, zero automatic retries, and one reply. The live trace shows a separate Action outcome and Session save.",
+      "timestamp": "2026-11-29T21:56:17Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Report tool outcomes separately from Turn and publication",
+  "type": "task",
+  "updated_at": "2026-11-29T22:07:51Z"
+}

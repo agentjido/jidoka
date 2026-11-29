@@ -1,0 +1,24 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [],
+  "blocks": [
+    "jidoka-5jn.3"
+  ],
+  "closed_at": "2026-11-29T03:27:57Z",
+  "created": "2026-11-29T03:18:03Z",
+  "description": "Give drafts and tests a dedicated panel with pending work status, access to tests for saved Agents, responsive navigation, and links to earlier test records.",
+  "id": "jidoka-5jn.2",
+  "labels": [],
+  "parent": "jidoka-5jn",
+  "comments": [
+    {
+      "text": "Verified the work panel, pending count, saved Agent test selector, source-result links, saved rerun action, and on-demand Lua details.",
+      "timestamp": "2026-11-29T03:27:57Z"
+    }
+  ],
+  "priority": 1,
+  "status": "closed",
+  "title": "Keep approvals and isolated tests visible beside Operator Chat",
+  "type": "task",
+  "updated_at": "2026-11-29T03:27:57Z"
+}

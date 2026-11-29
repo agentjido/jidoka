@@ -1,0 +1,25 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [],
+  "blocks": [
+    "jidoka-5bx.2",
+    "jidoka-5bx.6"
+  ],
+  "closed_at": "2026-11-29T20:24:06Z",
+  "created": "2026-11-29T15:54:49Z",
+  "description": "",
+  "id": "jidoka-5bx.1",
+  "labels": [],
+  "parent": "jidoka-5bx",
+  "comments": [
+    {
+      "text": "Opened a saved non-Operator model attempt and an Operator Action in the Codex in-app browser. Tests covered the lifecycle through the reply worker.",
+      "timestamp": "2026-11-29T20:24:06Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Read detailed Agent Turn timelines",
+  "type": "task",
+  "updated_at": "2026-11-29T20:24:06Z"
+}

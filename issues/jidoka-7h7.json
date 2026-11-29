@@ -1,0 +1,21 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [],
+  "blocks": [],
+  "closed_at": "2026-11-29T21:01:06Z",
+  "created": "2026-11-29T20:53:53Z",
+  "description": "Add the submitted and published Chat messages, saved AI message payloads, and available model context to the local admin timeline. Verify detail access and redacted export.",
+  "id": "jidoka-7h7",
+  "labels": [],
+  "comments": [
+    {
+      "text": "Verified in the Codex in-app browser. The older Operator Turn showed the submitted Chat, AI message and saved context summary. A new Operator Turn showed the full request while Running, two prepared requests, the Lua input and result, the saved AI reply, and the published Chat reply. The second request matched after a Phoenix process restart. mix precommit reported 444 passed and 12 skipped.",
+      "timestamp": "2026-11-29T21:01:06Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Show Chat and AI context in admin Turn traces",
+  "type": "task",
+  "updated_at": "2026-11-29T21:01:06Z"
+}

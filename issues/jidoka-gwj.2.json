@@ -1,0 +1,25 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [],
+  "blocks": [
+    "jidoka-gwj.3"
+  ],
+  "closed_at": "2026-11-29T22:35:38Z",
+  "close_reason": "closed with parent jidoka-gwj",
+  "created": "2026-11-29T22:15:19Z",
+  "description": "Record approval and write outcome, correlate with the Turn and Action when available, and verify privacy and retry behavior.",
+  "id": "jidoka-gwj.2",
+  "labels": [],
+  "parent": "jidoka-gwj",
+  "comments": [
+    {
+      "text": "The approved Chat post and source Turn receipt commit together. The crash/replay test confirmed one message with separate committed and replayed receipts. The live Action wrote one message and its receipt matched the Action call ID.",
+      "timestamp": "2026-11-29T22:26:04Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Record approved Link write outcomes in Chat traces",
+  "type": "task",
+  "updated_at": "2026-11-29T22:35:38Z"
+}

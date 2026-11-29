@@ -1,0 +1,22 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [],
+  "blocks": [],
+  "closed_at": "2026-11-29T20:24:06Z",
+  "created": "2026-11-29T15:54:49Z",
+  "description": "",
+  "id": "jidoka-5bx.3",
+  "labels": [],
+  "parent": "jidoka-5bx",
+  "comments": [
+    {
+      "text": "Verified revision selection, model differences, saved Realm declarations, and configuration sources.",
+      "timestamp": "2026-11-29T20:24:06Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Compare revisions and configuration sources",
+  "type": "task",
+  "updated_at": "2026-11-29T20:24:06Z"
+}

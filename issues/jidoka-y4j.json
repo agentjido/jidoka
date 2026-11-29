@@ -1,0 +1,30 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [],
+  "blocks": [],
+  "closed_at": "2026-11-29T22:07:42Z",
+  "close_reason": "Accepted after live trace verification. Local follow-up commits: Jidoka ac374c9 and Jido Core eaf46dd7.",
+  "created": "2026-11-29T21:46:21Z",
+  "description": "Track Lua scalar output, Core and Admin tool outcomes, a typed Flow evaluation, an approved Link write recovery pilot, and a new Operator Chat trace.",
+  "id": "jidoka-y4j",
+  "labels": [],
+  "comments": [
+    {
+      "text": "Four changes implemented locally. Jidoka precommit passed with 453 tests and 12 skipped. Live Operator Turn reply_xQBsv-P5uozMKuDCCa4iWef_4IhxXOl0JUB4dRn6ZI4 verified end to end. Jido Core main tests and all 274 Covenant obligations passed.",
+      "timestamp": "2026-11-29T21:57:16Z"
+    },
+    {
+      "text": "Final compatibility check: 8 focused Jidoka tests passed with the Git pin. Core integration passed all 416 tests in a temporary copy of the exact candidate after the first run timed out in two examples.",
+      "timestamp": "2026-11-29T22:01:58Z"
+    },
+    {
+      "text": "Verification finished. Core passed unit, authoring, Covenant, integration, property, fuzz, load, peer, benchmark, and architecture checks after reruns. The local Core version is 3.0.0-beta.4.",
+      "timestamp": "2026-11-29T22:06:11Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Verify Operator procedure outcomes and approved writes",
+  "type": "epic",
+  "updated_at": "2026-11-29T22:07:51Z"
+}

@@ -1,0 +1,28 @@
+{
+  "assignee": "",
+  "blocked_by": [
+    "jidoka-y4j.1",
+    "jidoka-y4j.2",
+    "jidoka-y4j.3",
+    "jidoka-y4j.4"
+  ],
+  "blocks": [],
+  "closed_at": "2026-11-29T22:07:42Z",
+  "close_reason": "closed with parent jidoka-y4j",
+  "created": "2026-11-29T21:46:21Z",
+  "description": "",
+  "id": "jidoka-y4j.5",
+  "labels": [],
+  "parent": "jidoka-y4j",
+  "comments": [
+    {
+      "text": "Live Operator Turn reply_xQBsv-P5uozMKuDCCa4iWef_4IhxXOl0JUB4dRn6ZI4 verified in Admin. Both Lua calls succeeded and the model used 91 in the second request. The Turn committed, the Session saved, and Chat published 95 once.",
+      "timestamp": "2026-11-29T21:56:17Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Verify a new Operator Chat through its Turn trace",
+  "type": "task",
+  "updated_at": "2026-11-29T22:07:51Z"
+}

@@ -1,0 +1,25 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [
+    "jidoka-5bx.1",
+    "jidoka-5bx.4"
+  ],
+  "blocks": [],
+  "closed_at": "2026-11-29T20:24:22Z",
+  "created": "2026-11-29T15:54:49Z",
+  "description": "",
+  "id": "jidoka-5bx.6",
+  "labels": [],
+  "parent": "jidoka-5bx",
+  "comments": [
+    {
+      "text": "The in-app browser submitted the download and Jidoka returned HTTP 200. Tests checked the attachment headers, exact preview bytes, redaction, and rejection of a changed preview token.",
+      "timestamp": "2026-11-29T20:24:22Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Preview and download diagnostic reports",
+  "type": "task",
+  "updated_at": "2026-11-29T20:24:22Z"
+}

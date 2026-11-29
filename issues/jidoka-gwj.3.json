@@ -1,0 +1,26 @@
+{
+  "assignee": "",
+  "blocked_by": [
+    "jidoka-gwj.1",
+    "jidoka-gwj.2"
+  ],
+  "blocks": [],
+  "closed_at": "2026-11-29T22:35:38Z",
+  "close_reason": "closed with parent jidoka-gwj",
+  "created": "2026-11-29T22:15:19Z",
+  "description": "Use a disposable local fixture and inspect the resulting Jidoka trace.",
+  "id": "jidoka-gwj.3",
+  "labels": [],
+  "parent": "jidoka-gwj",
+  "comments": [
+    {
+      "text": "Verified development Turn reply_qOmm7Ux2BaK-auHu4aA7amiZP20zoDV7IKFUOdHHuSg in the Codex in-app browser. Two model attempts, one committed approved Link write, one destination message, and the published reply matched its message ID. Revoked the fixture credential.",
+      "timestamp": "2026-11-29T22:26:04Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Verify an approved Link write in a new development Chat Turn",
+  "type": "task",
+  "updated_at": "2026-11-29T22:35:38Z"
+}

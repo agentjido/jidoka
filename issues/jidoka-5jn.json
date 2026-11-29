@@ -1,0 +1,22 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [],
+  "blocks": [],
+  "closed_at": "2026-11-29T22:37:19Z",
+  "close_reason": "Owner requested completion. All three children are closed. The browser acceptance in jidoka-5jn.3 verified the workflow at 1440 and 390 pixels, reload, and draft retention. The current precommit suite passed.",
+  "created": "2026-11-29T03:18:03Z",
+  "description": "First UX milestone: start an Agent from Chat, find saved Agents fast, and see pending approvals and test history beside the conversation. Use existing owner approval and isolated test operations. Verify the complete flow in the signed-in browser at desktop and narrow widths. The requester accepts the result.",
+  "id": "jidoka-5jn",
+  "labels": [],
+  "comments": [
+    {
+      "text": "The first UX milestone is implemented and checked in the local workspace. Ready for requester acceptance. See docs/plans/2026-11-28-agent-experience-plan.md.",
+      "timestamp": "2026-11-29T03:27:57Z"
+    }
+  ],
+  "priority": 1,
+  "status": "closed",
+  "title": "Make the Agent workflow easier to start and resume",
+  "type": "epic",
+  "updated_at": "2026-11-29T22:37:19Z"
+}

@@ -1,0 +1,25 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [],
+  "blocks": [
+    "jidoka-gwj.3"
+  ],
+  "closed_at": "2026-11-29T22:35:38Z",
+  "close_reason": "closed with parent jidoka-gwj",
+  "created": "2026-11-29T22:15:19Z",
+  "description": "Expose context, provider request, first chunk and finish timing. Join live and saved model records by ID.",
+  "id": "jidoka-gwj.1",
+  "labels": [],
+  "parent": "jidoka-gwj",
+  "comments": [
+    {
+      "text": "Jido Core now puts one model attempt ID in the lifecycle telemetry, the ReqLLM metadata and the saved Session. The live trace linked all eight records per call by ID, and the provider request IDs agreed. The first snapshot capture took 1422 ms and the second took 2 ms.",
+      "timestamp": "2026-11-29T22:26:04Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Trace model boundaries with a shared Core attempt ID",
+  "type": "task",
+  "updated_at": "2026-11-29T22:35:38Z"
+}

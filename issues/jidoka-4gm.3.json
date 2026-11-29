@@ -1,0 +1,24 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [
+    "jidoka-4gm.2"
+  ],
+  "blocks": [],
+  "closed_at": "2026-11-29T15:22:55Z",
+  "created": "2026-11-29T15:14:06Z",
+  "description": "",
+  "id": "jidoka-4gm.3",
+  "labels": [],
+  "parent": "jidoka-4gm",
+  "comments": [
+    {
+      "text": "Verified desktop and 390 px layouts, 13 rendered menu icons, the keyboard-operated phone menu, readiness visibility, and Inference table scrolling. Browser checks also covered all Admin context routes, Studio, catalog filters, pagination, exact-version schema details, Runtime and Agent links, and the Inference section fragment. mix precommit passed with 439 tests and 12 skips.",
+      "timestamp": "2026-11-29T15:22:55Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Improve long page navigation and phone layout",
+  "type": "task",
+  "updated_at": "2026-11-29T15:22:55Z"
+}

@@ -1,0 +1,26 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [],
+  "blocks": [],
+  "closed_at": "2026-11-29T22:35:38Z",
+  "close_reason": "Accepted by owner. Verified live approved Link write and offline checks. Local commits: Jidoka 887f5d6 and Jido Core 1e05c118.",
+  "created": "2026-11-29T22:15:10Z",
+  "description": "Implement model boundary timings and shared attempt IDs, record approved Link write outcomes, and verify a fresh development Chat Turn.",
+  "id": "jidoka-gwj",
+  "labels": [],
+  "comments": [
+    {
+      "text": "Self-check completed the live scenario against the local Jido Core dependency. Local delivery pending owner acceptance.",
+      "timestamp": "2026-11-29T22:26:04Z"
+    },
+    {
+      "text": "Final checks passed: Jidoka precommit 455 passed and 12 skipped, pinned Core compatibility 11 passed, and local Jido Core format, architecture, and full offline CI passed. The live fixture and browser trace are recorded on the verification task.",
+      "timestamp": "2026-11-29T22:33:06Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Trace model attempts and approved Link writes",
+  "type": "epic",
+  "updated_at": "2026-11-29T22:35:38Z"
+}

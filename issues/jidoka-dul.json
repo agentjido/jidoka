@@ -1,0 +1,22 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [],
+  "blocks": [],
+  "closed_at": "2026-11-29T14:31:33Z",
+  "close_reason": "Checkpoint 13f0556. Precommit passed with 423 tests and 12 skips. Local coverage remained 80.2%.",
+  "created": "2026-11-29T14:23:51Z",
+  "description": "Measure coverage and runtime on main. Reduce duplicate or excess test work. Keep both runtime jobs and the enabled checks. Compare locally and return for acceptance.",
+  "id": "jidoka-dul",
+  "labels": [],
+  "comments": [
+    {
+      "text": "Returned for acceptance. Latest green main CI (46272072960) measured 80.2% on Elixir 1.19 and 80.1% on Elixir 1.20, with an 80% minimum. Local before/after coverage used the same snapshot, seed, and command. Coverage stayed 80.2%; the long DM test fell from 18.7s to 3.3s and the suite from 54.2s to 48.5s. Reused real room notes and stopped after the first rollover. mix precommit: 423 passed, 12 skipped. Both jobs and all existing CI checks remain configured. Changes are local.",
+      "timestamp": "2026-11-29T14:28:12Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Reduce CI test time and measure coverage",
+  "type": "task",
+  "updated_at": "2026-11-29T14:31:33Z"
+}

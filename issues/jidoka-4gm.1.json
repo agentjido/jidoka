@@ -1,0 +1,26 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [
+    "jidoka-6v9"
+  ],
+  "blocks": [
+    "jidoka-4gm.2"
+  ],
+  "closed_at": "2026-11-29T15:19:42Z",
+  "created": "2026-11-29T15:14:06Z",
+  "description": "",
+  "id": "jidoka-4gm.1",
+  "labels": [],
+  "parent": "jidoka-4gm",
+  "comments": [
+    {
+      "text": "Rounds 5–6 are implemented. Focused tests verify refreshing owner setup on Overview and links between the Agent, Chat, Runtime, and catalog pages.",
+      "timestamp": "2026-11-29T15:19:42Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Make Admin Overview a live status dashboard and connect related pages",
+  "type": "task",
+  "updated_at": "2026-11-29T15:19:42Z"
+}

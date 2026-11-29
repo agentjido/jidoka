@@ -1,0 +1,27 @@
+{
+  "assignee": "",
+  "blocked_by": [
+    "jidoka-y4j.1"
+  ],
+  "blocks": [
+    "jidoka-y4j.5"
+  ],
+  "closed_at": "2026-11-29T22:07:42Z",
+  "close_reason": "closed with parent jidoka-y4j",
+  "created": "2026-11-29T21:46:21Z",
+  "description": "",
+  "id": "jidoka-y4j.3",
+  "labels": [],
+  "parent": "jidoka-y4j",
+  "comments": [
+    {
+      "text": "The offline Flow verifies the integer product before addition. The evaluator rejects the failed replay even though it publishes 95.",
+      "timestamp": "2026-11-29T21:56:17Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Verify a typed Operator procedure through a Flow",
+  "type": "task",
+  "updated_at": "2026-11-29T22:07:51Z"
+}

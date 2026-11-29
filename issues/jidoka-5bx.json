@@ -1,0 +1,21 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [],
+  "blocks": [],
+  "closed_at": "2026-11-29T20:24:22Z",
+  "created": "2026-11-29T15:54:24Z",
+  "description": "Deliver and verify ten read-only Admin improvements, led by detailed Agent Turn traces",
+  "id": "jidoka-5bx",
+  "labels": [],
+  "comments": [
+    {
+      "text": "All ten improvements are implemented and verified. mix precommit passed with 443 tests and 12 skips. A saved Operator Action trace is open in the Codex in-app browser. See docs/plans/2026-11-29-admin-diagnostics-plan.md.",
+      "timestamp": "2026-11-29T20:24:22Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Expand Admin diagnostics and detailed Agent traces",
+  "type": "epic",
+  "updated_at": "2026-11-29T20:24:22Z"
+}

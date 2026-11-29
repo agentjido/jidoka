@@ -1,0 +1,24 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [],
+  "blocks": [
+    "jidoka-5bx.6"
+  ],
+  "closed_at": "2026-11-29T20:24:06Z",
+  "created": "2026-11-29T15:54:49Z",
+  "description": "",
+  "id": "jidoka-5bx.4",
+  "labels": [],
+  "parent": "jidoka-5bx",
+  "comments": [
+    {
+      "text": "Verified inference time windows, storage migration and checkpoint evidence, and observed service history.",
+      "timestamp": "2026-11-29T20:24:06Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Inspect inference, storage, and service history",
+  "type": "task",
+  "updated_at": "2026-11-29T20:24:06Z"
+}

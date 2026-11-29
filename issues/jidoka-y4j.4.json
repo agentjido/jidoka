@@ -1,0 +1,25 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [],
+  "blocks": [
+    "jidoka-y4j.5"
+  ],
+  "closed_at": "2026-11-29T22:07:42Z",
+  "close_reason": "closed with parent jidoka-y4j",
+  "created": "2026-11-29T21:46:21Z",
+  "description": "",
+  "id": "jidoka-y4j.4",
+  "labels": [],
+  "parent": "jidoka-y4j",
+  "comments": [
+    {
+      "text": "Passed the local chat.post approved-grant pilot. Direct use is forbidden for the pilot credential. The test rejects target, text, and retry-key changes and a revoked credential. Worker death after commit and replay return one stored message.",
+      "timestamp": "2026-11-29T21:57:16Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Prove approved Link write recovery with a local pilot",
+  "type": "task",
+  "updated_at": "2026-11-29T22:07:51Z"
+}

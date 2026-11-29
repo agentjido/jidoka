@@ -1,0 +1,26 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [
+    "jidoka-4gm.1"
+  ],
+  "blocks": [
+    "jidoka-4gm.3"
+  ],
+  "closed_at": "2026-11-29T15:19:42Z",
+  "created": "2026-11-29T15:14:06Z",
+  "description": "",
+  "id": "jidoka-4gm.2",
+  "labels": [],
+  "parent": "jidoka-4gm",
+  "comments": [
+    {
+      "text": "Rounds 7–8 are implemented. Focused tests verify the local model list changes on refresh, and Runtime load stays visible when the resident list is filtered.",
+      "timestamp": "2026-11-29T15:19:42Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Expose discovered local models and Runtime load",
+  "type": "task",
+  "updated_at": "2026-11-29T15:19:42Z"
+}

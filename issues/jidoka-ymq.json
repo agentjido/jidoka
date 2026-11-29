@@ -1,0 +1,21 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [],
+  "blocks": [],
+  "closed_at": "2026-11-29T14:39:45Z",
+  "created": "2026-11-29T14:33:24Z",
+  "description": "Show the saved, active, and base Operator revisions, add a base restore action, and inspect saved Operator session trace data in Admin.",
+  "id": "jidoka-ymq",
+  "labels": [],
+  "comments": [
+    {
+      "text": "Verified stale reset rejection, base restore as a new revision, activation, and session selection in LiveView tests. The Codex in-app browser showed 20 saved Operator events and verified the narrow table layout on port 4000. mix precommit passed with 427 tests passed and 12 skipped.",
+      "timestamp": "2026-11-29T14:39:45Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Show Operator revisions and session traces in Admin",
+  "type": "task",
+  "updated_at": "2026-11-29T14:39:45Z"
+}

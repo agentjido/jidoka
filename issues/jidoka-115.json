@@ -1,0 +1,25 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [],
+  "blocks": [],
+  "closed_at": "2026-11-29T20:48:39Z",
+  "created": "2026-11-29T20:42:33Z",
+  "description": "Save live Agent Turn stages and inspect the same Operator timeline during execution and after a local Phoenix restart.",
+  "id": "jidoka-115",
+  "labels": [],
+  "comments": [
+    {
+      "text": "Plan: save Turn progress in the chat database, refresh the Turn and recent Turns through PubSub, then check a real Operator timeline live and after a Phoenix restart.",
+      "timestamp": "2026-11-29T20:42:42Z"
+    },
+    {
+      "text": "Verified in the Codex in-app browser against the configured Operator. The open Turn grew from 5 to 9 events while Running without refresh. The completed trace showed 30 events, including 3 model attempts and 2 Action attempts. After stopping and restarting the local Phoenix process on the same database, all 30 event IDs, timestamps, rendered values, and their order matched. mix precommit: 444 passed, 12 skipped.",
+      "timestamp": "2026-11-29T20:48:39Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Persist and stream admin Turn traces",
+  "type": "task",
+  "updated_at": "2026-11-29T20:48:39Z"
+}

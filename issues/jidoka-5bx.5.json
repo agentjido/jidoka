@@ -1,0 +1,22 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [],
+  "blocks": [],
+  "closed_at": "2026-11-29T20:24:06Z",
+  "created": "2026-11-29T15:54:49Z",
+  "description": "",
+  "id": "jidoka-5bx.5",
+  "labels": [],
+  "parent": "jidoka-5bx",
+  "comments": [
+    {
+      "text": "Verified allow, deny, principal grant, and revoked credential cases against the real Link grant evaluator.",
+      "timestamp": "2026-11-29T20:24:06Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Explain managed Link access",
+  "type": "task",
+  "updated_at": "2026-11-29T20:24:06Z"
+}

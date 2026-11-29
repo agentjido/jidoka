@@ -1,0 +1,25 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [
+    "jidoka-5jn.1",
+    "jidoka-5jn.2"
+  ],
+  "blocks": [],
+  "closed_at": "2026-11-29T03:27:57Z",
+  "created": "2026-11-29T03:18:03Z",
+  "description": "Use the Codex in-app browser with a simulated model. Verify drafting, approval, Agent lookup, failed test, correction, same-input rerun, and reload. Run mix precommit.",
+  "id": "jidoka-5jn.3",
+  "labels": [],
+  "parent": "jidoka-5jn",
+  "comments": [
+    {
+      "text": "Verified the full workflow with a simulated model in the Codex browser at 1440 px and 390 px. Both results survived reload. Opening the original test focused the failed result. Switching views kept unsent text. mix precommit: 422 passed, 12 skipped. mix quality passed.",
+      "timestamp": "2026-11-29T03:27:57Z"
+    }
+  ],
+  "priority": 1,
+  "status": "closed",
+  "title": "Verify the complete Operator Chat workflow on wide and narrow screens",
+  "type": "task",
+  "updated_at": "2026-11-29T03:27:57Z"
+}

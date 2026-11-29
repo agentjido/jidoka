@@ -1,0 +1,21 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [],
+  "blocks": [],
+  "closed_at": "2026-11-29T14:20:43Z",
+  "created": "2026-11-29T14:16:22Z",
+  "description": "Add a development admin LiveView and Jido Studio on the existing Phoenix listener. Verify direct reads and writes in the Codex in-app browser.",
+  "id": "jidoka-g7p",
+  "labels": [],
+  "comments": [
+    {
+      "text": "Verified on localhost:4000 in the Codex in-app browser. Admin read storage health and activated the saved Operator revision. Studio showed the Operator active and ready. Precommit passed in a fresh test partition: 425 passed, 12 skipped.",
+      "timestamp": "2026-11-29T14:20:43Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Spike the Jidoka admin view and Studio mount",
+  "type": "task",
+  "updated_at": "2026-11-29T14:20:43Z"
+}

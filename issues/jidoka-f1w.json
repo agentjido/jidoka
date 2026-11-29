@@ -1,0 +1,21 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [],
+  "blocks": [],
+  "closed_at": "2026-11-29T21:13:30Z",
+  "created": "2026-11-29T21:09:09Z",
+  "description": "Show model, duration, and Action count in each call header. Collapse completed calls and keep the active call open during live updates.",
+  "id": "jidoka-f1w",
+  "labels": [],
+  "comments": [
+    {
+      "text": "Verified with a real Operator Turn in the Codex in-app browser. Only the active model call opened automatically. A completed call opened manually stayed open through live updates. The three headers showed Action counts of 1, 1, and 0 when the Turn completed. Keyboard disclosure and saved Action details also worked. mix precommit passed with 447 tests passed and 12 skipped.",
+      "timestamp": "2026-11-29T21:13:30Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Make admin model calls collapsible",
+  "type": "task",
+  "updated_at": "2026-11-29T21:13:30Z"
+}

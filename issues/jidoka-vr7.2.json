@@ -1,0 +1,26 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [
+    "jidoka-vr7.1"
+  ],
+  "blocks": [
+    "jidoka-vr7.4"
+  ],
+  "closed_at": "2026-11-29T15:00:11Z",
+  "created": "2026-11-29T14:49:33Z",
+  "description": "Show owner status, known Agent definitions and revision history, Chat rooms and reply work counts, and Realm definitions and profiles.",
+  "id": "jidoka-vr7.2",
+  "labels": [],
+  "parent": "jidoka-vr7",
+  "comments": [
+    {
+      "text": "Added sign-in configuration and active credentials, Agent readiness and running revision, room response policies and reply status, and Realm effective access plus file tree status. Targeted tests passed.",
+      "timestamp": "2026-11-29T15:00:11Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Add Accounts, Agents, Chat, and Realm inspection",
+  "type": "task",
+  "updated_at": "2026-11-29T15:00:11Z"
+}

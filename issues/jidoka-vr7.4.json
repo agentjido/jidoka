@@ -1,0 +1,25 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [
+    "jidoka-vr7.2",
+    "jidoka-vr7.3"
+  ],
+  "blocks": [],
+  "closed_at": "2026-11-29T15:02:41Z",
+  "created": "2026-11-29T14:49:33Z",
+  "description": "Check all nine routes and read-only behavior in LiveView tests and the Codex in-app browser. Run mix precommit.",
+  "id": "jidoka-vr7.4",
+  "labels": [],
+  "parent": "jidoka-vr7",
+  "comments": [
+    {
+      "text": "Verified the final nine routes in the Codex in-app browser, including Inference refresh, catalog-only labels, Agent revision and Chat policy details, and table scrolling at 390 px. mix precommit passed with 435 tests and 12 skips.",
+      "timestamp": "2026-11-29T15:02:41Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Verify all Admin context routes",
+  "type": "task",
+  "updated_at": "2026-11-29T15:02:41Z"
+}

@@ -1,0 +1,25 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [],
+  "blocks": [
+    "jidoka-vr7.2",
+    "jidoka-vr7.3"
+  ],
+  "closed_at": "2026-11-29T14:54:54Z",
+  "created": "2026-11-29T14:49:33Z",
+  "description": "Add nine stable routes and Jidoka UI panels, tables, refresh, and empty and error states. Keep the Operator page and Studio available.",
+  "id": "jidoka-vr7.1",
+  "labels": [],
+  "parent": "jidoka-vr7",
+  "comments": [
+    {
+      "text": "Added nine routes under the existing Admin live session, active sidebar navigation, and a shared Jidoka UI table layout. Route smoke tests passed.",
+      "timestamp": "2026-11-29T14:54:54Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Add the Admin context navigation and page layout",
+  "type": "task",
+  "updated_at": "2026-11-29T14:54:54Z"
+}

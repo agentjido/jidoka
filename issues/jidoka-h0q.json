@@ -1,0 +1,21 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [],
+  "blocks": [],
+  "closed_at": "2026-11-29T21:08:21Z",
+  "created": "2026-11-29T21:04:41Z",
+  "description": "Show each model request, response, and resulting Actions in the same live group. Preserve older records, event order, and redacted export.",
+  "id": "jidoka-h0q",
+  "labels": [],
+  "comments": [
+    {
+      "text": "Verified a real two-call Operator Turn in the Codex browser. Call 1 showed its context, AI response, and Lua Action input and result. Call 2 showed its own context and final AI response. An older three-call Turn grouped from saved Session records. The live regression test checked incremental group updates and retained open context. mix precommit reported 446 passed and 12 skipped.",
+      "timestamp": "2026-11-29T21:08:21Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Group the admin Turn timeline by model call",
+  "type": "task",
+  "updated_at": "2026-11-29T21:08:21Z"
+}

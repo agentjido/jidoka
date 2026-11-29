@@ -1,0 +1,24 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [],
+  "blocks": [
+    "jidoka-4gm.1"
+  ],
+  "closed_at": "2026-11-29T15:17:15Z",
+  "created": "2026-11-29T15:13:32Z",
+  "description": "Follow-up to jidoka-vr7. Add decorative Heroicons to every Admin menu item. Add a read-only /admin/capabilities page using Jidoka UI and the trusted Agents catalog. Check search, type and readiness filters, pagination, exact-version details and schemas, and navigation on desktop and phone widths. Run mix precommit. Mike Hostetler owns acceptance; work is local.",
+  "id": "jidoka-6v9",
+  "labels": [],
+  "parent": "jidoka-4gm",
+  "comments": [
+    {
+      "text": "Delivered rounds 1–4 in code. Nine focused catalog and boundary tests passed, including filtered URLs, pagination, version selection, and decorative icons.",
+      "timestamp": "2026-11-29T15:17:15Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Add Admin navigation icons and a capability catalog",
+  "type": "task",
+  "updated_at": "2026-11-29T15:17:15Z"
+}

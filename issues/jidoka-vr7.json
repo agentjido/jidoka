@@ -1,0 +1,25 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [],
+  "blocks": [],
+  "closed_at": "2026-11-29T15:02:41Z",
+  "created": "2026-11-29T14:49:33Z",
+  "description": "Build and verify nine read-only context pages in the existing Admin. Mike Hostetler owns acceptance. Scope is local implementation and checks.",
+  "id": "jidoka-vr7",
+  "labels": [],
+  "comments": [
+    {
+      "text": "Scope updated at the owner’s request. Every page now reports configuration and observed status. Inference reads the source scan and saved models separately. Plan and acceptance checks updated.",
+      "timestamp": "2026-11-29T15:00:11Z"
+    },
+    {
+      "text": "Delivered the expanded read-only Admin inspection pages on the local development server. Implementation and verification are complete. Returned to Mike for acceptance.",
+      "timestamp": "2026-11-29T15:02:41Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Inspect Jidoka contexts in Admin",
+  "type": "epic",
+  "updated_at": "2026-11-29T15:02:41Z"
+}

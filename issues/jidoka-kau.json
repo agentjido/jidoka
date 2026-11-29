@@ -1,0 +1,26 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [],
+  "blocks": [],
+  "closed_at": "2026-11-29T22:37:19Z",
+  "close_reason": "Owner requested completion. Mix resolves the sibling Jido Core checkout at 3.0.0-beta.4. The normal Git pin remains in mix.exs and mix.lock. The ordered review recommendations are recorded above and their implementation was verified in jidoka-y4j and jidoka-gwj. Current precommit passed.",
+  "created": "2026-11-29T21:31:53Z",
+  "description": "Use the local Jido Core checkout from Jidoka and prepare the next Core prerelease version. Verify local dependency resolution and report ordered recommendations from the Operator Turn review. Keep existing workspace changes and the normal Jido Git pin. No release or push.",
+  "id": "jidoka-kau",
+  "labels": [],
+  "comments": [
+    {
+      "text": "Jidoka precommit passed against the local Jido Core 3.0.0-beta.4 build (447 passed, 12 skipped). The existing Git pin remains the default without JIDO_LOCAL_PATH and for production. The isolated Lua check reproduced the scalar failure and returned 91 when the script used a string. Proposed order: Jidoka Lua output contract and Core tool outcome events in parallel, then Jidoka trace and procedure checks, then a reviewed write pilot with crash recovery. Core offline CI is running. A future released dependency change needs a compatible jido_memory constraint.",
+      "timestamp": "2026-11-29T21:34:25Z"
+    },
+    {
+      "text": "Returned for Mike's acceptance. Core 3.0.0-beta.4 passed mix format --check-formatted and all mix test.ci stages, including Covenant. Jidoka precommit passed with the path override in an isolated test build. The Core checkout contains only the version change from this task. Jidoka keeps its normal lock and accepts JIDO_LOCAL_PATH for dev and test. Source and work records remain local.",
+      "timestamp": "2026-11-29T21:43:54Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Verify local Jido Core beta and prepare Operator Turn recommendations",
+  "type": "task",
+  "updated_at": "2026-11-29T22:37:19Z"
+}

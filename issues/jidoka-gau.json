@@ -1,0 +1,21 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [],
+  "blocks": [],
+  "closed_at": "2026-11-29T21:20:35Z",
+  "created": "2026-11-29T21:18:57Z",
+  "description": "Distinguish Jido Signals, Jido telemetry, Jido Session entries, and Jidoka Chat and Runtime records.",
+  "id": "jidoka-gau",
+  "labels": [],
+  "comments": [
+    {
+      "text": "Verified the labels on a saved Operator Turn in the Codex in-app browser. Chat records show the related room Signal type, Agent submission shows jido.ai.request, and model and Action records distinguish Jido telemetry, Jido Session entries, and Jidoka snapshots. mix precommit passed with 447 tests passed and 12 skipped.",
+      "timestamp": "2026-11-29T21:20:35Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Label Turn timeline records by source",
+  "type": "task",
+  "updated_at": "2026-11-29T21:20:35Z"
+}

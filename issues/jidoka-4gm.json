@@ -1,0 +1,21 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [],
+  "blocks": [],
+  "closed_at": "2026-11-29T15:22:55Z",
+  "created": "2026-11-29T15:14:00Z",
+  "description": "Deliver ten checked improvements to Admin in the current workspace. Mike Hostetler owns acceptance. Group rounds into Navigation and Capability Catalog, Overview and cross-context paths, Inference and Runtime inspection, and reading and responsive layout. Keep new controls read-only and use Jidoka UI. Check implementation in the in-app browser and with mix precommit.",
+  "id": "jidoka-4gm",
+  "labels": [],
+  "comments": [
+    {
+      "text": "All ten rounds are implemented and verified on the local Phoenix server. Returned to Mike for acceptance.",
+      "timestamp": "2026-11-29T15:22:55Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Improve Jidoka Admin in ten rounds",
+  "type": "epic",
+  "updated_at": "2026-11-29T15:22:55Z"
+}
