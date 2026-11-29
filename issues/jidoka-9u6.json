@@ -10,11 +10,15 @@
     {
       "text": "Focused tests and initial precommit passed. Codex browser captured generated speech in WebM and MP4 through the local ReqLLM provider fixture, verified Retry, reduced motion, and one edited post with its attachment. Provider checks use local fixtures as requested.",
       "timestamp": "2026-11-29T14:32:15Z"
+    },
+    {
+      "text": "Merged into local main at 303bd82. Verified the integrated files against the tested merge rehearsal and preserved existing unstaged and untracked edits.",
+      "timestamp": "2026-11-29T14:40:49Z"
     }
   ],
   "priority": 2,
   "status": "in_progress",
   "title": "Improve the Chat composer and add dictation",
   "type": "epic",
-  "updated_at": "2026-11-29T14:32:15Z"
+  "updated_at": "2026-11-29T14:40:49Z"
 }
