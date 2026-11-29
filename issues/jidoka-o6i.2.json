@@ -1,0 +1,15 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-11-29T00:17:32Z",
+  "description": "Result: The owner can request, review, edit, and approve a persistent draft in the private Operator Chat.\n\nRoute the Operator skill to a proposal-only Link operation and use a server-rendered card. Show Agent ID, name, instructions, model, and declared capabilities. Give the owner an explicit approval control. Replace automatic Operator create and activate grants for this flow with proposal-only authoring. Preserve the existing permissions of other authorized Link clients.\n\nAcceptance: The documented private Chat flow works without an Agent ID in the launch environment, and refresh restores the draft. A model-generated card, group Chat, or direct Agent tool call cannot approve it. Use the Operator LiveView fixtures for coverage.",
+  "id": "jidoka-o6i.2",
+  "labels": [],
+  "parent": "jidoka-o6i",
+  "priority": 2,
+  "status": "open",
+  "title": "Show the Agent draft in Operator chat",
+  "type": "task",
+  "updated_at": "2026-11-29T00:17:32Z"
+}
