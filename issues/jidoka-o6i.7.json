@@ -9,9 +9,15 @@
   "id": "jidoka-o6i.7",
   "labels": [],
   "parent": "jidoka-o6i",
+  "comments": [
+    {
+      "text": "Verified in one Codex in-app browser session with a deterministic inference fixture on a separate local PostgreSQL database. A free-text prompt produced the draft. Approval saved revision 1 and survived refresh. Revision 1 displayed an inference failure for the release-notes text. Revision 2 returned the expected reply for the same text. Refresh preserved the new result and its link reopened the original failure. Automated checks verified identical bytes, distinct Sessions and Turns, and unchanged live Agent state. mix precommit finished with 415 passed and 12 skipped. Six focused tests passed on PostgreSQL.",
+      "timestamp": "2026-11-29T01:33:28Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "Verify the Operator-to-rerun milestone",
   "type": "task",
-  "updated_at": "2026-11-29T01:27:58Z"
+  "updated_at": "2026-11-29T01:33:28Z"
 }
