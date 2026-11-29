@@ -9,9 +9,15 @@
   "id": "jidoka-s7h.1",
   "labels": [],
   "parent": "jidoka-s7h",
+  "comments": [
+    {
+      "text": "Focused checks passed for exact Agent ID, ambiguous display names, strict stale approval, explicit rebase, repeated approval, and scope. Added an additive draft migration for both stores.",
+      "timestamp": "2026-11-29T02:31:45Z"
+    }
+  ],
   "priority": 1,
   "status": "in_progress",
   "title": "Inspect and approve an exact Agent revision from Operator Chat",
   "type": "task",
-  "updated_at": "2026-11-29T02:24:11Z"
+  "updated_at": "2026-11-29T02:31:45Z"
 }
