@@ -2,6 +2,8 @@
   "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
+  "closed_at": "2026-11-29T14:22:02Z",
+  "close_reason": "Checkpoint pushed and CI verified",
   "created": "2026-11-29T14:07:15Z",
   "description": "Deliver a single-Agent DM guide and a repeatable local test. Trace room history and summaries, then verify the model-facing context, Session rollover, history retention, and isolation. Owner and acceptor: Mike Hostetler. Assignee: Codex. Local changes and tests in this session; no live inference or external writes.",
   "id": "jidoka-cjo",
@@ -21,7 +23,7 @@
     }
   ],
   "priority": 2,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Verify single-Agent Chat context over long conversations",
   "type": "task",
   "updated_at": "2026-11-29T14:22:02Z"
