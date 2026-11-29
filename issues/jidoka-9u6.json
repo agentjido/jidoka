@@ -6,9 +6,15 @@
   "description": "Implement C1–C9 in an isolated worktree. Record audio, show a dashed live level, transcribe into an editable draft, and verify before local integration.",
   "id": "jidoka-9u6",
   "labels": [],
+  "comments": [
+    {
+      "text": "Focused tests and initial precommit passed. Codex browser captured generated speech in WebM and MP4 through the local ReqLLM provider fixture, verified Retry, reduced motion, and one edited post with its attachment. Provider checks use local fixtures as requested.",
+      "timestamp": "2026-11-29T14:32:15Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "Improve the Chat composer and add dictation",
   "type": "epic",
-  "updated_at": "2026-11-29T14:18:02Z"
+  "updated_at": "2026-11-29T14:32:15Z"
 }
