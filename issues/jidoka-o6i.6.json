@@ -3,7 +3,9 @@
   "blocked_by": [
     "jidoka-o6i.5"
   ],
-  "blocks": [],
+  "blocks": [
+    "jidoka-o6i.7"
+  ],
   "created": "2026-11-29T00:17:32Z",
   "description": "Result: From a failed test run, the owner can save a fix and rerun the original input against a selected newer revision.\n\nReuse the versioned Agent editor. Read the original input on the server, accept the selected revision with a version check, and start a new run, Turn, and Session. Link the results.\n\nAcceptance: The rerun uses the exact original input and the selected newer revision. The initial failure record stays valid. A stale edit or revision conflict produces a visible message instead of silently running another revision.",
   "id": "jidoka-o6i.6",
