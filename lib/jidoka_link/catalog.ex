@@ -157,6 +157,19 @@ defmodule JidokaLink.Catalog do
     Signal.new!(definition.type(), data, source: source, dataschema: definition.dataschema())
   end
 
+  @doc false
+  def validate_chat_post(signal, context) do
+    with {:ok, signal} <- validate(signal),
+         "chat.post" <- operation_id(signal),
+         entry = Map.fetch!(@by_message, {signal.type, signal.dataschema}),
+         :ok <- authorize(entry, context, signal.data) do
+      {:ok, signal.data}
+    else
+      {:error, _reason} = error -> error
+      _other -> {:error, :approval_mismatch}
+    end
+  end
+
   @doc "Dispatches the Signal to its registered handler."
   def run(signal, access) do
     with :ok <- check_exposure(signal.type, access),
@@ -188,10 +201,17 @@ defmodule JidokaLink.Catalog do
     entry = Map.fetch!(@by_message, {signal.type, signal.dataschema})
 
     with :ok <- check_event_stream(entry, context),
-         :ok <- authorize(entry, context, signal.data) do
+         :ok <- authorize(entry, context, signal.data),
+         :ok <- check_approval(context, signal) do
       entry.group.run(entry.handler, signal.data, context)
     end
   end
+
+  defp check_approval(%{chat_post_approval: approval} = context, signal) do
+    JidokaLink.ChatPostApproval.check(approval, operation_id(signal), context, signal.data)
+  end
+
+  defp check_approval(_context, _signal), do: :ok
 
   @doc "Finds operations that match the query and grants."
   def search(input, %{grants: grants} = context) do

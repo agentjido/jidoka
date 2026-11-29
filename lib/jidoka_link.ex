@@ -15,7 +15,17 @@ defmodule JidokaLink do
 
   alias Jido.Signal
   alias Jido.Signal.Codec
-  alias JidokaLink.{Catalog, ExternalAccess, ManagedAccess, Middleware, Subscriptions}
+  alias Jidoka.Accounts.{Scope, User}
+
+  alias JidokaLink.{
+    Catalog,
+    ChatPostApproval,
+    ExternalAccess,
+    ManagedAccess,
+    Middleware,
+    Subscriptions
+  }
+
   alias JidokaLink.Signals.LocalRequest
 
   import JidokaLink.Facade, only: [defsignal: 2]
@@ -59,6 +69,45 @@ defmodule JidokaLink do
   end
 
   defsignal(chat(context, request), [context, :chat, request])
+
+  @doc """
+  Approves one validated Chat post for an active managed Link credential.
+
+  This local API accepts the authenticated owner's trusted Scope. The host
+  calls it after the approval decision and keeps the approval for retries.
+  """
+  def approve_chat_post(
+        %Scope{user: %User{id: owner, node_owner: true}, binding_id: binding},
+        token,
+        input
+      )
+      when is_map(input) do
+    with {:ok, %{principal: {:human, ^owner}, binding_id: ^binding} = context} <-
+           ManagedAccess.context(token, "link"),
+         {:ok, signal} <- Catalog.request_signal("chat.post", input, "/jidoka/link/approval"),
+         {:ok, validated} <- Catalog.validate_chat_post(signal, context) do
+      {:ok, ChatPostApproval.issue(context, validated)}
+    else
+      {:error, _reason} = error -> error
+      _other -> {:error, :unauthorized}
+    end
+  end
+
+  def approve_chat_post(_scope, _token, _input), do: {:error, :unauthorized}
+
+  @doc """
+  Dispatches the approved Chat post after loading the current credential grants.
+
+  Keep the same input and retry key when the result is lost.
+  """
+  def post_approved_chat(token, input, %ChatPostApproval{} = approval) when is_map(input) do
+    with {:ok, context} <- ManagedAccess.context(token, "link"),
+         {:ok, signal} <- Catalog.request_signal("chat.post", input, "/jidoka/link/approval") do
+      unwrap_reply(Map.put(context, :chat_post_approval, approval), signal)
+    end
+  end
+
+  def post_approved_chat(_token, _input, _approval), do: {:error, :approval_required}
 
   @doc "Finds published Link operations available to the caller."
   defsignal(catalog(context, request), [context, :catalog, request])
@@ -336,7 +385,13 @@ defmodule JidokaLink do
   end
 
   defp reply_data({:error, code})
-       when code in [:unknown_operation, :invalid_input, :forbidden],
+       when code in [
+              :unknown_operation,
+              :invalid_input,
+              :forbidden,
+              :approval_mismatch,
+              :approval_expired
+            ],
        do: error_data(Atom.to_string(code))
 
   defp reply_data({:error, _reason}), do: error_data("operation_failed")
