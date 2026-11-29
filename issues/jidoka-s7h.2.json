@@ -9,9 +9,15 @@
   "id": "jidoka-s7h.2",
   "labels": [],
   "parent": "jidoka-s7h",
+  "comments": [
+    {
+      "text": "Focused checks passed for durable room binding, cross-room denial, stable request IDs, exact input and expected text on rerun, and isolated Sessions.",
+      "timestamp": "2026-11-29T02:31:45Z"
+    }
+  ],
   "priority": 1,
   "status": "in_progress",
   "title": "Keep isolated test outcomes with their Operator Chat",
   "type": "task",
-  "updated_at": "2026-11-29T02:24:11Z"
+  "updated_at": "2026-11-29T02:31:45Z"
 }
