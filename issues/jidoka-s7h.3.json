@@ -7,6 +7,7 @@
   "blocks": [
     "jidoka-s7h.4"
   ],
+  "closed_at": "2026-11-29T02:34:57Z",
   "created": "2026-11-29T02:24:11Z",
   "description": "Start a test from an approved draft in Operator Chat. Show its result. Let the Operator read the failure and propose an exact fix when the owner asks in Chat. Offer a room-bound approval and same-input rerun. Keep both results and the saved and live revision labels visible. Preserve the workbench paths.",
   "id": "jidoka-s7h.3",
@@ -19,7 +20,7 @@
     }
   ],
   "priority": 1,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Complete the test and repair flow on Operator Chat cards",
   "type": "task",
   "updated_at": "2026-11-29T02:34:57Z"
