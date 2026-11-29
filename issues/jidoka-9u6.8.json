@@ -11,6 +11,12 @@
   "id": "jidoka-9u6.8",
   "labels": [],
   "parent": "jidoka-9u6",
+  "comments": [
+    {
+      "text": "Checked that dictation keeps typed text and attachments, adds an editable transcript, and does not add a late transcript after changing Chats.",
+      "timestamp": "2026-11-29T14:40:49Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "Insert the transcript into its original draft",
