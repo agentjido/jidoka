@@ -13,6 +13,7 @@ defmodule Jidoka.Inference do
     Catalog,
     Configuration,
     Credentials,
+    Dictation,
     Probe,
     Scanner,
     Usage
@@ -74,6 +75,21 @@ defmodule Jidoka.Inference do
 
   @doc "Copies provider keys from the environment into encrypted storage."
   defdelegate import_environment_credentials(), to: Credentials, as: :import_environment
+
+  @doc "Lists configured models that can transcribe a Chat recording."
+  defdelegate dictation_options(), to: Dictation, as: :options
+
+  @doc "Returns the active dictation model and provider."
+  defdelegate dictation_model(), to: Dictation, as: :current
+
+  @doc "Sets the dictation model or turns dictation off."
+  defdelegate configure_dictation(model), to: Dictation, as: :configure
+
+  @doc "Returns the size and duration limits for one dictation clip."
+  defdelegate dictation_limits(), to: Dictation, as: :limits
+
+  @doc "Returns text from a temporary dictation clip."
+  defdelegate transcribe_dictation(model, bytes, duration_ms), to: Dictation, as: :transcribe
 
   @doc "Returns the most recent inference usage records. The limit must be 1 to 250."
   @spec list_usage(pos_integer()) ::
