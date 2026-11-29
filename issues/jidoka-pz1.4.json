@@ -1,7 +1,9 @@
 {
   "assignee": "",
   "blocked_by": [],
-  "blocks": [],
+  "blocks": [
+    "jidoka-pz1.5"
+  ],
   "created": "2026-11-29T02:01:05Z",
   "description": "Expose owner-scoped editor fields and save through Link and Jidoka. Accept Name, Description, and, for a definition with the supported AI Plugin, Model and Instructions. Apply edited fields to the exact saved base, validate with the existing definition editor and trusted catalog, and save with expected_stream_version. Preserve ID and unrelated definition data. Reuse the existing revision store behavior for conflicts, no-change saves, and retries.\n\nChecks: Edit basic and custom definitions. Verify preservation of Plugin configuration and existing capabilities, field validation, forbidden updates, reserved Operator ID, and stale/double/no-change saves through public APIs on both stores. Saving leaves existing live Agent state intact.",
   "id": "jidoka-pz1.4",
@@ -11,5 +13,5 @@
   "status": "open",
   "title": "Save typed Agent edits as revisions",
   "type": "task",
-  "updated_at": "2026-11-29T02:01:05Z"
+  "updated_at": "2026-11-29T02:01:06Z"
 }
