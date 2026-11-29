@@ -1,5 +1,5 @@
 {
-  "assignee": "",
+  "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [
     "jidoka-o6i.4"
@@ -10,8 +10,8 @@
   "labels": [],
   "parent": "jidoka-o6i",
   "priority": 1,
-  "status": "open",
+  "status": "in_progress",
   "title": "Run an exact Agent revision in isolation",
   "type": "task",
-  "updated_at": "2026-11-29T00:17:32Z"
+  "updated_at": "2026-11-29T01:23:04Z"
 }
