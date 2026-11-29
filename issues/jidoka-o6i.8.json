@@ -7,9 +7,15 @@
   "id": "jidoka-o6i.8",
   "labels": [],
   "parent": "jidoka-o6i",
+  "comments": [
+    {
+      "text": "Implemented in the local checkout and ready for requester acceptance. Approval adds the Agent to the Chat sidebar. The Operator stays pinned. The sidebar and the approved draft open the same private Chat. LiveView integration verified the first reply with a simulated model response, one private Chat after reopening, and reply history after reload. The final mix precommit run passed 416 tests with 12 skips. A focused onboarding test missed its redirect on the first run and passed in the full suite. The in-app browser reached sign-in.",
+      "timestamp": "2026-11-29T01:51:46Z"
+    }
+  ],
   "priority": 1,
   "status": "in_progress",
   "title": "Show approved Agents in the Chat sidebar",
   "type": "task",
-  "updated_at": "2026-11-29T01:47:19Z"
+  "updated_at": "2026-11-29T01:51:46Z"
 }
