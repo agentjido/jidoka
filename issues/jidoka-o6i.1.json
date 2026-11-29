@@ -4,14 +4,16 @@
   "blocks": [
     "jidoka-o6i.2"
   ],
+  "closed_at": "2026-11-29T01:27:58Z",
+  "close_reason": "Checked exact approval, stale versions, owner and room scope, and ID conflicts on SQLite and PostgreSQL.",
   "created": "2026-11-29T00:17:18Z",
   "description": "Result: Agents can store a canonical basic-chat proposal and atomically record one approved Agent revision.\n\nReuse the existing preview, trusted catalog, model selection, and revision store. The draft binds owner, private Operator room, version, and the exact definition. The trusted approval operation verifies those values and saves the definition and decision together. Use additive migrations and update the release schema check.\n\nAcceptance: A draft alone creates no Agent. A valid approval saves exactly the reviewed revision and returns the same revision on repeat requests. Tests on both storage targets prove denial or conflict for a wrong owner or room, stale draft version, and duplicate Agent ID.",
   "id": "jidoka-o6i.1",
   "labels": [],
   "parent": "jidoka-o6i",
   "priority": 1,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Store an Agent draft and approve one revision",
   "type": "task",
-  "updated_at": "2026-11-29T01:14:53Z"
+  "updated_at": "2026-11-29T01:27:58Z"
 }
