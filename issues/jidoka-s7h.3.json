@@ -12,9 +12,15 @@
   "id": "jidoka-s7h.3",
   "labels": [],
   "parent": "jidoka-s7h",
+  "comments": [
+    {
+      "text": "Operator Chat now displays exact revisions, runs isolated tests, and connects failure detail to a proposed fix and same-input rerun. The integrated LiveView tests passed.",
+      "timestamp": "2026-11-29T02:34:57Z"
+    }
+  ],
   "priority": 1,
   "status": "in_progress",
   "title": "Complete the test and repair flow on Operator Chat cards",
   "type": "task",
-  "updated_at": "2026-11-29T02:31:45Z"
+  "updated_at": "2026-11-29T02:34:57Z"
 }
