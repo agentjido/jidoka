@@ -11,6 +11,12 @@
   "id": "jidoka-9u6.3",
   "labels": [],
   "parent": "jidoka-9u6",
+  "comments": [
+    {
+      "text": "Checked typed Agent search, arrow and Enter selection, the mention chip, and removal in the Codex browser.",
+      "timestamp": "2026-11-29T14:40:48Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "Replace the Agent mention select with a picker",
