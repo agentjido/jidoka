@@ -1,7 +1,9 @@
 {
   "assignee": "",
   "blocked_by": [],
-  "blocks": [],
+  "blocks": [
+    "jidoka-o6i.4"
+  ],
   "created": "2026-11-29T00:17:32Z",
   "description": "Result: Runtime runs one text Signal against one exact saved Agent revision in a fresh Jido worker and Session.\n\nUse the pinned Jido lifecycle and Turn APIs. Load the saved revision and start a distinct worker with persistence disabled. Use the normal inference client. Validate the basic-chat profile with an empty tool list and no Realm binding. Bound the worker lifetime and return structured success, known failure, or an unknown outcome.\n\nAcceptance: The requested revision runs even when another revision is live. A model error yields a useful stage and reason. The worker stops, and the live checkpoint and Chat history stay intact.",
   "id": "jidoka-o6i.3",
