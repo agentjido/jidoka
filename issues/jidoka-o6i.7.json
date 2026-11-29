@@ -4,6 +4,8 @@
     "jidoka-o6i.6"
   ],
   "blocks": [],
+  "closed_at": "2026-11-29T01:33:28Z",
+  "close_reason": "Browser and automated acceptance checks passed. The parent epic awaits requester acceptance.",
   "created": "2026-11-29T00:17:32Z",
   "description": "Result: Deliver checked evidence of one complete owner session from Operator draft to successful rerun.\n\nUse a release-notes reviewer with a known failing model fixture on revision 1 and a working model on revision 2. Verify both result pages, identical input, fresh execution state, exact revisions, and the expected output. Extend the existing Operator LiveView fixture. Check a normal local Phoenix session in the Codex browser, run mix precommit, and cover persisted paths on both storage targets.\n\nAcceptance: Record the scenario, observed result, and check output in this task. The requester accepts the milestone at the integrated review.",
   "id": "jidoka-o6i.7",
@@ -16,7 +18,7 @@
     }
   ],
   "priority": 2,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Verify the Operator-to-rerun milestone",
   "type": "task",
   "updated_at": "2026-11-29T01:33:28Z"
