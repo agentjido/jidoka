@@ -1,5 +1,5 @@
 {
-  "assignee": "",
+  "assignee": "Mike Hostetler",
   "blocked_by": [
     "jidoka-o6i.5"
   ],
@@ -12,8 +12,8 @@
   "labels": [],
   "parent": "jidoka-o6i",
   "priority": 2,
-  "status": "open",
+  "status": "in_progress",
   "title": "Revise the Agent and run the same input",
   "type": "task",
-  "updated_at": "2026-11-29T00:17:32Z"
+  "updated_at": "2026-11-29T01:27:58Z"
 }
