@@ -1,6 +1,8 @@
 {
   "assignee": "",
-  "blocked_by": [],
+  "blocked_by": [
+    "jidoka-pz1.2"
+  ],
   "blocks": [],
   "created": "2026-11-29T02:01:05Z",
   "description": "Show a continuous transcript in main and separate private Chats. Keep follow-ups in the same room Session. Show pending and failed replies and allow the owner to stop a reply. Keep old thread links and shared-room thread behavior. Keep Operator-only Lua details, progress, and authoring checks tied to the Operator.\n\nChecks: Send two prompts in each private Chat type. Observe the first reply and its follow-up in the main transcript and verify Session reuse. Check a failed and a stopped reply. Open an existing private thread link and verify shared-room threads.",
@@ -11,5 +13,5 @@
   "status": "open",
   "title": "Keep private replies in the transcript",
   "type": "task",
-  "updated_at": "2026-11-29T02:01:05Z"
+  "updated_at": "2026-11-29T02:01:06Z"
 }
