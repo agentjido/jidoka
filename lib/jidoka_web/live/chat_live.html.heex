@@ -28,6 +28,15 @@
       <section aria-labelledby="chat-agents-title">
         <div class="jidoka-chat-section">
           <h2 id="chat-agents-title">Agents</h2>
+          <button
+            :if={@operator}
+            id="chat-create-agent"
+            type="button"
+            class="chat-create-agent"
+            phx-click="start-agent"
+          >
+            <.icon name="hero-plus" class="size-4" /> Create Agent
+          </button>
         </div>
         <.link
           :if={@operator}
@@ -42,6 +51,34 @@
           <span class="truncate">{@operator.name}</span>
           <span class="jidoka-chat-built-in">Built-in</span>
         </.link>
+        <.form
+          :if={map_size(@agent_names) > if(@operator, do: 1, else: 0)}
+          id="chat-agent-filter"
+          for={@agent_filter}
+          class="chat-agent-filter"
+          phx-change="find-chat-agents"
+          phx-submit="find-chat-agents"
+        >
+          <.icon name="hero-magnifying-glass" class="size-4 shrink-0" />
+          <.input
+            field={@agent_filter[:query]}
+            type="search"
+            aria-label="Find an Agent"
+            placeholder="Find an Agent"
+            autocomplete="off"
+            maxlength="120"
+            phx-debounce="100"
+            class="chat-agent-filter-input"
+          />
+        </.form>
+        <p
+          :if={!@agent_matches?}
+          id="chat-agent-no-matches"
+          role="status"
+          class="jidoka-chat-list-empty"
+        >
+          No matching Agents.
+        </p>
         <nav id="chat-agents" phx-update="stream" aria-labelledby="chat-agents-title">
           <button
             :for={{dom_id, agent} <- @streams.agents}
@@ -122,7 +159,15 @@
       <h1>Open a conversation</h1>
       <p>Choose a conversation from the sidebar or start a new one.</p>
       <div class="jidoka-chat-empty-actions">
-        <.button id="chat-empty-new-room" variant="primary" phx-click="show-room-form">
+        <.button
+          :if={@operator}
+          id="chat-empty-create-agent"
+          variant="primary"
+          phx-click="start-agent"
+        >
+          Create an Agent
+        </.button>
+        <.button id="chat-empty-new-room" phx-click="show-room-form">
           New room
         </.button>
       </div>
@@ -339,340 +384,290 @@
         </Message.row>
       </section>
 
-      <Thread.conversation
-        active={not is_nil(@thread_id)}
-        return_to={conversation_path(assigns, @room.id)}
-        reply_count={@root && @root.reply_count}
+      <div :if={operator_conversation?(@room)} class="chat-operator-actions">
+        <OperatorWork.panel_control
+          mode={@operator_panel}
+          pending={Enum.count(@drafts, &(not &1.approved))}
+          has_work={@drafts != [] || !@operator_tests_empty? || @operator_tests_error?}
+        />
+      </div>
+
+      <div
+        id="chat-workspace"
+        class="chat-workspace"
+        data-operator={to_string(operator_conversation?(@room))}
+        data-work-panel={@operator_panel}
+        data-has-work={
+          to_string(@drafts != [] || !@operator_tests_empty? || @operator_tests_error?)
+        }
       >
-        <div
-          id="chat-scroll"
-          class="chat-scroll"
-          phx-hook="ChatScroll"
-          data-room-id={@room.id}
-          data-chat-scope={@thread_id || @room.id}
+        <Thread.conversation
+          active={not is_nil(@thread_id)}
+          return_to={conversation_path(assigns, @room.id)}
+          reply_count={@root && @root.reply_count}
         >
-          <.button :if={@older} id="chat-older" phx-click="older" class="chat-load-history">
-            <.icon name="hero-arrow-up" class="size-4" /> Load earlier messages
-          </.button>
-
-          <Message.row
-            :if={@root}
-            id="chat-thread-root"
-            author={author(@root.author, @current_scope.user, @agent_names)}
-            kind={@root.author.kind}
-            text={@root.text}
-            timestamp={@root.timestamp}
-            truncated={@root.truncated?}
+          <div
+            id="chat-scroll"
+            class="chat-scroll"
+            phx-hook="ChatScroll"
+            data-room-id={@room.id}
+            data-chat-scope={@thread_id || @room.id}
           >
-            <:footer :if={@root.truncated?}>
-              <button
-                type="button"
-                class="chat-thread-link"
-                phx-click="show-full-message"
-                phx-value-id={@root.id}
-              >
-                Read full message
-              </button>
-            </:footer>
-            <Request.interaction
-              :if={@root.interaction}
-              id="chat-thread-root-card"
-              message_id={@root.id}
-              card={@root.interaction}
-            />
-            <Attachments.list
-              jidoka_prefix={@jidoka_prefix}
-              id="chat-thread-root-attachments"
-              room_id={@room.id}
-              message_id={@root.id}
-              items={@root.attachments}
-            />
-          </Message.row>
+            <.button :if={@older} id="chat-older" phx-click="older" class="chat-load-history">
+              <.icon name="hero-arrow-up" class="size-4" /> Load earlier messages
+            </.button>
 
-          <div id="chat-transcript" phx-update="stream" class="chat-transcript">
-            <p id="chat-transcript-empty" class="chat-transcript-empty hidden only:block">
-              <%= if @room.kind == :dm && !@thread_id do %>
-                Send a message to start the conversation.
-              <% else %>
-                <%= if @reply_statuses == [] do %>
-                  No messages yet.
-                <% end %>
-              <% end %>
-            </p>
             <Message.row
-              :for={{dom_id, message} <- @streams.messages}
-              id={dom_id}
-              author={author(message.author, @current_scope.user, @agent_names)}
-              kind={message.author.kind}
-              text={message.text}
-              timestamp={message.timestamp}
-              truncated={message.truncated?}
+              :if={@root}
+              id="chat-thread-root"
+              author={author(@root.author, @current_scope.user, @agent_names)}
+              kind={@root.author.kind}
+              text={@root.text}
+              timestamp={@root.timestamp}
+              truncated={@root.truncated?}
             >
-              <:footer :if={
-                (!@thread_id && !flat_conversation?(@room)) || message.truncated? ||
-                  operator_lua_message?(@room, message, @current_scope.user)
-              }>
-                <Message.thread_link
-                  :if={!@thread_id && !flat_conversation?(@room)}
-                  id={"chat-thread-#{message.id}"}
-                  patch={conversation_path(assigns, @room.id, %{thread: message.id})}
-                  count={Map.get(message, :reply_count, 0)}
-                />
+              <:footer :if={@root.truncated?}>
                 <button
-                  :if={operator_lua_message?(@room, message, @current_scope.user)}
-                  id={"chat-show-lua-#{message.id}"}
-                  type="button"
-                  class="chat-thread-link"
-                  phx-click="show-lua-calls"
-                  phx-value-id={message.id}
-                  aria-controls="chat-lua-calls"
-                >
-                  <.icon name="hero-code-bracket" class="size-4" /> Lua calls
-                </button>
-                <button
-                  :if={message.truncated?}
                   type="button"
                   class="chat-thread-link"
                   phx-click="show-full-message"
-                  phx-value-id={message.id}
+                  phx-value-id={@root.id}
                 >
                   Read full message
                 </button>
               </:footer>
               <Request.interaction
-                :if={message.interaction}
-                id={"chat-card-#{message.id}"}
-                message_id={message.id}
-                card={message.interaction}
+                :if={@root.interaction}
+                id="chat-thread-root-card"
+                message_id={@root.id}
+                card={@root.interaction}
               />
               <Attachments.list
                 jidoka_prefix={@jidoka_prefix}
-                id={"#{dom_id}-attachments"}
+                id="chat-thread-root-attachments"
                 room_id={@room.id}
-                message_id={message.id}
-                items={message.attachments}
+                message_id={@root.id}
+                items={@root.attachments}
               />
             </Message.row>
+
+            <div id="chat-transcript" phx-update="stream" class="chat-transcript">
+              <div id="chat-transcript-empty" class="hidden only:block">
+                <%= cond do %>
+                  <% operator_conversation?(@room) -> %>
+                    <OperatorWork.welcome />
+                  <% @room.kind == :dm && !@thread_id -> %>
+                    <p class="chat-transcript-empty">Send a message to start the conversation.</p>
+                  <% @reply_statuses == [] -> %>
+                    <p class="chat-transcript-empty">No messages yet.</p>
+                  <% true -> %>
+                <% end %>
+              </div>
+              <Message.row
+                :for={{dom_id, message} <- @streams.messages}
+                id={dom_id}
+                author={author(message.author, @current_scope.user, @agent_names)}
+                kind={message.author.kind}
+                text={message.text}
+                timestamp={message.timestamp}
+                truncated={message.truncated?}
+              >
+                <:footer :if={
+                  (!@thread_id && !flat_conversation?(@room)) || message.truncated? ||
+                    operator_lua_message?(@room, message, @current_scope.user)
+                }>
+                  <Message.thread_link
+                    :if={!@thread_id && !flat_conversation?(@room)}
+                    id={"chat-thread-#{message.id}"}
+                    patch={conversation_path(assigns, @room.id, %{thread: message.id})}
+                    count={Map.get(message, :reply_count, 0)}
+                  />
+                  <button
+                    :if={operator_lua_message?(@room, message, @current_scope.user)}
+                    id={"chat-show-lua-#{message.id}"}
+                    type="button"
+                    class="chat-thread-link"
+                    phx-click="show-lua-calls"
+                    phx-value-id={message.id}
+                    aria-controls="chat-lua-calls"
+                  >
+                    <.icon name="hero-code-bracket" class="size-4" /> Lua calls
+                  </button>
+                  <button
+                    :if={message.truncated?}
+                    type="button"
+                    class="chat-thread-link"
+                    phx-click="show-full-message"
+                    phx-value-id={message.id}
+                  >
+                    Read full message
+                  </button>
+                </:footer>
+                <Request.interaction
+                  :if={message.interaction}
+                  id={"chat-card-#{message.id}"}
+                  message_id={message.id}
+                  card={message.interaction}
+                />
+                <Attachments.list
+                  jidoka_prefix={@jidoka_prefix}
+                  id={"#{dom_id}-attachments"}
+                  room_id={@room.id}
+                  message_id={message.id}
+                  items={message.attachments}
+                />
+              </Message.row>
+            </div>
+
+            <Message.row
+              :if={@reply_preview && @reply_preview.visible_text != ""}
+              id="chat-reply-preview"
+              author={Map.get(@agent_names, "operator", "Operator")}
+              kind={:agent}
+              state={:streaming}
+              text={@reply_preview.visible_text}
+            />
           </div>
 
-          <section
-            :for={draft <- @drafts}
-            id={"agent-draft-#{draft.id}"}
-            class="mx-4 my-3 space-y-3 rounded-lg border border-base-300 bg-base-100 p-4"
+          <ul
+            :if={@reply_statuses != []}
+            id="chat-reply-statuses"
+            role="status"
+            class="chat-reply-statuses"
           >
-            <h2 class="font-semibold">{draft.document["name"]}</h2>
-            <p :if={draft.proposal} class="break-words text-sm">
-              Agent ID {draft.document["id"]}
-            </p>
-            <p :if={revision = @draft_revisions[draft.document["id"]]} class="text-sm">
-              <span id={"operator-saved-revision-#{draft.id}"}>Saved revision {revision.definition_version}</span>
-              <span class="mx-1">·</span>
-              <span id={"operator-live-revision-#{draft.id}"}>
-                {if(revision.live_revision,
-                  do: "Live revision #{revision.live_revision}",
-                  else: "Agent is inactive"
-                )}
-              </span>
-            </p>
-            <%= if draft.approved do %>
-              <p>Approved as revision {draft.approved_revision}.</p>
-              <div class="flex flex-wrap items-center gap-3">
-                <.button
-                  :if={draft.proposal && draft.proposal["run_id"]}
-                  id={"operator-rerun-#{draft.id}"}
-                  phx-click="rerun-operator-test"
-                  phx-value-draft={draft.id}
-                  phx-disable-with="Starting test…"
-                >
-                  Run same input on revision {draft.approved_revision}
-                </.button>
-                <.button
-                  :if={!(draft.proposal && draft.proposal["run_id"])}
-                  id={"operator-open-test-#{draft.id}"}
-                  phx-click="open-operator-test"
-                  phx-value-agent={draft.document["id"]}
-                >
-                  Run a test
-                </.button>
-                <.button
-                  id={"approved-agent-chat-#{draft.id}"}
-                  phx-click="open-agent-chat"
-                  phx-value-agent={draft.document["id"]}
-                >
-                  Open chat
-                </.button>
-                <.link
-                  id={"approved-agent-test-#{draft.id}"}
-                  navigate={
-                    JidokaWeb.path(assigns, ~p"/agents/#{draft.document["id"]}?view=tests")
-                  }
-                  class="underline"
-                >
-                  Open tests in Agent workbench
-                </.link>
-              </div>
-            <% else %>
-              <OperatorWork.revision_diff :if={draft.proposal} proposal={draft.proposal} />
-              <button
-                :if={
-                  draft.proposal && @draft_revisions[draft.document["id"]] &&
-                    @draft_revisions[draft.document["id"]].stream_version !=
-                      draft.proposal["base"]
+            <li :for={reply <- @reply_statuses} id={"chat-turn-#{reply["turn_id"]}"}>
+              <.icon
+                name={
+                  if(reply["status"] == "pending",
+                    do: "hero-clock",
+                    else: "hero-information-circle"
+                  )
                 }
-                id={"review-latest-agent-revision-#{draft.id}"}
-                type="button"
-                phx-click="review-latest-agent-revision"
-                phx-value-draft={draft.id}
-                phx-value-version={draft.version}
-                class="text-sm underline"
-              >Review against latest revision</button>
-              <dl :if={!draft.proposal} class="grid gap-2 text-sm sm:grid-cols-2">
-                <div>
-                  <dt class="font-medium">Agent ID</dt><dd>{draft.document["id"]}</dd>
-                </div>
-                <div>
-                  <dt class="font-medium">Model</dt><dd class="break-all">{draft.model}</dd>
-                </div>
-                <div class="sm:col-span-2">
-                  <dt class="font-medium">Instructions</dt><dd class="whitespace-pre-wrap break-words">
-                    {draft.prompt}
-                  </dd>
-                </div>
-                <div>
-                  <dt class="font-medium">Tools</dt><dd>None</dd>
-                </div>
-              </dl>
-              <details :if={!draft.proposal} class="text-sm">
-                <summary class="cursor-pointer font-medium">Edit draft</summary>
-                <.form
-                  :let={form}
-                  for={draft_form(draft)}
-                  id={"edit-agent-draft-#{draft.id}"}
-                  phx-submit="edit-agent-draft"
-                  class="mt-3"
-                >
-                  <input type="hidden" name={form[:draft_id].name} value={form[:draft_id].value} />
-                  <input type="hidden" name={form[:version].name} value={form[:version].value} />
-                  <.input field={form[:id]} label="Agent ID" required />
-                  <.input field={form[:name]} label="Name" required />
-                  <.input field={form[:prompt]} label="Instructions" type="textarea" required />
-                  <.input field={form[:model]} label="Model" required />
-                  <.button>Save draft edits</.button>
-                </.form>
-              </details>
-              <button
-                type="button"
-                class="btn btn-primary"
-                id={"approve-agent-draft-#{draft.id}"}
-                phx-click="approve-agent-draft"
-                phx-value-draft={draft.id}
-                phx-value-version={draft.version}
-              >
-                {if(draft.proposal, do: "Approve revision", else: "Approve Agent")}
-              </button>
-            <% end %>
-          </section>
-          <section
-            :if={operator_conversation?(@room)}
-            class="mx-4 my-3 space-y-3"
-            aria-label="Agent tests in this Chat"
-          >
-            <OperatorWork.test_form :if={@operator_test_form} test={@operator_test_form} />
-            <h2 :if={!@operator_tests_empty?} class="font-semibold">Agent tests</h2>
-            <div id="operator-chat-tests" phx-update="stream" class="space-y-3">
-              <OperatorWork.test_result
-                :for={{id, run} <- @streams.operator_tests}
-                id={id}
-                run={run}
+                class="size-4 shrink-0"
               />
-            </div>
-            <p :if={@operator_tests_error?} role="status">
-              Jidoka could not read the tests for this Chat.
-            </p>
-            <button
-              :if={@operator_test_cursor}
-              id="operator-more-tests"
-              type="button"
-              phx-click="more-operator-tests"
-              class="text-sm underline"
-            >
-              Load older tests
-            </button>
-          </section>
-          <Message.row
-            :if={@reply_preview && @reply_preview.visible_text != ""}
-            id="chat-reply-preview"
-            author={Map.get(@agent_names, "operator", "Operator")}
-            kind={:agent}
-            state={:streaming}
-            text={@reply_preview.visible_text}
-          />
-        </div>
+              <span>
+                {Map.get(@agent_names, reply["agent_id"], reply["agent_id"])}
+                {reply_status_label(reply["status"])}
+              </span>
+              <button
+                :if={reply["status"] == "pending" && reply["owned"]}
+                id={"chat-stop-#{reply["turn_id"]}"}
+                type="button"
+                class="chat-thread-link"
+                phx-click="stop-reply"
+                phx-value-turn={reply["turn_id"]}
+                phx-value-agent={reply["agent_id"]}
+              >
+                Stop reply
+              </button>
+            </li>
+          </ul>
 
-        <ul
-          :if={@reply_statuses != []}
-          id="chat-reply-statuses"
-          role="status"
-          class="chat-reply-statuses"
+          <LuaCalls.panel :if={@lua_calls_open? && @lua_calls} inspection={@lua_calls} />
+          <p :if={@room.status == :closed} class="chat-transcript-empty">This room is closed.</p>
+          <.form
+            :if={@room.status == :open && @dictation_model}
+            for={%{}}
+            id="chat-dictation-upload"
+            phx-change="validate-dictation"
+            hidden
+          >
+            <.live_file_input upload={@uploads.dictation} />
+          </.form>
+          <Composer.editor
+            :if={@room.status == :open}
+            id="chat-post"
+            form={@post_form}
+            label={compose_label(@room, @agent_names, @thread_id)}
+            submit="post"
+            change="validate-post"
+            dictation={@dictation_model}
+            dictation_settings={JidokaWeb.path(assigns, ~p"/settings") <> "#dictation"}
+            dictation_limits={@dictation_limits}
+            text_required={@uploads.attachments.entries == []}
+            mention_options={mention_options(@room, @agent_names)}
+            operator_skills={if(operator_conversation?(@room), do: @operator_skills, else: [])}
+            operator={if(operator_member?(@room, @operator), do: @operator.name)}
+            keyboard_hint={operator_conversation?(@room)}
+          >
+            <:context><Attachments.pending upload={@uploads.attachments} /></:context>
+            <:add><Attachments.picker upload={@uploads.attachments} /></:add>
+          </Composer.editor>
+        </Thread.conversation>
+        <aside
+          :if={operator_conversation?(@room)}
+          id="operator-work"
+          class="chat-work-panel"
+          aria-labelledby="operator-work-title"
         >
-          <li :for={reply <- @reply_statuses} id={"chat-turn-#{reply["turn_id"]}"}>
-            <.icon
-              name={
-                if(reply["status"] == "pending",
-                  do: "hero-clock",
-                  else: "hero-information-circle"
-                )
-              }
-              class="size-4 shrink-0"
+          <header class="chat-work-header">
+            <h2 id="operator-work-title">Agent work</h2>
+          </header>
+          <div class="chat-work-content">
+            <OperatorWork.test_picker
+              :if={!@operator_test_form && map_size(@agent_names) > 1}
+              agents={agent_options(Map.delete(@agent_names, "operator"))}
             />
-            <span>
-              {Map.get(@agent_names, reply["agent_id"], reply["agent_id"])}
-              {reply_status_label(reply["status"])}
-            </span>
-            <button
-              :if={reply["status"] == "pending" && reply["owned"]}
-              id={"chat-stop-#{reply["turn_id"]}"}
-              type="button"
-              class="chat-thread-link"
-              phx-click="stop-reply"
-              phx-value-turn={reply["turn_id"]}
-              phx-value-agent={reply["agent_id"]}
+            <OperatorWork.test_form :if={@operator_test_form} test={@operator_test_form} />
+            <p
+              :if={@drafts == [] && @operator_tests_empty? && !@operator_tests_error?}
+              class="chat-work-empty"
             >
-              Stop reply
-            </button>
-          </li>
-        </ul>
-
-        <LuaCalls.panel :if={@lua_calls} inspection={@lua_calls} />
-        <p :if={@room.status == :closed} class="chat-transcript-empty">This room is closed.</p>
-        <.form
-          :if={@room.status == :open && @dictation_model}
-          for={%{}}
-          id="chat-dictation-upload"
-          phx-change="validate-dictation"
-          hidden
-        >
-          <.live_file_input upload={@uploads.dictation} />
-        </.form>
-        <Composer.editor
-          :if={@room.status == :open}
-          id="chat-post"
-          form={@post_form}
-          label={compose_label(@room, @agent_names, @thread_id)}
-          submit="post"
-          change="validate-post"
-          dictation={@dictation_model}
-          dictation_settings={JidokaWeb.path(assigns, ~p"/settings") <> "#dictation"}
-          dictation_limits={@dictation_limits}
-          text_required={@uploads.attachments.entries == []}
-          mention_options={mention_options(@room, @agent_names)}
-          operator_skills={if(operator_conversation?(@room), do: @operator_skills, else: [])}
-          operator={if(operator_member?(@room, @operator), do: @operator.name)}
-        >
-          <:context><Attachments.pending upload={@uploads.attachments} /></:context>
-          <:add><Attachments.picker upload={@uploads.attachments} /></:add>
-        </Composer.editor>
-      </Thread.conversation>
+              Drafts that need your approval and tests from this Chat appear here.
+            </p>
+            <OperatorWork.draft_card
+              :for={
+                draft <-
+                  Enum.reject(@drafts, & &1.approved) ++
+                    Enum.take(Enum.filter(@drafts, & &1.approved), 1)
+              }
+              draft={draft}
+              revision={@draft_revisions[draft.document["id"]]}
+              rerun_recorded={MapSet.member?(@operator_known_runs, draft.proposal["rerun_id"])}
+              jidoka_prefix={@jidoka_prefix}
+            />
+            <section
+              class="space-y-3"
+              aria-label="Agent tests in this Chat"
+            >
+              <h2 :if={!@operator_tests_empty?} class="chat-work-section-title">Test history</h2>
+              <div id="operator-chat-tests" phx-update="stream" class="space-y-3">
+                <OperatorWork.test_result
+                  :for={{id, run} <- @streams.operator_tests}
+                  id={id}
+                  run={run}
+                />
+              </div>
+              <p :if={@operator_tests_error?} role="status">
+                Jidoka could not read the tests for this Chat.
+              </p>
+              <button
+                :if={@operator_test_cursor}
+                id="operator-more-tests"
+                type="button"
+                phx-click="more-operator-tests"
+                class="text-sm underline"
+              >
+                Load older tests
+              </button>
+            </section>
+            <details :if={Enum.count(@drafts, & &1.approved) > 1} class="chat-work-previous">
+              <summary>Earlier approvals</summary>
+              <div class="mt-2 space-y-3">
+                <OperatorWork.draft_card
+                  :for={draft <- @drafts |> Enum.filter(& &1.approved) |> Enum.drop(1)}
+                  draft={draft}
+                  revision={@draft_revisions[draft.document["id"]]}
+                  rerun_recorded={
+                    MapSet.member?(@operator_known_runs, draft.proposal["rerun_id"])
+                  }
+                  jidoka_prefix={@jidoka_prefix}
+                />
+              </div>
+            </details>
+          </div>
+        </aside>
+      </div>
     </section>
   </div>
 </Layouts.app>

@@ -13,6 +13,7 @@ defmodule JidokaWeb.Chat.Composer do
   attr :mention_options, :list, default: []
   attr :operator_skills, :list, default: []
   attr :operator, :string, default: nil
+  attr :keyboard_hint, :boolean, default: false
   attr :hint_id, :string, default: "chat-operator-mention-hint"
   attr :dictation, :map, default: nil
   attr :dictation_settings, :string, default: nil
@@ -189,6 +190,9 @@ defmodule JidokaWeb.Chat.Composer do
         <button type="button" data-dictation-retry hidden>Retry</button>
         <button type="button" data-dictation-discard>Dismiss</button>
       </div>
+      <p :if={@keyboard_hint} class="chat-keyboard-hint">
+        <kbd>⌘</kbd> or <kbd>Ctrl</kbd> + <kbd>Enter</kbd> to send
+      </p>
     </.form>
     """
   end
