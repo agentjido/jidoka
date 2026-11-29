@@ -4,6 +4,8 @@
   "blocks": [
     "jidoka-s7h.3"
   ],
+  "closed_at": "2026-11-29T02:31:45Z",
+  "close_reason": "Revision and approval checks passed",
   "created": "2026-11-29T02:24:11Z",
   "description": "Resolve a basic Agent by stable ID or exact name. Show ambiguity, saved revision, and live revision. Store a typed before-and-after proposal in the private Operator room. Only the owner approves. Reject stale proposals, preserve the edit, and require new approval after review against the latest revision. Verify bounded authorization, repeat approval, and competing versions.",
   "id": "jidoka-s7h.1",
@@ -16,7 +18,7 @@
     }
   ],
   "priority": 1,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Inspect and approve an exact Agent revision from Operator Chat",
   "type": "task",
   "updated_at": "2026-11-29T02:31:45Z"
