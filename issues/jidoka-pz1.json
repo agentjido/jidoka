@@ -6,9 +6,15 @@
   "description": "Result: The owner uses one sidebar entry per Agent, returns to each private Chat, and saves and tests a new Agent revision through a field-based editor.\n\nUse the Operator authoring and sidebar checkout from jidoka-o6i and jidoka-o6i.8 as the baseline. Preserve authorized room URLs, transcripts, and test results. First-run setup opens the pinned Operator. Saving edits creates a definition revision. Runtime deployment stays a separate decision.\n\nAcceptance: Connect a model, approve Release Notes Reviewer, open its main Chat, get a reply and follow-up in one transcript, start and reopen a separate Chat without a duplicate sidebar entry, and save revision 2 in the editor. Run the same failed input again against revision 2. Check both results, the version conflict, and the saved and live revision labels when they differ. The requester accepts the integrated result. Plan: docs/plans/2026-11-28-agent-chat-and-revision-editor-plan.md.",
   "id": "jidoka-pz1",
   "labels": [],
+  "comments": [
+    {
+      "text": "Implementation and checks complete on the local checkout. All six child tasks passed. The epic remains open for requester acceptance. Application code is available as local workspace changes.",
+      "timestamp": "2026-11-29T02:18:14Z"
+    }
+  ],
   "priority": 1,
   "status": "in_progress",
   "title": "Simplify Agent Chats and editing",
   "type": "epic",
-  "updated_at": "2026-11-29T02:03:05Z"
+  "updated_at": "2026-11-29T02:18:14Z"
 }
