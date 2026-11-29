@@ -1,0 +1,15 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-11-29T00:17:32Z",
+  "description": "Result: Runtime can read an owner-scoped test-run record by its ID after refresh.\n\nUse the checkpoint adapter and conditional writes. Store the accepted text verbatim, exact Agent revision, run and Turn IDs, timing, status, and mapped failure or safe output. Guard submission against duplicate requests. An interrupted execution remains visible with an unknown outcome and takes a new owner action to retry.\n\nAcceptance: Tests on both storage targets prove exact input and result retention, duplicate submission handling, and denied reads for the wrong owner or Agent. Include an interrupted-run check and keep credentials and raw provider errors out of diagnostics.",
+  "id": "jidoka-o6i.4",
+  "labels": [],
+  "parent": "jidoka-o6i",
+  "priority": 2,
+  "status": "open",
+  "title": "Save test-run input and outcome",
+  "type": "task",
+  "updated_at": "2026-11-29T00:17:32Z"
+}
