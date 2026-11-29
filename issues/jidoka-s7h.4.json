@@ -4,6 +4,7 @@
     "jidoka-s7h.3"
   ],
   "blocks": [],
+  "closed_at": "2026-11-29T02:36:51Z",
   "created": "2026-11-29T02:24:11Z",
   "description": "In one signed-in in-app browser session, create Release Notes Reviewer, approve revision 1, run a test that fails, ask Operator for a fix, approve revision 2, and rerun the exact input. Reload, check both outcomes and live revision 1, and verify stale approval rejection in focused tests. Run mix precommit and record results.",
   "id": "jidoka-s7h.4",
@@ -16,7 +17,7 @@
     }
   ],
   "priority": 1,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Verify approval through same-input rerun in Operator Chat",
   "type": "task",
   "updated_at": "2026-11-29T02:36:51Z"
