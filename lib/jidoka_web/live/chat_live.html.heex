@@ -666,6 +666,7 @@
           dictation_limits={@dictation_limits}
           text_required={@uploads.attachments.entries == []}
           mention_options={mention_options(@room, @agent_names)}
+          operator_skills={if(operator_conversation?(@room), do: @operator_skills, else: [])}
           operator={if(operator_member?(@room, @operator), do: @operator.name)}
         >
           <:context><Attachments.pending upload={@uploads.attachments} /></:context>

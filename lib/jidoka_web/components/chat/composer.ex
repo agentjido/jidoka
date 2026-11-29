@@ -11,6 +11,7 @@ defmodule JidokaWeb.Chat.Composer do
   attr :change, :string, default: nil
   attr :text_required, :boolean, default: true
   attr :mention_options, :list, default: []
+  attr :operator_skills, :list, default: []
   attr :operator, :string, default: nil
   attr :hint_id, :string, default: "chat-operator-mention-hint"
   attr :dictation, :map, default: nil
@@ -32,9 +33,7 @@ defmodule JidokaWeb.Chat.Composer do
         id={"chat-editor-#{@form[:retry].value}"}
         field={@form[:text]}
         label={@label}
-        operator={@operator}
-        mention_enabled={@mention_options != []}
-        hint_id={@hint_id}
+        hint_id={@operator && @hint_id}
         text_required={@text_required}
         preview={@preview}
       />
@@ -68,18 +67,6 @@ defmodule JidokaWeb.Chat.Composer do
             class="chat-mention-actions"
             phx-update="ignore"
           >
-            <button
-              id={"#{@id}-mention"}
-              type="button"
-              class="chat-composer-tool"
-              data-mention-open
-              aria-label="Mention an Agent"
-              aria-expanded="false"
-              title="Mention an Agent"
-              hidden
-            >
-              <span aria-hidden="true">@</span>
-            </button>
             <button type="button" class="chat-mention-chip" data-mention-chip hidden>
               <span data-mention-name></span>
               <.icon name="hero-x-mark" class="size-4" />
@@ -174,23 +161,21 @@ defmodule JidokaWeb.Chat.Composer do
         </button>
       </div>
       <div
-        :if={@mention_options != [] && !@preview}
-        id={"#{@draft_key}-mention-picker"}
-        class="chat-mention-picker"
+        :if={!@preview}
+        id={"#{@draft_key}-suggestions"}
+        class="chat-composer-suggestions"
         phx-update="ignore"
-        data-mention-picker
+        data-composer-suggestions
+        data-skills={Jason.encode!(@operator_skills)}
         hidden
       >
-        <label class="sr-only" for={"#{@id}-mention-search"}>Find a room Agent</label>
-        <input
-          id={"#{@id}-mention-search"}
-          type="search"
-          placeholder="Find an Agent"
-          autocomplete="off"
-          data-mention-search
-        />
-        <div data-mention-results role="group" aria-label="Room Agents"></div>
-        <p data-mention-empty hidden>No matching Agents</p>
+        <p id={"#{@draft_key}-suggestions-title"} data-suggestions-title></p>
+        <div
+          id={"#{@draft_key}-suggestions-list"}
+          role="listbox"
+          aria-labelledby={"#{@draft_key}-suggestions-title"}
+        >
+        </div>
       </div>
       <div
         id={"#{@draft_key}-dictation-notice"}

@@ -284,6 +284,7 @@
 
 /* Composer and panels */
 .chat-composer {
+  position: relative;
   display: grid;
   gap: 8px;
   padding: 9px;
@@ -306,7 +307,7 @@
   white-space: pre-wrap;
 }
 .chat-edit-surface:empty::before { content: attr(data-placeholder); color: var(--jidoka-muted); }
-.chat-edit-surface:focus-visible { outline: 2px solid var(--jidoka-accent); outline-offset: -2px; }
+.chat-edit-surface:focus { outline: none; }
 .chat-edit-tools { display: flex; flex-wrap: wrap; gap: 3px; padding: 0 4px; }
 .chat-edit-tools[hidden] { display: none; }
 .chat-edit-tools button {
@@ -365,8 +366,7 @@
   border-radius: 8px;
   color: var(--jidoka-text-soft);
 }
-.chat-composer-tool:hover,
-.chat-composer-tool[aria-expanded=true] { background: var(--jidoka-panel-soft); color: var(--jidoka-text); }
+.chat-composer-tool:hover { background: var(--jidoka-panel-soft); color: var(--jidoka-text); }
 .chat-dictation-controls { display: flex; align-items: center; flex: 1; gap: 7px; min-width: 0; }
 .chat-dictation-meter { display: block; flex: 1 1 0; width: 0; min-width: 0; height: 28px; color: var(--jidoka-accent-strong); }
 .chat-dictation-time { color: var(--jidoka-muted); font-size: 12px; font-variant-numeric: tabular-nums; }
@@ -382,12 +382,37 @@
 .chat-mention-actions { display: flex; align-items: center; gap: 5px; min-width: 0; }
 .chat-mention-chip { display: inline-flex; align-items: center; gap: 4px; min-width: 0; font-size: 12px; }
 .chat-mention-chip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.chat-composer-options select,
-.chat-mention-picker input { width: 100%; padding: 6px 8px; border: 1px solid var(--jidoka-line); border-radius: 6px; color: var(--jidoka-text); background: var(--jidoka-panel); }
-.chat-mention-picker { display: grid; gap: 4px; max-height: 11rem; overflow: auto; padding: 5px; border-radius: 8px; background: var(--jidoka-panel); font-size: 13px; }
-.chat-mention-picker button { display: block; width: 100%; padding: 6px 8px; text-align: start; border-radius: 6px; overflow-wrap: anywhere; }
-.chat-mention-picker button:is(:hover, :focus-visible) { background: var(--jidoka-panel-soft); color: var(--jidoka-text); }
-.chat-mention-picker p { padding: 5px 8px; color: var(--jidoka-muted); }
+.chat-composer-options select { width: 100%; padding: 6px 8px; border: 1px solid var(--jidoka-line); border-radius: 6px; color: var(--jidoka-text); background: var(--jidoka-panel); }
+.chat-composer-suggestions {
+  position: absolute;
+  z-index: 5;
+  inset-inline-start: 0;
+  bottom: calc(100% + 7px);
+  width: min(25rem, 100%);
+  padding: 5px;
+  border: 1px solid var(--jidoka-line-strong);
+  border-radius: 10px;
+  background: var(--jidoka-panel-raised);
+  box-shadow: 0 10px 28px #0003;
+  font-size: 13px;
+}
+.chat-composer-suggestions > p { padding: 4px 8px 5px; color: var(--jidoka-muted); font-size: 12px; }
+.chat-composer-suggestions [role=listbox] { max-height: min(12rem, 35dvh); overflow: auto; }
+.chat-composer-suggestions [role=option] {
+  display: grid;
+  width: 100%;
+  min-height: 34px;
+  align-content: center;
+  gap: 2px;
+  border-radius: 6px;
+  padding: 5px 8px;
+  color: var(--jidoka-text);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.chat-composer-suggestions [aria-selected=true],
+.chat-composer-suggestions [role=option]:hover { background: var(--jidoka-panel-soft); }
+.chat-composer-suggestions [role=option] span { color: var(--jidoka-muted); font-size: 12px; }
 .chat-send,
 .chat-add-menu summary,
 .chat-panel-close {
