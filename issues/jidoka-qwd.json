@@ -11,11 +11,15 @@
     {
       "text": "Removed the inner composer outline and the separate mention button. The Codex in-app browser verified keyboard skill completion, file chooser access from slash autocomplete by click and Enter, room-scoped Agent mentions, Escape, and a 390 px layout. Dictation was disabled on this development server, so its shortcut was hidden as expected. mix precommit passed with 431 tests and 12 skipped.",
       "timestamp": "2026-11-29T14:50:40Z"
+    },
+    {
+      "text": "Committed as 51d2033 and merged into local main as c72a676. Isolated mix precommit passed with 427 tests and 12 skipped. Verified that the merge preserved the existing working-file contents.",
+      "timestamp": "2026-11-29T14:54:48Z"
     }
   ],
   "priority": 2,
   "status": "closed",
   "title": "Add inline Chat composer autocomplete",
   "type": "task",
-  "updated_at": "2026-11-29T14:50:40Z"
+  "updated_at": "2026-11-29T14:54:48Z"
 }
