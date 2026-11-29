@@ -11,6 +11,12 @@
   "id": "jidoka-9u6.5",
   "labels": [],
   "parent": "jidoka-9u6",
+  "comments": [
+    {
+      "text": "Checked the live dashed level and timer while recording generated speech. Verified a static line with reduced motion.",
+      "timestamp": "2026-11-29T14:40:48Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "Show a dashed live recording indicator",
