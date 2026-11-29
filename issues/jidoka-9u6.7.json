@@ -12,9 +12,15 @@
   "id": "jidoka-9u6.7",
   "labels": [],
   "parent": "jidoka-9u6",
+  "comments": [
+    {
+      "text": "Checked authenticated bounded audio upload, both formats, and Retry after a simulated provider outage. All requests used local fixtures.",
+      "timestamp": "2026-11-29T14:40:49Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "Transcribe a temporary recording",
   "type": "task",
-  "updated_at": "2026-11-29T14:40:48Z"
+  "updated_at": "2026-11-29T14:40:49Z"
 }
