@@ -1,0 +1,15 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-11-29T14:18:01Z",
+  "description": "C6 from the approved Chat composer and dictation plan.",
+  "id": "jidoka-9u6.6",
+  "labels": [],
+  "parent": "jidoka-9u6",
+  "priority": 2,
+  "status": "open",
+  "title": "Configure a transcription model in Settings",
+  "type": "task",
+  "updated_at": "2026-11-29T14:18:01Z"
+}
