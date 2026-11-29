@@ -1,5 +1,5 @@
 {
-  "assignee": "",
+  "assignee": "Mike Hostetler",
   "blocked_by": [
     "jidoka-pz1.4"
   ],
@@ -12,8 +12,8 @@
   "labels": [],
   "parent": "jidoka-pz1",
   "priority": 1,
-  "status": "open",
+  "status": "in_progress",
   "title": "Use one Agent revision editor",
   "type": "task",
-  "updated_at": "2026-11-29T02:01:06Z"
+  "updated_at": "2026-11-29T02:05:58Z"
 }
