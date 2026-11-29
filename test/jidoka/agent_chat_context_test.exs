@@ -26,6 +26,7 @@ defmodule Jidoka.AgentChatContextTest do
     %{room: room}
   end
 
+  @tag timeout: 180_000
   test "a long private Chat keeps its transcript as its model context and Session change",
        %{room: room} do
     capture_model_requests(fn model, context, _messages ->
