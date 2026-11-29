@@ -10,9 +10,15 @@
   "id": "jidoka-9u6.2",
   "labels": [],
   "parent": "jidoka-9u6",
+  "comments": [
+    {
+      "text": "Checked the compact composer on wide and narrow viewports. Verified formatting, attachment controls and keyboard send.",
+      "timestamp": "2026-11-29T14:40:48Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "Simplify the Chat composer layout",
   "type": "task",
-  "updated_at": "2026-11-29T14:18:02Z"
+  "updated_at": "2026-11-29T14:40:48Z"
 }
