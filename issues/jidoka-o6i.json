@@ -1,0 +1,14 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-11-29T00:17:18Z",
+  "description": "Result: One signed-in owner asks the Operator for a basic chat Agent draft, approves its exact definition, runs one text input, sees a useful failure reason, saves a fix, and runs the original input against the new revision. Both results stay available by run ID.\n\nScope: Use a single-owner Jidoka session, the existing basic chat Agent profile, and one isolated Jido Turn per test run. Use the existing trusted catalog. The test profile uses an empty tool list and no Realm binding. The live Agent keeps its own state and history.\n\nAcceptance: Request a release-notes reviewer. Approve revision 1 and use a known failing model fixture with the input “Launch Friday. Priya will write the release notes.” The result shows the model, revision, failure stage, and cause. Save revision 2 with a working model and choose Run same input. Verify the same input bytes, a fresh Session, distinct run and Turn IDs, the expected reply, and the original failure after refresh.\n\nThe requester accepts the milestone after the integrated review. Each task has one implementer when claimed. Start with the independent approval and runtime tasks. Each dependency requires its prerequisite to pass its checks.",
+  "id": "jidoka-o6i",
+  "labels": [],
+  "priority": 2,
+  "status": "open",
+  "title": "Create, test, and fix a Jido Agent from Operator chat",
+  "type": "epic",
+  "updated_at": "2026-11-29T00:17:18Z"
+}
