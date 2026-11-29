@@ -38,34 +38,32 @@ defmodule Jidoka.AgentChatContextTest do
     padding = String.duplicate(" Extra background.", 66)
     second_message = padding <> " " <> omitted_note
 
-    turns =
-      for index <- 1..32 do
-        text =
-          case index do
-            1 -> first_note <> padding
-            2 -> second_message
-            _ -> "Turn #{index}." <> padding
-          end
+    first = complete_turn(room, first_note <> padding, "first")
+    second = complete_turn(room, second_message, "second")
+    third = complete_turn(room, "Third prompt." <> padding, "third")
 
-        {turn, session, messages, packet} = run_turn(room, text, "turn-#{index}")
-        assert packet["trigger"]["text"] == text
-        assert {:ok, %{status: :completed}} = Jidoka.get_chat_turn(@owner, room, @agent, turn)
-        %{session: session, messages: messages, packet: packet}
-      end
+    assert %{"history" => [], "summary" => nil} = first.packet
+    assert third.session == first.session
+    assert Enum.any?(third.packet["history"], & &1["truncated?"])
+    refute Jason.encode!(third.packet) =~ omitted_note
+    assert Enum.any?(third.messages, fn {_role, text} -> text =~ omitted_note end)
 
-    assert [%{session: initial, packet: %{"history" => [], "summary" => nil}} | _] = turns
-    before_rollover = Enum.at(turns, 2)
-    assert before_rollover.session == initial
-    assert Enum.any?(before_rollover.packet["history"], & &1["truncated?"])
-    refute Jason.encode!(before_rollover.packet) =~ omitted_note
-    assert Enum.any?(before_rollover.messages, fn {_role, text} -> text =~ omitted_note end)
+    # Populate the rest of the first summary batch with room messages that do not queue replies.
+    for index <- 4..20 do
+      assert {:ok, _message} =
+               Jidoka.post_chat_message({:agent, @agent}, room, "Agent note #{index}.")
+    end
 
     assert {previous, current} =
-             turns
-             |> Enum.chunk_every(2, 1, :discard)
-             |> Enum.find_value(fn [previous, current] ->
-               if current.session != previous.session and current.packet["summary"],
-                 do: {previous, current}
+             Enum.reduce_while(1..12, third, fn index, previous ->
+               current =
+                 complete_turn(room, "Later prompt #{index}." <> padding, "later-#{index}")
+
+               if current.session != previous.session do
+                 {:halt, {previous, current}}
+               else
+                 {:cont, current}
+               end
              end)
 
     assert {:ok, %{status: :closed} = closed} = Runtime.get_session(previous.session)
@@ -85,7 +83,7 @@ defmodule Jidoka.AgentChatContextTest do
     assert summary["text"] =~ first_note
     assert model_input =~ first_note
     refute model_input =~ omitted_note
-    assert Enum.at(turns, 1).packet["trigger"]["id"] in summary["sources"]["message_ids"]
+    assert second.packet["trigger"]["id"] in summary["sources"]["message_ids"]
 
     # Jido can independently select a smaller model request from that same saved Thread.
     assert {:ok, projection} = Projection.context(closed, %{max_messages: 2})
@@ -96,11 +94,11 @@ defmodule Jidoka.AgentChatContextTest do
     assert {:ok, %{next: cursor}} = Jidoka.read_chat_history(@owner, room, {:room, []})
     assert is_binary(cursor)
 
-    assert {:ok, %{messages: [first, _, second | _], next: nil}} =
+    assert {:ok, %{messages: [first_message, _, second_view | _], next: nil}} =
              Jidoka.read_chat_history(@owner, room, {:room, [before: cursor, limit: 50]})
 
-    assert first.text == first_note <> padding
-    assert second.text == second_message
+    assert first_message.text == first_note <> padding
+    assert second_view.text == second_message
     assert {:ok, %{id: ^room}} = Jidoka.open_agent_chat(@owner, @agent)
 
     assert {:ok, %{id: fresh}} = Jidoka.start_chat_conversation(@owner, @agent, "separate-chat")
@@ -140,6 +138,13 @@ defmodule Jidoka.AgentChatContextTest do
     {follow_up, _session, _messages, packet} = run_turn(room, "Shorter follow-up", "recovered")
     assert [%{"truncated?" => true}] = packet["history"]
     assert {:ok, %{status: :completed}} = Jidoka.get_chat_turn(@owner, room, @agent, follow_up)
+  end
+
+  defp complete_turn(room, text, key) do
+    {turn, session, messages, packet} = run_turn(room, text, key)
+    assert packet["trigger"]["text"] == text
+    assert {:ok, %{status: :completed}} = Jidoka.get_chat_turn(@owner, room, @agent, turn)
+    %{session: session, messages: messages, packet: packet}
   end
 
   defp run_turn(room, text, key) do

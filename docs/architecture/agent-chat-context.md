@@ -61,8 +61,9 @@ request assembly and `chat_replies.ex` for Session rollover. Jido's
 mix test test/jidoka/agent_chat_context_test.exs
 ```
 
-The test sends 32 prompts to a saved Agent in one private Chat. It captures
-the request at the model boundary with a simulated provider. It checks that
+The test sends prompts and adds Agent notes to one private Chat. It runs
+the reply worker until the Session rolls over. It captures each request at
+the model boundary with a simulated provider. It checks that
 an old detail can remain in the current Session after it leaves the room
 packet. After a Session rollover, the sampled decision reaches the model
 through the summary. The unsampled detail stays visible in the transcript
