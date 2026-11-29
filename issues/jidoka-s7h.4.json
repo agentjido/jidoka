@@ -9,9 +9,15 @@
   "id": "jidoka-s7h.4",
   "labels": [],
   "parent": "jidoka-s7h",
+  "comments": [
+    {
+      "text": "The signed-in Codex browser verified creation, approval, first reply, isolated model failure, exact fix approval, stale approval rejection, and a passing rerun with the same input. Both outcomes survived reload. Saved revision 2 and live revision 1 were visible. The browser used a simulated model. mix precommit: 421 passed, 12 skipped. PostgreSQL targeted suite: 17 passed.",
+      "timestamp": "2026-11-29T02:36:51Z"
+    }
+  ],
   "priority": 1,
   "status": "in_progress",
   "title": "Verify approval through same-input rerun in Operator Chat",
   "type": "task",
-  "updated_at": "2026-11-29T02:34:57Z"
+  "updated_at": "2026-11-29T02:36:51Z"
 }
