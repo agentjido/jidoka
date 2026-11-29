@@ -9,9 +9,15 @@
   "id": "jidoka-pz1.1",
   "labels": [],
   "parent": "jidoka-pz1",
+  "comments": [
+    {
+      "text": "The local API tests verify concurrent main opens, separate Chat retry keys, and an Agent filter before pagination.",
+      "timestamp": "2026-11-29T02:05:58Z"
+    }
+  ],
   "priority": 1,
   "status": "in_progress",
   "title": "Unify the Agent Chat API",
   "type": "task",
-  "updated_at": "2026-11-29T02:03:05Z"
+  "updated_at": "2026-11-29T02:05:58Z"
 }
