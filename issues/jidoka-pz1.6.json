@@ -10,9 +10,15 @@
   "id": "jidoka-pz1.6",
   "labels": [],
   "parent": "jidoka-pz1",
+  "comments": [
+    {
+      "text": "Signed-in Codex in-app browser with an isolated PostgreSQL database and a simulated model. The Operator drafted Release Notes Reviewer, approval showed one Agent row, main Chat received a first reply and follow-up, and the Chats menu showed the separate conversation after reload. The revision 1 test failed, Edit Agent saved revision 2, and Run same input passed. A second editor rejected a stale save and retained its text. Revision history showed both revisions, and Definition showed saved 2 and live 1. LiveView tests reopened both run URLs and verified exact input including whitespace. mix precommit passed 418 tests with 12 skipped. Focused PostgreSQL checks passed 36 tests. Real model providers were outside this test.",
+      "timestamp": "2026-11-29T02:18:14Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "Connect and verify the full owner flow",
   "type": "task",
-  "updated_at": "2026-11-29T02:17:13Z"
+  "updated_at": "2026-11-29T02:18:14Z"
 }
