@@ -1,5 +1,5 @@
 import {ChatDictation} from "./chat_dictation.js"
-import {ChatMentions} from "./chat_mentions.js"
+import {ChatSuggestions} from "./chat_suggestions.js"
 
 function markdown(node) {
   if (node.nodeType === Node.TEXT_NODE) return node.data.replaceAll("\u00a0", " ")
@@ -61,17 +61,17 @@ export const ChatEditor = {
   },
 
   updated() {
-    if (this.el.dataset.operator) {
+    if (this.el.dataset.hintId) {
       this.surface.setAttribute("aria-describedby", this.el.dataset.hintId)
     } else {
       this.surface.removeAttribute("aria-describedby")
     }
 
     const form = this.field.form
-    if (!this.mentions && form?.querySelector("[data-mention-picker]")) {
-      this.mentions = new ChatMentions(this, this.events.signal)
-    }
-    this.mentions?.updateChip()
+    const popup = form?.querySelector("[data-composer-suggestions]")
+    if (!this.suggestions && popup) this.suggestions = new ChatSuggestions(this, popup, this.events.signal)
+    this.suggestions?.updateChip()
+    this.suggestions?.update()
 
     if (!this.dictation && form?.querySelector("[data-dictation-mic]")) {
       this.dictation = new ChatDictation(this, this.events.signal)
@@ -81,6 +81,7 @@ export const ChatEditor = {
   },
 
   disconnected() {
+    this.suggestions?.close()
     this.dictation?.reset()
   },
 

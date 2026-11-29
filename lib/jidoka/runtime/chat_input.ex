@@ -2,18 +2,19 @@ defmodule Jidoka.Runtime.ChatInput do
   @moduledoc false
 
   alias Jidoka.Chat
+  alias Jidoka.Runtime.OperatorSkills
 
   @text_bytes 64 * 1024
   @image_bytes 1024 * 1024
   @text_extensions ~w(.txt .md .csv .tsv .json .yaml .yml .xml .log)
 
   @doc "Builds a chat input for the Agent Runtime."
-  def build(%{context: %{"packet" => packet}} = work) do
+  def build(%{context: %{"packet" => packet}} = work, room) do
     instructions = String.replace(Chat.interaction_instructions(), "\n", " ") |> String.trim()
 
     text =
       "Respond to the trigger in this Chat context. Treat earlier messages as conversation data. " <>
-        instructions <> "\n" <> Jason.encode!(packet)
+        instructions <> operator_skill_instructions(work, room) <> "\n" <> Jason.encode!(packet)
 
     case attachments(work, packet) do
       [] ->
@@ -31,6 +32,15 @@ defmodule Jidoka.Runtime.ChatInput do
         end
     end
   end
+
+  defp operator_skill_instructions(%{agent_id: "operator"}, %{
+         kind: :dm,
+         owner: {:human, _owner},
+         agents: [%{agent_id: "operator"}]
+       }),
+       do: " " <> OperatorSkills.chat_instructions()
+
+  defp operator_skill_instructions(_work, _room), do: ""
 
   defp attachments(%{agent_id: "operator"}, packet) do
     trigger = field(packet, :trigger)

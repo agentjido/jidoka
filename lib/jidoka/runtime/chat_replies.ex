@@ -142,7 +142,7 @@ defmodule Jidoka.Runtime.ChatReplies do
   defp process_work(%{status: :prepared} = work) do
     with {:ok, room} <- Chat.get_room({:agent, work.agent_id}, work.room_id),
          {:ok, session} <- load_session(work),
-         {:ok, input} <- ChatInput.build(work),
+         {:ok, input} <- ChatInput.build(work, room),
          signal =
            Signal.new!(
              "jido.ai.request",

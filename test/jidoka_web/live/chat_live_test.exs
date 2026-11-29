@@ -382,6 +382,12 @@ defmodule JidokaWeb.ChatLiveTest do
       view |> element("#chat-operator") |> render_click()
       assert_patch(view, ~p"/agents/operator")
       assert has_element?(view, "#operator-chat #chat-post")
+
+      assert has_element?(
+               view,
+               "#chat-post [data-composer-suggestions][data-skills*='build-agent'][data-skills*='improve-agent']"
+             )
+
       assert has_element?(view, "#operator-chat #chat-scroll[data-room-id='#{dm_id}']")
       view |> element("#chat-start-private") |> render_click()
       assert "/agents/operator?room=" <> room_id = assert_patch(view)
@@ -448,8 +454,12 @@ defmodule JidokaWeb.ChatLiveTest do
 
       assert has_element?(
                view,
-               "#chat-post [data-operator='Room Operator'] [contenteditable=true][role=textbox]"
+               "#chat-post [data-hint-id='chat-operator-mention-hint'] [data-editor-surface]"
              )
+
+      assert has_element?(view, "#chat-post [data-composer-suggestions][data-skills='[]']")
+      assert has_element?(view, "#chat-post [data-mention-select] option[value='operator']")
+      refute has_element?(view, "#chat-post [data-mention-open]")
 
       view |> form("#chat-post", post: %{text: "Try user@op.example or @ops."}) |> render_submit()
       refute has_element?(view, "#chat-thread-root")

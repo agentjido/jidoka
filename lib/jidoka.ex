@@ -174,6 +174,9 @@ defmodule Jidoka do
   @doc "Returns the reserved ID of the built-in Operator."
   defdelegate operator_id(), to: Jidoka.Agents
 
+  @doc "Lists skills the Operator can use in the owner's private Chat."
+  defdelegate operator_skills(), to: Jidoka.Runtime
+
   @doc "Saves the built-in Operator's model and reasoning effort."
   defdelegate configure_operator_model(model, effort), to: Jidoka.Agents
 

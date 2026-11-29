@@ -76,6 +76,7 @@ defmodule JidokaLink.Operations.Chat do
         list: 2,
         history: 3,
         attachment_limits: 0,
+        operator_skills: 0,
         subscribe: 2,
         unsubscribe: 2,
         subscribe_reply_progress: 2,
@@ -179,6 +180,7 @@ defmodule JidokaLink.Operations.Chat do
     do: Jidoka.read_chat_history(caller, room_id, query)
 
   def local(:attachment_limits), do: Jidoka.chat_attachment_limits()
+  def local(:operator_skills), do: Jidoka.operator_skills()
 
   def local({:subscribe, caller, room_id}), do: Jidoka.subscribe_chat(caller, room_id)
   def local({:unsubscribe, caller, room_id}), do: Jidoka.unsubscribe_chat(caller, room_id)

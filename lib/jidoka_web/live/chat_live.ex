@@ -49,6 +49,7 @@ defmodule JidokaWeb.ChatLive do
        catalog_searched?: false,
        agent_names: names,
        operator: operator,
+       operator_skills: Link.chat(:operator_skills),
        sidebar_form: nil,
        sidebar_open?: false,
        full_message: nil,

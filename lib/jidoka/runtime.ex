@@ -12,6 +12,9 @@ defmodule Jidoka.Runtime do
   alias Jidoka.{Agents, Chat}
   alias Jidoka.Runtime.{ChatReplyStream, OperatorSkills, SessionStore, SessionTurn}
 
+  @doc "Lists the skills available in the owner's private Operator Chat."
+  defdelegate operator_skills(), to: OperatorSkills, as: :catalog
+
   @instance Jidoka.Jido
   @definition_version "jidoka_runtime_definition_version"
   @turn_timeout 30_000

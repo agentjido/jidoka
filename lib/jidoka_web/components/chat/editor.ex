@@ -5,8 +5,6 @@ defmodule JidokaWeb.Chat.Editor do
   attr :id, :string, required: true
   attr :field, Phoenix.HTML.FormField, required: true
   attr :label, :string, required: true
-  attr :mention_enabled, :boolean, default: false
-  attr :operator, :string, default: nil
   attr :hint_id, :string, required: true
   attr :text_required, :boolean, required: true
   attr :preview, :boolean, required: true
@@ -18,8 +16,6 @@ defmodule JidokaWeb.Chat.Editor do
       class="chat-editor-input"
       phx-hook={if(!@preview, do: "ChatEditor")}
       phx-update={if(!@preview, do: "ignore")}
-      data-operator={@operator}
-      data-mention-enabled={to_string(@mention_enabled)}
       data-hint-id={@hint_id}
     >
       <div data-editor-fallback>
@@ -28,7 +24,7 @@ defmodule JidokaWeb.Chat.Editor do
           id={"#{@id}-text"}
           type="textarea"
           aria-label={@label}
-          aria-describedby={@operator && @hint_id}
+          aria-describedby={@hint_id}
           placeholder={@label}
           class="chat-composer-text"
           rows="2"
@@ -46,7 +42,7 @@ defmodule JidokaWeb.Chat.Editor do
           role="textbox"
           aria-multiline="true"
           aria-label={@label}
-          aria-describedby={@operator && @hint_id}
+          aria-describedby={@hint_id}
           hidden
         ></div>
         <div

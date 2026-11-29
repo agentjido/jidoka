@@ -4,7 +4,20 @@ defmodule Jidoka.Runtime.OperatorSkills do
 
   alias Jido.AI.Skill
 
-  @skills ~w(build-agent improve-agent)
+  @skills [
+    %{name: "build-agent", description: "Draft a new Jido Agent"},
+    %{name: "improve-agent", description: "Inspect an Agent or fix a test"}
+  ]
+  @skill_names Enum.map(@skills, & &1.name)
+
+  def catalog, do: @skills
+
+  def chat_instructions do
+    shortcuts = Enum.map_join(@skill_names, ", ", &("$" <> &1))
+
+    "In the owner's current message, treat an explicit #{shortcuts} request as a skill " <>
+      "selection. Call load_skill with its name, without the dollar sign, before doing the work."
+  end
 
   @impl true
   def list_tools(_config, _context) do
@@ -25,7 +38,7 @@ defmodule Jidoka.Runtime.OperatorSkills do
     load_skill(Map.get(arguments, "name", arguments[:name]))
   end
 
-  defp load_skill(name) when name in @skills,
+  defp load_skill(name) when name in @skill_names,
     do: Skill.load([Application.app_dir(:jidoka, "priv/skills")], name)
 
   defp load_skill(name), do: {:error, {:unknown_skill, name}}
