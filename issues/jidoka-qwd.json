@@ -6,9 +6,15 @@
   "description": "Remove the inner focus ring and the separate mention button. Complete Chat commands, private Operator skills, and room Agent mentions in the editor. Verify the keyboard, pointer, and existing composer behavior with local tests and the Codex in-app browser.",
   "id": "jidoka-qwd",
   "labels": [],
+  "comments": [
+    {
+      "text": "Removed the inner composer outline and the separate mention button. The Codex in-app browser verified keyboard skill completion, file chooser access from slash autocomplete by click and Enter, room-scoped Agent mentions, Escape, and a 390 px layout. Dictation was disabled on this development server, so its shortcut was hidden as expected. mix precommit passed with 431 tests and 12 skipped.",
+      "timestamp": "2026-11-29T14:50:40Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "Add inline Chat composer autocomplete",
   "type": "task",
-  "updated_at": "2026-11-29T14:43:26Z"
+  "updated_at": "2026-11-29T14:50:40Z"
 }
