@@ -9,9 +9,15 @@
   "id": "jidoka-pz1.4",
   "labels": [],
   "parent": "jidoka-pz1",
+  "comments": [
+    {
+      "text": "The local API tests verify owner checks, field validation, no-change and repeat saves, and stale revisions.",
+      "timestamp": "2026-11-29T02:05:58Z"
+    }
+  ],
   "priority": 1,
   "status": "in_progress",
   "title": "Save typed Agent edits as revisions",
   "type": "task",
-  "updated_at": "2026-11-29T02:03:05Z"
+  "updated_at": "2026-11-29T02:05:58Z"
 }
