@@ -559,6 +559,7 @@ defmodule JidokaWeb.ChatLiveTest do
 
     view |> element("#chat-agent-fresh-agent") |> render_click()
     main_chat = assert_patch(view)
+    assert has_element?(view, "#chat-agent-chats #chat-private-context-help")
     view |> element("#chat-start-private") |> render_click()
     private_chat = assert_patch(view)
     assert main_chat != private_chat

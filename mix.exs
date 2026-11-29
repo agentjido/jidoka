@@ -33,7 +33,7 @@ defmodule Jidoka.MixProject do
     [
       files: ~w(lib priv/gettext priv/repo priv/skills priv/static mix.exs README.md
            LICENSE CHANGELOG.md usage-rules.md docs/operations/embedded.md
-           docs/operations/authentication.md),
+           docs/operations/authentication.md docs/architecture/agent-chat-context.md),
       licenses: ["Apache-2.0"],
       links: %{
         "Changelog" => "https://hexdocs.pm/jidoka/changelog.html",
@@ -70,6 +70,7 @@ defmodule Jidoka.MixProject do
         "docs/operations/embedded.md",
         "docs/operations/authentication.md",
         "docs/operations/storage.md",
+        "docs/architecture/agent-chat-context.md",
         "docs/architecture/capabilities.md",
         {"rel/app/README.md", [filename: "desktop-packaging", title: "Desktop Packaging"]}
       ]

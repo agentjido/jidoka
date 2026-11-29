@@ -186,7 +186,10 @@ The Agent appears once under **Agents** in the Chat sidebar. Select its name
 or select **Open chat** on the approved draft to open the main Chat. The
 Operator stays at the top of the list. Use **Chats** in the header to start a
 separate conversation or return to an earlier one. Each private Chat shows
-messages and replies in the same transcript.
+messages and replies in the same transcript. The Agent receives recent context
+and excerpts from some older messages. To bring back an exact detail, find it
+with Chat search and paste it into a new message. See
+[how private Chat context works](docs/architecture/agent-chat-context.md).
 
 Select **Edit Agent** in the Chat header to change the definition. Select
 **Save revision** to save your changes. **Revision history** lists saved

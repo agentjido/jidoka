@@ -16,13 +16,9 @@ defmodule Jidoka.Runtime.ChatInput do
         instructions <> "\n" <> Jason.encode!(packet)
 
     case attachments(work, packet) do
-      [] when work.agent_id == "operator" ->
-        # Use the same input format as Chat with attachments. The plain-text
-        # reasoning limit is smaller than the bounded Chat context.
-        {:ok, [text_part(text)]}
-
       [] ->
-        {:ok, text}
+        # The plain-string reasoning limit is smaller than the bounded Chat context.
+        {:ok, [text_part(text)]}
 
       files ->
         context =
