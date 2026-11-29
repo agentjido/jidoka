@@ -1,0 +1,14 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-11-29T23:43:45Z",
+  "description": "",
+  "id": "jidoka-gtv",
+  "labels": [],
+  "priority": 2,
+  "status": "open",
+  "title": "Fix Operator discovery and silent Turn-limit failures",
+  "type": "task",
+  "updated_at": "2026-11-29T23:43:45Z"
+}
