@@ -10,11 +10,15 @@
     {
       "text": "Plan: first trace the main/new DM path and the three context limits. Then add Chat menu copy and a guide, plus a model-boundary test that fills one real private DM, crosses the budget, checks summaries and Session rollover, and opens an independent DM. Check provider rejection separately with a controlled response. Run the targeted tests and mix precommit.",
       "timestamp": "2026-11-29T14:07:41Z"
+    },
+    {
+      "text": "Returned for acceptance. Added private Chat menu help, the context guide, and two deterministic integration tests. Fixed normal Agent Chat packets that exceeded Jido's 2,000-character plain-string limit by sending structured text parts. The 32-turn example verifies excerpt loss, Jido projection, Session rollover, retained history, and independent rooms. The simulated provider test verifies rejection and recovery. mix precommit passed on a fresh local test partition (424 passed, 12 skipped); strict HTML docs build and git diff --check passed.",
+      "timestamp": "2026-11-29T14:12:05Z"
     }
   ],
   "priority": 2,
   "status": "in_progress",
   "title": "Verify single-Agent Chat context over long conversations",
   "type": "task",
-  "updated_at": "2026-11-29T14:07:41Z"
+  "updated_at": "2026-11-29T14:12:05Z"
 }
