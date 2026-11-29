@@ -6,9 +6,15 @@
   "description": "Deliver a single-Agent DM guide and a repeatable local test. Trace room history and summaries, then verify the model-facing context, Session rollover, history retention, and isolation. Owner and acceptor: Mike Hostetler. Assignee: Codex. Local changes and tests in this session; no live inference or external writes.",
   "id": "jidoka-cjo",
   "labels": [],
+  "comments": [
+    {
+      "text": "Plan: first trace the main/new DM path and the three context limits. Then add Chat menu copy and a guide, plus a model-boundary test that fills one real private DM, crosses the budget, checks summaries and Session rollover, and opens an independent DM. Check provider rejection separately with a controlled response. Run the targeted tests and mix precommit.",
+      "timestamp": "2026-11-29T14:07:41Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "Verify single-Agent Chat context over long conversations",
   "type": "task",
-  "updated_at": "2026-11-29T14:07:22Z"
+  "updated_at": "2026-11-29T14:07:41Z"
 }
