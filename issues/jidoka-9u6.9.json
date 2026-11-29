@@ -6,6 +6,7 @@
     "jidoka-9u6.8"
   ],
   "blocks": [],
+  "closed_at": "2026-11-29T14:40:49Z",
   "created": "2026-11-29T14:18:01Z",
   "description": "C9 from the approved Chat composer and dictation plan.",
   "id": "jidoka-9u6.9",
@@ -18,7 +19,7 @@
     }
   ],
   "priority": 2,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Verify the composer and dictation flow",
   "type": "task",
   "updated_at": "2026-11-29T14:40:49Z"
