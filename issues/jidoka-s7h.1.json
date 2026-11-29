@@ -1,7 +1,9 @@
 {
   "assignee": "",
   "blocked_by": [],
-  "blocks": [],
+  "blocks": [
+    "jidoka-s7h.3"
+  ],
   "created": "2026-11-29T02:24:11Z",
   "description": "Resolve a basic Agent by stable ID or exact name. Show ambiguity, saved revision, and live revision. Store a typed before-and-after proposal in the private Operator room. Only the owner approves. Reject stale proposals, preserve the edit, and require new approval after review against the latest revision. Verify bounded authorization, repeat approval, and competing versions.",
   "id": "jidoka-s7h.1",
