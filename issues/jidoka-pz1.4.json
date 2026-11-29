@@ -1,5 +1,5 @@
 {
-  "assignee": "",
+  "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [
     "jidoka-pz1.5"
@@ -10,8 +10,8 @@
   "labels": [],
   "parent": "jidoka-pz1",
   "priority": 1,
-  "status": "open",
+  "status": "in_progress",
   "title": "Save typed Agent edits as revisions",
   "type": "task",
-  "updated_at": "2026-11-29T02:01:06Z"
+  "updated_at": "2026-11-29T02:03:05Z"
 }
