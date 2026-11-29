@@ -1,5 +1,5 @@
 {
-  "assignee": "",
+  "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [
     "jidoka-o6i.2"
@@ -10,8 +10,8 @@
   "labels": [],
   "parent": "jidoka-o6i",
   "priority": 1,
-  "status": "open",
+  "status": "in_progress",
   "title": "Store an Agent draft and approve one revision",
   "type": "task",
-  "updated_at": "2026-11-29T00:17:32Z"
+  "updated_at": "2026-11-29T01:14:53Z"
 }
