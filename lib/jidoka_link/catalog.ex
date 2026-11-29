@@ -19,6 +19,9 @@ defmodule JidokaLink.Catalog do
 
   alias JidokaLink.Signals.LocalRequest
 
+  @approved_chat_post_grant "chat.post.approved"
+  @approved_chat_post %{grant: @approved_chat_post_grant, target: "room_id"}
+
   # Register features explicitly. Each feature controls which operations it exposes.
   @groups [
     catalog: Discovery,
@@ -116,6 +119,8 @@ defmodule JidokaLink.Catalog do
   def operation_id(%Signal{}), do: nil
 
   @doc false
+  def grant_target(@approved_chat_post_grant), do: @approved_chat_post.target
+
   def grant_target(operation) do
     Enum.find_value(@search_entries, fn entry ->
       if operation in entry.grant_ids, do: entry.target
@@ -124,14 +129,14 @@ defmodule JidokaLink.Catalog do
 
   @doc false
   def grant_ids do
-    @search_entries
-    |> Enum.filter(& &1.target)
-    |> Enum.flat_map(& &1.grant_ids)
-    |> Enum.uniq()
-    |> Enum.sort()
+    ids = for %{target: target, grant_ids: ids} <- @search_entries, target, id <- ids, do: id
+    [@approved_chat_post_grant | ids] |> Enum.uniq() |> Enum.sort()
   end
 
   @doc false
+  def inspect_grant(@approved_chat_post_grant, target, context),
+    do: {authorize(@approved_chat_post, context, %{"room_id" => target}), target}
+
   def inspect_grant(operation, target, context) do
     Enum.find_value(@published, {:error, :unknown_operation}, fn
       %{grant: ^operation, target: :principal} = entry ->
@@ -182,8 +187,7 @@ defmodule JidokaLink.Catalog do
   def validate_chat_post(signal, context) do
     with {:ok, signal} <- validate(signal),
          "chat.post" <- operation_id(signal),
-         entry = Map.fetch!(@by_message, {signal.type, signal.dataschema}),
-         :ok <- authorize(entry, context, signal.data) do
+         :ok <- authorize(@approved_chat_post, context, signal.data) do
       {:ok, signal.data}
     else
       {:error, _reason} = error -> error
@@ -222,11 +226,16 @@ defmodule JidokaLink.Catalog do
     entry = Map.fetch!(@by_message, {signal.type, signal.dataschema})
 
     with :ok <- check_event_stream(entry, context),
-         :ok <- authorize(entry, context, signal.data),
+         :ok <- authorize(execution_grant(entry, context), context, signal.data),
          :ok <- check_approval(context, signal) do
       entry.group.run(entry.handler, signal.data, context)
     end
   end
+
+  defp execution_grant(%{id: "chat.post"}, %{chat_post_approval: _approval}),
+    do: @approved_chat_post
+
+  defp execution_grant(entry, _context), do: entry
 
   defp check_approval(%{chat_post_approval: approval} = context, signal) do
     JidokaLink.ChatPostApproval.check(approval, operation_id(signal), context, signal.data)

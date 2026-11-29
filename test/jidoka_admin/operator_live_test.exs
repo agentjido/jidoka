@@ -323,10 +323,9 @@ defmodule JidokaAdmin.OperatorLiveTest do
              "ok"
            ]
 
-    assert for(event <- events, event.stage == "action_result", do: event.status) == [
-             "error",
-             "error"
-           ]
+    semantic_events? = [:jido, :ai, :tool, :result] in Jido.Telemetry.AI.events()
+    statuses = for event <- events, event.stage == "action_result", do: event.status
+    assert statuses == if(semantic_events?, do: ["error", "error"], else: [])
 
     assert for(event <- events, event.stage == "ai_tool_attempt", do: event.status) == [
              "error",
@@ -347,11 +346,12 @@ defmodule JidokaAdmin.OperatorLiveTest do
     assert JidokaTest.OperatorArithmeticProcedure.grade(calls, "95") == :fail
 
     {:ok, view, _html} = live(conn, ~p"/admin/traces?#{%{turn: turn}}")
+    result_stage = if semantic_events?, do: "action_result", else: "ai_tool_attempt"
 
     for call <- 1..2 do
       prefix = ~s([data-model-call="#{call}"])
       assert has_element?(view, "#{prefix} summary [data-call-actions='1']")
-      assert has_element?(view, "#{prefix} [data-stage=action_result]", "Error")
+      assert has_element?(view, "#{prefix} [data-stage=#{result_stage}]", "Error")
     end
 
     assert has_element?(view, "[data-model-call='3'] summary [data-call-actions='0']")

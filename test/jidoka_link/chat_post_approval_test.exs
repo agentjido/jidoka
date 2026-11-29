@@ -14,7 +14,7 @@ defmodule JidokaLinkTest.ChatPostApprovalTest do
                 %{
                   "transport" => "link",
                   "label" => "Approval pilot",
-                  "grants" => %{"chat.post" => [room.id, other.id]}
+                  "grants" => %{"chat.post.approved" => [room.id, other.id]}
                 }}
              )
 
@@ -29,6 +29,12 @@ defmodule JidokaLinkTest.ChatPostApprovalTest do
              JidokaLink.approve_chat_post(scope, token, Map.delete(input, "retry_key"))
 
     assert {:error, :approval_required} = JidokaLink.post_approved_chat(token, input, nil)
+
+    assert {:ok, access} = JidokaLink.authentication({:external_context, token, "link"})
+
+    assert {:error, %{"code" => "forbidden"}} =
+             JidokaLink.chat(access, {:post, input["room_id"], input["text"], input["retry_key"]})
+
     assert {:ok, approval} = JidokaLink.approve_chat_post(scope, token, input)
 
     for modified <- [

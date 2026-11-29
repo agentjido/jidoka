@@ -71,7 +71,8 @@ defmodule JidokaLink do
   defsignal(chat(context, request), [context, :chat, request])
 
   @doc """
-  Approves one validated Chat post for an active managed Link credential.
+  Approves one validated Chat post for a managed Link credential with a
+  `chat.post.approved` grant on the target room.
 
   This local API accepts the authenticated owner's trusted Scope. The host
   calls it after the approval decision and keeps the approval for retries.
