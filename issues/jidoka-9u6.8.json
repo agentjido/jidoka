@@ -6,6 +6,7 @@
   "blocks": [
     "jidoka-9u6.9"
   ],
+  "closed_at": "2026-11-29T14:40:49Z",
   "created": "2026-11-29T14:18:01Z",
   "description": "C8 from the approved Chat composer and dictation plan.",
   "id": "jidoka-9u6.8",
@@ -18,7 +19,7 @@
     }
   ],
   "priority": 2,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Insert the transcript into its original draft",
   "type": "task",
   "updated_at": "2026-11-29T14:40:49Z"
