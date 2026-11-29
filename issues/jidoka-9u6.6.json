@@ -3,7 +3,9 @@
   "blocked_by": [
     "jidoka-9u6.1"
   ],
-  "blocks": [],
+  "blocks": [
+    "jidoka-9u6.7"
+  ],
   "created": "2026-11-29T14:18:01Z",
   "description": "C6 from the approved Chat composer and dictation plan.",
   "id": "jidoka-9u6.6",
