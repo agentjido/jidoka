@@ -87,9 +87,66 @@ defmodule Jidoka do
   @doc "Reads the Agent's saved revision and current Runtime residency."
   defdelegate agent_runtime_status(id), to: Jidoka.Runtime, as: :agent_status
 
+  @doc "Starts a test of a saved Agent revision. A retry reuses the stored input."
+  def start_agent_test(caller, agent, request) do
+    with {:ok, owner} <- current_owner(caller),
+         do: Jidoka.Runtime.start_test(owner, agent, request)
+  end
+
+  @doc "Reads a test result for the selected Agent and current owner."
+  def get_agent_test(caller, agent, run) do
+    with {:ok, owner} <- current_owner(caller),
+         do: Jidoka.Runtime.get_test(owner, agent, run)
+  end
+
+  @doc "Reads the model and instructions for a testable Agent."
+  def agent_test_profile(caller, agent) do
+    with {:ok, _owner} <- current_owner(caller),
+         {:ok, revision} <- Jidoka.Agents.get(agent),
+         {:ok, profile} <- Jidoka.Agents.test_profile(revision.document) do
+      {:ok, Map.put(profile, :revision, revision.definition_version)}
+    end
+  end
+
+  @doc "Saves a correction to the model or instructions of a testable Agent."
+  def revise_agent_test_profile(caller, agent, version, %{"model" => model, "prompt" => prompt}) do
+    with {:ok, %{revision: ^version}} <- agent_test_profile(caller, agent),
+         {:ok, preview} <-
+           preview_agent_definition({:edit, agent, %{"model" => model, "prompt" => prompt}}),
+         {:ok, _profile} <- Jidoka.Agents.test_profile(preview.document) do
+      revise_agent(agent, preview.document, expected_stream_version: version)
+    else
+      {:ok, %{revision: current}} -> {:error, {:agent_stream_conflict, current}}
+      {:error, _reason} = error -> error
+    end
+  end
+
+  def revise_agent_test_profile(_caller, _agent, _version, _fields), do: {:error, :invalid_input}
+
   @doc "Reads the current stored revision of an Agent definition."
   @spec get_agent_definition(String.t()) :: {:ok, Jidoka.Agents.revision()} | {:error, term()}
   defdelegate get_agent_definition(id), to: Jidoka.Agents, as: :get
+
+  @doc "Reads the editable fields and revision of the owner's Agent definition."
+  def agent_editor(caller, id) do
+    with {:ok, _owner} <- current_owner(caller),
+         {:ok, editor} <- Jidoka.Agents.editor(id) do
+      {:ok, Map.put(editor, :live_revision, live_agent_revision(id))}
+    end
+  end
+
+  defp live_agent_revision(id) do
+    case agent_runtime_status(id) do
+      {:ok, %{residency: :active, definition_version: version}} -> version
+      _unavailable -> nil
+    end
+  end
+
+  @doc "Saves the owner's field edits against an exact saved Agent revision."
+  def revise_agent_fields(caller, id, version, fields) do
+    with {:ok, _owner} <- current_owner(caller),
+         do: Jidoka.Agents.revise_fields(id, version, fields)
+  end
 
   @doc "Lists the current stored revision of each Agent definition."
   @spec list_agent_definitions() :: {:ok, [Jidoka.Agents.revision()]} | {:error, term()}
@@ -259,6 +316,12 @@ defmodule Jidoka do
   @doc "Opens the unique DM for the complete participant set."
   defdelegate open_chat_dm(caller, participants, attrs \\ %{}), to: Jidoka.Chat, as: :open_dm
 
+  @doc "Opens the caller's main Chat with a saved Agent."
+  def open_agent_chat(caller, agent_id) do
+    with {:ok, _revision} <- get_agent_definition(agent_id),
+         do: open_chat_dm(caller, [caller, {:agent, agent_id}])
+  end
+
   @doc "Starts a fresh private conversation with a permitted Agent."
   def start_chat_conversation(caller, agent_id, retry_key \\ nil) do
     with {:ok, _revision} <- get_agent_definition(agent_id) do
@@ -283,6 +346,11 @@ defmodule Jidoka do
   defdelegate chat_operator_reply_status(caller, room_id),
     to: Jidoka.Chat,
     as: :operator_reply_status
+
+  @doc "Reads reply status in the caller's private Agent Chat."
+  defdelegate chat_private_reply_status(caller, room_id),
+    to: Jidoka.Chat,
+    as: :private_reply_status
 
   defdelegate subscribe_chat_turn(caller, room_id, agent_id, turn_id),
     to: Jidoka.Chat,
@@ -339,16 +407,128 @@ defmodule Jidoka do
 
   @doc false
   def operator_owner_room?(room_id) when is_binary(room_id) do
-    with {:ok, %{id: owner}} <- Jidoka.Accounts.owner(),
-         {:ok, %{kind: :dm, owner: {:human, ^owner}, agents: [%{agent_id: "operator"}]}} <-
-           Jidoka.Chat.get_room({:human, owner}, room_id) do
-      true
-    else
-      _unavailable -> false
-    end
+    match?({:ok, _owner}, operator_room_owner(room_id))
   end
 
   def operator_owner_room?(_room_id), do: false
+
+  @doc "Previews and stores a proposed chat Agent in a private Operator room."
+  def propose_agent_draft(room_id, fields) do
+    with {:ok, owner} <- operator_room_owner(room_id),
+         do: Jidoka.Agents.propose_chat(owner, room_id, fields)
+  end
+
+  @doc "Resolves a basic Agent by ID or name from the owner's private Operator Chat."
+  def inspect_operator_agent(room, query) do
+    with {:ok, _owner} <- operator_room_owner(room) do
+      case Jidoka.Agents.resolve_chat_agent(query) do
+        {:ok, %{agent: agent}} ->
+          {:ok, %{agent: Map.put(agent, :live_revision, live_agent_revision(agent.id))}}
+
+        result ->
+          result
+      end
+    end
+  end
+
+  @doc "Stores a proposed edit to an exact Agent revision for the owner to approve."
+  def propose_operator_revision(room, agent, base, fields, failed_run \\ nil) do
+    with {:ok, owner} <- operator_room_owner(room),
+         :ok <- validate_failed_operator_test(owner, room, agent, failed_run) do
+      Jidoka.Agents.propose_chat_revision(owner, room, agent, base, fields, failed_run)
+    end
+  end
+
+  @doc "Refreshes a pending proposal against the latest revision and requires a new review."
+  def rebase_operator_revision(caller, room, draft, version) do
+    with {:ok, owner} <- draft_owner(caller, room),
+         do: Jidoka.Agents.rebase_chat_revision(owner, room, draft, version)
+  end
+
+  @doc "Starts an isolated test and records it in the owner's private Operator Chat."
+  def start_operator_test(caller, room, agent, request) when is_map(request) do
+    with {:ok, owner} <- draft_owner(caller, room),
+         do: Jidoka.Runtime.start_test(owner, agent, Map.put(request, :room_id, room))
+  end
+
+  @doc "Lists test outcomes for this private Operator Chat."
+  def list_operator_tests(caller, room, cursor \\ nil) do
+    with {:ok, owner} <- draft_owner(caller, room),
+         do: Jidoka.Runtime.list_chat_tests(owner, room, cursor)
+  end
+
+  @doc "Reads an isolated test saved in the owner's private Operator Chat."
+  def get_operator_test(caller, room, run_id) do
+    with {:ok, owner} <- draft_owner(caller, room),
+         do: Jidoka.Runtime.get_chat_test(owner, room, run_id)
+  end
+
+  @doc "Reads recent isolated test results for the Operator's current private Chat."
+  def operator_test_results(room, run_id \\ nil) do
+    with {:ok, owner} <- operator_room_owner(room) do
+      if run_id,
+        do: Jidoka.Runtime.get_chat_test(owner, room, run_id),
+        else: Jidoka.Runtime.list_chat_tests(owner, room, nil)
+    end
+  end
+
+  defp validate_failed_operator_test(_owner, _room, _agent, nil), do: :ok
+
+  defp validate_failed_operator_test(owner, room, agent, run) do
+    case Jidoka.Runtime.get_chat_test(owner, room, run) do
+      {:ok, %{agent_id: ^agent, status: :failed}} -> :ok
+      {:ok, _run} -> {:error, :test_run_not_retryable}
+      {:error, _reason} = error -> error
+    end
+  end
+
+  @doc "Lists the owner's saved drafts in this Operator room."
+  def list_agent_drafts(caller, room_id) do
+    with {:ok, owner} <- draft_owner(caller, room_id),
+         do: Jidoka.Agents.list_chat_drafts(owner, room_id)
+  end
+
+  @doc "Edits a pending draft at its expected version."
+  def edit_agent_draft(caller, room_id, draft_id, version, fields) do
+    with {:ok, owner} <- draft_owner(caller, room_id),
+         do: Jidoka.Agents.edit_chat_draft(owner, room_id, draft_id, version, fields)
+  end
+
+  @doc "Saves the exact Agent definition in the owner's approved draft."
+  def approve_agent_draft(caller, room_id, draft_id, version) do
+    with {:ok, owner} <- draft_owner(caller, room_id),
+         do: Jidoka.Agents.approve_chat_draft(owner, room_id, draft_id, version)
+  end
+
+  defp draft_owner(caller, room) do
+    with {:ok, owner} <- current_owner(caller),
+         {:ok, ^owner} <- operator_room_owner(room) do
+      {:ok, owner}
+    else
+      _unavailable -> {:error, :forbidden}
+    end
+  end
+
+  defp current_owner(%Jidoka.Accounts.User{id: id, node_owner: true}) do
+    case Jidoka.Accounts.owner() do
+      {:ok, %{id: ^id}} -> {:ok, id}
+      _unavailable -> {:error, :forbidden}
+    end
+  end
+
+  defp current_owner(_caller), do: {:error, :forbidden}
+
+  defp operator_room_owner(room_id) when is_binary(room_id) do
+    with {:ok, %{id: owner}} <- Jidoka.Accounts.owner(),
+         {:ok, %{kind: :dm, owner: {:human, ^owner}, agents: [%{agent_id: "operator"}]}} <-
+           Jidoka.Chat.get_room({:human, owner}, room_id) do
+      {:ok, owner}
+    else
+      _unavailable -> {:error, :forbidden}
+    end
+  end
+
+  defp operator_room_owner(_room_id), do: {:error, :forbidden}
 
   @doc "Returns the ordered shared transcript visible to the caller."
   defdelegate list_chat_messages(owner, room_id, opts \\ []),

@@ -3,7 +3,7 @@ defmodule Jidoka.Agents do
 
   @moduledoc "Defines and stores versioned Agent documents and their trusted capability references."
 
-  alias Jidoka.Agents.{Catalog, Definition, Operator, Store}
+  alias Jidoka.Agents.{Catalog, Definition, DraftStore, Operator, Store}
 
   @operator_id "operator"
 
@@ -160,6 +160,133 @@ defmodule Jidoka.Agents do
 
   @doc "Stores a basic chat Agent with the selected model or the Operator's configured model."
   def create_chat(%{"id" => _, "name" => _, "prompt" => _} = fields) do
+    with {:ok, preview} <- preview_chat(fields), do: create(preview.document)
+  end
+
+  def create_chat(_fields), do: {:error, :invalid_input}
+
+  @doc false
+  def propose_chat(owner, room, fields) do
+    with {:ok, preview} <- preview_chat(fields),
+         do: DraftStore.insert(owner, room, preview.document)
+  end
+
+  @doc false
+  def edit_chat_draft(owner, room, id, version, fields) do
+    with {:ok, preview} <- preview_chat(fields),
+         do: DraftStore.update(owner, room, id, version, preview.document)
+  end
+
+  @doc false
+  defdelegate list_chat_drafts(owner, room), to: DraftStore, as: :list
+
+  @doc false
+  defdelegate approve_chat_draft(owner, room, id, version), to: DraftStore, as: :approve
+
+  @doc false
+  def resolve_chat_agent(query) when is_binary(query) do
+    query = String.trim(query)
+
+    with {:ok, definitions} <- list() do
+      matches = Enum.reject(definitions, &(&1.id == @operator_id))
+
+      case Enum.find(matches, &(&1.id == query)) do
+        nil ->
+          name = String.downcase(query)
+
+          matches
+          |> Enum.filter(&(String.downcase(&1.document["name"]) == name))
+          |> resolved_agent()
+
+        id_match ->
+          resolved_agent([id_match])
+      end
+    end
+  end
+
+  def resolve_chat_agent(_query), do: {:error, :invalid_input}
+
+  defp resolved_agent([revision]) do
+    with {:ok, _profile} <- test_profile(revision.document) do
+      agent = %{
+        id: revision.id,
+        fields: Definition.editor_fields(revision.document),
+        saved_revision: revision.definition_version
+      }
+
+      {:ok, %{agent: agent}}
+    end
+  end
+
+  defp resolved_agent([]), do: {:error, :agent_not_found}
+
+  defp resolved_agent(matches) do
+    choices = Enum.map(Enum.take(matches, 20), &%{id: &1.id, name: &1.document["name"]})
+    {:ok, %{choices: choices}}
+  end
+
+  @doc false
+  def propose_chat_revision(owner, room, id, base, fields, run) do
+    with {:ok, document, proposal} <- revision_proposal(id, base, fields, run) do
+      DraftStore.insert(owner, room, document, proposal)
+    end
+  end
+
+  @doc false
+  def rebase_chat_revision(owner, room, id, version) do
+    with {:ok, agent, proposal} <- DraftStore.revision_proposal(owner, room, id, version),
+         {:ok, head} <- get(agent),
+         fields = Map.new(proposal["changes"], fn {field, change} -> {field, change["after"]} end),
+         {:ok, document, updated} <-
+           revision_proposal(agent, head.stream_version, fields, proposal["run_id"]) do
+      DraftStore.rebase(
+        owner,
+        room,
+        id,
+        version,
+        document,
+        Map.put(updated, "rerun_id", proposal["rerun_id"])
+      )
+    end
+  end
+
+  defp revision_proposal(id, base, fields, run) do
+    with :ok <- authorable_id(id),
+         {:ok, revision} <- get(id),
+         :ok <- require_stream_version(revision, base),
+         {:ok, _profile} <- test_profile(revision.document),
+         {:ok, document, _capabilities} <-
+           Definition.edit_fields(revision.document, fields, Catalog.open()),
+         {:ok, _profile} <- test_profile(document) do
+      before = Definition.editor_fields(revision.document)
+      after_edit = Definition.editor_fields(document)
+
+      changes =
+        for {field, value} <- after_edit, value != before[field], into: %{} do
+          {field, %{"before" => before[field], "after" => value}}
+        end
+
+      proposal = %{
+        "base" => base,
+        "changes" => changes,
+        "run_id" => run,
+        "rerun_id" => run && Jido.Id.uuid7()
+      }
+
+      if map_size(changes) == 0,
+        do: {:error, :no_revision_changes},
+        else: {:ok, document, proposal}
+    end
+  end
+
+  defp require_stream_version(%{stream_version: version}, version), do: :ok
+
+  defp require_stream_version(%{stream_version: current}, _expected),
+    do: {:error, {:agent_stream_conflict, current}}
+
+  defp preview_chat(%{"id" => id, "name" => name, "prompt" => prompt} = fields)
+       when is_binary(id) and is_binary(name) and byte_size(name) in 1..200 and
+              is_binary(prompt) and byte_size(prompt) in 1..4096 do
     with {:ok, model} <- chat_model(Map.get(fields, "model")),
          input =
            Map.merge(Map.take(fields, ~w(id name prompt)), %{
@@ -175,12 +302,13 @@ defmodule Jidoka.Agents do
                }
              ]
            }),
-         {:ok, preview} <- preview({:new, input}) do
-      create(preview.document)
+         {:ok, preview} <- preview({:new, input}),
+         :ok <- authorable_document(preview.document) do
+      {:ok, preview}
     end
   end
 
-  def create_chat(_fields), do: {:error, :invalid_input}
+  defp preview_chat(_fields), do: {:error, :invalid_input}
 
   defp chat_model(nil) do
     with {:ok, revision} <- operator(),
@@ -208,6 +336,29 @@ defmodule Jidoka.Agents do
          :ok <- same_identity(id, document["id"]),
          :ok <- authorable_document(document) do
       Store.revise(id, document, expected)
+    end
+  end
+
+  def editor(id) do
+    with :ok <- authorable_id(id),
+         {:ok, revision} <- get(id) do
+      {:ok,
+       %{
+         definition_version: revision.definition_version,
+         stream_version: revision.stream_version,
+         fields: Definition.editor_fields(revision.document)
+       }}
+    end
+  end
+
+  def revise_fields(id, version, fields) do
+    with {:ok, id} <- Definition.identity(id),
+         :ok <- authorable_id(id),
+         {:ok, expected} <- expected_version(expected_stream_version: version),
+         {:ok, base} <- Store.revision(id, expected),
+         {:ok, document, _capabilities} <-
+           Definition.edit_fields(base.document, fields, Catalog.open()) do
+      revise(id, document, expected_stream_version: expected)
     end
   end
 
@@ -242,6 +393,26 @@ defmodule Jidoka.Agents do
   end
 
   def load_definition(_id, _version), do: {:error, :invalid_agent_definition_version}
+
+  @doc false
+  def test_profile(%{
+        "id" => id,
+        "name" => name,
+        "definition" => %{"definition" => %{"plugins" => [plugin]}} = definition
+      }) do
+    with %{
+           "provider" => %{"id" => "jido.ai/agent", "vsn" => 1},
+           "data" => %{"tools" => [], "config" => %{"instructions" => prompt, "model" => model}}
+         } <- plugin,
+         {:ok, %{document: %{"definition" => ^definition}}} <-
+           preview_chat(%{"id" => id, "name" => name, "prompt" => prompt, "model" => model}) do
+      {:ok, %{prompt: prompt, model: model}}
+    else
+      _unsupported -> {:error, :unsupported_test_agent}
+    end
+  end
+
+  def test_profile(_document), do: {:error, :unsupported_test_agent}
 
   @doc "Lists the current Agent definitions."
   def list, do: Store.list()

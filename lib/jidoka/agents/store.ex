@@ -16,6 +16,20 @@ defmodule Jidoka.Agents.Store do
     end
   end
 
+  @doc "Creates a new Agent and rejects any existing Agent with the same ID."
+  def create_new(%{"id" => id} = document) do
+    case head(id) do
+      {:error, :agent_not_found} ->
+        append(id, 1, document, nil, fn _, _ -> {:error, :agent_already_exists} end)
+
+      {:ok, _current} ->
+        {:error, :agent_already_exists}
+
+      {:error, _reason} = error ->
+        error
+    end
+  end
+
   @doc "Reads the current definition revision for an Agent."
   def head(id) do
     Revision
@@ -79,6 +93,19 @@ defmodule Jidoka.Agents.Store do
     with {:ok, revision} <-
            revision(id, version) do
       revise(id, revision.document, expected, version)
+    end
+  end
+
+  @doc "Appends the exact reviewed document only if the reviewed base is still current."
+  def approve_change(id, document, expected) do
+    with {:ok, current} <- head(id) do
+      conflict = fn saved, _document ->
+        {:error, {:agent_stream_conflict, saved.stream_version}}
+      end
+
+      if current.stream_version == expected,
+        do: append(id, expected + 1, document, nil, conflict),
+        else: conflict.(current, document)
     end
   end
 

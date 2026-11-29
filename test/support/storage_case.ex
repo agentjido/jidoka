@@ -97,6 +97,7 @@ defmodule Jidoka.StorageCase do
           "jidoka_storage_credentials",
           "jidoka_provider_credentials",
           "jidoka_inference_usage",
+          "jidoka_agent_drafts",
           "jidoka_agent_revision",
           "jidoka_realms",
           "jido_persistence_records"

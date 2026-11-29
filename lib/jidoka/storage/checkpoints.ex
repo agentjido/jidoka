@@ -68,6 +68,26 @@ defmodule Jidoka.Storage.Checkpoints do
   defp write_token, do: :crypto.strong_rand_bytes(16)
 
   @doc false
+  def page(prefix, cursor, limit) do
+    upper = prefix <> <<255>>
+    lower = cursor || prefix
+
+    query =
+      from record in Record,
+        where: record.key > ^lower and record.key < ^upper,
+        order_by: record.key,
+        limit: ^(limit + 1),
+        select: {record.key, record.value}
+
+    {page, rest} = query |> Database.repo().all() |> Enum.split(limit)
+    next = if rest != [], do: page |> List.last() |> elem(0)
+    {:ok, page, next}
+  rescue
+    _error in [Ecto.QueryError, DBConnection.ConnectionError, Postgrex.Error, Sediment.Error] ->
+      {:error, :checkpoint_read_failed}
+  end
+
+  @doc false
   @spec records() :: {:ok, [map()]} | {:error, term()}
   def records do
     Record

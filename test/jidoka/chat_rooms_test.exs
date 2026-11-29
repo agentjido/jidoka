@@ -9,6 +9,43 @@ defmodule Jidoka.ChatRoomsTest do
   @helper {:agent, "helper"}
   @other {:human, "other"}
 
+  test "opens one main Agent Chat and lists only the owner's Chats with that Agent" do
+    assert {:error, :agent_not_found} = Jidoka.open_agent_chat(@owner, "absent")
+
+    assert {:ok, _} =
+             Jidoka.create_agent(JidokaTest.DefinitionFixtures.document("helper", "Helper"))
+
+    assert [{:ok, main}, {:ok, duplicate}] =
+             1..2
+             |> Enum.map(fn _ ->
+               Task.async(fn -> Jidoka.open_agent_chat(@owner, "helper") end)
+             end)
+             |> Task.await_many()
+
+    assert main.id == duplicate.id
+    assert main.private_chat == %{agent_id: "helper", kind: :main}
+    assert {:ok, _} = Jidoka.open_agent_chat(@other, "helper")
+    assert {:ok, _} = Jidoka.create_chat_group(@owner, [@helper])
+    assert {:ok, _} = Jidoka.open_chat_dm(@owner, [@owner, @helper, @other])
+    assert {:ok, separate} = Jidoka.start_chat_conversation(@owner, "helper", "first")
+    assert {:ok, %{id: id}} = Jidoka.start_chat_conversation(@owner, "helper", "first")
+    assert id == separate.id
+    assert {:ok, next} = Jidoka.start_chat_conversation(@owner, "helper", "second")
+    assert next.id != separate.id
+
+    assert {:ok, %{rooms: [first], next: cursor}} =
+             Jidoka.list_chat_rooms(@owner, agent_id: "helper", limit: 1)
+
+    assert {:ok, %{rooms: remaining, next: nil}} =
+             Jidoka.list_chat_rooms(@owner, agent_id: "helper", after: cursor)
+
+    assert Enum.sort(Enum.map([first | remaining], & &1.id)) ==
+             Enum.sort([main.id, separate.id, next.id])
+
+    assert separate.private_chat == %{agent_id: "helper", kind: :separate}
+    assert {:error, :room_not_found} = Jidoka.get_chat_room(@other, separate.id)
+  end
+
   test "restores Rooms from Ash in the shared Jido instance without checkpoints" do
     start_supervised!(Jidoka.Jido)
     {runtime, _opts} = child = Jidoka.Chat.runtime_child()

@@ -7,10 +7,7 @@
   <section class="mx-auto max-w-6xl p-6">
     <header class="mb-6 flex items-center justify-between gap-4">
       <h1 class="text-2xl font-semibold">
-        {if(@selected && @selected["id"] == @operator_id,
-          do: @selected["document"]["name"],
-          else: "Agent definitions"
-        )}
+        {if(@selected, do: @selected["document"]["name"], else: "Agent definitions")}
       </h1>
       <.button :if={@selected} id="open-agent-chat" phx-click="open-chat">Open chat</.button>
       <.link
@@ -42,39 +39,256 @@
       </nav>
 
       <div class="min-w-0 space-y-8">
+        <nav
+          :if={@selected}
+          aria-label="Agent workbench"
+          class="flex flex-wrap gap-x-5 gap-y-1 border-b border-base-300"
+        >
+          <.link
+            :for={
+              {panel, label} <- [
+                definition: "Definition",
+                tests: "Tests",
+                history: "Revision history"
+              ]
+            }
+            id={"agent-panel-#{panel}"}
+            patch={panel_path(assigns, @selected["id"], @run, panel)}
+            aria-current={@panel == panel && "page"}
+            class={[
+              "border-b-2 px-1 py-2 text-sm font-medium",
+              if(@panel == panel,
+                do: "border-primary text-base-content",
+                else: "border-transparent text-base-content/70 hover:text-base-content"
+              )
+            ]}
+          >{label}</.link>
+        </nav>
+
+        <section
+          :if={@selected && @panel == :tests}
+          aria-labelledby="agent-test-heading"
+          class="space-y-4 rounded-lg border border-base-300 p-4"
+        >
+          <h2 id="agent-test-heading" class="text-lg font-semibold">Test Agent</h2>
+          <p :if={!@profile && !@run}>This Agent has no test profile.</p>
+          <div
+            :if={@run}
+            id="agent-test-result"
+            class="space-y-3"
+            aria-live="polite"
+            data-status={@run.status}
+          >
+            <p class="font-semibold">
+              <%= case @run.status do %>
+                <% :running -> %>
+                  Test in progress
+                <% :succeeded -> %>
+                  Test passed
+                <% :failed -> %>
+                  Test failed
+                <% :unknown -> %>
+                  Outcome unknown
+              <% end %>
+            </p>
+            <dl class="grid gap-2 text-sm sm:grid-cols-2">
+              <div>
+                <dt class="font-medium">Revision</dt><dd>{@run.revision}</dd>
+              </div>
+              <div>
+                <dt class="font-medium">Model</dt><dd class="break-all">{@run.model}</dd>
+              </div>
+              <div :if={Map.get(@run, :stage)}>
+                <dt class="font-medium">Stage</dt><dd>
+                  {String.capitalize(to_string(@run.stage))}
+                </dd>
+              </div>
+              <div :if={Map.get(@run, :reason)}>
+                <dt class="font-medium">Reason</dt><dd>{@run.reason}</dd>
+              </div>
+              <div class="sm:col-span-2">
+                <dt class="font-medium">Input</dt><dd
+                  id="agent-test-input"
+                  class="whitespace-pre-wrap break-words"
+                >
+                  {@run.input}
+                </dd>
+              </div>
+              <div :if={Map.get(@run, :output)} class="sm:col-span-2">
+                <dt class="font-medium">Reply</dt><dd
+                  id="agent-test-reply"
+                  class="whitespace-pre-wrap break-words"
+                >
+                  {@run.output}
+                </dd>
+              </div>
+            </dl>
+            <.link
+              :if={@run.rerun_of}
+              id="original-agent-test"
+              patch={selected_path(assigns, @selected["id"], @run.rerun_of)}
+              class="underline"
+            >Open original test</.link>
+          </div>
+
+          <.link
+            :if={@run && @run.status == :failed && @editor}
+            id="edit-failed-agent"
+            patch={panel_path(assigns, @selected["id"], @run, :definition)}
+            class="inline-block text-sm font-medium underline underline-offset-4"
+          >Edit Agent</.link>
+
+          <.form
+            :if={@retry_form}
+            for={@retry_form}
+            id="rerun-agent-test"
+            phx-submit="rerun-agent-test"
+            class="space-y-2"
+          >
+            <input type="hidden" name={@retry_form[:id].name} value={@retry_form[:id].value} />
+            <input
+              type="hidden"
+              name={@retry_form[:version].name}
+              value={@retry_form[:version].value}
+            />
+            <.button>Run same input on revision {@retry_form[:version].value}</.button>
+          </.form>
+
+          <.form
+            :if={@test_form && (!@run || @run.status != :running)}
+            for={@test_form}
+            id="run-agent-test"
+            phx-submit="run-agent-test"
+            class="space-y-3"
+          >
+            <input type="hidden" name={@test_form[:id].name} value={@test_form[:id].value} />
+            <input
+              type="hidden"
+              name={@test_form[:version].name}
+              value={@test_form[:version].value}
+            />
+            <.input
+              field={@test_form[:input]}
+              type="textarea"
+              label="Test input"
+              rows="3"
+              required
+            />
+            <.button>Run test on revision {@test_form[:version].value}</.button>
+          </.form>
+        </section>
+
         <.form :if={!@selected} for={@form} id="create-blank-definition" phx-submit="create-blank">
           <.input field={@form[:id]} label="Agent ID" required />
           <.button>Create blank definition</.button>
         </.form>
 
         <.form
-          :if={!@selected || @selected["id"] != @operator_id}
-          for={@form}
-          id="agent-definition-document"
-          phx-submit="save-document"
-          class="space-y-3"
+          :if={@panel == :definition && @editor}
+          for={@edit_form}
+          id="agent-revision-form"
+          phx-submit="save-agent-revision"
+          class="space-y-5"
         >
-          <input
-            :if={@selected}
-            type="hidden"
-            name={@form[:base_version].name}
-            value={@form[:base_version].value}
+          <dl class="flex flex-wrap gap-x-8 gap-y-2 text-sm">
+            <div>
+              <dt class="font-medium">Agent ID</dt>
+              <dd class="break-all text-base-content/70">{@selected["id"]}</dd>
+            </div>
+            <div>
+              <dt class="font-medium">Saved revision</dt>
+              <dd id="agent-saved-revision">{@editor.definition_version}</dd>
+            </div>
+            <div :if={
+              @editor.live_revision && @editor.live_revision != @editor.definition_version
+            }>
+              <dt class="font-medium">Live revision</dt>
+              <dd id="agent-live-revision">{@editor.live_revision}</dd>
+            </div>
+          </dl>
+
+          <div
+            :if={@conflict}
+            id="agent-revision-conflict"
+            role="alert"
+            class="rounded-md border border-warning p-3 text-sm"
+          >
+            <p>This Agent changed while you edited it. The current revision is {@conflict}.</p>
+            <.link
+              id="reload-agent-revision"
+              patch={panel_path(assigns, @selected["id"], @run, :definition)}
+              class="font-medium underline"
+            >Reload latest revision</.link>
+          </div>
+
+          <.input field={@edit_form[:name]} label="Name" required />
+          <.input field={@edit_form[:description]} label="Description" type="textarea" rows="2" />
+          <.input
+            :if={Map.has_key?(@editor.fields, "model")}
+            field={@edit_form[:model]}
+            label="Model"
+            required
           />
           <.input
-            field={@form[:document]}
+            :if={Map.has_key?(@editor.fields, "prompt")}
+            field={@edit_form[:prompt]}
+            label="Instructions"
             type="textarea"
-            label="Definition JSON"
-            rows="20"
-            class="w-full font-mono text-sm"
+            rows="7"
+            required
           />
-          <.button>Save definition</.button>
+          <div class="flex flex-wrap items-center gap-4">
+            <.button phx-disable-with="Saving revision…">Save revision</.button>
+            <.link
+              id="cancel-agent-revision"
+              patch={
+                panel_path(
+                  assigns,
+                  @selected["id"],
+                  @run,
+                  if(@run, do: :tests, else: :definition)
+                )
+              }
+              class="text-sm font-medium hover:underline"
+            >Cancel</.link>
+          </div>
         </.form>
 
-        <section :if={@selected && @selected["id"] == @operator_id} id="operator-definition">
+        <details
+          :if={@panel == :definition && (!@selected || @selected["id"] != @operator_id)}
+          id="advanced-agent-definition"
+          open={@json_error?}
+          class="rounded-lg border border-base-300 p-4"
+        >
+          <summary class="cursor-pointer text-sm font-semibold">Advanced</summary>
+          <.form
+            for={@form}
+            id="agent-definition-document"
+            phx-submit="save-document"
+            class="mt-4 space-y-3"
+          >
+            <input
+              :if={@selected}
+              type="hidden"
+              name={@form[:base_version].name}
+              value={@form[:base_version].value}
+            />
+            <.input field={@form[:document]} type="textarea" label="Definition JSON" rows="20" />
+            <.button>{if(@selected, do: "Save definition", else: "Import definition")}</.button>
+          </.form>
+        </details>
+
+        <section
+          :if={@panel == :definition && @selected && @selected["id"] == @operator_id}
+          id="operator-definition"
+        >
           <p>{@selected["document"]["description"]}</p>
         </section>
 
-        <section :if={@selected} aria-labelledby="definition-history-heading">
+        <section
+          :if={@selected && @panel == :history}
+          aria-labelledby="definition-history-heading"
+        >
           <h2 id="definition-history-heading" class="font-semibold">Revision history</h2>
           <ul class="mt-2 divide-y divide-base-200">
             <li

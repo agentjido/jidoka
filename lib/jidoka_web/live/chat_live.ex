@@ -4,7 +4,19 @@ defmodule JidokaWeb.ChatLive do
   use JidokaWeb, :live_view
 
   alias JidokaLink.BrowserAuth
-  alias JidokaWeb.Chat.{Attachments, Composer, LuaCalls, Message, Request, RichText, Room, Thread}
+
+  alias JidokaWeb.Chat.{
+    Attachments,
+    Composer,
+    LuaCalls,
+    Message,
+    OperatorWork,
+    Request,
+    RichText,
+    Room,
+    Thread
+  }
+
   alias JidokaWeb.Upgrade
 
   @operator_mention ~r/(?<![\p{L}\p{M}\p{N}_@.-])@op(?![\p{L}\p{M}\p{N}_@-]|\.[\p{L}\p{N}])/iu
@@ -23,6 +35,14 @@ defmodule JidokaWeb.ChatLive do
        page_title: "Chat",
        upgrade_notice: Link.system(:upgrade_status).notification,
        room: nil,
+       drafts: [],
+       draft_revisions: %{},
+       operator_test_form: nil,
+       operator_test_cursor: nil,
+       operator_tests_empty?: true,
+       operator_tests_error?: false,
+       operator_test_timer: nil,
+       operator_tests_running: MapSet.new(),
        room_subscription: nil,
        catalog_form: to_form(%{"terms" => ""}, as: :catalog),
        catalog_searched?: false,
@@ -41,15 +61,20 @@ defmodule JidokaWeb.ChatLive do
        thread_id: nil,
        older: nil,
        room_cursor: nil,
+       chats_cursor: nil,
+       chats_error?: false,
+       chat_start_key: Jido.Id.uuid7(),
        available_agents: [],
        member_form: to_form(%{"agent" => ""}, as: :member),
        group_form: to_form(%{"title" => ""}, as: :group),
-       direct_form: to_form(%{"agent" => ""}, as: :direct),
        post_form: post_form()
      )
+     |> stream_configure(:agents, dom_id: &("chat-agent-" <> &1.id))
+     |> stream_agents()
      |> stream(:rooms, [])
-     |> stream(:direct_messages, [])
+     |> stream(:private_chats, [])
      |> stream(:messages, [])
+     |> stream(:operator_tests, [], dom_id: &"operator-test-#{&1.id}")
      |> stream_configure(:search_hits, dom_id: &("search-" <> &1["message_id"]))
      |> stream(:search_hits, [])
      |> stream(:link_operations, [], dom_id: &("chat-link-" <> &1["id"]))
@@ -76,7 +101,7 @@ defmodule JidokaWeb.ChatLive do
 
   defp requested_room(%{assigns: %{live_action: :operator, operator: %{id: id}}} = socket, room) do
     case get_room(socket, room) do
-      {:ok, %{kind: :dm, prompt_agent_id: ^id}} -> {:ok, room}
+      {:ok, %{kind: :dm, agents: [%{agent_id: ^id}]}} -> {:ok, room}
       _other -> {:error, :room_not_found}
     end
   end
@@ -87,14 +112,146 @@ defmodule JidokaWeb.ChatLive do
   defp requested_room(_socket, room), do: {:ok, room}
 
   @impl true
+  def handle_event(
+        "edit-agent-draft",
+        %{"draft" => %{"version" => value} = fields},
+        %{assigns: %{room: %{id: room}}} = socket
+      )
+      when is_binary(value) do
+    result =
+      with {version, ""} <- Integer.parse(value),
+           do: Link.agents({:edit_draft, user(socket), room, fields["draft_id"], version, fields})
+
+    {:noreply, draft_result(socket, result, "Draft updated.")}
+  end
+
+  def handle_event(
+        "approve-agent-draft",
+        %{"draft" => id, "version" => value},
+        %{assigns: %{room: %{id: room}}} = socket
+      )
+      when is_binary(value) do
+    result =
+      with {version, ""} <- Integer.parse(value),
+           do: Link.agents({:approve_draft, user(socket), room, id, version})
+
+    socket = if match?({:ok, _approved}, result), do: refresh_agents(socket), else: socket
+
+    message =
+      case result do
+        {:ok, saved} -> "Agent revision #{saved.definition_version} approved."
+        _error -> nil
+      end
+
+    {:noreply, draft_result(socket, result, message)}
+  end
+
+  def handle_event(
+        "review-latest-agent-revision",
+        %{"draft" => id, "version" => value},
+        %{assigns: %{room: %{id: room}}} = socket
+      ) do
+    result =
+      with {version, ""} <- Integer.parse(value),
+           do: Link.agents({:rebase_chat_revision, user(socket), room, id, version})
+
+    {:noreply, draft_result(socket, result, "Review the updated proposal before you approve it.")}
+  end
+
+  def handle_event("open-operator-test", %{"agent" => agent}, %{assigns: %{room: room}} = socket) do
+    with true <- operator_conversation?(room),
+         {:ok, profile} <- Link.agents({:test_profile, user(socket), agent}) do
+      test = %{
+        id: Jido.Id.uuid7(),
+        agent: agent,
+        revision: profile.revision,
+        form: to_form(%{"input" => "", "expectation" => ""}, as: :test)
+      }
+
+      {:noreply, assign(socket, :operator_test_form, test)}
+    else
+      _unavailable -> {:noreply, operator_test_error(socket, :unsupported_test_agent)}
+    end
+  end
+
+  def handle_event("cancel-operator-test", _params, socket),
+    do: {:noreply, assign(socket, :operator_test_form, nil)}
+
+  def handle_event(
+        "start-operator-test",
+        %{"test" => fields},
+        %{assigns: %{room: %{id: room}, operator_test_form: %{id: id} = form}} = socket
+      ) do
+    request = %{
+      id: id,
+      revision: form.revision,
+      input: fields["input"],
+      expectation: fields["expectation"]
+    }
+
+    case Link.agents({:start_chat_test, user(socket), room, form.agent, request}) do
+      {:ok, run} ->
+        {:noreply, socket |> assign(:operator_test_form, nil) |> show_operator_test(run)}
+
+      {:error, reason} ->
+        socket = assign(socket, :operator_test_form, %{form | form: to_form(fields, as: :test)})
+        {:noreply, operator_test_error(socket, reason)}
+    end
+  end
+
+  def handle_event(
+        "rerun-operator-test",
+        %{"draft" => id},
+        %{assigns: %{room: %{id: room}}} = socket
+      ) do
+    with %{
+           approved: true,
+           approved_revision: revision,
+           document: %{"id" => agent},
+           proposal: %{"run_id" => source, "rerun_id" => retry}
+         }
+         when is_binary(source) and is_binary(retry) <-
+           Enum.find(socket.assigns.drafts, &(&1.id == id)),
+         request = %{id: retry, revision: revision, rerun_of: source},
+         {:ok, run} <- Link.agents({:start_chat_test, user(socket), room, agent, request}) do
+      {:noreply, show_operator_test(socket, run)}
+    else
+      {:error, reason} -> {:noreply, operator_test_error(socket, reason)}
+      _unavailable -> {:noreply, operator_test_error(socket, :test_run_not_found)}
+    end
+  end
+
+  def handle_event(
+        "ask-operator-for-test-fix",
+        %{"run" => id},
+        %{assigns: %{room: %{id: room_id} = room}} = socket
+      ) do
+    with {:ok, %{status: :failed} = run} <-
+           Link.agents({:get_chat_test, user(socket), room_id, id}),
+         text =
+           "Propose a fix for failed test #{run.id} of Agent #{run.agent_id}. Keep the same input for the rerun.",
+         attrs = %{thread_id: nil, attachments: [], mentions: [], text: text},
+         {:ok, _message} <- send_message(socket, room, attrs, "fix-test:" <> run.id) do
+      {:noreply, reload_messages(socket, room_id)}
+    else
+      _unavailable -> {:noreply, operator_test_error(socket, :test_run_not_found)}
+    end
+  end
+
+  def handle_event("more-operator-tests", _params, socket) do
+    case socket.assigns.operator_test_cursor do
+      cursor when is_binary(cursor) ->
+        {:noreply, load_operator_tests(socket, socket.assigns.room, cursor)}
+
+      nil ->
+        {:noreply, socket}
+    end
+  end
+
   def handle_event("toggle-sidebar", _params, socket),
     do: {:noreply, update(socket, :sidebar_open?, &(!&1))}
 
   def handle_event("show-room-form", _params, socket), do: {:noreply, toggle_form(socket, :room)}
-
-  def handle_event("show-dm-form", _params, socket) do
-    {:noreply, socket |> assign(:agent_names, agent_names()) |> toggle_form(:dm)}
-  end
 
   def handle_event("create-room", %{"group" => %{"title" => title}}, socket) do
     case chat_request(socket, "chat.rooms.create", :self, {:create_room, title}) do
@@ -109,22 +266,16 @@ defmodule JidokaWeb.ChatLive do
     end
   end
 
-  def handle_event("open-direct-message", %{"direct" => %{"agent" => id}}, socket),
+  def handle_event("open-agent-chat", %{"agent" => id}, socket) when is_binary(id),
     do: {:noreply, open_agent_dm(socket, id)}
 
-  def handle_event("start-private-chat", _params, socket) do
-    case socket.assigns.room do
-      %{kind: :dm, agents: [%{agent_id: agent}]} ->
-        case chat_request(socket, "chat.start", agent, {:start, agent}) do
-          {:ok, %{"room_id" => id}} ->
-            {:noreply, push_patch(socket, to: new_private_path(socket.assigns, id))}
-
-          {:error, _reason} ->
-            {:noreply, put_flash(socket, :error, "A new conversation could not be started.")}
-        end
-
-      _other ->
-        {:noreply, socket}
+  def handle_event("start-private-chat", %{"agent" => agent, "retry" => retry}, socket) do
+    with %{private_chat: %{agent_id: ^agent}} <- socket.assigns.room,
+         {:ok, %{"room_id" => id}} <-
+           chat_request(socket, "chat.start", agent, {:start, agent, retry}) do
+      {:noreply, push_patch(socket, to: new_private_path(socket.assigns, id))}
+    else
+      _other -> {:noreply, put_flash(socket, :error, "A new Chat could not be started.")}
     end
   end
 
@@ -240,6 +391,10 @@ defmodule JidokaWeb.ChatLive do
       when is_binary(cursor),
       do: {:noreply, load_rooms(socket, socket.assigns.room_cursor)}
 
+  def handle_event("more-private-chats", _params, %{assigns: %{chats_cursor: cursor}} = socket)
+      when is_binary(cursor),
+      do: {:noreply, load_private_chats(socket, cursor)}
+
   def handle_event(
         "show-full-message",
         %{"id" => id},
@@ -260,7 +415,7 @@ defmodule JidokaWeb.ChatLive do
   def handle_event("show-lua-calls", %{"id" => id}, socket) do
     room = socket.assigns.room
 
-    if flat_conversation?(room) and not match?(%{message_id: ^id}, socket.assigns.lua_calls) do
+    if operator_conversation?(room) and not match?(%{message_id: ^id}, socket.assigns.lua_calls) do
       inspection =
         case Link.chat({:operator_lua_calls, user(socket), room.id, id}) do
           {:ok, calls} -> %{message_id: id, calls: calls}
@@ -333,7 +488,7 @@ defmodule JidokaWeb.ChatLive do
         {:chat_reply_progress, room, turn, {:lua_call, message_id, call}},
         %{assigns: %{room: %{id: room} = current_room, thread_id: nil}} = socket
       ) do
-    if flat_conversation?(current_room) do
+    if operator_conversation?(current_room) do
       {:noreply, update(socket, :lua_calls, &update_lua_calls(&1, turn, message_id, call))}
     else
       {:noreply, socket}
@@ -353,6 +508,26 @@ defmodule JidokaWeb.ChatLive do
 
   def handle_info(:upgrade_status_changed, socket),
     do: {:noreply, assign(socket, :upgrade_notice, Link.system(:upgrade_status).notification)}
+
+  def handle_info(
+        {:poll_operator_tests, token},
+        %{assigns: %{operator_test_timer: token, room: %{id: room}}} = socket
+      ) do
+    socket = assign(socket, :operator_test_timer, nil)
+
+    socket =
+      Enum.reduce(socket.assigns.operator_tests_running, socket, fn id, acc ->
+        case Link.agents({:get_chat_test, user(acc), room, id}) do
+          {:ok, run} ->
+            track_operator_test(stream_insert(acc, :operator_tests, run, update_only: true), run)
+
+          {:error, _reason} ->
+            acc
+        end
+      end)
+
+    {:noreply, schedule_operator_test_poll(socket)}
+  end
 
   def handle_info(_message, socket), do: {:noreply, socket}
 
@@ -472,12 +647,12 @@ defmodule JidokaWeb.ChatLive do
      socket
      |> unsubscribe()
      |> cancel_attachments()
-     |> assign(room: nil, reply_preview: nil, lua_calls: nil, page_title: "Chat")}
+     |> assign(room: nil, drafts: [], reply_preview: nil, lua_calls: nil, page_title: "Chat")}
   end
 
   defp change_room(socket, room_id, thread_id) do
     with {:ok, room} <- get_room(socket, room_id),
-         thread_id = if(flat_conversation?(room), do: nil, else: thread_id),
+         thread_id = if(operator_conversation?(room), do: nil, else: thread_id),
          {:ok, page} <- page(socket, room, thread_id, []),
          {:ok, socket} <- subscribe(socket, room) do
       {preview, lua_calls} =
@@ -490,7 +665,9 @@ defmodule JidokaWeb.ChatLive do
        |> cancel_attachments()
        |> assign(
          room: room,
+         chat_start_key: Jido.Id.uuid7(),
          sidebar_open?: false,
+         operator_test_form: nil,
          catalog_form: to_form(%{"terms" => ""}, as: :catalog),
          catalog_searched?: false,
          thread_id: thread_id,
@@ -503,7 +680,10 @@ defmodule JidokaWeb.ChatLive do
          page_title: room_title(room, socket.assigns.agent_names),
          post_form: post_form()
        )
+       |> load_drafts(room)
+       |> load_operator_tests(room, nil)
        |> assign_room_agents(room)
+       |> load_private_chats(nil)
        |> stream(:link_operations, [], reset: true)
        |> show_page(page)
        |> load_reply_statuses(room_id, thread_id)
@@ -545,12 +725,11 @@ defmodule JidokaWeb.ChatLive do
     end
   end
 
-  defp open_reply_thread?(%{kind: :dm, owner: {:human, _}, agents: [%{agent_id: "operator"}]}, _),
-    do: false
-
-  defp open_reply_thread?(%{kind: :dm, agents: [_], participants: [_, _]}, _mentions), do: true
-  defp open_reply_thread?(%{kind: :group}, [_ | _]), do: true
-  defp open_reply_thread?(_room, _mentions), do: false
+  defp open_reply_thread?(room, mentions) do
+    not flat_conversation?(room) and
+      (match?(%{kind: :dm, agents: [_], participants: [_, _]}, room) or
+         (room.kind == :group and mentions != []))
+  end
 
   defp new_private_path(%{live_action: :operator} = assigns, room),
     do: JidokaWeb.path(assigns, ~p"/agents/operator?#{%{room: room}}")
@@ -581,7 +760,7 @@ defmodule JidokaWeb.ChatLive do
     with {:ok, %{"room_id" => room_id}} <-
            chat_request(socket, "chat.rooms.open_dm", id, {:open_dm, id}) do
       socket
-      |> assign(sidebar_form: nil, direct_form: to_form(%{"agent" => ""}, as: :direct))
+      |> assign(sidebar_form: nil)
       |> push_patch(to: JidokaWeb.path(socket, ~p"/chat/#{room_id}"))
     else
       {:error, _reason} -> put_flash(socket, :error, "The direct message could not be opened.")
@@ -608,6 +787,25 @@ defmodule JidokaWeb.ChatLive do
     end
   end
 
+  defp refresh_agents(socket),
+    do: socket |> assign(:agent_names, agent_names()) |> stream_agents()
+
+  defp stream_agents(socket) do
+    operator = socket.assigns.operator
+
+    rows =
+      socket.assigns.agent_names
+      |> Map.delete(operator && operator.id)
+      |> agent_options()
+      |> Enum.map(fn {name, id} -> agent_row(id, name, socket.assigns.room) end)
+
+    stream(socket, :agents, rows, reset: true)
+  end
+
+  defp agent_row(id, name, room) do
+    %{id: id, name: name, active?: match?(%{private_chat: %{agent_id: ^id}}, room)}
+  end
+
   defp refresh_card(socket, room_id, message_id) do
     with {:ok, %{"interaction" => card} = result} <-
            chat_request(socket, "chat.message.get", room_id, {:get_message, room_id, message_id}) do
@@ -629,6 +827,7 @@ defmodule JidokaWeb.ChatLive do
       socket =
         socket
         |> assign(room: room, root: Map.get(page, :root))
+        |> load_drafts(room)
         |> stream(:messages, page.messages)
         |> load_reply_statuses(room_id, socket.assigns.thread_id)
 
@@ -648,12 +847,18 @@ defmodule JidokaWeb.ChatLive do
   end
 
   defp load_reply_statuses(socket, room_id, nil) do
-    if flat_conversation?(socket.assigns.room) do
-      {:operator_reply_status, user(socket), room_id}
-      |> Link.chat()
-      |> assign_reply_statuses(socket)
-    else
-      assign(socket, reply_statuses: [], reply_preview: nil)
+    room = socket.assigns.room
+
+    cond do
+      operator_conversation?(room) ->
+        Link.chat({:operator_reply_status, user(socket), room_id})
+        |> assign_reply_statuses(socket)
+
+      flat_conversation?(room) ->
+        Link.chat({:private_reply_status, user(socket), room_id}) |> assign_reply_statuses(socket)
+
+      true ->
+        assign(socket, reply_statuses: [], reply_preview: nil)
     end
   end
 
@@ -771,13 +976,20 @@ defmodule JidokaWeb.ChatLive do
   defp history_options(_room, thread) when is_binary(thread), do: %{"thread_id" => thread}
   defp history_options(room, nil), do: %{"timeline" => not flat_conversation?(room)}
 
-  defp flat_conversation?(%{kind: :dm, owner: {:human, _}, agents: [%{agent_id: "operator"}]}),
-    do: true
+  defp operator_conversation?(%{
+         kind: :dm,
+         owner: {:human, _},
+         agents: [%{agent_id: "operator"}]
+       }),
+       do: true
 
-  defp flat_conversation?(_room), do: false
+  defp operator_conversation?(_room), do: false
+
+  defp flat_conversation?(%{private_chat: %{}}), do: true
+  defp flat_conversation?(room), do: operator_conversation?(room)
 
   defp operator_lua_message?(room, %{author: %{kind: :human, id: id}}, %{id: id}),
-    do: flat_conversation?(room)
+    do: operator_conversation?(room)
 
   defp operator_lua_message?(_room, _message, _user), do: false
 
@@ -786,22 +998,49 @@ defmodule JidokaWeb.ChatLive do
 
     case chat_request(socket, "chat.rooms.list", :self, {:list, opts}) do
       {:ok, %{"rooms" => rooms, "next" => next}} ->
-        {direct_messages, groups} =
+        visible_rooms =
           rooms
           |> Enum.map(&room_from_link/1)
-          |> Enum.reject(&operator_dm?(&1, socket.assigns.operator))
+          |> Enum.reject(&listed_agent_dm?(&1, socket.assigns.agent_names))
           |> Enum.map(&mark_active(&1, socket.assigns.room))
-          |> Enum.split_with(&(&1.kind == :dm))
 
         socket
         |> assign(room_cursor: next)
-        |> stream(:rooms, groups)
-        |> stream(:direct_messages, direct_messages)
+        |> stream(:rooms, visible_rooms)
 
       {:error, _reason} ->
         put_flash(socket, :error, "The Chat rooms could not be loaded.")
     end
   end
+
+  defp load_private_chats(
+         %{assigns: %{room: %{private_chat: %{agent_id: agent}}}} = socket,
+         cursor
+       ) do
+    opts = if cursor, do: %{"agent_id" => agent, "after" => cursor}, else: %{"agent_id" => agent}
+
+    case chat_request(socket, "chat.rooms.list", :self, {:list, opts}) do
+      {:ok, %{"rooms" => rooms, "next" => next}} ->
+        chats =
+          for %{"private_chat" => %{"kind" => "separate"}} = room <- rooms,
+              do: room_from_link(room)
+
+        socket
+        |> assign(chats_cursor: next, chats_error?: false)
+        |> stream(:private_chats, chats, reset: is_nil(cursor))
+
+      {:error, _reason} ->
+        socket
+        |> assign(chats_cursor: cursor, chats_error?: true)
+        |> stream(:private_chats, [], reset: is_nil(cursor))
+    end
+  end
+
+  defp load_private_chats(socket, _cursor),
+    do:
+      socket
+      |> assign(chats_cursor: nil, chats_error?: false)
+      |> stream(:private_chats, [], reset: true)
 
   defp get_room(socket, id) do
     with {:ok, room} <- chat_request(socket, "chat.rooms.get", id, {:get, id}),
@@ -815,13 +1054,20 @@ defmodule JidokaWeb.ChatLive do
       kind: room_kind(room["kind"]),
       status: if(room["status"] == "open", do: :open, else: :closed),
       owner: principal_from_link(room["owner"]),
-      direct_agent_id: room["direct_agent_id"],
+      inserted_at: room["inserted_at"],
+      preview: room["preview"],
+      private_chat: private_chat_from_link(room["private_chat"]),
       prompt_agent_id: room["prompt_agent_id"],
       agents: Enum.map(room["agent_ids"], &%{agent_id: &1}),
       participants:
         Enum.map(Map.get(room, "participants", []), &%{principal: principal_from_link(&1)})
     }
   end
+
+  defp private_chat_from_link(%{"agent_id" => id, "kind" => kind}),
+    do: %{agent_id: id, kind: if(kind == "main", do: :main, else: :separate)}
+
+  defp private_chat_from_link(nil), do: nil
 
   defp room_kind("dm"), do: :dm
   defp room_kind("group"), do: :group
@@ -832,22 +1078,40 @@ defmodule JidokaWeb.ChatLive do
 
   defp select_sidebar_room(socket, previous) do
     socket
+    |> update_agent_row(previous)
+    |> update_agent_row(socket.assigns.room)
     |> update_room_row(previous, update_only: true)
     |> update_room_row(socket.assigns.room, at: 0)
   end
 
-  defp update_room_row(socket, nil, _opts), do: socket
+  defp update_agent_row(socket, %{private_chat: %{agent_id: id}}) do
+    case Map.fetch(socket.assigns.agent_names, id) do
+      {:ok, name} ->
+        stream_insert(socket, :agents, agent_row(id, name, socket.assigns.room),
+          update_only: true
+        )
 
-  defp update_room_row(socket, room, opts) do
-    if operator_dm?(room, socket.assigns.operator) do
-      socket
-    else
-      stream_name = if room.kind == :dm, do: :direct_messages, else: :rooms
-      stream_insert(socket, stream_name, mark_active(room, socket.assigns.room), opts)
+      :error ->
+        socket
     end
   end
 
-  defp operator_dm?(%{direct_agent_id: id}, %{id: id}), do: true
+  defp update_agent_row(socket, _room), do: socket
+
+  defp update_room_row(socket, nil, _opts), do: socket
+
+  defp update_room_row(socket, room, opts) do
+    if listed_agent_dm?(room, socket.assigns.agent_names) do
+      socket
+    else
+      stream_insert(socket, :rooms, mark_active(room, socket.assigns.room), opts)
+    end
+  end
+
+  defp listed_agent_dm?(%{private_chat: %{agent_id: id}}, names), do: Map.has_key?(names, id)
+  defp listed_agent_dm?(_room, _names), do: false
+
+  defp operator_dm?(%{private_chat: %{agent_id: id}}, %{id: id}), do: true
   defp operator_dm?(_room, _operator), do: false
 
   defp mark_active(room, active),
@@ -900,8 +1164,8 @@ defmodule JidokaWeb.ChatLive do
     socket
     |> unsubscribe()
     |> cancel_attachments()
-    |> assign(room: nil, reply_preview: nil, lua_calls: nil, page_title: "Chat")
-    |> update_room_row(socket.assigns.room, update_only: true)
+    |> assign(room: nil, drafts: [], reply_preview: nil, lua_calls: nil, page_title: "Chat")
+    |> select_sidebar_room(socket.assigns.room)
     |> put_flash(:error, "This conversation is unavailable.")
     |> push_patch(to: JidokaWeb.path(socket, ~p"/chat"))
   end
@@ -913,6 +1177,155 @@ defmodule JidokaWeb.ChatLive do
   end
 
   defp user(socket), do: socket.assigns.current_scope.user
+
+  defp load_drafts(socket, %{kind: :dm, agents: [%{agent_id: "operator"}], id: room}) do
+    case Link.agents({:list_drafts, user(socket), room}) do
+      {:ok, drafts} ->
+        revisions =
+          drafts
+          |> Enum.filter(&(&1.approved || &1.proposal))
+          |> Enum.map(& &1.document["id"])
+          |> Enum.uniq()
+          |> Map.new(fn id ->
+            case Link.agents({:editor, user(socket), id}) do
+              {:ok, revision} -> {id, revision}
+              {:error, _reason} -> {id, nil}
+            end
+          end)
+
+        assign(socket, drafts: drafts, draft_revisions: revisions)
+
+      {:error, _reason} ->
+        assign(socket, drafts: [], draft_revisions: %{})
+    end
+  end
+
+  defp load_drafts(socket, _room), do: assign(socket, drafts: [], draft_revisions: %{})
+
+  defp draft_result(socket, {:ok, _draft}, message) do
+    socket |> load_drafts(socket.assigns.room) |> put_flash(:info, message)
+  end
+
+  defp draft_result(socket, result, _message) do
+    message =
+      case result do
+        {:error, :agent_already_exists} ->
+          "An Agent uses this ID. Change the ID and save the draft."
+
+        {:error, :draft_conflict} ->
+          "The draft changed. Review the current draft."
+
+        {:error, {:agent_stream_conflict, version}} ->
+          "The Agent changed to revision #{version}. Review the proposal against the latest revision."
+
+        {:error, :no_revision_changes} ->
+          "The latest revision already has these changes."
+
+        {:error, %{issues: [issue | _]}} ->
+          issue.message
+
+        _other ->
+          "Jidoka could not save the draft. Check the draft fields and try again."
+      end
+
+    socket |> load_drafts(socket.assigns.room) |> put_flash(:error, message)
+  end
+
+  defp load_operator_tests(socket, room, cursor) do
+    reset? = is_nil(cursor)
+
+    socket =
+      if reset? do
+        socket
+        |> assign(
+          operator_test_timer: nil,
+          operator_tests_running: MapSet.new(),
+          operator_test_cursor: nil
+        )
+        |> stream(:operator_tests, [], reset: true)
+      else
+        socket
+      end
+
+    if operator_conversation?(room) do
+      case Link.agents({:list_chat_tests, user(socket), room.id, cursor}) do
+        {:ok, %{tests: tests, next: next}} ->
+          socket
+          |> assign(operator_test_cursor: next, operator_tests_error?: false)
+          |> assign(:operator_tests_empty?, reset? && tests == [])
+          |> stream(:operator_tests, tests)
+          |> then(&Enum.reduce(tests, &1, fn run, acc -> track_operator_test(acc, run) end))
+          |> schedule_operator_test_poll()
+
+        {:error, _reason} ->
+          assign(socket, :operator_tests_error?, true)
+      end
+    else
+      assign(socket, operator_tests_empty?: true, operator_tests_error?: false)
+    end
+  end
+
+  defp show_operator_test(socket, run) do
+    socket
+    |> assign(:operator_tests_empty?, false)
+    |> stream_insert(:operator_tests, run, at: 0)
+    |> track_operator_test(run)
+    |> schedule_operator_test_poll()
+  end
+
+  defp track_operator_test(socket, %{id: id, status: :running}),
+    do: update(socket, :operator_tests_running, &MapSet.put(&1, id))
+
+  defp track_operator_test(socket, %{id: id}),
+    do: update(socket, :operator_tests_running, &MapSet.delete(&1, id))
+
+  defp schedule_operator_test_poll(socket) do
+    if connected?(socket) && is_nil(socket.assigns.operator_test_timer) &&
+         MapSet.size(socket.assigns.operator_tests_running) > 0 do
+      token = make_ref()
+      Process.send_after(self(), {:poll_operator_tests, token}, 300)
+      assign(socket, :operator_test_timer, token)
+    else
+      socket
+    end
+  end
+
+  defp operator_test_error(socket, reason) do
+    message =
+      case reason do
+        :invalid_test_input ->
+          "Enter test input of up to 16,000 bytes."
+
+        :invalid_test_expectation ->
+          "Enter expected text of up to 1,000 bytes."
+
+        :unsupported_test_agent ->
+          "Select a basic Chat Agent with a model and instructions."
+
+        {:agent_stream_conflict, version} ->
+          "The Agent changed to revision #{version}. Open a new test for the latest revision."
+
+        _reason ->
+          "This Agent test is unavailable."
+      end
+
+    put_flash(socket, :error, message)
+  end
+
+  defp draft_form(draft) do
+    to_form(
+      %{
+        "draft_id" => draft.id,
+        "version" => Integer.to_string(draft.version),
+        "id" => draft.document["id"],
+        "name" => draft.document["name"],
+        "prompt" => draft.prompt,
+        "model" => draft.model
+      },
+      as: :draft,
+      id: "draft-fields-#{draft.id}"
+    )
+  end
 
   defp post_form,
     do: to_form(%{"text" => "", "mention" => "", "retry" => Jido.Id.uuid7()}, as: :post)
@@ -930,6 +1343,20 @@ defmodule JidokaWeb.ChatLive do
     do: Map.get(names, id, id)
 
   defp room_title(room, _names), do: room.title
+
+  defp private_chat_label(%{title: title}) when title != "Direct message", do: title
+
+  defp private_chat_label(%{inserted_at: %DateTime{} = time}),
+    do: Calendar.strftime(time, "%b %-d, %Y at %H:%M:%S UTC")
+
+  defp private_chat_label(%{inserted_at: time} = chat) when is_binary(time) do
+    case DateTime.from_iso8601(time) do
+      {:ok, date, _offset} -> private_chat_label(%{chat | inserted_at: date})
+      _invalid -> "Private chat"
+    end
+  end
+
+  defp private_chat_label(_chat), do: "Private chat"
 
   defp compose_label(%{kind: :dm, agents: [%{agent_id: id}]}, names, _thread),
     do: "Message " <> Map.get(names, id, id)

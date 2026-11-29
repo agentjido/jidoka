@@ -128,6 +128,21 @@ defmodule Jidoka.Runtime do
   def chat_reply_child, do: {Jidoka.Runtime.ChatReplies, []}
 
   @doc false
+  defdelegate test_run_child(), to: Jidoka.Runtime.TestRuns, as: :child_spec
+
+  @doc false
+  defdelegate start_test(owner, agent, request), to: Jidoka.Runtime.TestRuns, as: :start
+
+  @doc false
+  defdelegate get_test(owner, agent, id), to: Jidoka.Runtime.TestRuns, as: :get
+
+  @doc false
+  defdelegate get_chat_test(owner, room, id), to: Jidoka.Runtime.TestRuns
+
+  @doc false
+  defdelegate list_chat_tests(owner, room, cursor), to: Jidoka.Runtime.TestRuns
+
+  @doc false
   def run_chat_turn(agent_id, room, session, signal) do
     with {:ok, input} <- SessionTurn.input(signal),
          {:ok, address} <- Jido.agent_address(@instance, agent_id) do

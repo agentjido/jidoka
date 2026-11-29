@@ -37,7 +37,12 @@ defmodule Jidoka.Supervisor do
     if Application.get_env(:jidoka, :jido_enabled) == false do
       []
     else
-      [Jidoka.Jido, Jidoka.Chat.runtime_child(), Jidoka.Runtime.chat_reply_child()]
+      [
+        Jidoka.Jido,
+        Jidoka.Chat.runtime_child(),
+        Jidoka.Runtime.chat_reply_child(),
+        Jidoka.Runtime.test_run_child()
+      ]
     end
   end
 end

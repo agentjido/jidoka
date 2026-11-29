@@ -16,8 +16,12 @@ defmodule Jidoka.Release.Schema do
   @desktop_realm_profiles_migration 20_261_124_212_356
   @server_auth_migration 20_261_125_154_625
   @desktop_auth_migration 20_261_125_154_626
+  @agent_drafts_migration 20_261_128_180_000
+  @revision_proposals_migration 20_261_129_022_500
 
   @required_columns %{
+    "jidoka_agent_drafts" =>
+      ~w(id owner_id room_id version document proposal approved inserted_at),
     "jidoka_agent_revision" => ~w(agent_id version document restored_from inserted_at),
     "jidoka_realms" => ~w(id profile_id config archived inserted_at updated_at),
     "jidoka_realm_profiles" => ~w(id name provider config inserted_at updated_at),
@@ -291,6 +295,7 @@ defmodule Jidoka.Release.Schema do
                     ])
 
   @required_primary_keys %{
+    "jidoka_agent_drafts" => ["id"],
     "jidoka_agent_revision" => ~w(agent_id version),
     "jidoka_realms" => ["id"],
     "jidoka_realm_profiles" => ["id"],
@@ -725,7 +730,9 @@ defmodule Jidoka.Release.Schema do
         @desktop_chat_work_migration in catalog.migration_versions and
         @realms_migration in catalog.migration_versions and
         @desktop_realm_profiles_migration in catalog.migration_versions and
-        @desktop_auth_migration in catalog.migration_versions
+        @desktop_auth_migration in catalog.migration_versions and
+        @agent_drafts_migration in catalog.migration_versions and
+        @revision_proposals_migration in catalog.migration_versions
 
   defp current_migration?(catalog, :server),
     do:
@@ -737,7 +744,9 @@ defmodule Jidoka.Release.Schema do
         @server_chat_work_migration in catalog.migration_versions and
         @realms_migration in catalog.migration_versions and
         @server_realm_profiles_migration in catalog.migration_versions and
-        @server_auth_migration in catalog.migration_versions
+        @server_auth_migration in catalog.migration_versions and
+        @agent_drafts_migration in catalog.migration_versions and
+        @revision_proposals_migration in catalog.migration_versions
 
   defp normalize_type(type), do: type |> to_string() |> String.downcase() |> String.trim()
 

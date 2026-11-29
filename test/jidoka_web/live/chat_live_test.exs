@@ -522,21 +522,31 @@ defmodule JidokaWeb.ChatLiveTest do
 
     {:ok, chat, _html} = live(conn, path)
     assert has_element?(chat, "#chat-conversation h1", "Room helper")
-    assert has_element?(chat, "#chat-direct-messages [aria-current=page]", "Room helper")
+
+    assert has_element?(
+             chat,
+             "#chat-agents #chat-agent-room-helper[aria-current=page]",
+             "Room helper"
+           )
+
     refute has_element?(chat, "#chat-rooms a")
 
     chat |> element("#chat-new-room") |> render_click()
     chat |> form("#chat-create-room", group: %{title: "Support"}) |> render_submit()
     assert has_element?(chat, "#chat-rooms [aria-current=page]", "Support")
-    refute has_element?(chat, "#chat-direct-messages [aria-current=page]")
+    refute has_element?(chat, "#chat-agents [aria-current=page]")
 
-    chat |> element("#chat-new-dm") |> render_click()
-    assert has_element?(chat, "#chat-open-dm option[value='room-helper']", "Room helper")
-    chat |> form("#chat-open-dm", direct: %{agent: id}) |> render_submit()
+    chat |> element("#chat-agent-room-helper") |> render_click()
     assert_patch(chat, path)
-    assert has_element?(chat, "#chat-direct-messages [aria-current=page]", "Room helper")
+
+    assert has_element?(
+             chat,
+             "#chat-agents #chat-agent-room-helper[aria-current=page]",
+             "Room helper"
+           )
+
     refute has_element?(chat, "#chat-rooms [aria-current=page]")
-    refute has_element?(chat, "#chat-open-dm")
+    refute has_element?(chat, "#chat-direct-messages")
   end
 
   test "starts and prompts a fresh private conversation through Link", %{conn: conn} do
@@ -547,17 +557,34 @@ defmodule JidokaWeb.ChatLiveTest do
 
     {:ok, view, _html} = live(conn, ~p"/chat")
 
-    view |> element("#chat-new-dm") |> render_click()
-    view |> form("#chat-open-dm", direct: %{agent: id}) |> render_submit()
+    view |> element("#chat-agent-fresh-agent") |> render_click()
     main_chat = assert_patch(view)
     view |> element("#chat-start-private") |> render_click()
     private_chat = assert_patch(view)
     assert main_chat != private_chat
 
     assert has_element?(view, "#chat-conversation h1", "Fresh Agent · Private chat")
+
+    assert has_element?(
+             view,
+             "#chat-private-history a[aria-current=page][href='#{private_chat}']"
+           )
+
+    assert has_element?(view, "#chat-agent-fresh-agent[aria-current=page]")
+    refute has_element?(view, "#chat-direct-messages")
     view |> form("#chat-post", post: %{text: "Start here"}) |> render_submit()
-    assert has_element?(view, "#chat-thread-root", "Start here")
+    assert has_element?(view, "#chat-transcript", "Start here")
+    refute has_element?(view, "#chat-thread-root")
     assert has_element?(view, "#chat-reply-statuses li", "Fresh Agent is working")
+
+    view |> element("#chat-main-private") |> render_click()
+    assert_patch(view, main_chat)
+    refute has_element?(view, "#chat-transcript", "Start here")
+    assert has_element?(view, "#chat-private-history a[href='#{private_chat}']", "Start here")
+
+    view |> element("#chat-private-history a[href='#{private_chat}']") |> render_click()
+    assert_patch(view, private_chat)
+    assert has_element?(view, "#chat-transcript", "Start here")
   end
 
   test "stops a pending Agent reply through Link", %{conn: conn} do
@@ -568,8 +595,7 @@ defmodule JidokaWeb.ChatLiveTest do
 
     {:ok, view, _html} = live(conn, ~p"/chat")
 
-    view |> element("#chat-new-dm") |> render_click()
-    view |> form("#chat-open-dm", direct: %{agent: id}) |> render_submit()
+    view |> element("#chat-agent-stop-agent") |> render_click()
     view |> form("#chat-post", post: %{text: "Cancel this reply"}) |> render_submit()
 
     assert has_element?(view, "#chat-reply-statuses li", "Stop Agent is working")

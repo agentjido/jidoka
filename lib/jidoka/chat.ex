@@ -202,7 +202,18 @@ defmodule Jidoka.Chat do
   @doc "Reads active replies and the latest reply outcome in a private Operator room."
   def operator_reply_status(caller, room_id) do
     with {:ok, owner} <- operator_room_owner(caller, room_id) do
-      Replies.room_status(room_id, "human:" <> owner)
+      Replies.room_status(room_id, "operator", "human:" <> owner)
+    end
+  end
+
+  @doc "Reads pending replies and the latest failure in the caller's private Agent Chat."
+  def private_reply_status(caller, room_id) do
+    with {:ok, "human:" <> owner = key} <- Rooms.principal(caller),
+         {:ok, %{owner: {:human, ^owner}, private_chat: %{agent_id: agent}}} <-
+           Rooms.get(room_id, key) do
+      Replies.room_status(room_id, agent, key)
+    else
+      _unavailable -> {:error, :room_not_found}
     end
   end
 

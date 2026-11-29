@@ -3,7 +3,7 @@ defmodule Jidoka.Chat.Rooms do
 
   require Ash.Query
 
-  alias Jidoka.Chat.{AgentBinding, Domain, Membership, Room, RoomSettings}
+  alias Jidoka.Chat.{AgentBinding, Domain, Membership, Room, RoomMessage, RoomSettings}
   alias Jido.Chat.Runtime.Room.Record
 
   @opts [domain: Domain, authorize?: false]
@@ -109,16 +109,16 @@ defmodule Jidoka.Chat.Rooms do
 
   @doc "Lists the rooms available to a principal."
   def list(key, opts) do
-    with {:ok, limit, after_id} <- list_options(opts),
-         {:ok, memberships} <- member_rooms(key, after_id, limit),
-         {:ok, legacy} <- legacy_rooms(key, after_id, limit) do
+    with {:ok, limit, after_id, agent} <- list_options(opts),
+         {:ok, memberships} <- member_rooms(key, after_id, limit, agent),
+         {:ok, legacy} <- list_legacy_rooms(key, after_id, limit, agent) do
       memberships
       |> Enum.map(& &1.room)
       |> Kernel.++(legacy)
       |> Enum.uniq_by(& &1.id)
       |> Enum.sort_by(& &1.id)
       |> Enum.take(limit + 1)
-      |> room_page(limit, key)
+      |> room_page(limit, key, agent)
     end
   end
 
@@ -495,6 +495,7 @@ defmodule Jidoka.Chat.Rooms do
          kind: settings.kind,
          direct_agent_id: direct_agent_id(settings),
          prompt_agent_id: settings.participants["target_agent_id"],
+         private_chat: private_chat(settings),
          owner: identity(settings.owner_key),
          access: settings.access,
          revision: settings.revision,
@@ -522,7 +523,19 @@ defmodule Jidoka.Chat.Rooms do
 
   defp direct_agent_id(_settings), do: nil
 
-  defp base_view(room), do: Map.take(room, [:id, :title, :owner_user_id, :status, :metadata])
+  defp private_chat(%RoomSettings{
+         kind: :dm,
+         owner_key: "human:" <> _ = owner,
+         participants: %{"keys" => ["agent:" <> agent, owner]} = participants
+       }) do
+    kind = if Map.has_key?(participants, "target_agent_id"), do: :separate, else: :main
+    %{agent_id: agent, kind: kind}
+  end
+
+  defp private_chat(_settings), do: nil
+
+  defp base_view(room),
+    do: Map.take(room, [:id, :title, :owner_user_id, :status, :metadata, :inserted_at])
 
   defp human_owner("human:" <> id), do: id
   defp human_owner(_key), do: nil
@@ -538,27 +551,55 @@ defmodule Jidoka.Chat.Rooms do
   end
 
   defp list_options(opts) do
-    if Keyword.keyword?(opts) and Keyword.keys(opts) -- [:limit, :after] == [] do
+    if Keyword.keyword?(opts) and Keyword.keys(opts) -- [:limit, :after, :agent_id] == [] do
       limit = Keyword.get(opts, :limit, 25)
       after_id = Keyword.get(opts, :after, "")
 
       if is_integer(limit) and limit in 1..50 and is_binary(after_id) and
-           byte_size(after_id) <= 255,
-         do: {:ok, limit, after_id},
-         else: {:error, :invalid_room_query}
+           byte_size(after_id) <= 255 do
+        case Keyword.fetch(opts, :agent_id) do
+          :error ->
+            {:ok, limit, after_id, nil}
+
+          {:ok, agent_id} ->
+            case principal({:agent, agent_id}) do
+              {:ok, agent} -> {:ok, limit, after_id, agent}
+              {:error, _reason} -> {:error, :invalid_room_query}
+            end
+        end
+      else
+        {:error, :invalid_room_query}
+      end
     else
       {:error, :invalid_room_query}
     end
   end
 
-  defp member_rooms(key, after_id, limit) do
+  defp member_rooms(key, after_id, limit, agent) do
     Membership
     |> Ash.Query.filter(principal_key == ^key and active and room_id > ^after_id)
+    |> filter_agent_chats(key, agent)
     |> Ash.Query.sort(:room_id)
     |> Ash.Query.limit(limit + 1)
     |> Ash.Query.load(:room)
     |> read()
   end
+
+  defp filter_agent_chats(query, _key, nil), do: query
+
+  defp filter_agent_chats(query, "human:" <> _ = owner, agent) do
+    Ash.Query.filter(
+      query,
+      room.settings.kind == :dm and room.settings.owner_key == ^owner and
+        exists(room.memberships, principal_key == ^agent and active) and
+        not exists(room.memberships, principal_key != ^owner and principal_key != ^agent)
+    )
+  end
+
+  defp filter_agent_chats(query, _key, _agent), do: Ash.Query.filter(query, false)
+
+  defp list_legacy_rooms(key, after_id, limit, nil), do: legacy_rooms(key, after_id, limit)
+  defp list_legacy_rooms(_key, _after_id, _limit, _agent), do: {:ok, []}
 
   defp legacy_rooms("human:" <> id, after_id, limit) do
     Room
@@ -581,7 +622,7 @@ defmodule Jidoka.Chat.Rooms do
     end
   end
 
-  defp room_page(rooms, limit, key) do
+  defp room_page(rooms, limit, key, agent) do
     {page, remaining} = Enum.split(rooms, limit)
 
     page
@@ -598,12 +639,44 @@ defmodule Jidoka.Chat.Rooms do
     |> case do
       {:ok, views} ->
         next = if remaining != [], do: List.last(page).id
+
         {:ok, %{rooms: Enum.reverse(views), next: next}}
+        |> add_chat_previews(key, agent)
 
       error ->
         error
     end
   end
+
+  defp add_chat_previews(result, _owner, nil), do: result
+
+  defp add_chat_previews({:ok, page}, owner, _agent) do
+    rooms = Enum.map(page.rooms, &add_chat_preview(&1, owner))
+    {:ok, %{page | rooms: rooms}}
+  end
+
+  defp add_chat_preview(
+         %{id: id, title: "Direct message", private_chat: %{kind: :separate}} = room,
+         owner
+       ) do
+    query =
+      RoomMessage
+      |> Ash.Query.filter(room_id == ^id and author_key == ^owner and search_text != "")
+      |> Ash.Query.select([:search_text])
+      |> Ash.Query.sort(:sequence)
+      |> Ash.Query.limit(1)
+
+    case read(query) do
+      {:ok, [%{search_text: text}]} ->
+        preview = text |> String.split() |> Enum.join(" ") |> String.slice(0, 72)
+        Map.put(room, :preview, preview)
+
+      _empty_or_unavailable ->
+        room
+    end
+  end
+
+  defp add_chat_preview(room, _owner), do: room
 
   defp read(query), do: result(Ash.read(query, @opts))
 

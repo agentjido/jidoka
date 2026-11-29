@@ -68,6 +68,9 @@ defmodule Jidoka.Storage do
   def checkpoint_records, do: Checkpoints.records()
 
   @doc false
+  defdelegate checkpoint_page(prefix, cursor, limit), to: Checkpoints, as: :page
+
+  @doc false
   @spec sync_object_credentials(keyword()) :: :ok | {:error, term()}
   def sync_object_credentials(opts \\ []), do: Credentials.sync(opts)
 

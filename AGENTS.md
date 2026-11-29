@@ -28,7 +28,8 @@ Run `bw init` once in a new clone to load the shared `beadwork` branch from
 - Use Phoenix in a browser for normal development. Run `mix setup` for a
   new checkout. Then run `mix phx.server` and open `http://localhost:4000`.
 - Use local PostgreSQL and the Phoenix asset watchers. `mix setup` creates
-  and migrates `jidoka_dev`. Use the standard Mix tasks and aliases. Run
+  and migrates `jidoka_dev` and creates the development owner. Use the
+  standard Mix tasks and aliases. Run
   `mix precommit` before you finish a change and correct any failures.
 - Use advanced workflows only when the user explicitly requests them. This
   includes testing with the Server target, starting containers, using the

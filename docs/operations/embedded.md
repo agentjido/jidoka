@@ -82,7 +82,7 @@ to the generated migration. Use the module name that Mix generates.
 defmodule Pickle.Repo.Migrations.InstallJidoka do
   use Ecto.Migration
 
-  def up, do: Jidoka.Migrator.up(version: 10)
+  def up, do: Jidoka.Migrator.up(version: 12)
   def down, do: Jidoka.Migrator.down(version: 1)
 end
 ```
@@ -93,12 +93,12 @@ Repo if necessary. Each database records its own history. If a deployment
 fails between the two databases, retry the same host migration. The Jidoka
 migration skips versions that it already applied.
 
-`Jidoka.Migrator.up(version: 10)` applies versions 1 through 10. These create
+`Jidoka.Migrator.up(version: 12)` applies versions 1 through 12. These create
 accounts, settings, credential and checkpoint storage, Agent revisions,
-inference usage, Chat, Realms, identity bindings, and Link credentials.
-If Pickle already installed version 9, add a new Pickle migration with
-`up(version: 10)` and `down(version: 10)`.
-`down(version: 10)` reverts version 10 and leaves version 9. `down(version: 1)`
+drafts and revision proposals, inference usage, Chat, Realms, identity bindings,
+and Link credentials. If Pickle already installed version 11, add a new
+Pickle migration with `up(version: 12)` and `down(version: 12)`.
+`down(version: 12)` reverts version 12 and leaves version 11. `down(version: 1)`
 removes the Jidoka schema and its data. Back up the Jidoka database before a
 rollback. Stop the application before a rollback and use the Jidoka package
 that contains the version to revert. Use `Jidoka.Migrator.migrated_version()`

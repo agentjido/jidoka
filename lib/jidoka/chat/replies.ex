@@ -116,9 +116,9 @@ defmodule Jidoka.Chat.Replies do
   end
 
   @doc "Reads the reply status for a room."
-  def room_status(room_id, caller) do
+  def room_status(room_id, agent_id, caller) do
     ReplyWork
-    |> Ash.Query.filter(room_id == ^room_id and agent_id == "operator")
+    |> Ash.Query.filter(room_id == ^room_id and agent_id == ^agent_id)
     |> Ash.Query.sort(sequence: :desc, id: :asc)
     |> Ash.Query.limit(50)
     |> Ash.Query.load(:trigger)
@@ -263,8 +263,8 @@ defmodule Jidoka.Chat.Replies do
   end
 
   defp context_query(
-         %{scope: "timeline", agent_id: "operator", trigger_id: id},
-         %{kind: :dm, owner: {:human, _owner}, agents: [%{agent_id: "operator"}]}
+         %{scope: "timeline", agent_id: agent, trigger_id: id},
+         %{private_chat: %{agent_id: agent}}
        ),
        do: {:context, id, :room}
 

@@ -16,20 +16,27 @@ application, or package it as a macOS desktop app.
 
 Use Elixir 1.19 or later. Start PostgreSQL on `localhost:5432`. Use the
 `postgres` development user with the `postgres` password. In a new checkout,
-run `mix setup` once to install dependencies, set up `jidoka_dev`, and build
-the web assets. Then start Phoenix.
+run these commands.
 
 ```sh
 mix setup
 mix phx.server
 ```
 
-1. Open [localhost:4000](http://localhost:4000). At `/sign-in`, request a
-   sign-in email for `owner@jidoka.test`, the default development owner.
-2. Open `/dev/mailbox`, follow the link in the email, and select **Sign in**.
-3. Complete setup at `/`. Select a model from a local model server or a remote
-   provider. Setup opens a private chat with the Operator, Jidoka's built-in
-   Agent. Send a message to start the conversation.
+`mix setup` installs dependencies, creates and migrates `jidoka_dev`, creates
+the development owner, and builds the web assets. You can run it again after
+you pull changes. It keeps the existing owner and data. `mix phx.server`
+starts Phoenix and watches for asset changes.
+
+1. Open [Jidoka](http://localhost:4000) and request a sign-in email for
+   `owner@jidoka.test`.
+2. Open the [local mailbox](http://localhost:4000/dev/mailbox), follow the link
+   in the email, and select **Sign in**.
+3. Select a model to finish setup. Jidoka opens a private chat with its
+   built-in Operator.
+
+If port 4000 is in use, run `PORT=4001 mix phx.server` and open port 4001 in
+the browser. Sign-in links use the selected port.
 
 Run `mix precommit` before you finish a change. See the
 [contribution guide](CONTRIBUTING.md) for quality checks and the release process.
@@ -170,15 +177,29 @@ copies a historical document into a new revision.
 
 ### Build an Agent from the Operator chat
 
-Set `JIDOKA_OPERATOR_AGENT_IDS` to a comma-separated list of exact Agent IDs
-when you start Jidoka. For a local example, run
-`JIDOKA_OPERATOR_AGENT_IDS=notes-summarizer mix phx.server`.
+In `/agents/operator`, ask the Operator to create an Agent that summarizes
+meeting notes. The Operator uses AI to draft the Agent from your request.
+Review the ID, instructions, and model in Chat. Save any edits, then select
+**Approve Agent** to save revision 1.
 
-In `/agents/operator`, ask the Operator to create and start Notes Summarizer.
-The `build-agent` skill uses JidokaLink to save a chat Agent and start its
-saved revision. The Agent uses the Operator's model unless you select a
-different one. After the Operator reports that the Agent is active, open a
-new direct message with Notes Summarizer.
+The Agent appears once under **Agents** in the Chat sidebar. Select its name
+or select **Open chat** on the approved draft to open the main Chat. The
+Operator stays at the top of the list. Use **Chats** in the header to start a
+separate conversation or return to an earlier one. Each private Chat shows
+messages and replies in the same transcript.
+
+Select **Edit Agent** in the Chat header to change the definition. Select
+**Save revision** to save your changes. **Revision history** lists saved
+revisions, and **Advanced** opens the JSON editor.
+
+Select **Run a test** on the approved draft and enter an input in Operator
+Chat. You can also enter text that the reply must contain. The test uses
+the saved revision and a new Session.
+
+If it fails, read the failure details and select **Ask Operator for a fix**.
+Review the proposed change and select **Approve revision**. Select **Run same
+input** to test the approved revision with the original input. Both results
+stay in Chat. The saved and live revision labels show which revision is in use.
 
 ## Realms
 

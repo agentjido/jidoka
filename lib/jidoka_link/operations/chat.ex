@@ -161,11 +161,7 @@ defmodule JidokaLink.Operations.Chat do
   defp public_error({:error, _reason}), do: {:error, %{"code" => "operation_failed"}}
 
   @doc "Dispatches an in-process Session chat operation."
-  def local({:open_agent_dm, caller, id}) do
-    with {:ok, _revision} <- Jidoka.get_agent_definition(id) do
-      Jidoka.open_chat_dm(caller, [caller, {:agent, id}])
-    end
-  end
+  def local({:open_agent_dm, caller, id}), do: Jidoka.open_agent_chat(caller, id)
 
   def local({:create_group, caller, title}),
     do: Jidoka.create_chat_group(caller, [], %{title: title})

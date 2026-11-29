@@ -25,6 +25,39 @@
     <aside id="chat-sidebar" class="jidoka-chat-sidebar" aria-label="Chat navigation">
       <.link patch={JidokaWeb.path(assigns, ~p"/chat")} class="jidoka-chat-sidebar-title">Chat</.link>
 
+      <section aria-labelledby="chat-agents-title">
+        <div class="jidoka-chat-section">
+          <h2 id="chat-agents-title">Agents</h2>
+        </div>
+        <.link
+          :if={@operator}
+          id="chat-operator"
+          patch={JidokaWeb.path(assigns, ~p"/agents/operator")}
+          class="jidoka-chat-item jidoka-chat-operator"
+          aria-current={operator_dm?(@room, @operator) && "page"}
+        >
+          <span class="jidoka-chat-agent-icon">
+            <.icon name="hero-sparkles" class="size-3.5" />
+          </span>
+          <span class="truncate">{@operator.name}</span>
+          <span class="jidoka-chat-built-in">Built-in</span>
+        </.link>
+        <nav id="chat-agents" phx-update="stream" aria-labelledby="chat-agents-title">
+          <button
+            :for={{dom_id, agent} <- @streams.agents}
+            id={dom_id}
+            type="button"
+            class="jidoka-chat-item"
+            phx-click="open-agent-chat"
+            phx-value-agent={agent.id}
+            aria-current={agent.active? && "page"}
+          >
+            <.icon name="hero-chat-bubble-left" class="size-4 shrink-0" />
+            <span class="truncate">{agent.name}</span>
+          </button>
+        </nav>
+      </section>
+
       <section aria-labelledby="chat-rooms-title">
         <div class="jidoka-chat-section">
           <h2 id="chat-rooms-title">Rooms</h2>
@@ -61,70 +94,10 @@
             aria-current={room.active? && "page"}
             class="jidoka-chat-item"
           >
-            <.icon name="hero-hashtag" class="size-4 shrink-0" />
-            <span class="truncate">{room.title}</span>
-          </.link>
-        </nav>
-      </section>
-
-      <section aria-labelledby="chat-dms-title">
-        <div class="jidoka-chat-section">
-          <h2 id="chat-dms-title">Direct messages</h2>
-          <button
-            :if={@agent_names != %{}}
-            type="button"
-            id="chat-new-dm"
-            class="jidoka-chat-icon-button"
-            title="New direct message"
-            aria-label="New direct message"
-            aria-expanded={@sidebar_form == :dm}
-            phx-click="show-dm-form"
-          >
-            <.icon name="hero-plus" class="size-4" />
-          </button>
-        </div>
-        <.form
-          :if={@sidebar_form == :dm}
-          for={@direct_form}
-          id="chat-open-dm"
-          phx-submit="open-direct-message"
-          class="jidoka-chat-sidebar-form"
-        >
-          <.input
-            field={@direct_form[:agent]}
-            type="select"
-            label="Agent"
-            options={agent_options(@agent_names)}
-            prompt="Select an Agent"
-            required
-          />
-          <.button variant="primary">Open Chat</.button>
-        </.form>
-        <.link
-          :if={@operator}
-          id="chat-operator"
-          patch={JidokaWeb.path(assigns, ~p"/agents/operator")}
-          class="jidoka-chat-item jidoka-chat-operator"
-          aria-current={operator_dm?(@room, @operator) && "page"}
-        >
-          <span class="jidoka-chat-agent-icon">
-            <.icon name="hero-sparkles" class="size-3.5" />
-          </span>
-          <span class="truncate">{@operator.name}</span>
-          <span class="jidoka-chat-built-in">Built-in</span>
-        </.link>
-        <nav id="chat-direct-messages" phx-update="stream" aria-labelledby="chat-dms-title">
-          <p :if={!@operator} id="chat-dms-empty" class="jidoka-chat-list-empty hidden only:block">
-            No direct messages yet.
-          </p>
-          <.link
-            :for={{dom_id, room} <- @streams.direct_messages}
-            id={dom_id}
-            patch={JidokaWeb.path(assigns, ~p"/chat/#{room.id}")}
-            aria-current={room.active? && "page"}
-            class="jidoka-chat-item"
-          >
-            <.icon name="hero-chat-bubble-left" class="size-4 shrink-0" />
+            <.icon
+              name={if(room.kind == :group, do: "hero-hashtag", else: "hero-chat-bubble-left")}
+              class="size-4 shrink-0"
+            />
             <span class="truncate">{room_title(room, @agent_names)}</span>
           </.link>
         </nav>
@@ -152,9 +125,6 @@
         <.button id="chat-empty-new-room" variant="primary" phx-click="show-room-form">
           New room
         </.button>
-        <.button :if={@agent_names != %{}} id="chat-empty-new-dm" phx-click="show-dm-form">
-          New direct message
-        </.button>
       </div>
     </div>
 
@@ -166,17 +136,80 @@
         members={room_members(@room, @current_scope.user, @agent_names)}
       >
         <:actions>
-          <button
-            :if={@room.kind == :dm && length(@room.agents) == 1}
-            id="chat-start-private"
-            type="button"
-            phx-click="start-private-chat"
-            class="chat-room-icon-button"
-            aria-label="Start a new private chat"
-            title="Start a new private chat"
+          <details
+            :if={listed_agent_dm?(@room, @agent_names)}
+            id="chat-agent-chats"
+            class="relative"
           >
-            <.icon name="hero-pencil-square" class="size-5" />
-          </button>
+            <summary class="chat-room-icon-button w-auto gap-1 px-2 text-sm">
+              Chats <.icon name="hero-chevron-down" class="size-3.5" />
+            </summary>
+            <div class="chat-room-popover space-y-2">
+              <button
+                id="chat-main-private"
+                type="button"
+                class="jidoka-chat-item"
+                aria-current={@room.private_chat.kind == :main && "page"}
+                phx-click={
+                  JS.push("open-agent-chat")
+                  |> JS.remove_attribute("open", to: "#chat-agent-chats")
+                }
+                phx-value-agent={@room.private_chat.agent_id}
+              >
+                Main chat
+              </button>
+              <nav id="chat-private-history" phx-update="stream" aria-label="Separate Chats">
+                <.link
+                  :for={{dom_id, chat} <- @streams.private_chats}
+                  id={dom_id}
+                  patch={new_private_path(assigns, chat.id)}
+                  aria-current={chat.id == @room.id && "page"}
+                  class="jidoka-chat-item"
+                  phx-click={JS.remove_attribute("open", to: "#chat-agent-chats")}
+                >
+                  <div class="grid min-w-0 gap-0.5">
+                    <span :if={chat.preview} class="truncate">{chat.preview}</span>
+                    <span class={chat.preview && "text-xs text-base-content/70"}>
+                      {private_chat_label(chat)}
+                    </span>
+                  </div>
+                </.link>
+              </nav>
+              <p :if={@chats_error?} role="status" class="px-2 text-sm">
+                Chat history is unavailable.
+              </p>
+              <button
+                :if={@chats_cursor}
+                id="chat-more-private"
+                type="button"
+                phx-click="more-private-chats"
+                class="jidoka-chat-item"
+              >
+                Load more Chats
+              </button>
+              <button
+                id="chat-start-private"
+                type="button"
+                phx-click={
+                  JS.push("start-private-chat")
+                  |> JS.remove_attribute("open", to: "#chat-agent-chats")
+                }
+                phx-value-agent={@room.private_chat.agent_id}
+                phx-value-retry={@chat_start_key}
+                class="jidoka-chat-item font-medium"
+              >
+                <.icon name="hero-plus" class="size-4" /> New chat
+              </button>
+            </div>
+          </details>
+          <.link
+            :if={listed_agent_dm?(@room, @agent_names) && !operator_conversation?(@room)}
+            id="chat-edit-agent"
+            navigate={JidokaWeb.path(assigns, ~p"/agents/#{@room.private_chat.agent_id}")}
+            class="chat-room-icon-button w-auto px-2 text-sm"
+          >
+            Edit Agent
+          </.link>
           <Room.search id="chat-search" form={@search_form} searched={not is_nil(@search_results)}>
             <p :if={@search_results == false} class="chat-transcript-empty">
               No matching messages.
@@ -418,6 +451,151 @@
               />
             </Message.row>
           </div>
+
+          <section
+            :for={draft <- @drafts}
+            id={"agent-draft-#{draft.id}"}
+            class="mx-4 my-3 space-y-3 rounded-lg border border-base-300 bg-base-100 p-4"
+          >
+            <h2 class="font-semibold">{draft.document["name"]}</h2>
+            <p :if={draft.proposal} class="break-words text-sm">
+              Agent ID {draft.document["id"]}
+            </p>
+            <p :if={revision = @draft_revisions[draft.document["id"]]} class="text-sm">
+              <span id={"operator-saved-revision-#{draft.id}"}>Saved revision {revision.definition_version}</span>
+              <span class="mx-1">·</span>
+              <span id={"operator-live-revision-#{draft.id}"}>
+                {if(revision.live_revision,
+                  do: "Live revision #{revision.live_revision}",
+                  else: "Agent is inactive"
+                )}
+              </span>
+            </p>
+            <%= if draft.approved do %>
+              <p>Approved as revision {draft.approved_revision}.</p>
+              <div class="flex flex-wrap items-center gap-3">
+                <.button
+                  :if={draft.proposal && draft.proposal["run_id"]}
+                  id={"operator-rerun-#{draft.id}"}
+                  phx-click="rerun-operator-test"
+                  phx-value-draft={draft.id}
+                  phx-disable-with="Starting test…"
+                >
+                  Run same input on revision {draft.approved_revision}
+                </.button>
+                <.button
+                  :if={!(draft.proposal && draft.proposal["run_id"])}
+                  id={"operator-open-test-#{draft.id}"}
+                  phx-click="open-operator-test"
+                  phx-value-agent={draft.document["id"]}
+                >
+                  Run a test
+                </.button>
+                <.button
+                  id={"approved-agent-chat-#{draft.id}"}
+                  phx-click="open-agent-chat"
+                  phx-value-agent={draft.document["id"]}
+                >
+                  Open chat
+                </.button>
+                <.link
+                  id={"approved-agent-test-#{draft.id}"}
+                  navigate={
+                    JidokaWeb.path(assigns, ~p"/agents/#{draft.document["id"]}?view=tests")
+                  }
+                  class="underline"
+                >
+                  Open tests in Agent workbench
+                </.link>
+              </div>
+            <% else %>
+              <OperatorWork.revision_diff :if={draft.proposal} proposal={draft.proposal} />
+              <button
+                :if={
+                  draft.proposal && @draft_revisions[draft.document["id"]] &&
+                    @draft_revisions[draft.document["id"]].stream_version !=
+                      draft.proposal["base"]
+                }
+                id={"review-latest-agent-revision-#{draft.id}"}
+                type="button"
+                phx-click="review-latest-agent-revision"
+                phx-value-draft={draft.id}
+                phx-value-version={draft.version}
+                class="text-sm underline"
+              >Review against latest revision</button>
+              <dl :if={!draft.proposal} class="grid gap-2 text-sm sm:grid-cols-2">
+                <div>
+                  <dt class="font-medium">Agent ID</dt><dd>{draft.document["id"]}</dd>
+                </div>
+                <div>
+                  <dt class="font-medium">Model</dt><dd class="break-all">{draft.model}</dd>
+                </div>
+                <div class="sm:col-span-2">
+                  <dt class="font-medium">Instructions</dt><dd class="whitespace-pre-wrap break-words">
+                    {draft.prompt}
+                  </dd>
+                </div>
+                <div>
+                  <dt class="font-medium">Tools</dt><dd>None</dd>
+                </div>
+              </dl>
+              <details :if={!draft.proposal} class="text-sm">
+                <summary class="cursor-pointer font-medium">Edit draft</summary>
+                <.form
+                  :let={form}
+                  for={draft_form(draft)}
+                  id={"edit-agent-draft-#{draft.id}"}
+                  phx-submit="edit-agent-draft"
+                  class="mt-3"
+                >
+                  <input type="hidden" name={form[:draft_id].name} value={form[:draft_id].value} />
+                  <input type="hidden" name={form[:version].name} value={form[:version].value} />
+                  <.input field={form[:id]} label="Agent ID" required />
+                  <.input field={form[:name]} label="Name" required />
+                  <.input field={form[:prompt]} label="Instructions" type="textarea" required />
+                  <.input field={form[:model]} label="Model" required />
+                  <.button>Save draft edits</.button>
+                </.form>
+              </details>
+              <button
+                type="button"
+                class="btn btn-primary"
+                id={"approve-agent-draft-#{draft.id}"}
+                phx-click="approve-agent-draft"
+                phx-value-draft={draft.id}
+                phx-value-version={draft.version}
+              >
+                {if(draft.proposal, do: "Approve revision", else: "Approve Agent")}
+              </button>
+            <% end %>
+          </section>
+          <section
+            :if={operator_conversation?(@room)}
+            class="mx-4 my-3 space-y-3"
+            aria-label="Agent tests in this Chat"
+          >
+            <OperatorWork.test_form :if={@operator_test_form} test={@operator_test_form} />
+            <h2 :if={!@operator_tests_empty?} class="font-semibold">Agent tests</h2>
+            <div id="operator-chat-tests" phx-update="stream" class="space-y-3">
+              <OperatorWork.test_result
+                :for={{id, run} <- @streams.operator_tests}
+                id={id}
+                run={run}
+              />
+            </div>
+            <p :if={@operator_tests_error?} role="status">
+              Jidoka could not read the tests for this Chat.
+            </p>
+            <button
+              :if={@operator_test_cursor}
+              id="operator-more-tests"
+              type="button"
+              phx-click="more-operator-tests"
+              class="text-sm underline"
+            >
+              Load older tests
+            </button>
+          </section>
           <Message.row
             :if={@reply_preview && @reply_preview.visible_text != ""}
             id="chat-reply-preview"

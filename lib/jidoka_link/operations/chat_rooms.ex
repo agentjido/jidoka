@@ -57,9 +57,14 @@ defmodule JidokaLink.Operations.ChatRooms do
           %{
             "limit" => @limit,
             "after" => Joi.optional(@identifier),
+            "agent_id" => Joi.optional(@agent_id),
             "options" =>
               Joi.object(
-                %{"limit" => @limit, "after" => Joi.optional(@identifier)},
+                %{
+                  "limit" => @limit,
+                  "after" => Joi.optional(@identifier),
+                  "agent_id" => Joi.optional(@agent_id)
+                },
                 unrecognized_keys: :error
               )
               |> Joi.optional()
@@ -208,7 +213,7 @@ defmodule JidokaLink.Operations.ChatRooms do
 
   @doc "Returns the registered room operations."
   def operations do
-    [published: @published, local: [operator_reply_status: 2]]
+    [published: @published, local: [operator_reply_status: 2, private_reply_status: 2]]
   end
 
   @doc "Dispatches an in-process room operation."
@@ -216,6 +221,11 @@ defmodule JidokaLink.Operations.ChatRooms do
     with {:ok, statuses} <- Jidoka.chat_operator_reply_status(caller, room_id) do
       {:ok, %{"replies" => Enum.map(statuses, &reply_status_view/1)}}
     end
+  end
+
+  def local({:private_reply_status, caller, room_id}) do
+    with {:ok, statuses} <- Jidoka.chat_private_reply_status(caller, room_id),
+         do: {:ok, %{"replies" => Enum.map(statuses, &reply_status_view/1)}}
   end
 
   @doc "Dispatches a published room operation."
@@ -227,8 +237,7 @@ defmodule JidokaLink.Operations.ChatRooms do
   end
 
   def run(:open_dm, %{"agent_id" => id}, %{principal: caller}) do
-    with {:ok, _revision} <- Jidoka.get_agent_definition(id),
-         {:ok, room} <- Jidoka.open_chat_dm(caller, [caller, {:agent, id}]) do
+    with {:ok, room} <- Jidoka.open_agent_chat(caller, id) do
       {:ok, room_summary(room)}
     else
       error -> public_error(error)
@@ -245,7 +254,8 @@ defmodule JidokaLink.Operations.ChatRooms do
   end
 
   def run(:list_rooms, input, %{principal: caller}) do
-    opts = page_options(Map.merge(input, Map.get(input, "options", %{})), [:limit, :after])
+    opts =
+      page_options(Map.merge(input, Map.get(input, "options", %{})), [:limit, :after, :agent_id])
 
     case Jidoka.list_chat_rooms(caller, opts) do
       {:ok, %{rooms: rooms, next: next}} ->
@@ -376,12 +386,20 @@ defmodule JidokaLink.Operations.ChatRooms do
       "title" => room.title,
       "kind" => Atom.to_string(room.kind),
       "status" => Atom.to_string(room.status),
+      "inserted_at" => room[:inserted_at] && DateTime.to_iso8601(room.inserted_at),
+      "preview" => Map.get(room, :preview),
       "owner" => room_owner(room),
       "direct_agent_id" => Map.get(room, :direct_agent_id),
       "prompt_agent_id" => Map.get(room, :prompt_agent_id),
+      "private_chat" => private_chat(Map.get(room, :private_chat)),
       "agent_ids" => Enum.map(room.agents, & &1.agent_id)
     }
   end
+
+  defp private_chat(%{agent_id: agent, kind: kind}),
+    do: %{"agent_id" => agent, "kind" => Atom.to_string(kind)}
+
+  defp private_chat(nil), do: nil
 
   defp room_owner(%{owner: {kind, id}}), do: identity(kind, id)
   defp room_owner(%{owner_user_id: id}), do: identity(:human, id)

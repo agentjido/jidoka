@@ -23,9 +23,8 @@ defmodule JidokaLink do
   @max_batch_size 100
   @default_codec_payload_bytes 10_000_000
   @operator_room_queries ~w(chat.rooms.get chat.history chat.message.get chat.search)
-  @operator_provisioning_operations ~w(agents.create_chat agents.activate agents.status)
-  @operator_private_agent_operations @operator_provisioning_operations ++
-                                       ~w(agents.create agents.revise)
+  @operator_authoring ~w(agents.propose_chat agents.inspect_chat agents.propose_chat_revision agents.chat_tests)
+  @operator_agent_writes ~w(agents.create_chat agents.activate agents.create agents.revise)
 
   @type grant :: {operation_id :: String.t(), target_id :: String.t()}
   @type context :: %{
@@ -51,6 +50,13 @@ defmodule JidokaLink do
     do: chat(context, {:history, room_id, %{}})
 
   def chat(context, :list), do: chat(context, {:list, %{}})
+
+  def chat(context, {:start, agent, retry_key}) do
+    input = %{"agent_id" => agent, "retry_key" => retry_key}
+
+    with {:ok, signal} <- Catalog.request_signal("chat.start", input, "/jidoka/link/local"),
+         do: unwrap_reply(context, signal)
+  end
 
   defsignal(chat(context, request), [context, :chat, request])
 
@@ -94,7 +100,7 @@ defmodule JidokaLink do
 
     grants =
       ExternalAccess.grants_for("operator")
-      |> operator_agent_grants(room_id, operation)
+      |> MapSet.reject(fn {op, _target} -> op in @operator_agent_writes end)
       |> MapSet.put({"system.inventory", "operator"})
       |> MapSet.put({"chat.rooms.list", "operator"})
 
@@ -118,23 +124,17 @@ defmodule JidokaLink do
           grants
       end
 
-    %{principal: principal, grants: grants}
-  end
-
-  defp operator_agent_grants(grants, room_id, operation)
-       when operation in ["catalog.search" | @operator_private_agent_operations] do
-    if Jidoka.operator_owner_room?(room_id) do
-      for id <- Application.fetch_env!(:jidoka, :operator_agent_ids),
-          op <- @operator_provisioning_operations,
-          id != Jidoka.operator_id(),
-          into: grants,
-          do: {op, id}
+    if operation in ["catalog.search" | @operator_authoring] and
+         Jidoka.operator_owner_room?(room_id) do
+      %{
+        principal: principal,
+        grants: MapSet.union(grants, MapSet.new(@operator_authoring, &{&1, room_id})),
+        operator_room_id: room_id
+      }
     else
-      MapSet.reject(grants, fn {op, _target} -> op in @operator_private_agent_operations end)
+      %{principal: principal, grants: grants}
     end
   end
-
-  defp operator_agent_grants(grants, _room_id, _operation), do: grants
 
   @doc "Handles one request and returns a Signal that refers to the request ID."
   @spec handle(context() | {:in_process, pid()}, Signal.t()) ::

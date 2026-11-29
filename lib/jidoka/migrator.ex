@@ -6,7 +6,7 @@ defmodule Jidoka.Migrator do
 
   Pin a version in each host migration. For example:
 
-      def up, do: Jidoka.Migrator.up(version: 10)
+      def up, do: Jidoka.Migrator.up(version: 12)
       def down, do: Jidoka.Migrator.down(version: 1)
 
   The host and Jidoka use separate databases. Each database keeps its own
@@ -24,7 +24,9 @@ defmodule Jidoka.Migrator do
     20_261_124_141_309,
     20_261_124_211_630,
     20_261_124_212_355,
-    20_261_125_154_625
+    20_261_125_154_625,
+    20_261_128_180_000,
+    20_261_129_022_500
   ]
 
   @doc "Returns the latest migration version in this package."

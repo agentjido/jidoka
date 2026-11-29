@@ -122,7 +122,6 @@ defmodule Jidoka.MixProject do
         ],
         link_middleware: [JidokaLink.Middleware.Logging],
         link_clients: [],
-        operator_agent_ids: [],
         operator_link: JidokaLink
       ]
     ]
@@ -273,16 +272,17 @@ defmodule Jidoka.MixProject do
 
   defp desktop_target?, do: build_target() == :desktop
 
-  # Aliases are shortcuts or tasks specific to the current project.
-  # For example, to install project dependencies and perform other setup tasks, run:
-  #
-  #     $ mix setup
-  #
-  # See the documentation for `Mix` for more info on aliases.
   defp aliases do
+    seeds =
+      if Mix.env() == :dev and build_target() == :server do
+        ["run priv/repo/seeds.exs"]
+      else
+        []
+      end
+
     [
       setup: ["deps.get", "ecto.setup", "assets.setup", "assets.build"],
-      "ecto.setup": ["ecto.create", "ecto.migrate"],
+      "ecto.setup": ["ecto.create", "ecto.migrate"] ++ seeds,
       "ecto.reset": ["ecto.drop", "ecto.setup"],
       "phx.server": ["ecto.migrate --quiet", "phx.server"],
       test: ["ecto.create --quiet", "ecto.migrate --quiet", "test"],

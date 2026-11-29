@@ -11,19 +11,21 @@ defmodule JidokaWeb.AgentWorkbenchLiveTest do
     |> render_submit()
 
     assert_patch(view, ~p"/agents/workbench")
-    assert has_element?(view, "#agent-definition-document")
+    assert has_element?(view, "#agent-revision-form")
 
     assert {:ok, revision} = Jidoka.get_agent_definition("workbench")
     document = Map.put(revision.document, "name", "Workbench Agent")
 
-    view
-    |> form("#agent-definition-document", definition: %{document: Jason.encode!(document)})
-    |> render_submit()
+    view |> form("#agent-revision-form", agent: %{name: "Workbench Agent"}) |> render_submit()
 
     assert_patch(view, ~p"/agents/workbench")
+    assert has_element?(view, "#agent-saved-revision", "2")
 
     assert {:ok, %{stream_version: 2, document: ^document}} =
              Jidoka.get_agent_definition("workbench")
+
+    view |> element("#agent-panel-history") |> render_click()
+    assert_patch(view, ~p"/agents/workbench?view=history")
 
     view
     |> element("#revision-1 button")
@@ -51,19 +53,35 @@ defmodule JidokaWeb.AgentWorkbenchLiveTest do
     assert {:ok, _} = Jidoka.revise_agent("workbench", other_save, expected_stream_version: 1)
 
     view
-    |> form("#agent-definition-document",
-      definition: %{document: Jason.encode!(Map.put(original, "name", "Stale edit"))}
-    )
+    |> form("#agent-revision-form", agent: %{name: "Stale edit"})
     |> render_submit()
 
     assert has_element?(
              view,
-             "#flash-error",
-             "This definition changed. Reload it before you save."
+             "#agent-revision-conflict",
+             "The current revision is 2."
            )
 
     assert {:ok, %{stream_version: 2, document: ^other_save}} =
              Jidoka.get_agent_definition("workbench")
+
+    assert has_element?(view, ~s(#agent-revision-form input[value="Stale edit"]))
+    view |> element("#reload-agent-revision") |> render_click()
+    assert_patch(view, ~p"/agents/workbench")
+    assert has_element?(view, ~s(#agent-revision-form input[value="Another edit"]))
+
+    invalid_name = String.duplicate("A", 201)
+
+    view
+    |> form("#agent-revision-form", agent: %{name: invalid_name})
+    |> render_submit()
+
+    assert has_element?(view, "#agent-revision-form input[value^=AAAA]")
+    assert has_element?(view, "#agent-revision-form", "Use valid text within the field limit.")
+    assert {:ok, %{stream_version: 2}} = Jidoka.get_agent_definition("workbench")
+    view |> element("#cancel-agent-revision") |> render_click()
+    assert_patch(view, ~p"/agents/workbench")
+    assert has_element?(view, ~s(#agent-revision-form input[value="Another edit"]))
   end
 
   test "creates an Agent from a complete definition", %{conn: conn} do

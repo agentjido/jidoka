@@ -43,6 +43,80 @@ defmodule JidokaLink.Operations.Agents do
           unrecognized_keys: :error
         )
     ),
+    Operation.published(__ENV__, :propose_chat,
+      id: "agents.propose_chat",
+      kind: "command",
+      version: 1,
+      description: "Draft a basic chat Agent for approval in the owner's private Operator Chat.",
+      target: "room_id",
+      schema:
+        Joi.object(
+          Map.merge(@identity, %{
+            "room_id" => @required_text,
+            "name" => @required_text |> Joi.max(200),
+            "prompt" => @required_text |> Joi.max(4_096),
+            "model" => Joi.string() |> Joi.min(1) |> Joi.max(255) |> Joi.optional()
+          }),
+          unrecognized_keys: :error
+        )
+    ),
+    Operation.published(__ENV__, :inspect_chat,
+      id: "agents.inspect_chat",
+      kind: "query",
+      version: 1,
+      description:
+        "Resolve a basic Agent by exact ID or name in the owner's private Operator Chat.",
+      target: "room_id",
+      schema:
+        Joi.object(%{"room_id" => @required_text, "query" => @required_text |> Joi.max(200)},
+          unrecognized_keys: :error
+        )
+    ),
+    Operation.published(__ENV__, :propose_chat_revision,
+      id: "agents.propose_chat_revision",
+      kind: "command",
+      version: 1,
+      description:
+        "Propose a reviewed change to a basic Agent. The owner must approve it in Chat.",
+      target: "room_id",
+      schema:
+        Joi.object(
+          %{
+            "room_id" => @required_text,
+            "id" => @required_text |> Joi.max(64),
+            "expected_stream_version" => Joi.integer() |> Joi.min(1) |> Joi.required(),
+            "failed_run_id" => Joi.string() |> Joi.min(36) |> Joi.max(36) |> Joi.optional(),
+            "fields" =>
+              Joi.object(
+                %{
+                  "name" => Joi.string() |> Joi.max(200) |> Joi.optional(),
+                  "description" => Joi.string() |> Joi.max(500) |> Joi.optional(),
+                  "model" => Joi.string() |> Joi.max(255) |> Joi.optional(),
+                  "prompt" => Joi.string() |> Joi.max(4_096) |> Joi.optional()
+                },
+                unrecognized_keys: :error
+              )
+              |> Joi.required()
+          },
+          unrecognized_keys: :error
+        )
+    ),
+    Operation.published(__ENV__, :chat_tests,
+      id: "agents.chat_tests",
+      kind: "query",
+      version: 1,
+      description:
+        "Read recent isolated tests, or one exact test, from this private Operator Chat.",
+      target: "room_id",
+      schema:
+        Joi.object(
+          %{
+            "room_id" => @required_text,
+            "run_id" => Joi.string() |> Joi.min(36) |> Joi.max(36) |> Joi.optional()
+          },
+          unrecognized_keys: :error
+        )
+    ),
     Operation.published(__ENV__, :activate,
       id: "agents.activate",
       kind: "command",
@@ -91,6 +165,19 @@ defmodule JidokaLink.Operations.Agents do
         actions: 0,
         history: 1,
         create_document: 1,
+        list_drafts: 2,
+        edit_draft: 5,
+        approve_draft: 4,
+        rebase_chat_revision: 4,
+        start_chat_test: 4,
+        get_chat_test: 3,
+        list_chat_tests: 3,
+        start_test: 3,
+        get_test: 3,
+        test_profile: 2,
+        editor: 2,
+        revise_fields: 4,
+        revise_test_profile: 4,
         restore: 3,
         test_action: 3,
         operator_id: 0
@@ -120,6 +207,29 @@ defmodule JidokaLink.Operations.Agents do
     end
   end
 
+  def run(:propose_chat, %{"room_id" => room} = fields, %{
+        principal: {:agent, "operator"},
+        operator_room_id: room
+      }) do
+    case Jidoka.propose_agent_draft(room, fields) do
+      {:ok, draft} -> {:ok, %{"draft_id" => draft.id, "id" => draft.document["id"]}}
+      {:error, _reason} = error -> revision_result(error)
+    end
+  end
+
+  def run(:propose_chat, _input, _context), do: {:error, :forbidden}
+
+  def run(action, %{"room_id" => room} = input, %{
+        principal: {:agent, "operator"},
+        operator_room_id: room
+      })
+      when action in [:inspect_chat, :propose_chat_revision, :chat_tests],
+      do: operator_authoring(action, room, input)
+
+  def run(action, _input, _context)
+      when action in [:inspect_chat, :propose_chat_revision, :chat_tests],
+      do: {:error, :forbidden}
+
   def run(:activate, %{"id" => id, "definition_version" => version}, _context) do
     if id == Jidoka.operator_id() do
       revision_result({:error, :reserved_agent})
@@ -147,6 +257,38 @@ defmodule JidokaLink.Operations.Agents do
   def local(:actions), do: Jidoka.actions()
   def local({:history, id}), do: Jidoka.agent_definition_history(id)
   def local({:create_document, document}), do: Jidoka.create_agent(document)
+  def local({:list_drafts, caller, room}), do: Jidoka.list_agent_drafts(caller, room)
+
+  def local({:edit_draft, caller, room, id, version, fields}),
+    do: Jidoka.edit_agent_draft(caller, room, id, version, fields)
+
+  def local({:approve_draft, caller, room, id, version}),
+    do: Jidoka.approve_agent_draft(caller, room, id, version)
+
+  def local({:rebase_chat_revision, caller, room, id, version}),
+    do: Jidoka.rebase_operator_revision(caller, room, id, version)
+
+  def local({:start_chat_test, caller, room, agent, request}),
+    do: Jidoka.start_operator_test(caller, room, agent, request)
+
+  def local({:get_chat_test, caller, room, run}),
+    do: Jidoka.get_operator_test(caller, room, run)
+
+  def local({:list_chat_tests, caller, room, cursor}),
+    do: Jidoka.list_operator_tests(caller, room, cursor)
+
+  def local({:start_test, caller, agent, request}),
+    do: Jidoka.start_agent_test(caller, agent, request)
+
+  def local({:get_test, caller, agent, run}), do: Jidoka.get_agent_test(caller, agent, run)
+  def local({:test_profile, caller, agent}), do: Jidoka.agent_test_profile(caller, agent)
+  def local({:editor, caller, agent}), do: Jidoka.agent_editor(caller, agent)
+
+  def local({:revise_fields, caller, agent, version, fields}),
+    do: Jidoka.revise_agent_fields(caller, agent, version, fields)
+
+  def local({:revise_test_profile, caller, agent, version, fields}),
+    do: Jidoka.revise_agent_test_profile(caller, agent, version, fields)
 
   def local({:restore, id, revision, version}),
     do: Jidoka.restore_agent(id, revision, expected_stream_version: version)
@@ -188,12 +330,70 @@ defmodule JidokaLink.Operations.Agents do
               :agent_identity_mismatch,
               :invalid_model,
               :model_required,
-              :reserved_agent
+              :reserved_agent,
+              :unsupported_test_agent,
+              :test_run_not_found,
+              :test_run_not_retryable,
+              :no_revision_changes
             ] do
     {:error, %{"code" => Atom.to_string(code)}}
   end
 
   defp revision_result({:error, _reason}), do: {:error, %{"code" => "operation_failed"}}
+
+  defp operator_authoring(:inspect_chat, room, %{"query" => query}) do
+    case Jidoka.inspect_operator_agent(room, query) do
+      {:ok, %{choices: choices}} -> {:ok, %{"choices" => Enum.map(choices, &string_keys/1)}}
+      {:ok, %{agent: agent}} -> {:ok, %{"agent" => string_keys(agent)}}
+      {:error, _reason} = error -> revision_result(error)
+    end
+  end
+
+  defp operator_authoring(:propose_chat_revision, room, input) do
+    case Jidoka.propose_operator_revision(
+           room,
+           input["id"],
+           input["expected_stream_version"],
+           input["fields"],
+           input["failed_run_id"]
+         ) do
+      {:ok, draft} ->
+        {:ok,
+         %{"draft_id" => draft.id, "id" => draft.document["id"], "base" => draft.proposal["base"]}}
+
+      {:error, _reason} = error ->
+        revision_result(error)
+    end
+  end
+
+  defp operator_authoring(:chat_tests, room, input) do
+    case Jidoka.operator_test_results(room, input["run_id"]) do
+      {:ok, %{tests: tests}} ->
+        {:ok, %{"tests" => tests |> Enum.take(5) |> Enum.map(&chat_test_summary/1)}}
+
+      {:ok, %{id: _} = run} ->
+        fields =
+          Map.new(
+            [:input, :expectation, :output],
+            &{Atom.to_string(&1), String.slice(Map.get(run, &1) || "", 0, 400)}
+          )
+
+        {:ok, %{"test" => Map.merge(chat_test_summary(run), fields)}}
+
+      {:error, _reason} = error ->
+        revision_result(error)
+    end
+  end
+
+  defp chat_test_summary(run) do
+    run
+    |> Map.take([:id, :agent_id, :revision, :model, :status, :stage, :reason, :rerun_of])
+    |> Map.update!(:status, &Atom.to_string/1)
+    |> Map.update(:stage, nil, &Atom.to_string/1)
+    |> string_keys()
+  end
+
+  defp string_keys(map), do: Map.new(map, fn {key, value} -> {Atom.to_string(key), value} end)
 
   defp runtime_result(id, {:ok, %{residency: residency} = status}) do
     result =

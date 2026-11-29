@@ -67,15 +67,54 @@ defmodule Jidoka.Agents.Definition do
     end
   end
 
+  @doc "Reads the fields shown by the structured Agent editor."
+  def editor_fields(document) do
+    fields = Map.take(document, ~w(name description))
+
+    case ai_config(document) do
+      config when is_map(config) ->
+        Map.merge(fields, %{
+          "model" => config["model"] || "",
+          "prompt" => config["instructions"] || ""
+        })
+
+      _other ->
+        fields
+    end
+  end
+
+  @doc "Validates and applies the fields available in the structured editor."
+  def edit_fields(document, fields, catalog) do
+    with :ok <- only(fields, Map.keys(editor_fields(document))),
+         {:ok, fields} <- editor_model(fields) do
+      edit(document, fields, catalog)
+    end
+  end
+
+  defp editor_model(%{"model" => model} = fields) when is_binary(model) do
+    case LLMDB.parse(model) do
+      {:ok, reference} -> {:ok, %{fields | "model" => LLMDB.format(reference)}}
+      {:error, _reason} -> invalid(["model"], :invalid_model, "Enter a provider-qualified model.")
+    end
+  end
+
+  defp editor_model(%{"model" => _model}),
+    do: invalid(["model"], :invalid_model, "Enter a provider-qualified model.")
+
+  defp editor_model(fields), do: {:ok, fields}
+
   @doc "Reads the model configuration from a definition."
   def model_config(document) do
-    document["definition"]["definition"]["plugins"]
-    |> Enum.find(&(&1["provider"] == @ai_provider))
-    |> get_in(["data", "config"])
-    |> case do
+    case ai_config(document) do
       %{"model" => model} = config when is_binary(model) -> Map.take(config, ~w(model options))
       _ -> nil
     end
+  end
+
+  defp ai_config(document) do
+    document["definition"]["definition"]["plugins"]
+    |> Enum.find(&(&1["provider"] == @ai_provider))
+    |> get_in(["data", "config"])
   end
 
   @doc "Validates a document against the trusted catalog."

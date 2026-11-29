@@ -7,10 +7,11 @@ the new code.
 
 ## Standalone development
 
-1. Run `mix setup` for a new checkout. Start Phoenix with `mix phx.server`.
-2. Go to `http://localhost:4000/sign-in` and request an email for
-   `owner@jidoka.test`. Set `JIDOKA_OWNER_EMAIL` before startup to use another
-   address on a fresh install. Use the saved owner address on an existing install.
+1. Run `mix setup` to create the development owner. Start Phoenix with
+   `mix phx.server`. To use a different owner email on a fresh install, set
+   `JIDOKA_OWNER_EMAIL` before you run `mix setup`.
+2. Go to `http://localhost:4000/sign-in` and request an email for the saved
+   owner address. The default address is `owner@jidoka.test`.
 3. Open [the local mailbox](http://localhost:4000/dev/mailbox). Open the message,
    follow its link, and select **Sign in**. The first successful confirmation
    uses the link. Finish setup at `/`.
