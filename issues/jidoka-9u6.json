@@ -2,6 +2,7 @@
   "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
+  "closed_at": "2026-11-29T14:40:49Z",
   "created": "2026-11-29T14:17:41Z",
   "description": "Implement C1–C9 in an isolated worktree. Record audio, show a dashed live level, transcribe into an editable draft, and verify before local integration.",
   "id": "jidoka-9u6",
@@ -17,7 +18,7 @@
     }
   ],
   "priority": 2,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Improve the Chat composer and add dictation",
   "type": "epic",
   "updated_at": "2026-11-29T14:40:49Z"
