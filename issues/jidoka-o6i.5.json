@@ -4,7 +4,9 @@
     "jidoka-o6i.2",
     "jidoka-o6i.4"
   ],
-  "blocks": [],
+  "blocks": [
+    "jidoka-o6i.6"
+  ],
   "created": "2026-11-29T00:17:32Z",
   "description": "Result: An owner can run text from the approved Agent and open a stable result link.\n\nConnect Run test to the exact saved revision. Show progress, the submitted input, revision, and output or failed stage, model, and cause. Link a failed run to the Agent editor. Use the public Jidoka and Link boundaries for reads and actions.\n\nAcceptance: A LiveView test proves the path from approval to a visible failure, including the revision and useful reason. Refresh restores the result. An invalid request or unavailable run has a clear message.",
   "id": "jidoka-o6i.5",
