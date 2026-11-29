@@ -14,11 +14,15 @@
     {
       "text": "Returned for acceptance. Added private Chat menu help, the context guide, and two deterministic integration tests. Fixed normal Agent Chat packets that exceeded Jido's 2,000-character plain-string limit by sending structured text parts. The 32-turn example verifies excerpt loss, Jido projection, Session rollover, retained history, and independent rooms. The simulated provider test verifies rejection and recovery. mix precommit passed on a fresh local test partition (424 passed, 12 skipped); strict HTML docs build and git diff --check passed.",
       "timestamp": "2026-11-29T14:12:05Z"
+    },
+    {
+      "text": "Checkpoint f7e17a1 and coverage timeout fix 4ffc62e are on main. The exact final checkout passed mix precommit (423 passed, 12 skipped). GitHub CI run 46272072960 passed on Elixir 1.19 and 1.20 with all enabled quality checks.",
+      "timestamp": "2026-11-29T14:22:02Z"
     }
   ],
   "priority": 2,
   "status": "in_progress",
   "title": "Verify single-Agent Chat context over long conversations",
   "type": "task",
-  "updated_at": "2026-11-29T14:12:05Z"
+  "updated_at": "2026-11-29T14:22:02Z"
 }
