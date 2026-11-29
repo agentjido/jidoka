@@ -5,6 +5,7 @@ defmodule JidokaWeb.Chat.Editor do
   attr :id, :string, required: true
   attr :field, Phoenix.HTML.FormField, required: true
   attr :label, :string, required: true
+  attr :mention_enabled, :boolean, default: false
   attr :operator, :string, default: nil
   attr :hint_id, :string, required: true
   attr :text_required, :boolean, required: true
@@ -18,6 +19,7 @@ defmodule JidokaWeb.Chat.Editor do
       phx-hook={if(!@preview, do: "ChatEditor")}
       phx-update={if(!@preview, do: "ignore")}
       data-operator={@operator}
+      data-mention-enabled={to_string(@mention_enabled)}
       data-hint-id={@hint_id}
     >
       <div data-editor-fallback>
@@ -60,7 +62,6 @@ defmodule JidokaWeb.Chat.Editor do
           <button type="button" data-editor-command="italic" aria-label="Italic" title="Italic">
             <em>I</em>
           </button>
-          <button type="button" data-editor-mention class="chat-edit-mention" hidden></button>
         </div>
       <% end %>
     </div>

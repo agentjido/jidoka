@@ -645,6 +645,15 @@
 
         <LuaCalls.panel :if={@lua_calls} inspection={@lua_calls} />
         <p :if={@room.status == :closed} class="chat-transcript-empty">This room is closed.</p>
+        <.form
+          :if={@room.status == :open && @dictation_model}
+          for={%{}}
+          id="chat-dictation-upload"
+          phx-change="validate-dictation"
+          hidden
+        >
+          <.live_file_input upload={@uploads.dictation} />
+        </.form>
         <Composer.editor
           :if={@room.status == :open}
           id="chat-post"
@@ -652,6 +661,9 @@
           label={compose_label(@room, @agent_names, @thread_id)}
           submit="post"
           change="validate-post"
+          dictation={@dictation_model}
+          dictation_settings={JidokaWeb.path(assigns, ~p"/settings") <> "#dictation"}
+          dictation_limits={@dictation_limits}
           text_required={@uploads.attachments.entries == []}
           mention_options={mention_options(@room, @agent_names)}
           operator={if(operator_member?(@room, @operator), do: @operator.name)}

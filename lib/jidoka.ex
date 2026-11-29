@@ -265,6 +265,21 @@ defmodule Jidoka do
     to: Jidoka.Inference,
     as: :delete_model_alias
 
+  @doc "Lists the configured models that can transcribe dictation."
+  defdelegate dictation_options(), to: Jidoka.Inference
+
+  @doc "Returns the active dictation model and provider."
+  defdelegate dictation_model(), to: Jidoka.Inference
+
+  @doc "Sets the dictation model or turns dictation off."
+  defdelegate configure_dictation(model), to: Jidoka.Inference
+
+  @doc "Returns dictation clip limits."
+  defdelegate dictation_limits(), to: Jidoka.Inference
+
+  @doc "Returns text from a temporary dictation clip."
+  defdelegate transcribe_dictation(model, bytes, duration_ms), to: Jidoka.Inference
+
   @doc "Lists all capabilities known to the system."
   @spec capabilities() :: [map()]
   defdelegate capabilities(), to: Jidoka.Agents
