@@ -1,6 +1,8 @@
 {
   "assignee": "",
-  "blocked_by": [],
+  "blocked_by": [
+    "jidoka-9u6.1"
+  ],
   "blocks": [],
   "created": "2026-11-29T14:18:01Z",
   "description": "C4 from the approved Chat composer and dictation plan.",
