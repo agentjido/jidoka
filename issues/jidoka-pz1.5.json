@@ -11,9 +11,15 @@
   "id": "jidoka-pz1.5",
   "labels": [],
   "parent": "jidoka-pz1",
+  "comments": [
+    {
+      "text": "Definition, Tests, and Revision history share one editor. LiveView checks cover invalid input, cancel, import, and restore. The browser confirmed stale edits retain input, valid saves return to the original run, and saved revision 2 can differ from live revision 1.",
+      "timestamp": "2026-11-29T02:16:06Z"
+    }
+  ],
   "priority": 1,
   "status": "in_progress",
   "title": "Use one Agent revision editor",
   "type": "task",
-  "updated_at": "2026-11-29T02:05:58Z"
+  "updated_at": "2026-11-29T02:16:06Z"
 }
