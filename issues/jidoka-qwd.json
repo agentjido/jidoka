@@ -2,6 +2,7 @@
   "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
+  "closed_at": "2026-11-29T14:50:40Z",
   "created": "2026-11-29T14:43:18Z",
   "description": "Remove the inner focus ring and the separate mention button. Complete Chat commands, private Operator skills, and room Agent mentions in the editor. Verify the keyboard, pointer, and existing composer behavior with local tests and the Codex in-app browser.",
   "id": "jidoka-qwd",
@@ -13,7 +14,7 @@
     }
   ],
   "priority": 2,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Add inline Chat composer autocomplete",
   "type": "task",
   "updated_at": "2026-11-29T14:50:40Z"
