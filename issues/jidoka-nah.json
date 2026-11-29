@@ -2,6 +2,8 @@
   "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
+  "closed_at": "2026-11-29T22:57:42Z",
+  "close_reason": "SQLite precommit passed with 460 tests. All 15 focused PostgreSQL tests passed. Each of the 13 remaining full Server failures also occurred on the original revision with the same seed.",
   "created": "2026-11-29T22:45:25Z",
   "description": "",
   "id": "jidoka-nah",
@@ -13,8 +15,8 @@
     }
   ],
   "priority": 2,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Restore Agent prompt schedules",
   "type": "task",
-  "updated_at": "2026-11-29T22:57:01Z"
+  "updated_at": "2026-11-29T22:57:42Z"
 }
