@@ -148,8 +148,7 @@ defmodule Jidoka.MixProject do
 
     [
       # Jido packages
-      {:jido,
-       github: "agentjido/jido", ref: "7c50b5511bbe96419c0db28f7d1b14a98070c391", override: true},
+      jido_dependency(),
       {:jido_vfs,
        github: "agentjido/jido_vfs",
        ref: "d8e473ca68c6e230f9aac2e63b9da47cc5382c0d",
@@ -269,6 +268,17 @@ defmodule Jidoka.MixProject do
       {:git_hooks, "~> 0.8", only: :dev, runtime: false},
       {:git_ops, "~> 2.12", only: :dev, runtime: false}
     ]
+  end
+
+  defp jido_dependency do
+    case {Mix.env(), System.get_env("JIDO_LOCAL_PATH")} do
+      {env, path} when env in [:dev, :test] and is_binary(path) and path != "" ->
+        {:jido, path: path, override: true}
+
+      _ ->
+        {:jido,
+         github: "agentjido/jido", ref: "7c50b5511bbe96419c0db28f7d1b14a98070c391", override: true}
+    end
   end
 
   defp desktop_target?, do: build_target() == :desktop
