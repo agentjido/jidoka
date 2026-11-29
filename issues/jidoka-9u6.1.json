@@ -5,6 +5,7 @@
     "jidoka-9u6.4",
     "jidoka-9u6.6"
   ],
+  "closed_at": "2026-11-29T14:40:48Z",
   "created": "2026-11-29T14:18:01Z",
   "description": "C1 from the approved Chat composer and dictation plan.",
   "id": "jidoka-9u6.1",
@@ -17,7 +18,7 @@
     }
   ],
   "priority": 2,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Verify browser capture and provider formats",
   "type": "task",
   "updated_at": "2026-11-29T14:40:48Z"
