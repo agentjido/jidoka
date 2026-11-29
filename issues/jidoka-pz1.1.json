@@ -1,7 +1,9 @@
 {
   "assignee": "",
   "blocked_by": [],
-  "blocks": [],
+  "blocks": [
+    "jidoka-pz1.2"
+  ],
   "created": "2026-11-29T02:01:05Z",
   "description": "Use one public Jidoka function for saved-Agent validation and stable main Chat open. Call it from the existing Link entry points. Preserve room IDs and access checks. Keep chat.start for separate rooms with a retry key. Return main or separate Chat identity and authorized Agent-filtered results before pagination.\n\nChecks: Repeat and concurrent opens return one main room. Repeat start with the same key returns one room, and a new key returns another. An unknown Agent or unauthorized room fails the request. A mixed-paged fixture proves matching history appears across pages. Keep existing Link clients working.",
   "id": "jidoka-pz1.1",
@@ -11,5 +13,5 @@
   "status": "open",
   "title": "Unify the Agent Chat API",
   "type": "task",
-  "updated_at": "2026-11-29T02:01:05Z"
+  "updated_at": "2026-11-29T02:01:06Z"
 }
