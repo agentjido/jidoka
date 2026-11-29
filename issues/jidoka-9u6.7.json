@@ -1,5 +1,5 @@
 {
-  "assignee": "",
+  "assignee": "Mike Hostetler",
   "blocked_by": [
     "jidoka-9u6.4",
     "jidoka-9u6.6"
@@ -13,8 +13,8 @@
   "labels": [],
   "parent": "jidoka-9u6",
   "priority": 2,
-  "status": "open",
+  "status": "in_progress",
   "title": "Transcribe a temporary recording",
   "type": "task",
-  "updated_at": "2026-11-29T14:18:02Z"
+  "updated_at": "2026-11-29T14:40:48Z"
 }
