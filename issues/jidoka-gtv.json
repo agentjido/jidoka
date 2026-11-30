@@ -14,11 +14,15 @@
     {
       "text": "Added agents.run_chat_test and agents.chat_schedules for the Operator's private Chat, searchable argument names, nested summary fields, schedules in inspect_chat, prompt guidance for delegation, group rooms, and stopping searches. Turn limits at Jido schema max (16 model calls, 8 tool rounds, 16 tool calls). Ten scenarios verified live. Open: raising past 8 tool rounds needs a Jido schema change or an Operator checkpoint upgrade path.",
       "timestamp": "2026-11-30T00:22:41Z"
+    },
+    {
+      "text": "Added checkpoint upgrade path (Runtime.CheckpointUpgrade, reviewed reasoning Flows), Turn limits 25/24/48 (needs local jido change raising ReAct caps to 64/32/64), restructured Operator prompt with drift test, agent-to-agent answer return with budget, typed @agent-id mentions. Requires jido change pushed and pin bumped before delivery.",
+      "timestamp": "2026-11-30T01:03:00Z"
     }
   ],
   "priority": 2,
   "status": "in_progress",
   "title": "Fix Operator discovery and silent Turn-limit failures",
   "type": "task",
-  "updated_at": "2026-11-30T00:22:41Z"
+  "updated_at": "2026-11-30T01:03:00Z"
 }
