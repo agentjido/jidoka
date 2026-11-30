@@ -18,11 +18,15 @@
     {
       "text": "Added checkpoint upgrade path (Runtime.CheckpointUpgrade, reviewed reasoning Flows), Turn limits 25/24/48 (needs local jido change raising ReAct caps to 64/32/64), restructured Operator prompt with drift test, agent-to-agent answer return with budget, typed @agent-id mentions. Requires jido change pushed and pin bumped before delivery.",
       "timestamp": "2026-11-30T01:03:00Z"
+    },
+    {
+      "text": "Chat model cut to two kinds: DM (one per person and Agent) or group room. Routes: /chat, /chat/dm/:agent (moves to /chat/:room), /chat/:room, /agents/:agent (workbench, Operator included). Removed /agents/operator chat route, ?room= separate chats, private_chat/prompt_agent_id/target_agent_id. chat.start now opens the DM; schedules post to the DM. 456/465 tests against local jido.",
+      "timestamp": "2026-11-30T01:48:40Z"
     }
   ],
   "priority": 2,
   "status": "in_progress",
   "title": "Fix Operator discovery and silent Turn-limit failures",
   "type": "task",
-  "updated_at": "2026-11-30T01:03:00Z"
+  "updated_at": "2026-11-30T01:48:40Z"
 }
