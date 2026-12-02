@@ -189,6 +189,17 @@ defmodule Jidoka do
   @doc "Activates the expected saved Operator revision, replacing an older idle instance."
   defdelegate activate_operator(expected_version), to: Jidoka.Runtime
 
+  @doc "Lists the declared Agent schedules and the owner's delivery settings."
+  def agent_schedules(caller) do
+    with {:ok, owner} <- current_owner(caller), do: Jidoka.Runtime.agent_schedules(owner)
+  end
+
+  @doc "Enables or disables delivery of one saved Agent schedule for the owner."
+  def set_agent_schedule(caller, agent, schedule, enabled?, version) do
+    with {:ok, owner} <- current_owner(caller),
+         do: Jidoka.Runtime.set_agent_schedule(owner, agent, schedule, enabled?, version)
+  end
+
   @doc "Lists recent Operator Chat sessions."
   def recent_operator_sessions, do: Jidoka.Chat.recent_agent_sessions(operator_id())
 
@@ -210,6 +221,9 @@ defmodule Jidoka do
 
   @doc "Saves a provider credential during owner setup."
   defdelegate put_onboarding_credential(user, provider, key), to: Onboarding, as: :put_credential
+
+  @doc "Saves the Operator name that the owner chose during onboarding."
+  defdelegate put_onboarding_name(user, name), to: Onboarding, as: :put_name
 
   @doc "Claims the owner on a local device. The caller verifies local access."
   defdelegate claim_local_owner(name, email), to: Onboarding
@@ -356,7 +370,7 @@ defmodule Jidoka do
          do: open_chat_dm(caller, [caller, {:agent, agent_id}])
   end
 
-  @doc "Starts a fresh private conversation with a permitted Agent."
+  @doc "Opens the caller's direct message with a permitted Agent."
   def start_chat_conversation(caller, agent_id, retry_key \\ nil) do
     with {:ok, _revision} <- get_agent_definition(agent_id) do
       Jidoka.Chat.start_conversation(caller, agent_id, retry_key)
@@ -368,7 +382,7 @@ defmodule Jidoka do
     to: Jidoka.Chat,
     as: :prompt
 
-  @doc "Reads the outcome of a turn in a private conversation."
+  @doc "Reads the outcome of a turn in a direct message."
   defdelegate get_chat_turn(caller, room_id, agent_id, turn_id), to: Jidoka.Chat, as: :get_turn
 
   @doc "Reads status for Agent replies in an accessible thread."
@@ -392,7 +406,7 @@ defmodule Jidoka do
 
   defdelegate unsubscribe_chat_turn(turn_id), to: Jidoka.Chat, as: :unsubscribe_turn
 
-  @doc "Cancels a queued or active turn in a private conversation."
+  @doc "Cancels a queued or active turn in a direct message."
   defdelegate cancel_chat_turn(caller, room_id, agent_id, turn_id),
     to: Jidoka.Runtime,
     as: :cancel_chat_turn
@@ -495,6 +509,51 @@ defmodule Jidoka do
   def get_operator_test(caller, room, run_id) do
     with {:ok, owner} <- draft_owner(caller, room),
          do: Jidoka.Runtime.get_chat_test(owner, room, run_id)
+  end
+
+  @doc "Lists the owner's Agent schedules and latest scheduled messages for the Operator."
+  def operator_schedules(room) do
+    with {:ok, owner} <- operator_room_owner(room),
+         {:ok, rows} <- Jidoka.Runtime.agent_schedules(owner) do
+      {:ok, Enum.map(rows, &Map.put(&1, :recent, schedule_messages(owner, &1)))}
+    end
+  end
+
+  defp schedule_messages(owner, %{room_id: room, agent_id: agent, last_turn_id: turn})
+       when is_binary(turn) do
+    caller = {:human, owner}
+
+    case get_chat_turn(caller, room, agent, turn) do
+      {:ok, outcome} ->
+        for id <- [outcome.message_id, get_in(outcome, [:reply, :id])],
+            is_binary(id),
+            {:ok, message} <- [read_chat_history(caller, room, {:message_view, id})] do
+          %{
+            "author" => message.author.id,
+            "at" => to_string(message.timestamp),
+            "text" => String.slice(message.text || "", 0, 300)
+          }
+        end
+
+      _unavailable ->
+        []
+    end
+  end
+
+  defp schedule_messages(_owner, _row), do: []
+
+  @doc "Starts an isolated test of a saved Agent from the Operator's current private Chat."
+  def run_operator_test(room, agent, input, expectation \\ nil) do
+    with {:ok, owner} <- operator_room_owner(room),
+         {:ok, %{definition_version: revision}} <- Jidoka.Agents.get(agent) do
+      Jidoka.Runtime.start_test(owner, agent, %{
+        id: Jido.Id.uuid7(),
+        revision: revision,
+        input: input,
+        expectation: expectation,
+        room_id: room
+      })
+    end
   end
 
   @doc "Reads recent isolated test results for the Operator's current private Chat."

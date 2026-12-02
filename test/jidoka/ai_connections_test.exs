@@ -14,7 +14,7 @@ defmodule Jidoka.InferenceTest do
     assert Enum.all?(servers, &match?(%{endpoint: "http://" <> _, ready: false, models: []}, &1))
   end
 
-  test "reports a ready harness but does not accept it as a chat model" do
+  test "reports a ready harness and offers it as a chat model" do
     secret = "harness-secret-output"
 
     scan = %{
@@ -33,8 +33,17 @@ defmodule Jidoka.InferenceTest do
 
     opts = [available_models: fn _opts -> [] end, provider_sources: %{}]
 
-    assert %Assessment{recommendation: nil, findings: [finding]} =
-             Inference.scan(Keyword.put(opts, :scan, scan))
+    assert %Assessment{
+             recommendation: %{model: "codex:default", source: :harness, reason: :agent_cli},
+             models: [%{id: "codex:default", provider_name: "Codex", source: :harness}],
+             findings: [finding]
+           } = Inference.scan(Keyword.put(opts, :scan, scan))
+
+    not_ready =
+      update_in(scan.harnesses, &Enum.map(&1, fn harness -> %{harness | ready: false} end))
+
+    assert %Assessment{recommendation: nil, models: []} =
+             Inference.scan(Keyword.put(opts, :scan, not_ready))
 
     assert finding == %{kind: :harness, id: :codex, name: "Codex", status: :ready}
     refute inspect(finding) =~ secret
@@ -79,7 +88,7 @@ defmodule Jidoka.InferenceTest do
                source: :local,
                provider: "ollama",
                model: "ollama:qwen3",
-               reason: :catalog_order
+               reason: :local_server
              },
              models: [%{id: "ollama:qwen3", provider: "ollama", source: :local}]
            } =
@@ -122,7 +131,7 @@ defmodule Jidoka.InferenceTest do
            ] = assessment.models
   end
 
-  test "uses catalog order when the alias is unavailable" do
+  test "uses the saved key when the alias is unavailable" do
     assessment =
       Inference.scan(
         scan: @empty_scan,
@@ -133,7 +142,7 @@ defmodule Jidoka.InferenceTest do
 
     assert assessment.recommendation.model == "openai:gpt-5-mini"
     assert assessment.recommendation.source == :stored
-    assert assessment.recommendation.reason == :catalog_order
+    assert assessment.recommendation.reason == :saved_key
   end
 
   test "returns no recommendation when no provider is configured" do

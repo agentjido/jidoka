@@ -123,7 +123,7 @@ defmodule JidokaAdmin.ContextLiveTest do
 
     for index <- 1..25 do
       assert {:ok, _room} =
-               Jidoka.start_chat_conversation(owner, "operator", "admin-page-#{index}")
+               Jidoka.create_chat_group(owner, [], %{title: "Admin page #{index}"})
     end
 
     chat |> element("#admin-context-refresh") |> render_click()

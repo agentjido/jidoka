@@ -51,5 +51,14 @@ defmodule Jidoka.OperatorRunLuaTest do
 
     assert {:error, :invalid_lua_output} =
              RunLua.run(%{script: "local t = {}; t[1] = t; return t"}, @dm)
+
+    assert {:error, :lua_output_too_large} =
+             RunLua.run(
+               %{
+                 script:
+                   ~s|local t = {}; for i = 1, 60 do t[i] = string.rep("x", 100) end; return t|
+               },
+               @dm
+             )
   end
 end

@@ -63,7 +63,7 @@ defmodule JidokaAdmin.OperatorLiveTest do
   } do
     Mimic.set_mimic_global()
 
-    Mimic.expect(ReqLLM, :stream_text, 4, fn model, context, _opts ->
+    Mimic.expect(ReqLLM, :stream_text, 2, fn model, context, _opts ->
       {reason, message} =
         case List.last(ReqLLM.Context.to_list(context)) do
           %{role: :user} ->
@@ -87,11 +87,10 @@ defmodule JidokaAdmin.OperatorLiveTest do
     assert has_element?(view, "#admin-operator-session-empty")
 
     Jidoka.StorageCase.start_chat_runtime!()
-    first = complete_chat(owner, "first")
-    second = complete_chat(owner, "second")
+    newest = complete_chat(owner, "first")
 
-    assert {:ok, [%{id: newest}, %{id: older}]} = Jidoka.recent_operator_sessions()
-    assert MapSet.new([newest, older]) == MapSet.new([first, second])
+    # One direct message has one Session.
+    assert {:ok, [%{id: ^newest}]} = Jidoka.recent_operator_sessions()
 
     view |> element("#admin-refresh") |> render_click()
     assert has_element?(view, "#admin-operator-session-details dd code", newest)
@@ -101,12 +100,7 @@ defmodule JidokaAdmin.OperatorLiveTest do
     assert has_element?(view, "#admin-operator-trace td", "Request outcome")
     refute has_element?(view, "#admin-operator-trace td", "Example private reply.")
 
-    view |> form("#admin-operator-session-select", session: %{id: older}) |> render_change()
-    assert_patch(view, ~p"/admin/operator?#{%{session: older}}")
-    assert has_element?(view, "#admin-operator-session-details dd code", older)
-    refute has_element?(view, "#admin-operator-session-details dd code", newest)
-
-    {:ok, %{entries: entries}} = Jidoka.operator_session_trace(older)
+    {:ok, %{entries: entries}} = Jidoka.operator_session_trace(newest)
     %{turn_id: turn} = Enum.find(entries, &(&1.kind == "ai_tool_attempt"))
     {:ok, detailed, _html} = live(conn, ~p"/admin/traces?#{%{turn: turn}}")
 
@@ -559,6 +553,15 @@ defmodule JidokaAdmin.OperatorLiveTest do
     end
   end
 
+  defp await_completed(owner, room, turn) do
+    assert_receive {:chat_changed, ^room}, 5_000
+
+    case Jidoka.get_chat_turn(owner, room, "operator", turn) do
+      {:ok, %{status: :completed}} -> :ok
+      {:ok, %{status: :pending}} -> await_completed(owner, room, turn)
+    end
+  end
+
   defp complete_chat(owner, retry_key) do
     assert {:ok, %{id: room}} = Jidoka.start_chat_conversation(owner, "operator")
     assert :ok = Jidoka.subscribe_chat(owner, room)
@@ -566,9 +569,7 @@ defmodule JidokaAdmin.OperatorLiveTest do
     assert {:ok, turn} =
              Jidoka.prompt_chat(owner, room, "operator", "Run the test tool.", retry_key)
 
-    assert_receive {:chat_changed, ^room}, 5_000
-    assert_receive {:chat_changed, ^room}, 5_000
-    assert {:ok, %{status: :completed}} = Jidoka.get_chat_turn(owner, room, "operator", turn)
+    await_completed(owner, room, turn)
 
     assert {:ok, sessions} = Jidoka.recent_operator_sessions()
     assert [%{id: id}] = Enum.filter(sessions, &(&1.room_id == room))

@@ -1,6 +1,8 @@
 defmodule JidokaWeb.OwnerAuthTest do
   use JidokaWeb.ConnCase, async: false
 
+  import Phoenix.LiveViewTest
+
   alias AshAuthentication.{Info, Strategy}
   alias Jidoka.Accounts.User
 
@@ -15,12 +17,13 @@ defmodule JidokaWeb.OwnerAuthTest do
 
     path = "/auth/user/magic_link/request"
     unknown = post(conn, path, %{"user" => %{"email" => "unknown@jidoka.test"}})
-    assert redirected_to(unknown) == "/sign-in"
+    assert redirected_to(unknown) == "/"
     assert {:ok, nil} = Jidoka.Accounts.owner()
     refute_received {:email, _email}
 
     requested = post(recycle(unknown), path, %{"user" => %{"email" => @owner_email}})
-    assert redirected_to(requested) == "/sign-in"
+    assert redirected_to(requested) == "/"
+    refute Phoenix.Flash.get(requested.assigns.flash, :sign_in_link)
     assert_received {:email, %{to: [{_, @owner_email}], text_body: body}}
     [url] = Regex.run(~r{http://\S+}, body)
     %URI{path: confirmation_path, query: query} = URI.parse(url)
@@ -39,6 +42,53 @@ defmodule JidokaWeb.OwnerAuthTest do
     replay = post(build_conn(), confirmation_path, %{"token" => token})
     assert redirected_to(replay) == "/sign-in"
     refute get_session(replay, "jidoka_user_token")
+  end
+
+  test "a loopback install without mail delivery shows the owner sign-in link", %{conn: conn} do
+    put_config(:owner_email, @owner_email)
+    put_config(:auth_origin, @origin)
+    put_config(:auth_mail_delivery, true)
+    put_config(Jidoka.Mailer, adapter: Swoosh.Adapters.Local)
+    conn = %{conn | host: "localhost"}
+
+    path = "/auth/user/magic_link/request"
+    unknown = post(conn, path, %{"user" => %{"email" => "unknown@jidoka.test"}})
+    refute Phoenix.Flash.get(unknown.assigns.flash, :sign_in_link)
+
+    requested = post(recycle(unknown), path, %{"user" => %{"email" => @owner_email}})
+    assert redirected_to(requested) == "/"
+    url = Phoenix.Flash.get(requested.assigns.flash, :sign_in_link)
+    assert String.starts_with?(url, @origin <> "/auth/user/magic_link?")
+
+    {:ok, view, _html} = requested |> recycle() |> live(~p"/")
+    assert has_element?(view, "#local-sign-in-link[href='#{url}']")
+
+    %URI{path: confirmation_path, query: query} = URI.parse(url)
+    accepted = post(build_conn(), confirmation_path, URI.decode_query(query))
+    assert redirected_to(accepted) == "/"
+    assert %User{node_owner: true} = accepted.assigns.jidoka_user
+
+    put_config(:auth_origin, "https://jidoka.example")
+    assert Jidoka.Accounts.local_sign_in_email() == nil
+    assert Jidoka.Accounts.local_sign_in_link(@owner_email) == :error
+  end
+
+  test "the local mailer keeps the link private from nonlocal requests", %{conn: conn} do
+    put_config(:owner_email, @owner_email)
+    put_config(:auth_origin, @origin)
+    put_config(:auth_mail_delivery, true)
+    put_config(Jidoka.Mailer, adapter: Swoosh.Adapters.Local)
+
+    for request <- [
+          %{conn | host: "localhost", remote_ip: {192, 0, 2, 1}},
+          %{conn | host: "jidoka.example"}
+        ] do
+      requested =
+        post(request, "/auth/user/magic_link/request", %{"user" => %{"email" => @owner_email}})
+
+      assert redirected_to(requested) == "/"
+      refute Phoenix.Flash.get(requested.assigns.flash, :sign_in_link)
+    end
   end
 
   test "GitHub and Google sign in only with the linked provider subject" do

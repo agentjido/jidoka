@@ -124,7 +124,16 @@ config :ash, default_string_length_count: :codepoints
 config :llm_db,
   custom: %{
     ollama: [name: "Ollama", base_url: "http://127.0.0.1:11434/v1", models: %{}],
-    vllm: [name: "vLLM", base_url: "http://127.0.0.1:8000/v1", models: %{}]
+    vllm: [name: "vLLM", base_url: "http://127.0.0.1:8000/v1", models: %{}],
+    # Coding-agent CLIs that Jido Harness runs. Each has one model reference.
+    claude_code: [
+      name: "Claude Code",
+      models: %{"default" => %{capabilities: %{chat: true, tools: %{enabled: true}}}}
+    ],
+    codex: [
+      name: "Codex",
+      models: %{"default" => %{capabilities: %{chat: true, tools: %{enabled: true}}}}
+    ]
   }
 
 config :req_llm, warn_unverified_models: false

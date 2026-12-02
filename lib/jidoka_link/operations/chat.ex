@@ -17,7 +17,7 @@ defmodule JidokaLink.Operations.Chat do
       id: "chat.start",
       kind: "command",
       version: 1,
-      description: "Start a fresh private conversation with one Agent.",
+      description: "Open the caller's direct message with one Agent.",
       target: "agent_id",
       facade: {:start, ["agent_id"]},
       schema:

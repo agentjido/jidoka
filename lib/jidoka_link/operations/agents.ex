@@ -4,6 +4,19 @@ defmodule JidokaLink.Operations.Agents do
   alias Jido.Joi
   alias JidokaLink.Operation
 
+  @schedules Joi.list(
+               Joi.object(
+                 %{
+                   "id" => Joi.string() |> Joi.max(64) |> Joi.required(),
+                   "cron" => Joi.string() |> Joi.max(128) |> Joi.required(),
+                   "timezone" => Joi.string() |> Joi.max(64) |> Joi.optional(),
+                   "prompt" => Joi.string() |> Joi.max(4_096) |> Joi.required()
+                 },
+                 unrecognized_keys: :error
+               )
+             )
+             |> Joi.optional()
+
   @required_text Joi.string() |> Joi.min(1) |> Joi.required()
   @identity %{"id" => @required_text}
 
@@ -38,6 +51,7 @@ defmodule JidokaLink.Operations.Agents do
           Map.merge(@identity, %{
             "name" => @required_text |> Joi.max(200),
             "prompt" => @required_text |> Joi.max(4_096),
+            "schedules" => @schedules,
             "model" => Joi.string() |> Joi.min(1) |> Joi.max(255) |> Joi.optional()
           }),
           unrecognized_keys: :error
@@ -55,6 +69,7 @@ defmodule JidokaLink.Operations.Agents do
             "room_id" => @required_text,
             "name" => @required_text |> Joi.max(200),
             "prompt" => @required_text |> Joi.max(4_096),
+            "schedules" => @schedules,
             "model" => Joi.string() |> Joi.min(1) |> Joi.max(255) |> Joi.optional()
           }),
           unrecognized_keys: :error
@@ -92,11 +107,45 @@ defmodule JidokaLink.Operations.Agents do
                   "name" => Joi.string() |> Joi.max(200) |> Joi.optional(),
                   "description" => Joi.string() |> Joi.max(500) |> Joi.optional(),
                   "model" => Joi.string() |> Joi.max(255) |> Joi.optional(),
-                  "prompt" => Joi.string() |> Joi.max(4_096) |> Joi.optional()
+                  "prompt" => Joi.string() |> Joi.max(4_096) |> Joi.optional(),
+                  "schedules" => @schedules
                 },
                 unrecognized_keys: :error
               )
               |> Joi.required()
+          },
+          unrecognized_keys: :error
+        )
+    ),
+    Operation.published(__ENV__, :chat_schedules,
+      id: "agents.chat_schedules",
+      kind: "query",
+      version: 1,
+      description:
+        "List Agent schedules, whether each is enabled, its next run, and its latest " <>
+          "scheduled prompt and reply, from this private Operator Chat.",
+      target: "room_id",
+      schema:
+        Joi.object(
+          %{"room_id" => @required_text, "id" => Joi.string() |> Joi.max(64) |> Joi.optional()},
+          unrecognized_keys: :error
+        )
+    ),
+    Operation.published(__ENV__, :run_chat_test,
+      id: "agents.run_chat_test",
+      kind: "command",
+      version: 1,
+      description:
+        "Send one input to a saved Agent in an isolated test from this private Operator Chat. " <>
+          "Read the result with agents.chat_tests.",
+      target: "room_id",
+      schema:
+        Joi.object(
+          %{
+            "room_id" => @required_text,
+            "id" => @required_text |> Joi.max(64),
+            "input" => @required_text |> Joi.max(4_000),
+            "expected" => Joi.string() |> Joi.min(1) |> Joi.max(1_000) |> Joi.optional()
           },
           unrecognized_keys: :error
         )
@@ -156,12 +205,22 @@ defmodule JidokaLink.Operations.Agents do
     )
   ]
 
+  @operator_actions [
+    :inspect_chat,
+    :propose_chat_revision,
+    :chat_tests,
+    :run_chat_test,
+    :chat_schedules
+  ]
+
   @doc "Returns the registered Agent operations."
   def operations do
     [
       published: @published,
       local: [
         list: 0,
+        schedules: 1,
+        set_schedule: 5,
         actions: 0,
         history: 1,
         create_document: 1,
@@ -223,11 +282,11 @@ defmodule JidokaLink.Operations.Agents do
         principal: {:agent, "operator"},
         operator_room_id: room
       })
-      when action in [:inspect_chat, :propose_chat_revision, :chat_tests],
+      when action in @operator_actions,
       do: operator_authoring(action, room, input)
 
   def run(action, _input, _context)
-      when action in [:inspect_chat, :propose_chat_revision, :chat_tests],
+      when action in @operator_actions,
       do: {:error, :forbidden}
 
   def run(:activate, %{"id" => id, "definition_version" => version}, _context) do
@@ -255,6 +314,11 @@ defmodule JidokaLink.Operations.Agents do
   def local(:list), do: Jidoka.list_agent_definitions()
   def local(:operator_id), do: Jidoka.operator_id()
   def local(:actions), do: Jidoka.actions()
+  def local({:schedules, owner}), do: Jidoka.agent_schedules(owner)
+
+  def local({:set_schedule, owner, agent, schedule, enabled, version}),
+    do: Jidoka.set_agent_schedule(owner, agent, schedule, enabled, version)
+
   def local({:history, id}), do: Jidoka.agent_definition_history(id)
   def local({:create_document, document}), do: Jidoka.create_agent(document)
   def local({:list_drafts, caller, room}), do: Jidoka.list_agent_drafts(caller, room)
@@ -334,6 +398,8 @@ defmodule JidokaLink.Operations.Agents do
               :unsupported_test_agent,
               :test_run_not_found,
               :test_run_not_retryable,
+              :invalid_test_input,
+              :invalid_test_expectation,
               :no_revision_changes
             ] do
     {:error, %{"code" => Atom.to_string(code)}}
@@ -366,6 +432,37 @@ defmodule JidokaLink.Operations.Agents do
     end
   end
 
+  defp operator_authoring(:chat_schedules, room, input) do
+    case Jidoka.operator_schedules(room) do
+      {:ok, rows} ->
+        schedules =
+          for row <- rows, input["id"] in [nil, row.agent_id] do
+            %{
+              "agent_id" => row.agent_id,
+              "schedule_id" => row.schedule["id"],
+              "cron" => row.schedule["cron"],
+              "prompt" => String.slice(row.schedule["prompt"] || "", 0, 200),
+              "enabled" => row.enabled?,
+              "next_due" => row.next_due && DateTime.to_iso8601(row.next_due),
+              "failure" => row.failure,
+              "recent" => row.recent
+            }
+          end
+
+        {:ok, %{"schedules" => schedules}}
+
+      {:error, _reason} = error ->
+        revision_result(error)
+    end
+  end
+
+  defp operator_authoring(:run_chat_test, room, input) do
+    case Jidoka.run_operator_test(room, input["id"], input["input"], input["expected"]) do
+      {:ok, run} -> {:ok, %{"test" => chat_test_summary(run)}}
+      {:error, _reason} = error -> revision_result(error)
+    end
+  end
+
   defp operator_authoring(:chat_tests, room, input) do
     case Jidoka.operator_test_results(room, input["run_id"]) do
       {:ok, %{tests: tests}} ->
@@ -374,8 +471,10 @@ defmodule JidokaLink.Operations.Agents do
       {:ok, %{id: _} = run} ->
         fields =
           Map.new(
-            [:input, :expectation, :output],
-            &{Atom.to_string(&1), String.slice(Map.get(run, &1) || "", 0, 400)}
+            [input: 400, expectation: 400, output: 1_500],
+            fn {field, limit} ->
+              {Atom.to_string(field), String.slice(Map.get(run, field) || "", 0, limit)}
+            end
           )
 
         {:ok, %{"test" => Map.merge(chat_test_summary(run), fields)}}

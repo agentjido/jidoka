@@ -7,6 +7,13 @@ defmodule Jidoka.Agents do
 
   @operator_id "operator"
   @operator_base_version 1
+  @operator_schedules [
+    %{
+      "id" => "status-check",
+      "cron" => "*/5 * * * *",
+      "prompt" => "Check the Jidoka system for work that needs attention. Give a short report."
+    }
+  ]
 
   @doc "Returns the reserved ID of the built-in Operator."
   def operator_id, do: @operator_id
@@ -42,6 +49,13 @@ defmodule Jidoka.Agents do
   end
 
   def runtime_revision(id), do: get(id)
+
+  @doc """
+  Lists the reasoning Flows whose current code can read Agent state saved by
+  earlier releases. Review this list when one of these modules changes how it
+  reads saved state.
+  """
+  def reviewed_reasoning_flows, do: [Jido.AI.Reasoning.ReAct, Operator.Reasoning]
 
   @doc "Saves the Operator's model and reasoning effort in a new definition revision."
   def configure_operator_model(model, effort)
@@ -112,7 +126,9 @@ defmodule Jidoka.Agents do
   end
 
   defp revise_operator(revision, model_config) do
-    with {:ok, document, _} <- operator_document(revision.document["name"], model_config) do
+    fields = Map.put(model_config, "schedules", declared_schedules(revision.document))
+
+    with {:ok, document, _} <- operator_document(revision.document["name"], fields) do
       Store.revise(@operator_id, document, revision.stream_version)
     end
   end
@@ -121,7 +137,7 @@ defmodule Jidoka.Agents do
     Definition.from_definition(
       @operator_id,
       Jido.Agent.definition(Operator),
-      Map.put(model_config, "name", name),
+      model_config |> Map.put("name", name) |> Map.put_new("schedules", @operator_schedules),
       Catalog.open()
     )
   end
@@ -261,7 +277,8 @@ defmodule Jidoka.Agents do
     with {:ok, _profile} <- test_profile(revision.document) do
       agent = %{
         id: revision.id,
-        fields: Definition.editor_fields(revision.document),
+        # An explicit empty list tells the Operator there is nothing to preserve.
+        fields: revision.document |> Definition.editor_fields() |> Map.put_new("schedules", []),
         saved_revision: revision.definition_version
       }
 
@@ -340,7 +357,7 @@ defmodule Jidoka.Agents do
               is_binary(prompt) and byte_size(prompt) in 1..4096 do
     with {:ok, model} <- chat_model(Map.get(fields, "model")),
          input =
-           Map.merge(Map.take(fields, ~w(id name prompt)), %{
+           Map.merge(Map.take(fields, ~w(id name prompt schedules)), %{
              "model" => model,
              "plugins" => [
                %{
@@ -467,6 +484,12 @@ defmodule Jidoka.Agents do
 
   @doc "Lists the current Agent definitions."
   def list, do: Store.list()
+
+  @doc false
+  def declared_schedules(%{"id" => @operator_id} = document),
+    do: Map.get(document, "schedules", @operator_schedules)
+
+  def declared_schedules(document), do: Map.get(document, "schedules", [])
 
   @doc "Counts saved Agents and definition revisions."
   defdelegate definition_counts(), to: Store

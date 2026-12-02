@@ -1,16 +1,27 @@
 defmodule Jidoka.Runtime do
-  use Boundary, deps: [Jidoka.{Agents, Chat, Inference, Jido, Storage}]
+  use Boundary, deps: [Jidoka.{Accounts, Agents, Chat, Inference, Jido, Settings, Storage}]
 
   @moduledoc """
   Activates saved Agents in the Jidoka Jido instance and persists their Sessions.
   """
+
+  require Logger
 
   alias Jido.{Agent, Session, Signal}
   alias Jido.Agent.Address
   alias Jido.AgentServer
   alias Jido.AgentServer.{Pending, TurnResult}
   alias Jidoka.{Agents, Chat}
-  alias Jidoka.Runtime.{ChatReplyStream, OperatorSkills, SessionStore, SessionTurn, TurnTrace}
+
+  alias Jidoka.Runtime.{
+    ChatReplyStream,
+    CheckpointUpgrade,
+    OperatorSkills,
+    Schedules,
+    SessionStore,
+    SessionTurn,
+    TurnTrace
+  }
 
   @doc "Lists the skills available in the owner's private Operator Chat."
   defdelegate operator_skills(), to: OperatorSkills, as: :catalog
@@ -223,6 +234,17 @@ defmodule Jidoka.Runtime do
   def chat_reply_child, do: {Jidoka.Runtime.ChatReplies, []}
 
   @doc false
+  def schedules_child, do: {Schedules, []}
+
+  @doc false
+  defdelegate agent_schedules(owner), to: Schedules, as: :list
+
+  @doc false
+  defdelegate set_agent_schedule(owner, agent, schedule, enabled?, version),
+    to: Schedules,
+    as: :set
+
+  @doc false
   defdelegate test_run_child(), to: Jidoka.Runtime.TestRuns, as: :child_spec
 
   @doc false
@@ -310,7 +332,7 @@ defmodule Jidoka.Runtime do
   end
 
   defp retained_turn(address, room, session, signal, input) do
-    with {:ok, turn} <- find_or_submit(address, room, session, signal) do
+    with {:ok, turn} <- submit_with_upgrade(address, room, session, signal) do
       observe_chat_turn(signal.id, :runtime_result, %{
         status: turn.status,
         activation_id: turn.agent_activation_id,
@@ -343,6 +365,25 @@ defmodule Jidoka.Runtime do
         SessionStore.append(write, signal.id, next)
       end
     end
+  end
+
+  # Reading a saved Agent fails when a release changed a reasoning Flow it
+  # references. Upgrade the saved references once, then submit again.
+  defp submit_with_upgrade(address, room, session, signal) do
+    case find_or_submit(address, room, session, signal) do
+      {:error, %{code: :changed_reference}} ->
+        with :ok <- upgrade_saved_agent(address),
+             do: find_or_submit(address, room, session, signal)
+
+      result ->
+        result
+    end
+  end
+
+  defp upgrade_saved_agent(address) do
+    with {:ok, %{definition_version: version}} <- Agents.runtime_revision(address.id),
+         {:ok, definition} <- Agents.load_definition(address.id, version),
+         do: upgrade_checkpoint(address, definition.module || Agent)
   end
 
   defp find_or_submit(address, %{id: room_id} = room, session, signal) do
@@ -539,6 +580,11 @@ defmodule Jidoka.Runtime do
         with :ok <- ensure_checkpoint(address, version),
              do: Jido.activate_agent(@instance, address)
 
+      {:error, %{code: :changed_reference}} ->
+        # ensure_checkpoint upgrades the saved references before the retry.
+        with :ok <- ensure_checkpoint(address, version),
+             do: Jido.activate_agent(@instance, address)
+
       result ->
         result
     end
@@ -555,7 +601,9 @@ defmodule Jidoka.Runtime do
     end
   end
 
-  defp ensure_checkpoint(%Address{id: id} = address, version, policy \\ :exact) do
+  defp ensure_checkpoint(address, version, policy \\ :exact, upgrade \\ :allowed)
+
+  defp ensure_checkpoint(%Address{id: id} = address, version, policy, upgrade) do
     with {:ok, definition} <- Agents.load_definition(id, version) do
       module = definition.module || Agent
 
@@ -580,9 +628,32 @@ defmodule Jidoka.Runtime do
 
           with {:ok, ^address} <- Jido.create_agent(@instance, address, definition), do: :ok
 
+        {:error, %{code: :changed_reference}} when upgrade == :allowed ->
+          with :ok <- upgrade_checkpoint(address, module),
+               do: ensure_checkpoint(address, version, policy, :done)
+
         {:error, _reason} = error ->
           error
       end
+    end
+  end
+
+  # A release can change the code of a reasoning Flow that a saved Agent
+  # references. The upgrade Action accepts only the reviewed Flows.
+  defp upgrade_checkpoint(address, module) do
+    case Jido.Persistence.upgrade_agent(@instance, module, address.id, CheckpointUpgrade,
+           instance: @instance,
+           partition: address.partition
+         ) do
+      {:ok, _agent, revision} ->
+        Logger.info(
+          "Accepted current reasoning code for saved Agent #{address.id} at checkpoint #{revision}"
+        )
+
+        :ok
+
+      {:error, _reason} = error ->
+        error
     end
   end
 

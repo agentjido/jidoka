@@ -6,7 +6,7 @@ defmodule Jidoka.Runtime.OperatorSkills do
 
   @skills [
     %{name: "build-agent", description: "Draft a new Jido Agent"},
-    %{name: "improve-agent", description: "Inspect an Agent or fix a test"}
+    %{name: "improve-agent", description: "Inspect an Agent, fix a test, or change its schedule"}
   ]
   @skill_names Enum.map(@skills, & &1.name)
 
@@ -25,7 +25,8 @@ defmodule Jidoka.Runtime.OperatorSkills do
      [
        %{
          name: "load_skill",
-         description: "Load the instructions to draft or improve an Agent.",
+         description:
+           "Load the instructions to draft an Agent, or to inspect, repair, or schedule one.",
          parameter_schema: [
            name: [type: :string, required: true, doc: "Use build-agent or improve-agent."]
          ]

@@ -3,10 +3,13 @@ defmodule JidokaWeb.OnboardingLive do
 
   use JidokaWeb, :live_view
 
+  alias JidokaLink.BrowserAuth
   alias JidokaWeb.Plugs.OnboardingGate
 
+  @steps [owner: "Owner", operator: "Operator", inference: "Inference"]
+
   @impl true
-  def mount(_params, _session, socket) do
+  def mount(_params, session, socket) do
     user = socket.assigns[:jidoka_user]
 
     case Link.onboarding({:status, user}) do
@@ -14,28 +17,24 @@ defmodule JidokaWeb.OnboardingLive do
         {:ok, redirect(socket, to: OnboardingGate.entry_path(socket, user))}
 
       {:ok, status} ->
-        socket =
-          assign(socket,
-            page_title: "Set up Jidoka",
-            setup: status,
-            local_device?: Link.authentication(:local_device?),
-            sign_in_path: JidokaWeb.path(socket, Link.authentication(:sign_in_path)),
-            register_path: JidokaWeb.path(socket, Link.authentication(:register_path)),
-            operator_form: operator_form(status.default_name, ""),
-            owner_form: to_form(%{"name" => "", "email" => ""}, as: :owner),
-            credential_form: credential_form(),
-            providers: provider_options(status.owner?, user),
-            show_credential?: false,
-            models: [],
-            scan_state: :idle,
-            finishing?: false
-          )
-
         {:ok,
-         if(connected?(socket) && status.owner? && status.can_scan?,
-           do: scan(socket),
-           else: socket
-         )}
+         socket
+         |> assign(
+           page_title: "Set up Jidoka",
+           setup: status,
+           steps: @steps,
+           step: :owner,
+           name: status.default_name,
+           name_form: name_form(status.default_name),
+           inference_form: inference_form("", ""),
+           credential_form: credential_form(),
+           providers: provider_options(status.owner?, user),
+           show_credential?: false,
+           models: [],
+           scan_state: :idle,
+           finishing?: false
+         )
+         |> assign_owner_entry(status, session["jidoka_local_sign_in_email"])}
 
       {:error, _reason} ->
         {:ok, assign(socket, page_title: "Set up Jidoka", setup: nil)}
@@ -43,31 +42,79 @@ defmodule JidokaWeb.OnboardingLive do
   end
 
   @impl true
+  def handle_params(_params, _uri, %{assigns: %{setup: nil}} = socket), do: {:noreply, socket}
+
+  def handle_params(params, _uri, socket) do
+    step =
+      case {socket.assigns.setup.owner?, params["step"]} do
+        {false, _step} -> :owner
+        {true, "inference"} -> :inference
+        {true, _step} -> :operator
+      end
+
+    socket = assign(socket, :step, step)
+
+    {:noreply,
+     if(step == :inference and connected?(socket) and socket.assigns.scan_state == :idle,
+       do: scan(socket),
+       else: socket
+     )}
+  end
+
+  @impl true
+  def handle_event("change-name", %{"operator" => %{"name" => name}}, socket) do
+    {:noreply, assign(socket, :name_form, name_form(name))}
+  end
+
+  def handle_event("save-name", %{"operator" => %{"name" => name}}, socket) do
+    case Link.onboarding({:put_name, socket.assigns[:jidoka_user], name}) do
+      {:ok, name} ->
+        {:noreply,
+         socket
+         |> clear_flash(:error)
+         |> assign(name: name, name_form: name_form(name))
+         |> push_patch(to: JidokaWeb.path(socket, ~p"/?step=inference"))}
+
+      {:error, reason} ->
+        {:noreply, put_flash(socket, :error, name_error(reason))}
+    end
+  end
+
   def handle_event(
         "scan",
         _params,
-        %{assigns: %{setup: %{can_scan?: true}, finishing?: false}} = socket
+        %{assigns: %{setup: %{owner?: true}, finishing?: false}} = socket
       ) do
     {:noreply, scan(socket)}
   end
 
-  def handle_event("change-operator", %{"operator" => %{"name" => name} = params}, socket) do
-    {:noreply, assign(socket, :operator_form, operator_form(name, Map.get(params, "model", "")))}
+  def handle_event("change-inference", %{"operator" => params}, socket) do
+    source = Map.get(params, "source", "")
+    previous = socket.assigns.inference_form[:source].value
+
+    model =
+      if source == previous,
+        do: Map.get(params, "model", ""),
+        else: default_model(socket.assigns.models, source, nil)
+
+    {:noreply, assign(socket, :inference_form, inference_form(source, model))}
   end
 
-  def handle_event("finish", %{"operator" => %{"name" => name, "model" => model}}, socket) do
+  def handle_event("finish", %{"operator" => %{"model" => model}}, socket) do
     user = socket.assigns[:jidoka_user]
 
     case socket.assigns do
       %{finishing?: true} ->
         {:noreply, socket}
 
-      %{setup: %{owner?: true}, scan_state: :ready, models: models} ->
+      %{setup: %{owner?: true}, scan_state: :ready, models: models, name: name} ->
         if Enum.any?(models, &(&1.id == model)) do
+          source = socket.assigns.inference_form[:source].value
+
           {:noreply,
            socket
-           |> clear_flash()
-           |> assign(operator_form: operator_form(name, model), finishing?: true)
+           |> clear_flash(:error)
+           |> assign(inference_form: inference_form(source, model), finishing?: true)
            |> start_async(:finish, fn -> Link.onboarding({:finish, user, name, model}) end)}
         else
           {:noreply, put_flash(socket, :error, "Select a model from the list.")}
@@ -102,7 +149,7 @@ defmodule JidokaWeb.OnboardingLive do
       :ok ->
         {:noreply,
          socket
-         |> clear_flash()
+         |> clear_flash(:error)
          |> assign(show_credential?: false, credential_form: credential_form())
          |> scan()}
 
@@ -118,18 +165,16 @@ defmodule JidokaWeb.OnboardingLive do
 
   @impl true
   def handle_async(:scan, {:ok, {:ok, result}}, socket) do
-    name = socket.assigns.operator_form[:name].value
-    selected = socket.assigns.operator_form[:model].value
-
-    model =
-      if Enum.any?(result.models, &(&1.id == selected)),
-        do: selected,
-        else: result.recommended_model
+    form = socket.assigns.inference_form
+    selected = Enum.find(result.models, &(&1.id == form[:model].value))
+    recommended = Enum.find(result.models, &(&1.id == result.recommended_model))
+    chosen = selected || recommended || List.first(result.models)
 
     {:noreply,
      assign(socket,
        models: result.models,
-       operator_form: operator_form(name, model || ""),
+       inference_form:
+         inference_form((chosen && chosen.provider) || "", (chosen && chosen.id) || ""),
        scan_state: :ready
      )}
   end
@@ -138,8 +183,8 @@ defmodule JidokaWeb.OnboardingLive do
     {:noreply, assign(socket, models: [], scan_state: :failed)}
   end
 
-  def handle_async(:finish, {:ok, {:ok, %{agent_id: _id}}}, socket) do
-    {:noreply, push_navigate(socket, to: JidokaWeb.path(socket, ~p"/agents/operator"))}
+  def handle_async(:finish, {:ok, {:ok, %{agent_id: id}}}, socket) do
+    {:noreply, push_navigate(socket, to: JidokaWeb.path(socket, ~p"/chat/dm/#{id}"))}
   end
 
   def handle_async(:finish, {:ok, {:error, reason}}, socket) do
@@ -151,6 +196,43 @@ defmodule JidokaWeb.OnboardingLive do
      socket |> assign(:finishing?, false) |> put_flash(:error, finish_error(:unavailable))}
   end
 
+  defp assign_owner_entry(socket, %{owner?: true}, _local_email),
+    do: assign(socket, :owner_entry, nil)
+
+  defp assign_owner_entry(socket, status, local_email) do
+    local_device? = Link.authentication(:local_device?)
+    standalone? = socket.assigns.jidoka_prefix == ""
+
+    entry =
+      cond do
+        local_device? and not status.owner_registered? ->
+          :claim
+
+        local_device? ->
+          :local_device
+
+        standalone? and BrowserAuth.magic_link_enabled?() and
+            (status.owner_registered? or BrowserAuth.owner_email_configured?()) ->
+          :magic_link
+
+        status.owner_registered? or not Link.authentication(:password_registration?) ->
+          :password_sign_in
+
+        true ->
+          :password_register
+      end
+
+    assign(socket,
+      owner_entry: entry,
+      owner_form: to_form(%{"name" => "", "email" => ""}, as: :owner),
+      user_form: to_form(%{"email" => local_email || ""}, as: :user),
+      local_mail?: is_binary(local_email),
+      password_form:
+        BrowserAuth.password_form(if(entry == :password_register, do: :register, else: :sign_in)),
+      sign_in_path: JidokaWeb.path(socket, Link.authentication(:sign_in_path))
+    )
+  end
+
   defp scan(socket) do
     user = socket.assigns[:jidoka_user]
 
@@ -159,12 +241,62 @@ defmodule JidokaWeb.OnboardingLive do
     |> start_async(:scan, fn -> Link.onboarding({:scan, user}) end)
   end
 
-  defp model_option(model) do
-    name = String.replace_prefix(model.id, model.provider <> ":", "")
-    {model.provider_name <> " · " <> name, model.id}
+  defp source_options(models) do
+    models
+    |> Enum.group_by(& &1.provider)
+    |> Enum.map(fn {provider, [first | _rest] = group} ->
+      count = length(group)
+      noun = if(count == 1, do: "model", else: "models")
+
+      {source_kind(Map.get(first, :source)),
+       {"#{first.provider_name} · #{count} #{noun}", provider}}
+    end)
+    |> Enum.group_by(&elem(&1, 0), &elem(&1, 1))
+    |> Enum.map(fn {kind, options} -> {kind, Enum.sort(options)} end)
+    |> Enum.sort_by(fn {kind, _options} -> {kind != "Local server", kind} end)
   end
 
-  defp operator_form(name, model), do: to_form(%{"name" => name, "model" => model}, as: :operator)
+  defp source_kind(:local), do: "Local server"
+  defp source_kind(:harness), do: "Agent CLI"
+  defp source_kind(:environment), do: "Key from the environment"
+  defp source_kind(_stored), do: "Saved key"
+
+  defp model_options(models, source) do
+    for model <- models, model.provider == source do
+      {String.replace_prefix(model.id, model.provider <> ":", ""), model.id}
+    end
+  end
+
+  defp default_model(models, source, preferred) do
+    in_source = Enum.filter(models, &(&1.provider == source))
+
+    case Enum.find(in_source, &(&1.id == preferred)) || List.first(in_source) do
+      nil -> ""
+      model -> model.id
+    end
+  end
+
+  defp step_state(step, current) do
+    order = Keyword.keys(@steps)
+
+    cond do
+      step == current ->
+        "current"
+
+      Enum.find_index(order, &(&1 == step)) < Enum.find_index(order, &(&1 == current)) ->
+        "complete"
+
+      true ->
+        nil
+    end
+  end
+
+  defp step_number(step), do: Enum.find_index(Keyword.keys(@steps), &(&1 == step)) + 1
+
+  defp name_form(name), do: to_form(%{"name" => name}, as: :operator)
+
+  defp inference_form(source, model),
+    do: to_form(%{"source" => source, "model" => model}, as: :operator)
 
   defp credential_form(provider \\ "") do
     to_form(%{"provider" => provider, "api_key" => ""}, as: :credential)
@@ -178,6 +310,10 @@ defmodule JidokaWeb.OnboardingLive do
       {:error, _reason} -> []
     end
   end
+
+  defp name_error(:invalid_agent_name), do: "Enter an Agent name of 200 bytes or less."
+  defp name_error(:owner_required), do: "Sign in as the owner to continue."
+  defp name_error(_reason), do: "Jidoka could not save this name. Try again."
 
   defp credential_error(:empty_api_key), do: "Enter an API key."
   defp credential_error(:owner_required), do: "Sign in as the owner to save a key."

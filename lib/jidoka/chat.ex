@@ -56,7 +56,7 @@ defmodule Jidoka.Chat do
   @spec open_dm(principal(), [principal()], room_settings()) :: {:ok, map()} | {:error, atom()}
   def open_dm(caller, participants, attrs \\ %{}), do: create(:dm, caller, participants, attrs)
 
-  @doc "Starts a private conversation with one Agent that the caller has permission to prompt."
+  @doc "Opens the direct message with one Agent that the caller has permission to prompt."
   def start_conversation(caller, agent_id, retry_key) do
     with {:ok, _room} = result <- Rooms.start_conversation(caller, agent_id, retry_key) do
       NativeRuntime.reconcile_runtime()
@@ -180,6 +180,9 @@ defmodule Jidoka.Chat do
   @doc "Saves a prompt and queues one reply from the conversation's Agent."
   defdelegate prompt(caller, room_id, agent_id, text, retry_key), to: Posts
 
+  @doc false
+  defdelegate scheduled_prompt(owner, room_id, agent_id, text, occurrence), to: Posts
+
   @doc "Reads a durable turn outcome in a conversation owned by the caller."
   def get_turn(caller, room_id, agent_id, turn_id) do
     with {:ok, work} <- authorized_turn(caller, room_id, agent_id, turn_id) do
@@ -210,7 +213,7 @@ defmodule Jidoka.Chat do
   @doc "Reads pending replies and the latest failure in the caller's private Agent Chat."
   def private_reply_status(caller, room_id) do
     with {:ok, "human:" <> owner = key} <- Rooms.principal(caller),
-         {:ok, %{owner: {:human, ^owner}, private_chat: %{agent_id: agent}}} <-
+         {:ok, %{owner: {:human, ^owner}, direct_agent_id: agent}} <-
            Rooms.get(room_id, key) do
       Replies.room_status(room_id, agent, key)
     else
@@ -245,16 +248,21 @@ defmodule Jidoka.Chat do
   @doc false
   def authorized_turn(caller, room_id, agent_id, turn_id) do
     with {:ok, key} <- Rooms.principal(caller),
-         {:ok, _room} <- Rooms.access(room_id, key),
+         {:ok, room} <- Rooms.access(room_id, key),
          {:ok, work} <- Replies.work_for_turn(room_id, agent_id, turn_id),
          {:ok, message} <- History.read(room_id, key, {:message, work.trigger_id}),
-         true <- {message.actor.kind, message.actor.id} == Rooms.identity(key) do
+         true <- owns_turn?(room, key, message.actor) do
       {:ok, work}
     else
       false -> {:error, :room_not_found}
       {:error, _reason} = error -> error
     end
   end
+
+  defp owns_turn?(%{owner_user_id: owner}, "human:" <> caller, %{kind: :system, id: "scheduler"}),
+    do: owner == caller
+
+  defp owns_turn?(_room, key, %{kind: kind, id: id}), do: {kind, id} == Rooms.identity(key)
 
   @doc "Subscribes the calling process to room change notifications."
   def subscribe(caller, room_id) do
@@ -316,6 +324,7 @@ defmodule Jidoka.Chat do
   def reply_work(:next), do: Replies.next()
   def reply_work(:next_retry_at), do: Replies.next_retry_at()
   def reply_work({:get, id}), do: Replies.get(id)
+  def reply_work({:open?, room, agent}), do: Replies.open?(room, agent)
   def reply_work({:earlier?, work}), do: Replies.earlier?(work)
   def reply_work({:previous, work}), do: Replies.previous(work)
   def reply_work({:prepare, id, session, previous}), do: Replies.prepare(id, session, previous)

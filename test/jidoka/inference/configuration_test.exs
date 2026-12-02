@@ -39,7 +39,7 @@ defmodule Jidoka.Inference.ConfigurationTest do
 
     assert :ok = Inference.delete_model_alias("team-chat")
 
-    assert %{model: "openai:gpt-5-mini", reason: :catalog_order} =
+    assert %{model: "anthropic:claude-haiku-4-5", reason: :preferred_provider} =
              Inference.scan(opts).recommendation
   end
 

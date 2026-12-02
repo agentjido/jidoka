@@ -1,7 +1,7 @@
 defmodule Jidoka.Inference.Catalog do
   @moduledoc false
 
-  alias Jidoka.Inference.{Credentials, Scanner}
+  alias Jidoka.Inference.{Credentials, Harness, Scanner}
 
   @doc "Lists the models for a provider."
   @spec available_models(keyword()) :: [String.t()]
@@ -10,7 +10,7 @@ defmodule Jidoka.Inference.Catalog do
   end
 
   @doc "Selects candidate models for discovery."
-  def candidates(servers, opts) do
+  def candidates(servers, harnesses, opts) do
     installed =
       for %{id: provider, ready: true, models: models} <- servers,
           model <- models,
@@ -20,25 +20,27 @@ defmodule Jidoka.Inference.Catalog do
 
     available =
       Enum.filter(catalog, fn {provider, _model} = reference ->
-        not Scanner.local_provider?(provider) or reference in installed
+        not Harness.provider?(provider) and
+          (not Scanner.local_provider?(provider) or reference in installed)
       end)
 
     unlisted = installed -- catalog
     inspected = Scanner.inspect_models(unlisted, opts)
 
-    Enum.map(available ++ unlisted, fn reference ->
+    Enum.map(available ++ unlisted ++ Harness.references(harnesses), fn reference ->
       {reference, model_metadata(reference, inspected)}
     end)
   end
 
   defp model_metadata(reference, inspected) do
-    {capabilities, execution} =
+    {capabilities, execution, released} =
       case LLMDB.model(reference) do
-        {:ok, model} -> {model.capabilities || %{}, model.execution || %{}}
-        {:error, _reason} -> {%{}, %{}}
+        {:ok, model} -> {model.capabilities || %{}, model.execution || %{}, model.release_date}
+        {:error, _reason} -> {%{}, %{}, nil}
       end
 
     %{
+      released: released,
       capabilities: Map.get(inspected, reference, capabilities),
       execution: Map.new(execution, fn {operation, spec} -> {operation, spec[:supported]} end)
     }

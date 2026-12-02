@@ -206,7 +206,7 @@ defmodule JidokaWeb.ChatLiveTest do
       conn |> init_test_session(%{}) |> AshAuthentication.Phoenix.Plug.store_in_session(owner)
 
     assert {:ok, %{id: dm}} = JidokaLink.chat({:open_agent_dm, owner, "operator"})
-    {:ok, view, _html} = live(conn, ~p"/agents/operator")
+    {:ok, view, _html} = live_dm(conn)
 
     view
     |> form("#chat-post",
@@ -228,7 +228,7 @@ defmodule JidokaWeb.ChatLiveTest do
              JidokaLink.chat({:history, owner, dm, {:room, []}})
 
     assert_push_event(view, "chat:updated", %{room_id: ^dm, last_message_id: ^reply_id})
-    assert has_element?(view, "#operator-chat #messages-#{reply_id}", note)
+    assert has_element?(view, "#chat #messages-#{reply_id}", note)
   end
 
   @tag authenticated: false
@@ -266,7 +266,7 @@ defmodule JidokaWeb.ChatLiveTest do
       conn |> init_test_session(%{}) |> AshAuthentication.Phoenix.Plug.store_in_session(owner)
 
     assert {:ok, %{id: room}} = JidokaLink.chat({:open_agent_dm, owner, "operator"})
-    {:ok, view, _html} = live(conn, ~p"/agents/operator")
+    {:ok, view, _html} = live_dm(conn)
     view |> form("#chat-post", post: %{text: "Reply in two parts."}) |> render_submit()
     refute_patched(view)
     assert has_element?(view, "#chat-transcript .chat-message", "Reply in two parts.")
@@ -312,7 +312,7 @@ defmodule JidokaWeb.ChatLiveTest do
         conn |> init_test_session(%{}) |> AshAuthentication.Phoenix.Plug.store_in_session(owner)
 
       assert {:ok, %{id: room}} = JidokaLink.chat({:open_agent_dm, owner, "operator"})
-      {:ok, view, _html} = live(conn, ~p"/agents/operator")
+      {:ok, view, _html} = live_dm(conn)
       view |> form("#chat-post", post: %{text: @card_prompt}) |> render_submit()
       assert :ok = JidokaLink.chat({:subscribe, owner, room})
       Jidoka.StorageCase.start_chat_runtime!()
@@ -355,7 +355,7 @@ defmodule JidokaWeb.ChatLiveTest do
       assert {:error, :interaction_already_answered} =
                Jidoka.respond_to_chat_card(owner, room, card.id, "2")
 
-      {:ok, reopened, _html} = live(conn, ~p"/agents/operator")
+      {:ok, reopened, _html} = live_dm(conn)
       assert has_element?(reopened, "#{selector} [role=status]", "Short summary")
       assert has_element?(reopened, "#chat-card-#{summary.id} h3", "Review ready")
       assert has_element?(reopened, "#chat-card-#{summary.id} dd", "Short summary")
@@ -380,18 +380,18 @@ defmodule JidokaWeb.ChatLiveTest do
       assert {:ok, %{id: dm_id}} = JidokaLink.chat({:open_agent_dm, owner, "operator"})
       {:ok, view, _html} = live(conn, ~p"/chat")
       view |> element("#chat-operator") |> render_click()
-      assert_patch(view, ~p"/agents/operator")
-      assert has_element?(view, "#operator-chat #chat-post")
+      assert_patch(view, ~p"/chat/dm/operator")
+      assert_patch(view, ~p"/chat/#{dm_id}")
+      assert has_element?(view, "#chat #chat-post")
 
       assert has_element?(
                view,
                "#chat-post [data-composer-suggestions][data-skills*='build-agent'][data-skills*='improve-agent']"
              )
 
-      assert has_element?(view, "#operator-chat #chat-scroll[data-room-id='#{dm_id}']")
-      view |> element("#chat-start-private") |> render_click()
-      assert "/agents/operator?room=" <> room_id = assert_patch(view)
-      refute room_id == dm_id
+      assert has_element?(view, "#chat #chat-scroll[data-room-id='#{dm_id}']")
+      refute has_element?(view, "#chat-start-private")
+      room_id = dm_id
       view |> form("#chat-post", post: %{text: @private_prompt}) |> render_submit()
       refute_patched(view)
       assert has_element?(view, "#chat-transcript .chat-message", @private_prompt)
@@ -415,11 +415,10 @@ defmodule JidokaWeb.ChatLiveTest do
       assert_push_event(view, "chat:updated", %{room_id: ^room_id, last_message_id: ^reply_id})
       assert has_element?(view, "#messages-#{reply_id}", @private_reply)
 
-      legacy_path = ~p"/agents/operator?#{%{room: room_id, thread: root_id}}"
-      {:ok, reopened, _html} = live(conn, legacy_path)
+      {:ok, reopened, _html} = live(conn, ~p"/chat/#{room_id}?#{%{thread: root_id}}")
       assert has_element?(reopened, "#chat-transcript #messages-#{root_id}", @private_prompt)
       refute has_element?(reopened, "#chat-thread-root")
-      assert has_element?(reopened, "#operator-chat #messages-#{reply_id}", @private_reply)
+      assert has_element?(reopened, "#chat #messages-#{reply_id}", @private_reply)
       refute has_element?(reopened, "#chat-reply-statuses")
     end
 
@@ -559,7 +558,7 @@ defmodule JidokaWeb.ChatLiveTest do
     refute has_element?(chat, "#chat-direct-messages")
   end
 
-  test "starts and prompts a fresh private conversation through Link", %{conn: conn} do
+  test "opens an Agent's one direct message from the sidebar and prompts it", %{conn: conn} do
     id = "fresh-agent"
 
     assert {:ok, _agent} =
@@ -568,19 +567,10 @@ defmodule JidokaWeb.ChatLiveTest do
     {:ok, view, _html} = live(conn, ~p"/chat")
 
     view |> element("#chat-agent-fresh-agent") |> render_click()
-    main_chat = assert_patch(view)
-    assert has_element?(view, "#chat-agent-chats #chat-private-context-help")
-    view |> element("#chat-start-private") |> render_click()
-    private_chat = assert_patch(view)
-    assert main_chat != private_chat
-
-    assert has_element?(view, "#chat-conversation h1", "Fresh Agent · Private chat")
-
-    assert has_element?(
-             view,
-             "#chat-private-history a[aria-current=page][href='#{private_chat}']"
-           )
-
+    dm = assert_patch(view)
+    assert "/chat/room_dm_" <> _ = dm
+    refute has_element?(view, "#chat-agent-chats")
+    assert has_element?(view, "#chat-conversation h1", "Fresh Agent")
     assert has_element?(view, "#chat-agent-fresh-agent[aria-current=page]")
     refute has_element?(view, "#chat-direct-messages")
     view |> form("#chat-post", post: %{text: "Start here"}) |> render_submit()
@@ -588,14 +578,54 @@ defmodule JidokaWeb.ChatLiveTest do
     refute has_element?(view, "#chat-thread-root")
     assert has_element?(view, "#chat-reply-statuses li", "Fresh Agent is working")
 
-    view |> element("#chat-main-private") |> render_click()
-    assert_patch(view, main_chat)
-    refute has_element?(view, "#chat-transcript", "Start here")
-    assert has_element?(view, "#chat-private-history a[href='#{private_chat}']", "Start here")
+    # The Agent address opens the same room.
+    assert {:error, {:live_redirect, %{to: ^dm}}} = live(conn, ~p"/chat/dm/fresh-agent")
+    {:ok, reopened, _html} = live(conn, dm)
+    assert has_element?(reopened, "#chat-transcript", "Start here")
+  end
 
-    view |> element("#chat-private-history a[href='#{private_chat}']") |> render_click()
-    assert_patch(view, private_chat)
-    assert has_element?(view, "#chat-transcript", "Start here")
+  test "keeps separate Chats from earlier versions in the sidebar", %{conn: conn} do
+    alias Jidoka.Chat.{Domain, Membership, Room, RoomSettings}
+
+    {:ok, owner} = Jidoka.Accounts.owner()
+
+    assert {:ok, _} =
+             Jidoka.create_agent(JidokaTest.DefinitionFixtures.document("helper", "Helper"))
+
+    assert {:ok, canonical} = Jidoka.open_agent_chat(owner, "helper")
+
+    room = "room_conversation_earlier"
+    owner_key = "human:" <> owner.id
+    keys = ["agent:helper", owner_key]
+    opts = [domain: Domain, authorize?: false, action: :create]
+    Ash.create!(Room, %{id: room, owner_user_id: owner.id, title: "Direct message"}, opts)
+
+    Ash.create!(
+      RoomSettings,
+      %{
+        room_id: room,
+        kind: :dm,
+        owner_key: owner_key,
+        access: :invite_only,
+        participants: %{"keys" => keys, "target_agent_id" => "helper"},
+        definition_key: "jidoka/conversation"
+      },
+      opts
+    )
+
+    for key <- keys, do: Ash.create!(Membership, %{room_id: room, principal_key: key}, opts)
+    assert {:ok, _} = Jidoka.post_chat_message(owner, room, "Earlier discussion")
+
+    {:ok, view, _html} = live(conn, ~p"/chat")
+    refute has_element?(view, ~s(#chat-rooms a[href="/chat/#{canonical.id}"]))
+
+    view
+    |> element(~s(#chat-rooms a[href="/chat/#{room}"]), "Earlier chat with Helper")
+    |> render_click()
+
+    assert_patch(view, ~p"/chat/#{room}")
+    assert has_element?(view, "#chat-transcript", "Earlier discussion")
+    refute has_element?(view, "#chat-agent-helper[aria-current=page]")
   end
 
   test "stops a pending Agent reply through Link", %{conn: conn} do

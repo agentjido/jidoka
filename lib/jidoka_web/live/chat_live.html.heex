@@ -5,9 +5,10 @@
   section={:chat}
 >
   <div
-    id={if(@live_action == :operator, do: "operator-chat", else: "chat")}
+    id="chat"
     class="jidoka-chat"
     data-conversation={to_string(not is_nil(@room))}
+    data-operator={to_string(operator_conversation?(@room))}
     data-sidebar-open={to_string(@sidebar_open?)}
   >
     <button
@@ -41,7 +42,7 @@
         <.link
           :if={@operator}
           id="chat-operator"
-          patch={JidokaWeb.path(assigns, ~p"/agents/operator")}
+          patch={JidokaWeb.path(assigns, ~p"/chat/dm/#{@operator.id}")}
           class="jidoka-chat-item jidoka-chat-operator"
           aria-current={operator_dm?(@room, @operator) && "page"}
         >
@@ -181,79 +182,10 @@
         members={room_members(@room, @current_scope.user, @agent_names)}
       >
         <:actions>
-          <details
-            :if={listed_agent_dm?(@room, @agent_names)}
-            id="chat-agent-chats"
-            class="relative"
-          >
-            <summary class="chat-room-icon-button w-auto gap-1 px-2 text-sm">
-              Chats <.icon name="hero-chevron-down" class="size-3.5" />
-            </summary>
-            <div class="chat-room-popover space-y-2">
-              <p id="chat-private-context-help" class="px-2 text-xs text-base-content/70">
-                Each chat has its own history. The Agent may miss details from older messages.
-              </p>
-              <button
-                id="chat-main-private"
-                type="button"
-                class="jidoka-chat-item"
-                aria-current={@room.private_chat.kind == :main && "page"}
-                phx-click={
-                  JS.push("open-agent-chat")
-                  |> JS.remove_attribute("open", to: "#chat-agent-chats")
-                }
-                phx-value-agent={@room.private_chat.agent_id}
-              >
-                Main chat
-              </button>
-              <nav id="chat-private-history" phx-update="stream" aria-label="Separate Chats">
-                <.link
-                  :for={{dom_id, chat} <- @streams.private_chats}
-                  id={dom_id}
-                  patch={new_private_path(assigns, chat.id)}
-                  aria-current={chat.id == @room.id && "page"}
-                  class="jidoka-chat-item"
-                  phx-click={JS.remove_attribute("open", to: "#chat-agent-chats")}
-                >
-                  <div class="grid min-w-0 gap-0.5">
-                    <span :if={chat.preview} class="truncate">{chat.preview}</span>
-                    <span class={chat.preview && "text-xs text-base-content/70"}>
-                      {private_chat_label(chat)}
-                    </span>
-                  </div>
-                </.link>
-              </nav>
-              <p :if={@chats_error?} role="status" class="px-2 text-sm">
-                Chat history is unavailable.
-              </p>
-              <button
-                :if={@chats_cursor}
-                id="chat-more-private"
-                type="button"
-                phx-click="more-private-chats"
-                class="jidoka-chat-item"
-              >
-                Load more Chats
-              </button>
-              <button
-                id="chat-start-private"
-                type="button"
-                phx-click={
-                  JS.push("start-private-chat")
-                  |> JS.remove_attribute("open", to: "#chat-agent-chats")
-                }
-                phx-value-agent={@room.private_chat.agent_id}
-                phx-value-retry={@chat_start_key}
-                class="jidoka-chat-item font-medium"
-              >
-                <.icon name="hero-plus" class="size-4" /> New chat
-              </button>
-            </div>
-          </details>
           <.link
             :if={listed_agent_dm?(@room, @agent_names) && !operator_conversation?(@room)}
             id="chat-edit-agent"
-            navigate={JidokaWeb.path(assigns, ~p"/agents/#{@room.private_chat.agent_id}")}
+            navigate={JidokaWeb.path(assigns, ~p"/agents/#{@room.direct_agent_id}")}
             class="chat-room-icon-button w-auto px-2 text-sm"
           >
             Edit Agent

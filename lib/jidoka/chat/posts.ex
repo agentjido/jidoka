@@ -52,6 +52,16 @@ defmodule Jidoka.Chat.Posts do
 
   def prompt(_caller, _room_id, _agent_id, _text, _retry_key), do: {:error, :invalid_chat_post}
 
+  @doc "Queues a scheduled prompt under the scheduler's identity."
+  def scheduled_prompt(owner, room_id, agent_id, text, occurrence) do
+    with {:ok, "human:" <> _id = key} <- Rooms.principal(owner),
+         {:ok, id} <- message_id({room_id, :schedule}, key, idempotency_key: occurrence),
+         {:ok, message} <- message(room_id, key, id, %{text: text}) do
+      message = %{message | actor: %{message.actor | id: "scheduler", kind: :system}}
+      commit(message, key, {:prompt, agent_id}, [])
+    end
+  end
+
   @doc "Saves a response to an interaction card."
   def respond(caller, room_id, source_id, option) do
     with {:ok, "human:" <> _id = key} <- Rooms.principal(caller),

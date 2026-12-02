@@ -17,17 +17,21 @@ defmodule Jidoka.Accounts.MagicLinkSender do
     end
   end
 
-  defp deliver(user, token, origin) do
-    url =
-      String.trim_trailing(origin, "/") <>
-        "/auth/user/magic_link?" <>
-        URI.encode_query(%{"token" => token})
+  @doc "Builds the sign-in address for a magic link token."
+  def url(token, origin) do
+    String.trim_trailing(origin, "/") <>
+      "/auth/user/magic_link?" <> URI.encode_query(%{"token" => token})
+  end
 
+  defp deliver(user, token, origin) do
     new()
     |> from({"Jidoka", Application.fetch_env!(:jidoka, :auth_mail_from)})
     |> to(to_string(user.email))
     |> subject("Sign in to Jidoka")
-    |> text_body("Open this link and confirm sign-in. The link expires in 10 minutes.\n\n" <> url)
+    |> text_body(
+      "Open this link and confirm sign-in. The link expires in 10 minutes.\n\n" <>
+        url(token, origin)
+    )
     |> Jidoka.Mailer.deliver()
   end
 end

@@ -12,6 +12,11 @@ Call `agents.propose_chat` once in `run_lua`. Set `room_id` to
 `current_room`. Include `id`, `name`, and `prompt`. Use an explicit
 `model` only if the owner requests one. The default is the Operator's model.
 
+If the owner asks for recurring prompts, include a `schedules` list. Each
+schedule has a stable `id`, a five-field `cron` expression in UTC, and the
+`prompt` to send. Tell the owner to enable the schedule in Settings after
+approval.
+
 ```lua
 local draft, err = call("agents.propose_chat", {
   room_id = current_room,

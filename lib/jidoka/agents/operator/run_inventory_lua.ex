@@ -17,7 +17,7 @@ defmodule Jidoka.Agents.Operator.RunInventoryLua do
     name: "run_lua",
     description:
       "Inspect and act on Jidoka. Use call(operation_id, arguments) as a Link client. " <>
-        "On error it returns nil and a code. Find operation schemas with catalog.search. " <>
+        "On error it returns nil and a code. Find operations and their arguments with catalog.search {text = ...}. " <>
         "Use at most eight host calls and return one short string, number, or table.",
     schema:
       Joi.object(
@@ -109,7 +109,8 @@ defmodule Jidoka.Agents.Operator.RunInventoryLua do
 
     with {[value], lua} <- Lua.eval!(lua, script, decode: false),
          {:ok, text} <- output(value, lua),
-         true <- byte_size(text) <= @output_bytes and String.valid?(text) do
+         :ok <- check_output_size(text),
+         true <- String.valid?(text) do
       output = %{"text" => text}
 
       case Lua.get_private!(lua, :note_directives) do
@@ -117,12 +118,16 @@ defmodule Jidoka.Agents.Operator.RunInventoryLua do
         directives -> {:ok, output, Enum.reverse(directives)}
       end
     else
+      {:error, :lua_output_too_large} = error -> error
       _other -> {:error, :invalid_lua_output}
     end
   rescue
     _error in Lua.CompilerException -> {:error, :invalid_lua_script}
     _error in Lua.RuntimeException -> {:error, :lua_execution_failed}
   end
+
+  defp check_output_size(text) when byte_size(text) <= @output_bytes, do: :ok
+  defp check_output_size(_text), do: {:error, :lua_output_too_large}
 
   defp remove_globals(lua) do
     Enum.reduce(~w(os io file debug package require load loadfile loadstring dofile print
@@ -145,6 +150,10 @@ defmodule Jidoka.Agents.Operator.RunInventoryLua do
     with true <- String.valid?(operation),
          {:ok, input} when is_map(input) <- json_value(Lua.decode!(lua, args)) do
       link = Application.fetch_env!(:jidoka, :operator_link)
+      # Full schemas exceed the script output limit. Summaries are the default here.
+      input =
+        if operation == "catalog.search", do: Map.put_new(input, "detail", "summary"), else: input
+
       host_result(link.operator_call(room, operation, input, trace), lua)
     else
       _error -> {[nil, "invalid_input"], lua}

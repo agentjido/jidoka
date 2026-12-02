@@ -3,7 +3,17 @@ defmodule JidokaLink.Operations.Onboarding do
 
   @doc "Returns the registered onboarding operations."
   def operations do
-    [local: [status: 1, access: 2, scan: 1, providers: 1, put_credential: 3, finish: 3]]
+    [
+      local: [
+        status: 1,
+        access: 2,
+        scan: 1,
+        providers: 1,
+        put_credential: 3,
+        put_name: 2,
+        finish: 3
+      ]
+    ]
   end
 
   @doc "Dispatches an in-process onboarding operation."
@@ -21,6 +31,8 @@ defmodule JidokaLink.Operations.Onboarding do
   def local({:put_credential, user, provider, key}) do
     Jidoka.put_onboarding_credential(user, provider, key)
   end
+
+  def local({:put_name, user, name}), do: Jidoka.put_onboarding_name(user, name)
 
   def local({:finish, user, name, model}) do
     Jidoka.finish_onboarding(

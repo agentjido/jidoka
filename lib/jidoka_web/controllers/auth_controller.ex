@@ -66,12 +66,15 @@ defmodule JidokaWeb.AuthController do
     if BrowserAuth.magic_link?(conn) do
       email = get_in(params, ["user", "email"])
 
-      if is_binary(email) and byte_size(email) in 1..320,
-        do: BrowserAuth.request_magic_link(email)
+      link =
+        if is_binary(email) and byte_size(email) in 1..320 do
+          BrowserAuth.request_magic_link(email)
+          BrowserAuth.local_sign_in_link(conn, email)
+        end
 
       conn
-      |> put_flash(:info, "If this is the owner email, Jidoka will send a sign-in link.")
-      |> redirect(to: JidokaWeb.path(conn, Link.authentication(:sign_in_path)))
+      |> magic_link_flash(link)
+      |> redirect(to: magic_link_return(conn))
     else
       send_resp(conn, 404, "")
     end
@@ -88,6 +91,21 @@ defmodule JidokaWeb.AuthController do
         |> put_flash(:error, "Could not start provider linking.")
         |> redirect(to: JidokaWeb.path(conn, "/settings"))
     end
+  end
+
+  defp magic_link_flash(conn, {:ok, url}) do
+    conn
+    |> put_flash(:info, "Mail delivery is off on this computer. Open the sign-in link.")
+    |> put_flash(:sign_in_link, url)
+  end
+
+  defp magic_link_flash(conn, _no_link),
+    do: put_flash(conn, :info, "If this is the owner email, Jidoka will send a sign-in link.")
+
+  defp magic_link_return(conn) do
+    if Link.onboarding({:access, :onboarding, nil}) == :allow,
+      do: JidokaWeb.path(conn, ~p"/"),
+      else: JidokaWeb.path(conn, Link.authentication(:sign_in_path))
   end
 
   defp return_to(conn, user) do

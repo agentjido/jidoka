@@ -3,7 +3,7 @@ defmodule Jidoka.Chat.Rooms do
 
   require Ash.Query
 
-  alias Jidoka.Chat.{AgentBinding, Domain, Membership, Room, RoomMessage, RoomSettings}
+  alias Jidoka.Chat.{AgentBinding, Domain, Membership, Room, RoomSettings}
   alias Jido.Chat.Runtime.Room.Record
 
   @opts [domain: Domain, authorize?: false]
@@ -48,38 +48,32 @@ defmodule Jidoka.Chat.Rooms do
 
   def create(_kind, _caller, _participants, _attrs), do: {:error, :invalid_room}
 
-  @doc "Opens or creates a conversation."
-  def start_conversation(caller, agent_id, retry_key) do
+  @doc "Opens the one direct message between the caller and an Agent."
+  def start_conversation(caller, agent_id, _retry_key) do
+    # Link grants decide who may prompt an Agent, so this skips the shared-room
+    # check that applies when one Agent invites another.
     with {:ok, owner} <- principal(caller),
          {:ok, target} when target != owner <- principal({:agent, agent_id}),
          {:ok, config} <- configuration(:dm, %{}) do
-      id = conversation_id(owner, agent_id, retry_key)
       keys = Enum.sort([owner, target])
-      config = Map.put(config, :target_agent_id, agent_id)
+      id = room_id(:dm, keys)
 
-      transact(id, fn -> insert_room(id, :dm, owner, keys, config) end)
+      case transact(id, fn -> insert_room(id, :dm, owner, keys, config) end) do
+        {:error, :chat_storage_error} -> existing_dm(owner, id, keys)
+        result -> result
+      end
     else
       {:ok, _same_principal} -> {:error, :invalid_room}
       {:error, _reason} = error -> error
     end
   end
 
-  defp conversation_id(_owner, _agent_id, nil), do: "room_" <> Jido.Id.uuid7()
-
-  defp conversation_id(owner, agent_id, retry_key) do
-    hash = :crypto.hash(:sha256, Jason.encode!([1, owner, agent_id, retry_key]))
-    "room_conversation_" <> Base.url_encode64(hash, padding: false)
-  end
-
-  @doc "Gets the conversation for the specified principal and Agent."
+  @doc "Gets the direct message between the principal and the Agent."
   def conversation(id, key, agent_id, opts \\ []) do
+    keys = Enum.sort([key, "agent:" <> agent_id])
+
     with {:ok, room} <- fetch_room(id, opts),
-         {:ok,
-          %RoomSettings{
-            kind: :dm,
-            owner_key: ^key,
-            participants: %{"target_agent_id" => ^agent_id}
-          } = settings} <-
+         {:ok, %RoomSettings{kind: :dm, participants: %{"keys" => ^keys}} = settings} <-
            settings(id),
          :ok <- authorize(room, settings, key) do
       {:ok, room}
@@ -118,7 +112,7 @@ defmodule Jidoka.Chat.Rooms do
       |> Enum.uniq_by(& &1.id)
       |> Enum.sort_by(& &1.id)
       |> Enum.take(limit + 1)
-      |> room_page(limit, key, agent)
+      |> room_page(limit, key)
     end
   end
 
@@ -257,9 +251,6 @@ defmodule Jidoka.Chat.Rooms do
       view(room, settings)
     end
   end
-
-  defp stored_participants(:dm, keys, %{target_agent_id: agent_id}),
-    do: %{"keys" => keys, "target_agent_id" => agent_id}
 
   defp stored_participants(:dm, keys, _config), do: %{"keys" => keys}
   defp stored_participants(:group, _keys, _config), do: %{}
@@ -494,8 +485,7 @@ defmodule Jidoka.Chat.Rooms do
        Map.merge(base_view(room), %{
          kind: settings.kind,
          direct_agent_id: direct_agent_id(settings),
-         prompt_agent_id: settings.participants["target_agent_id"],
-         private_chat: private_chat(settings),
+         separate_chat?: Map.has_key?(settings.participants, "target_agent_id"),
          owner: identity(settings.owner_key),
          access: settings.access,
          revision: settings.revision,
@@ -514,25 +504,14 @@ defmodule Jidoka.Chat.Rooms do
     end
   end
 
+  # A direct message between one person and one Agent names that Agent.
   defp direct_agent_id(%RoomSettings{
          kind: :dm,
-         participants: %{"keys" => ["agent:" <> id, "human:" <> _]} = participants
-       })
-       when not is_map_key(participants, "target_agent_id"),
+         participants: %{"keys" => ["agent:" <> id, "human:" <> _]}
+       }),
        do: id
 
   defp direct_agent_id(_settings), do: nil
-
-  defp private_chat(%RoomSettings{
-         kind: :dm,
-         owner_key: "human:" <> _ = owner,
-         participants: %{"keys" => ["agent:" <> agent, owner]} = participants
-       }) do
-    kind = if Map.has_key?(participants, "target_agent_id"), do: :separate, else: :main
-    %{agent_id: agent, kind: kind}
-  end
-
-  defp private_chat(_settings), do: nil
 
   defp base_view(room),
     do: Map.take(room, [:id, :title, :owner_user_id, :status, :metadata, :inserted_at])
@@ -622,7 +601,7 @@ defmodule Jidoka.Chat.Rooms do
     end
   end
 
-  defp room_page(rooms, limit, key, agent) do
+  defp room_page(rooms, limit, key) do
     {page, remaining} = Enum.split(rooms, limit)
 
     page
@@ -641,42 +620,11 @@ defmodule Jidoka.Chat.Rooms do
         next = if remaining != [], do: List.last(page).id
 
         {:ok, %{rooms: Enum.reverse(views), next: next}}
-        |> add_chat_previews(key, agent)
 
       error ->
         error
     end
   end
-
-  defp add_chat_previews(result, _owner, nil), do: result
-
-  defp add_chat_previews({:ok, page}, owner, _agent) do
-    rooms = Enum.map(page.rooms, &add_chat_preview(&1, owner))
-    {:ok, %{page | rooms: rooms}}
-  end
-
-  defp add_chat_preview(
-         %{id: id, title: "Direct message", private_chat: %{kind: :separate}} = room,
-         owner
-       ) do
-    query =
-      RoomMessage
-      |> Ash.Query.filter(room_id == ^id and author_key == ^owner and search_text != "")
-      |> Ash.Query.select([:search_text])
-      |> Ash.Query.sort(:sequence)
-      |> Ash.Query.limit(1)
-
-    case read(query) do
-      {:ok, [%{search_text: text}]} ->
-        preview = text |> String.split() |> Enum.join(" ") |> String.slice(0, 72)
-        Map.put(room, :preview, preview)
-
-      _empty_or_unavailable ->
-        room
-    end
-  end
-
-  defp add_chat_preview(room, _owner), do: room
 
   defp read(query), do: result(Ash.read(query, @opts))
 

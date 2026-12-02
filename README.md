@@ -28,12 +28,13 @@ the development owner, and builds the web assets. You can run it again after
 you pull changes. It keeps the existing owner and data. `mix phx.server`
 starts Phoenix and watches for asset changes.
 
-1. Open [Jidoka](http://localhost:4000) and request a sign-in email for
-   `owner@jidoka.test`.
-2. Open the [local mailbox](http://localhost:4000/dev/mailbox), follow the link
-   in the email, and select **Sign in**.
-3. Select a model to finish setup. Jidoka opens a private chat with its
-   built-in Operator.
+1. Open [Jidoka](http://localhost:4000) and select **Get a sign-in link** for
+   `owner@jidoka.test`. Development has no mail delivery, so Jidoka shows the
+   link on the page.
+2. Select **Open sign-in link**, and then select **Sign in**.
+3. Name the Operator.
+4. Select an inference source and a model to finish setup. Jidoka opens a
+   private chat with its built-in Operator.
 
 If port 4000 is in use, run `PORT=4001 mix phx.server` and open port 4001 in
 the browser. Sign-in links use the selected port.
@@ -43,9 +44,10 @@ Run `mix precommit` before you finish a change. See the
 
 ## Work with Agents
 
-- **Chat.** Use `/chat` to open direct or group conversations. Jidoka saves
-  room membership and message history. Use `/agents/operator` to return to
-  your private Operator chat.
+- **Chat.** A chat is a direct message with one Agent or a room with several
+  participants. Each has one address at `/chat/:room`. Use `/chat/dm/:agent`
+  to open the direct message with an Agent, such as `/chat/dm/operator`.
+  Jidoka saves room membership and message history.
 - **Build.** Use the Agent workbench at `/agents` to create or edit a JSON
   definition. Definitions can use Actions and Plugins from the trusted catalog.
   Each Agent keeps a stable ID and a revision history that you can inspect and
@@ -57,6 +59,35 @@ Run `mix precommit` before you finish a change. See the
 - **Connect.** Elixir hosts call the public `Jidoka` API. External clients
   can send Jido Signals through Link with credentials scoped to specific
   operations and targets.
+
+### Schedule an Agent prompt
+
+Open **Settings → Agent schedules** to enable the Operator's five-minute
+status check. Jidoka saves each prompt and reply in the direct message with
+that Agent. Open it from Settings.
+
+To schedule another AI Agent, add `schedules` to its definition in the Agent
+workbench. The Operator can also propose this change for your approval.
+
+```json
+{
+  "schedules": [
+    {
+      "id": "daily-review",
+      "cron": "0 14 * * 1-5",
+      "prompt": "Review open items and report what needs attention."
+    }
+  ]
+}
+```
+
+Use five cron fields. Times default to UTC. An optional `timezone` can name a
+time zone supported by the host's time zone database.
+
+Enable each schedule in Settings after you save the definition. A change to
+the schedule requires you to enable it again. Jidoka skips times that pass
+while it is off or while a reply in that conversation is still pending.
+Disabling a schedule stops future prompts. Replies already queued continue.
 
 ## Embed in a Phoenix application
 
@@ -142,7 +173,8 @@ save provider keys in packaged Desktop releases.
 Jidoka is single-user. The owner names the built-in Operator and connects a
 model during first run. Setup opens a private Chat with the Operator. Desktop and
 Hosted use `/sign-in`. Desktop uses the local device to start a session.
-Standalone development can use a one-use link from `/dev/mailbox`.
+Standalone development shows a one-use sign-in link on the page. The same
+link is in `/dev/mailbox`.
 Hosted installations can enable email links, GitHub, and Google. An embedded
 Phoenix app can use its own sign-in and bind its authorized account to the
 Jidoka owner. The owner can issue scoped Link credentials from Settings.

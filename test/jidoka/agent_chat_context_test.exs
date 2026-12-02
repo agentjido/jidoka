@@ -101,12 +101,7 @@ defmodule Jidoka.AgentChatContextTest do
     assert second_view.text == second_message
     assert {:ok, %{id: ^room}} = Jidoka.open_agent_chat(@owner, @agent)
 
-    assert {:ok, %{id: fresh}} = Jidoka.start_chat_conversation(@owner, @agent, "separate-chat")
-    assert fresh != room
-    {_turn, session, messages, packet} = run_turn(fresh, "New subject", "first-in-new-chat")
-    assert %{"room_id" => ^fresh, "history" => [], "summary" => nil, "omitted?" => false} = packet
-    refute Enum.any?(messages, fn {_role, text} -> text =~ first_note end)
-    assert {:ok, %{metadata: %{"previous_session_id" => nil}}} = Runtime.get_session(session)
+    assert {:ok, %{id: ^room}} = Jidoka.start_chat_conversation(@owner, @agent, "any-key")
   end
 
   test "a provider context rejection leaves the DM intact and later turns can succeed",

@@ -1,9 +1,10 @@
 defmodule Jidoka.Inference.Probe do
   @moduledoc false
 
-  alias Jidoka.Inference.Client
+  alias Jidoka.Inference.{Client, Harness}
 
   @probe_timeout 10_000
+  @harness_probe_timeout 90_000
   @type error :: :incompatible_model | :timeout | :rate_limited | :unavailable
 
   @doc "Checks whether the selected model responds to a test request."
@@ -17,7 +18,8 @@ defmodule Jidoka.Inference.Probe do
 
   defp run_probe(model, resolved_model, opts) do
     probe = Keyword.get(opts, :probe, fn _model -> default_probe(resolved_model) end)
-    timeout = Keyword.get(opts, :probe_timeout, @probe_timeout)
+    default = if(Harness.model?(model), do: @harness_probe_timeout, else: @probe_timeout)
+    timeout = Keyword.get(opts, :probe_timeout, default)
     task = Task.async(fn -> safe_probe(probe, model) end)
 
     case Task.yield(task, timeout) do
@@ -41,6 +43,7 @@ defmodule Jidoka.Inference.Probe do
   defp default_probe(model), do: Client.generate_text(model, "Reply with OK.", max_tokens: 2)
 
   defp normalize_probe_result(:ok), do: :ok
+  defp normalize_probe_result({:ok, %ReqLLM.StreamResponse{}}), do: :ok
   defp normalize_probe_result({:ok, _response}), do: :ok
 
   defp normalize_probe_result({:error, %{status: 429}}), do: {:error, :rate_limited}

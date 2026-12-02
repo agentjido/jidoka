@@ -154,7 +154,7 @@ defmodule Jidoka.Inference.ContractsTest do
         settings: :invalid
       )
 
-    assert assessment.recommendation.reason == :catalog_order
+    assert assessment.recommendation.reason == :preferred_provider
   end
 
   test "keeps ReqLLM execution calls inside the inference client" do

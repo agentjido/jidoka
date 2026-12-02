@@ -119,6 +119,8 @@ Definition modules and storage stay in the `Agents` context.
 Chat runs Room Agents in its `chat` partition. Each Room activation loads
 membership and recent history from Ash with Jido checkpoints disabled.
 `Jidoka.Runtime` activates saved Agent revisions and runs Session Turns.
+It tracks enabled Agent schedules in owner Settings and sends each due prompt
+to Chat. Chat saves the prompt and queues the reply in one transaction.
 Runtime saves Sessions under a separate key prefix in the Jido persistence
 store. One transaction advances the Session head and inserts an immutable
 block of Thread entries for the Turn.
@@ -169,7 +171,8 @@ that the Agent can use with that operation.
   oversized, or invalid JSON batch before Link runs any items. Subscription
   events use separate frames. Elixir test harnesses can read the item limit
   with `JidokaLink.max_batch_size/0` and decode batch replies with `JSON.decode/1`.
-- Send `chat.start` with `agent_id` to open a fresh private conversation.
+- Send `chat.start` with `agent_id` to open the direct message with that Agent.
+  A caller and an Agent share one direct message.
   Send `chat.prompt` with `agent_id`, `room_id`, `text`, and `retry_key`.
   Reuse the same key and text to get the same `turn_id`. Send `chat.turn`
   with `agent_id`, `room_id`, and `turn_id` to read the saved outcome. It

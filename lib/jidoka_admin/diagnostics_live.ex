@@ -271,7 +271,7 @@ defmodule JidokaAdmin.DiagnosticsLive do
     do: "Jido Session · Entry #{sequence} · #{kind}"
 
   defp trace_source(%{stage: stage})
-       when stage in [:trigger_recorded, :reply_published, "reply_published"],
+       when stage in [:trigger_recorded, :scheduled_prompt, :reply_published, "reply_published"],
        do: "Jidoka Chat record · Room Signal type jido.chat.room.message"
 
   defp trace_source(%{stage: "submitted"}), do: "Jido Signal submission · jido.ai.request"
@@ -433,6 +433,7 @@ defmodule JidokaAdmin.DiagnosticsLive do
 
   defp label(nil), do: "—"
   defp label(:trigger_recorded), do: "Chat submitted"
+  defp label(:scheduled_prompt), do: "Scheduled prompt queued"
   defp label("submitted"), do: "Agent Signal submitted"
 
   defp label(stage) when stage in [:reply_published, "reply_published"],

@@ -390,16 +390,10 @@ defmodule JidokaLink.Operations.ChatRooms do
       "preview" => Map.get(room, :preview),
       "owner" => room_owner(room),
       "direct_agent_id" => Map.get(room, :direct_agent_id),
-      "prompt_agent_id" => Map.get(room, :prompt_agent_id),
-      "private_chat" => private_chat(Map.get(room, :private_chat)),
+      "separate_chat" => Map.get(room, :separate_chat?, false),
       "agent_ids" => Enum.map(room.agents, & &1.agent_id)
     }
   end
-
-  defp private_chat(%{agent_id: agent, kind: kind}),
-    do: %{"agent_id" => agent, "kind" => Atom.to_string(kind)}
-
-  defp private_chat(nil), do: nil
 
   defp room_owner(%{owner: {kind, id}}), do: identity(kind, id)
   defp room_owner(%{owner_user_id: id}), do: identity(:human, id)

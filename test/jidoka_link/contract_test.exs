@@ -22,6 +22,20 @@ defmodule JidokaLinkTest.ContractTest do
     assert create["dataschema"] == "urn:jidoka:link:agents.create:1"
     assert Enum.sort(create["input_schema"]["required"]) == ~w(id name)
 
+    assert %{"items" => [summary]} =
+             success(ctx, "query", "catalog.search", %{
+               "detail" => "summary",
+               "text" => "agents.get"
+             })
+
+    assert summary == %{
+             "id" => "agents.get",
+             "kind" => "query",
+             "description" => summary["description"],
+             "arguments" => %{"id" => "string"},
+             "required" => ["id"]
+           }
+
     assert %{"items" => [%{"id" => "catalog.search"}]} =
              success(context([]), "query", "catalog.search", %{})
   end

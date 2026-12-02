@@ -46,7 +46,9 @@ defmodule JidokaWeb.OperatorInventoryLiveTest do
     for _, room in ipairs(page.rooms) do table.insert(room_ids, room.room_id) end
     local found = assert(call("catalog.search", {text = "chat.post"}))
     local op = found.items[1]
-    assert(op.id == "chat.post" and op.input_schema.properties.retry_key ~= nil)
+    assert(op.id == "chat.post" and op.arguments.retry_key == "string")
+    local full = assert(call("catalog.search", {text = "chat.post", detail = "full"}))
+    assert(full.items[1].input_schema.properties.retry_key ~= nil)
     local _, denied = call(op.id, {room_id = "#{denied}", text = "Forbidden", retry_key = "test"})
     local _, invalid = call(op.id, {room_id = "#{allowed}", text = "No retry key"})
     local _, unknown = call("authentication.agent_context", {})
@@ -79,7 +81,7 @@ defmodule JidokaWeb.OperatorInventoryLiveTest do
       JidokaTest.InferenceStream.reply(model, context, reason, message)
     end)
 
-    {:ok, view, _html} = live(conn, ~p"/agents/operator")
+    {:ok, view, _html} = live_dm(conn)
     view |> form("#chat-post", post: %{text: "Post to the allowed room."}) |> render_submit()
     Jidoka.StorageCase.start_chat_runtime!()
 
@@ -231,7 +233,7 @@ defmodule JidokaWeb.OperatorInventoryLiveTest do
       JidokaTest.InferenceStream.reply(model, context, reason, message)
     end)
 
-    {:ok, view, _html} = live(conn, ~p"/agents/operator")
+    {:ok, view, _html} = live_dm(conn)
 
     view
     |> form("#chat-post", post: %{text: prompt})
@@ -264,9 +266,9 @@ defmodule JidokaWeb.OperatorInventoryLiveTest do
              Enum.take(messages, -2)
 
     assert_push_event(view, "chat:updated", %{room_id: ^dm_id, last_message_id: ^reply_id})
-    assert has_element?(view, "#operator-chat #messages-#{reply_id} pre code", json)
+    assert has_element?(view, "#chat #messages-#{reply_id} pre code", json)
 
-    {:ok, reloaded, _html} = live(conn, ~p"/agents/operator")
+    {:ok, reloaded, _html} = live_dm(conn)
     refute has_element?(reloaded, "#chat-lua-calls")
     reloaded |> element("#chat-show-lua-#{message_id}") |> render_click()
     assert has_element?(reloaded, "#chat-lua-calls .chat-lua-script", "local agents = assert")

@@ -22,12 +22,19 @@ defmodule Jidoka.Chat.Replies do
   @opts [domain: Domain, authorize?: false]
   @open [:pending, :prepared, :published]
   @available_topic "chat:reply_work"
+  @agent_reply_budget 4
+  @agent_reply_window_ms 120_000
 
   @doc "Adds reply work for a committed message."
   def enqueue(message, members, receipt) do
     mentions = message |> Message.to_map() |> History.mentions()
 
-    case Enum.filter(members, &selected?(&1, message.actor, mentions)) do
+    selected =
+      members
+      |> Enum.filter(&selected?(&1, message.actor, mentions))
+      |> Enum.filter(&within_agent_budget?(message.room_id, &1.principal_key, message.actor))
+
+    case selected do
       [] ->
         {:ok, false}
 
@@ -97,6 +104,57 @@ defmodule Jidoka.Chat.Replies do
   end
 
   defp selected?(_member, _actor, _mentions), do: false
+
+  # An Agent can ask another Agent by mention, and the answer returns to the
+  # Agent that asked. This budget stops two Agents from answering each other
+  # without end. It counts the recent work that Agents started for one Agent.
+  defp within_agent_budget?(_room_id, _principal_key, %{kind: kind}) when kind != :agent, do: true
+
+  defp within_agent_budget?(room_id, "agent:" <> agent_id, _actor) do
+    since = System.system_time(:millisecond) - @agent_reply_window_ms
+
+    query =
+      from work in "jidoka_chat_reply_work",
+        join: trigger in "jidoka_chat_messages",
+        on: trigger.id == work.trigger_id,
+        where:
+          work.room_id == ^room_id and work.agent_id == ^agent_id and
+            like(trigger.author_key, "agent:%") and trigger.occurred_at_ms > ^since,
+        select: count()
+
+    Jidoka.Storage.repo().one(query) < @agent_reply_budget
+  end
+
+  defp within_agent_budget?(_room_id, _principal_key, _actor), do: false
+
+  # The Agent that asked gets one Turn with the answer. An automatic reply to
+  # that Turn does not go back again, so the exchange ends there.
+  defp return_to_requester(work, reply) do
+    with {:ok, %RoomMessage{author_key: "agent:" <> requester} = trigger} <-
+           Ash.get(RoomMessage, work.trigger_id, [not_found_error?: false] ++ @opts),
+         true <- requester != work.agent_id,
+         nil <- Message.from_map(trigger.payload).metadata["reply_work_id"],
+         {:ok, members} <- Rooms.active_members(work.room_id),
+         %{response_policy: policy} when policy != :manual <-
+           Enum.find(members, &(&1.principal_key == "agent:" <> requester)),
+         true <- within_agent_budget?(work.room_id, "agent:" <> requester, reply.actor),
+         {:ok, record} <- Ash.get(RoomMessage, reply.id, @opts),
+         {:ok, _work} <- enqueue_one(record, {:agent, requester}) do
+      :ok
+    else
+      {:error, _reason} -> {:error, :chat_storage_error}
+      _not_returned -> :ok
+    end
+  end
+
+  # A published reply can add work for the Agent that asked.
+  defp returned?(work) do
+    reply = reply_id(work.id)
+
+    Jidoka.Storage.repo().exists?(
+      from returned in "jidoka_chat_reply_work", where: returned.trigger_id == ^reply
+    )
+  end
 
   defp enqueue_one(record, {:agent, agent_id}) do
     Ash.create(
@@ -218,6 +276,7 @@ defmodule Jidoka.Chat.Replies do
           status: work.status,
           failure: work.failure,
           retry_after: work.retry_after,
+          trigger_author: message.author_key,
           queued_at: message.occurred_at_ms
         }
 
@@ -370,6 +429,13 @@ defmodule Jidoka.Chat.Replies do
     |> Ash.exists(@opts)
   end
 
+  @doc "Checks for unfinished work for the Agent in this Chat."
+  def open?(room_id, agent_id) do
+    ReplyWork
+    |> Ash.Query.filter(room_id == ^room_id and agent_id == ^agent_id and status in ^@open)
+    |> Ash.exists(@opts)
+  end
+
   @doc "Reads previous work related to a reply."
   def previous(work) do
     ReplyWork
@@ -414,7 +480,7 @@ defmodule Jidoka.Chat.Replies do
 
   defp context_query(
          %{scope: "timeline", agent_id: agent, trigger_id: id},
-         %{private_chat: %{agent_id: agent}}
+         %{direct_agent_id: agent}
        ),
        do: {:context, id, :room}
 
@@ -473,7 +539,10 @@ defmodule Jidoka.Chat.Replies do
     with {:ok, saved} <- result do
       notify_turn(saved)
 
-      if is_nil(saved.failure), do: Posts.notify_native(saved.room_id, reply_id(saved.id))
+      if is_nil(saved.failure) do
+        Posts.notify_native(saved.room_id, reply_id(saved.id))
+        if returned?(saved), do: notify_available()
+      end
     end
 
     result
@@ -554,7 +623,9 @@ defmodule Jidoka.Chat.Replies do
             metadata: %{"reply_work_id" => work.id}
           })
 
-        with {:ok, _message} <- Storage.append_message(Domain, message), do: {:ok, nil}
+        with {:ok, _message} <- Storage.append_message(Domain, message),
+             :ok <- return_to_requester(work, message),
+             do: {:ok, nil}
 
       {:error, :room_not_found} ->
         {:ok, "membership_removed"}

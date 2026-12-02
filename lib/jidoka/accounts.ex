@@ -48,6 +48,43 @@ defmodule Jidoka.Accounts do
     end
   end
 
+  @doc """
+  Returns the owner email for sign-in without mail delivery.
+
+  This applies only when the mailer keeps mail in local memory and the
+  sign-in origin is a loopback address.
+  """
+  def local_sign_in_email do
+    with true <- Application.get_env(:jidoka, Jidoka.Mailer)[:adapter] == Swoosh.Adapters.Local,
+         origin when is_binary(origin) <- Application.get_env(:jidoka, :auth_origin),
+         %URI{host: host} when is_binary(host) <- URI.parse(origin),
+         true <-
+           host in ["localhost", "127.0.0.1", "::1"] or String.ends_with?(host, ".localhost"),
+         email when is_binary(email) <- Application.get_env(:jidoka, :owner_email) do
+      email
+    else
+      _other -> nil
+    end
+  end
+
+  @doc "Builds a sign-in link for the owner when sign-in works without mail delivery."
+  def local_sign_in_link(email) when is_binary(email) do
+    with configured when is_binary(configured) <- local_sign_in_email(),
+         true <- String.downcase(configured) == String.downcase(String.trim(email)),
+         {:ok, %User{email: owner_email} = owner} <- owner(),
+         true <- String.downcase(to_string(owner_email)) == String.downcase(configured),
+         strategy = AshAuthentication.Info.strategy!(User, :magic_link),
+         {:ok, token} <-
+           AshAuthentication.Strategy.MagicLink.request_token_for(strategy, owner) do
+      {:ok,
+       Jidoka.Accounts.MagicLinkSender.url(token, Application.fetch_env!(:jidoka, :auth_origin))}
+    else
+      _other -> :error
+    end
+  end
+
+  def local_sign_in_link(_email), do: :error
+
   @doc "Binds a verified host account to the installation owner from trusted code."
   def bind_host_owner(namespace, subject, email)
       when is_binary(namespace) and is_binary(subject) and is_binary(email) do

@@ -8,7 +8,7 @@ defmodule Jidoka.OperatorTest do
   @model "openai:gpt-5-mini"
   @note "The notebook is in drawer nine."
 
-  test "keeps a note across turns and limits recall to the same room" do
+  test "keeps a note across turns in the Operator direct message" do
     Mimic.set_mimic_global()
     caller = self()
 
@@ -82,16 +82,6 @@ defmodule Jidoka.OperatorTest do
     assert_receive {:chat_changed, ^room}
     assert_receive {:tool_result, "recall_note", %{"found" => true, "text" => @note}}, 5_000
     assert_receive {:chat_changed, ^room}, 5_000
-
-    assert {:ok, %{id: other_room}} = Jidoka.start_chat_conversation(owner, "operator")
-    assert :ok = Link.chat({:subscribe, owner, other_room})
-
-    assert {:ok, _message} =
-             Link.chat({:post, owner, other_room, %{text: "Where is the notebook?"}, "recall"})
-
-    assert_receive {:chat_changed, ^other_room}
-    assert_receive {:tool_result, "recall_note", %{"found" => false}}, 5_000
-    assert_receive {:chat_changed, ^other_room}, 5_000
   end
 
   @tag :tmp_dir

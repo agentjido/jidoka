@@ -69,6 +69,15 @@ defmodule JidokaWeb.SignInLive do
         <button type="submit" class="jidoka-auth-submit">Send a sign-in link</button>
       </.form>
 
+      <a
+        :if={Phoenix.Flash.get(@flash, :sign_in_link)}
+        id="local-sign-in-link"
+        href={Phoenix.Flash.get(@flash, :sign_in_link)}
+        class="jidoka-auth-submit"
+      >
+        Open sign-in link
+      </a>
+
       <nav :if={@live_action == :sign_in && @providers != []} class="jidoka-auth-links">
         <.link :for={provider <- @providers} href={"/auth/user/" <> provider} class="jidoka-auth-link">
           Sign in with {provider_name(provider)}

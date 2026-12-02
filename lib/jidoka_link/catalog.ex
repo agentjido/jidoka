@@ -80,6 +80,15 @@ defmodule JidokaLink.Catalog do
                     input_schema =
                       module.schema() |> Joi.to_json_schema() |> JSON.encode!() |> JSON.decode!()
 
+                    argument_names = fn schema ->
+                      properties = Map.get(schema, "properties", %{})
+
+                      Map.keys(properties) ++
+                        Enum.flat_map(properties, fn {_name, field} ->
+                          Map.keys(Map.get(field, "properties", %{}))
+                        end)
+                    end
+
                     grant_ids =
                       case entry.grant do
                         {_field, choices} -> Map.values(choices)
@@ -92,7 +101,34 @@ defmodule JidokaLink.Catalog do
                       target: entry.target,
                       grant_ids: grant_ids,
                       events?: entry.events?,
-                      searchable: String.downcase(entry.id <> " " <> entry.description),
+                      # Argument names are searchable, so "schedule" finds its operations.
+                      searchable:
+                        String.downcase(
+                          Enum.join(
+                            [entry.id, entry.description | argument_names.(input_schema)],
+                            " "
+                          )
+                        ),
+                      summary: %{
+                        "id" => entry.id,
+                        "kind" => entry.kind,
+                        "description" => entry.description,
+                        "arguments" =>
+                          Map.new(Map.get(input_schema, "properties", %{}), fn {name, schema} ->
+                            type = schema["type"] || if(schema["enum"], do: "enum", else: "any")
+
+                            # One level of field names is enough to build a nested argument.
+                            case schema["properties"] do
+                              %{} = fields when map_size(fields) > 0 ->
+                                {name,
+                                 "#{type}{#{fields |> Map.keys() |> Enum.sort() |> Enum.join(",")}}"}
+
+                              _none ->
+                                {name, type}
+                            end
+                          end),
+                        "required" => Map.get(input_schema, "required", [])
+                      },
                       description: %{
                         "id" => entry.id,
                         "kind" => entry.kind,
@@ -309,6 +345,7 @@ defmodule JidokaLink.Catalog do
   @doc "Finds operations that match the query and grants."
   def search(input, %{grants: grants} = context) do
     kind = input["kind"]
+    view = if input["detail"] == "summary", do: :summary, else: :description
     terms = input |> Map.get("text", "") |> String.downcase() |> String.split()
 
     authorized_ids =
@@ -320,7 +357,7 @@ defmodule JidokaLink.Catalog do
           check_event_stream(entry, context) == :ok,
           discoverable?(entry, context, authorized_ids),
           Enum.all?(terms, &String.contains?(entry.searchable, &1)),
-          do: entry.description
+          do: Map.fetch!(entry, view)
 
     {:ok, %{"items" => items}}
   end

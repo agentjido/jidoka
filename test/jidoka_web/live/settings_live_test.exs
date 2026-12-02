@@ -36,6 +36,20 @@ defmodule JidokaWeb.SettingsLiveTest do
     assert has_element?(view, "#local-model-lmstudio", "Not running")
   end
 
+  test "the owner can enable and disable the Operator schedule", %{conn: conn} do
+    assert {:ok, _operator} = Jidoka.Agents.install_operator("The Operator", "openai:gpt-4o-mini")
+    assert {:ok, view, _html} = live(conn, ~p"/settings")
+    selector = ~s(#agent-schedule-list button[phx-value-agent="operator"])
+
+    assert has_element?(view, selector, "Enable")
+    view |> element(selector, "Enable") |> render_click()
+    assert has_element?(view, selector, "Disable")
+    assert has_element?(view, "#agent-schedule-list a", "Open scheduled Chat")
+
+    view |> element(selector, "Disable") |> render_click()
+    assert has_element?(view, selector, "Enable")
+  end
+
   test "issues a credential once and revokes it from Settings", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/settings")
 

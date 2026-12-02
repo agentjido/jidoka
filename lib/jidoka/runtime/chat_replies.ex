@@ -10,6 +10,10 @@ defmodule Jidoka.Runtime.ChatReplies do
 
   @max_entries 64
   @max_session_bytes 64_000
+  # Use the limits supported by the pinned ReAct schema.
+  @operator_turn_limits %{model_calls: 16, tool_rounds: 8, tool_calls: 16}
+  @limit_reply "I reached my step limit before I could finish this request. " <>
+                 "Ask again with a narrower request, or check the Turn trace for the calls I made."
   @recovery_interval_ms 60_000
   @storage_retry_ms 5_000
 
@@ -157,7 +161,7 @@ defmodule Jidoka.Runtime.ChatReplies do
          signal =
            Signal.new!(
              "jido.ai.request",
-             %{input: input, stream: false},
+             request_data(work.agent_id, input),
              source: "/jidoka/chat",
              id: work.id
            ),
@@ -236,10 +240,21 @@ defmodule Jidoka.Runtime.ChatReplies do
 
   defp session_id(work), do: "chat-session:" <> work.id
 
+  defp request_data("operator", input),
+    do: %{input: input, stream: false, limits: @operator_turn_limits}
+
+  defp request_data(_agent, input), do: %{input: input, stream: false}
+
   defp reply_text(data) do
     case Map.get(data, :output, Map.get(data, "output")) do
-      text when is_binary(text) and byte_size(text) in 1..16_000 -> {:ok, text}
-      _other -> {:error, :empty_chat_reply}
+      text when is_binary(text) and byte_size(text) in 1..16_000 ->
+        {:ok, text}
+
+      _other ->
+        # A Turn that stops at a limit has no final text. Tell the room why.
+        if Map.get(data, :reason_code, Map.get(data, "reason_code")) in [:limits, "limits"],
+          do: {:ok, @limit_reply},
+          else: {:error, :empty_chat_reply}
     end
   end
 end

@@ -58,7 +58,8 @@ defmodule Jidoka.Supervisor do
         Jidoka.Jido,
         Jidoka.Chat.runtime_child(),
         Jidoka.Runtime.chat_reply_child(),
-        Jidoka.Runtime.test_run_child()
+        Jidoka.Runtime.test_run_child(),
+        Jidoka.Runtime.schedules_child()
       ]
     end
   end

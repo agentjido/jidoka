@@ -16,16 +16,23 @@ defmodule Jidoka.Inference.Assessment do
           required(:id) => String.t(),
           required(:provider) => String.t(),
           required(:provider_name) => String.t(),
-          required(:source) => :environment | :stored | :local,
+          required(:source) => :environment | :stored | :local | :harness,
           required(:capabilities) => map(),
-          required(:execution) => map()
+          required(:execution) => map(),
+          required(:released) => String.t() | nil
         }
 
   @type recommendation :: %{
-          required(:source) => :environment | :stored | :local,
+          required(:source) => :environment | :stored | :local | :harness,
           required(:provider) => String.t(),
           required(:model) => String.t(),
-          required(:reason) => :configured_alias | :catalog_order
+          required(:reason) =>
+            :configured_alias
+            | :saved_key
+            | :preferred_provider
+            | :local_server
+            | :agent_cli
+            | :catalog_order
         }
 
   @type t :: %__MODULE__{

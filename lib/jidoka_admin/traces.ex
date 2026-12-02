@@ -125,8 +125,11 @@ defmodule JidokaAdmin.Traces do
   end
 
   defp history(work, recorded) do
+    trigger =
+      if work.trigger_author == "system:scheduler", do: :scheduled_prompt, else: :trigger_recorded
+
     queued =
-      lifecycle("trigger", work.queued_at, :trigger_recorded, "Chat record")
+      lifecycle("trigger", work.queued_at, trigger, "Chat record")
       |> Map.put(:payload, {:chat_message, work.id, :submitted})
 
     published =

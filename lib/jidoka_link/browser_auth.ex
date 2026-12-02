@@ -86,6 +86,29 @@ defmodule JidokaLink.BrowserAuth do
     end
   end
 
+  @doc "Builds an owner sign-in link for a request on the loopback listener."
+  def local_sign_in_link(conn, email) do
+    if local_sign_in_request?(conn), do: Accounts.local_sign_in_link(email), else: :error
+  end
+
+  defp local_sign_in_request?(%Plug.Conn{
+         private: %{jidoka_standalone: true, phoenix_endpoint: endpoint},
+         host: host,
+         remote_ip: ip
+       }) do
+    host in ["localhost", "127.0.0.1", "::1"] and loopback?(ip) and
+      case Enum.reject([endpoint.config(:http), endpoint.config(:https)], &(&1 in [nil, false])) do
+        [] -> false
+        listeners -> Enum.all?(listeners, &loopback?(&1[:ip]))
+      end
+  end
+
+  defp local_sign_in_request?(_conn), do: false
+
+  defp loopback?({127, _b, _c, _d}), do: true
+  defp loopback?({0, 0, 0, 0, 0, 0, 0, 1}), do: true
+  defp loopback?(_ip), do: false
+
   @doc false
   def owner_email_configured?, do: is_binary(Application.get_env(:jidoka, :owner_email))
 
@@ -155,7 +178,13 @@ defmodule JidokaLink.BrowserAuth do
   def verified_route?(opts, path), do: StrategyRouter.verified_route?(strategy_opts(opts), path)
 
   @doc false
-  def session(conn), do: %{@session_key => token(conn)}
+  def session(conn) do
+    %{
+      @session_key => token(conn),
+      "jidoka_local_sign_in_email" =>
+        if(local_sign_in_request?(conn), do: Accounts.local_sign_in_email())
+    }
+  end
 
   def on_mount(:default, _params, session, socket) do
     socket =

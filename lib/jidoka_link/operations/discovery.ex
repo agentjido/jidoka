@@ -14,6 +14,7 @@ defmodule JidokaLink.Operations.Discovery do
             schema:
               Joi.object(
                 %{
+                  "detail" => Joi.enum(["summary", "full"]) |> Joi.optional(),
                   "kind" => Joi.enum(["command", "query"]) |> Joi.optional(),
                   "text" => Joi.string() |> Joi.max(200) |> Joi.optional()
                 },

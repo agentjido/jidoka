@@ -27,7 +27,7 @@
           :for={{dom_id, entry} <- @streams.definitions}
           id={dom_id}
           navigate={
-            if(entry.id == @operator_id, do: JidokaWeb.path(assigns, ~p"/agents/operator"))
+            if(entry.id == @operator_id, do: JidokaWeb.path(assigns, ~p"/chat/dm/#{entry.id}"))
           }
           patch={
             if(entry.id != @operator_id, do: JidokaWeb.path(assigns, ~p"/agents/#{entry.id}"))

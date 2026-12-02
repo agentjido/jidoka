@@ -33,7 +33,8 @@ defmodule JidokaLink do
   @max_batch_size 100
   @default_codec_payload_bytes 10_000_000
   @operator_room_queries ~w(chat.rooms.get chat.history chat.message.get chat.search)
-  @operator_authoring ~w(agents.propose_chat agents.inspect_chat agents.propose_chat_revision agents.chat_tests)
+  @operator_authoring ~w(agents.propose_chat agents.inspect_chat agents.propose_chat_revision agents.chat_tests agents.run_chat_test
+                         agents.chat_schedules)
   @operator_agent_writes ~w(agents.create_chat agents.activate agents.create agents.revise)
 
   @type grant :: {operation_id :: String.t(), target_id :: String.t()}

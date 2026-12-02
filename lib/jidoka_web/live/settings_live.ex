@@ -27,6 +27,7 @@ defmodule JidokaWeb.SettingsLive do
       |> load_aliases()
       |> load_credentials()
       |> load_upgrade_status()
+      |> load_agent_schedules()
 
     socket = if connected?(socket), do: start_scan(socket), else: socket
     {:ok, socket}
@@ -93,6 +94,32 @@ defmodule JidokaWeb.SettingsLive do
        link_credential_form: link_credential_form(params),
        link_grants: Link.authentication({:link_grants, params["transport"]})
      )}
+  end
+
+  def handle_event(
+        "set-agent-schedule",
+        %{"agent" => agent, "schedule" => schedule, "enabled" => enabled, "version" => value},
+        socket
+      )
+      when enabled in ["true", "false"] do
+    with true <- current_owner?(socket),
+         {version, ""} <- Integer.parse(value),
+         :ok <-
+           Link.agents(
+             {:set_schedule, socket.assigns.current_scope.user, agent, schedule,
+              enabled == "true", version}
+           ) do
+      {:noreply, load_agent_schedules(socket)}
+    else
+      {:error, :schedule_changed} ->
+        {:noreply,
+         socket
+         |> load_agent_schedules()
+         |> put_flash(:error, "The Agent revision changed. Review the current schedule.")}
+
+      _reason ->
+        {:noreply, put_flash(socket, :error, "Could not update the schedule.")}
+    end
   end
 
   def handle_event("issue-link-credential", %{"link_credential" => params}, socket) do
@@ -262,6 +289,18 @@ defmodule JidokaWeb.SettingsLive do
     status = Link.system(:upgrade_status)
     form = to_form(%{"automatic" => to_string(status.automatic?)}, as: :upgrades)
     assign(socket, upgrade_status: status, upgrade_form: form)
+  end
+
+  defp load_agent_schedules(socket) do
+    case Link.agents({:schedules, socket.assigns.current_scope.user}) do
+      {:ok, schedules} ->
+        socket
+        |> assign(:schedule_error?, false)
+        |> stream(:agent_schedules, schedules, reset: true)
+
+      {:error, _reason} ->
+        socket |> assign(:schedule_error?, true) |> stream(:agent_schedules, [], reset: true)
+    end
   end
 
   defp upgrade_message(%{status: :disabled}), do: "Automatic checks are off."

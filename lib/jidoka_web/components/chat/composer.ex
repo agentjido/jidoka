@@ -40,7 +40,7 @@ defmodule JidokaWeb.Chat.Composer do
       />
       <div :if={@operator || @mention_options != []} class="chat-composer-options">
         <span :if={@operator} id={@hint_id} class="sr-only">
-          Type @op to mention {@operator}.
+          Type @op to mention {@operator}. Type @ and an Agent ID to mention another Agent.
         </span>
         <select
           id={"chat-mention-#{@form[:retry].value}"}

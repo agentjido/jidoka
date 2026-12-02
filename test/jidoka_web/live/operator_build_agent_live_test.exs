@@ -34,7 +34,7 @@ defmodule JidokaWeb.OperatorBuildAgentLiveTest do
     {:ok, view, _html} = live(conn, ~p"/chat")
 
     view |> element("#chat-empty-create-agent") |> render_click()
-    assert_patch(view, ~p"/agents/operator")
+    assert "/chat/room_dm_" <> _ = assert_patch(view)
     assert has_element?(view, "#operator-welcome-title")
     refute has_element?(view, "#chat-agent-operator")
     assert_push_event(view, "chat:starter", %{text: "Help me create a Jido Agent that "})
@@ -120,7 +120,7 @@ defmodule JidokaWeb.OperatorBuildAgentLiveTest do
     end)
 
     assert {:ok, %{id: room}} = Link.chat({:open_agent_dm, owner, "operator"})
-    {:ok, operator, _html} = live(conn, ~p"/agents/operator")
+    {:ok, operator, _html} = live_dm(conn)
     assert :ok = Link.chat({:subscribe, owner, room})
 
     operator
@@ -135,7 +135,7 @@ defmodule JidokaWeb.OperatorBuildAgentLiveTest do
     assert {:ok, [%{id: draft_id}]} = Jidoka.list_agent_drafts(owner, room)
     assert_received {:proposed, %{"id" => @agent, "draft_id" => ^draft_id}}
     assert {:error, :agent_not_found} = Jidoka.get_agent_definition(@agent)
-    assert {:ok, operator, _html} = live(conn, ~p"/agents/operator")
+    assert {:ok, operator, _html} = live_dm(conn)
     assert {:ok, [%{id: ^draft_id}]} = Link.agents({:list_drafts, owner, room})
     assert has_element?(operator, "#agent-draft-#{draft_id}")
     assert has_element?(operator, "#edit-agent-draft-#{draft_id} textarea", @prompt)
@@ -163,17 +163,11 @@ defmodule JidokaWeb.OperatorBuildAgentLiveTest do
     post_and_check_reply(operator, owner, main_room, @follow_up, @follow_up_reply)
     refute has_element?(operator, "#chat-thread-root")
 
-    operator |> element("#chat-start-private") |> render_click()
-    separate_path = assert_patch(operator)
-    separate_room = List.last(URI.parse(separate_path).path |> String.split("/"))
-    refute has_element?(operator, "#chat-transcript", @reply)
-    assert :ok = Link.chat({:subscribe, owner, separate_room})
-    post_and_check_reply(operator, owner, separate_room, String.trim(@input), @reply)
-    post_and_check_reply(operator, owner, separate_room, @follow_up, @follow_up_reply)
     assert has_element?(operator, "#chat-agent-#{@agent}[aria-current=page]")
 
     operator |> element("#chat-operator") |> render_click()
-    assert_patch(operator, ~p"/agents/operator")
+    assert_patch(operator, ~p"/chat/dm/operator")
+    assert "/chat/room_dm_" <> _ = assert_patch(operator)
 
     {:ok, workbench, _html} =
       operator
@@ -264,7 +258,7 @@ defmodule JidokaWeb.OperatorBuildAgentLiveTest do
                "prompt" => @prompt
              })
 
-    {:ok, view, _html} = live(conn, ~p"/agents/operator")
+    {:ok, view, _html} = live_dm(conn)
     assert has_element?(view, "#chat-operator[aria-current=page]", "The Operator")
     refute has_element?(view, row)
 
@@ -324,7 +318,8 @@ defmodule JidokaWeb.OperatorBuildAgentLiveTest do
     assert has_element?(view, selector, @reply)
 
     view |> element("#chat-operator") |> render_click()
-    assert_patch(view, ~p"/agents/operator")
+    assert_patch(view, ~p"/chat/dm/operator")
+    assert "/chat/room_dm_" <> _ = assert_patch(view)
 
     view |> element("#approved-agent-chat-#{draft.id}") |> render_click()
     assert_patch(view, path)
@@ -384,6 +379,72 @@ defmodule JidokaWeb.OperatorBuildAgentLiveTest do
              })
 
     assert {:ok, []} = Jidoka.list_agent_drafts(owner, dm)
+  end
+
+  test "the Operator runs an isolated test of a saved Agent and reads its schedules", %{
+    owner: owner
+  } do
+    assert {:ok, %{id: group}} = Link.chat({:create_group, owner, "Build requests"})
+    assert {:ok, %{id: dm}} = Link.chat({:open_agent_dm, owner, "operator"})
+
+    assert {:ok, _revision} =
+             Jidoka.create_chat_agent(%{
+               "id" => @agent,
+               "name" => "Release Reviewer",
+               "prompt" => @prompt,
+               "model" => @model,
+               "schedules" => [%{"id" => "daily", "cron" => "0 14 * * *", "prompt" => "Review."}]
+             })
+
+    Mimic.expect(ReqLLM, :generate_text, 1, fn @model, context, _opts ->
+      response(@model, context, Context.assistant(@reply))
+    end)
+
+    Jidoka.StorageCase.start_chat_runtime!()
+    start_supervised!(Jidoka.Runtime.test_run_child())
+    request = %{"room_id" => dm, "id" => @agent, "input" => @input, "expected" => "Priya"}
+
+    assert {:error, %{"code" => "forbidden"}} =
+             Link.operator_call(group, "agents.run_chat_test", Map.put(request, "room_id", group))
+
+    assert {:error, %{"code" => "agent_not_found"}} =
+             Link.operator_call(dm, "agents.run_chat_test", Map.put(request, "id", "missing"))
+
+    assert {:ok, %{"test" => %{"id" => run, "agent_id" => @agent, "revision" => 1}}} =
+             Link.operator_call(dm, "agents.run_chat_test", request)
+
+    assert {:ok, %{status: :succeeded}} = await_run(owner, run)
+
+    assert {:ok, %{"test" => %{"status" => "succeeded", "output" => @reply}}} =
+             Link.operator_call(dm, "agents.chat_tests", %{"room_id" => dm, "run_id" => run})
+
+    assert {:ok, %{"schedules" => schedules}} =
+             Link.operator_call(dm, "agents.chat_schedules", %{"room_id" => dm, "id" => @agent})
+
+    assert [
+             %{
+               "agent_id" => @agent,
+               "schedule_id" => "daily",
+               "cron" => "0 14 * * *",
+               "enabled" => false,
+               "next_due" => nil,
+               "recent" => []
+             }
+           ] = schedules
+
+    assert {:error, %{"code" => "forbidden"}} =
+             Link.operator_call(group, "agents.chat_schedules", %{"room_id" => group})
+
+    assert {:ok, %{"agent" => %{"fields" => %{"schedules" => [%{"id" => "daily"}]}}}} =
+             Link.operator_call(dm, "agents.inspect_chat", %{"room_id" => dm, "query" => @agent})
+
+    assert {:ok, %{"items" => [%{"id" => "agents.propose_chat_revision"} = found]}} =
+             Link.operator_call(dm, "catalog.search", %{
+               "text" => "failed_run_id",
+               "detail" => "summary"
+             })
+
+    assert found["arguments"]["fields"] == "object{description,model,name,prompt,schedules}"
   end
 
   test "approves, tests, repairs, and reruns without leaving Operator Chat", %{
@@ -450,7 +511,7 @@ defmodule JidokaWeb.OperatorBuildAgentLiveTest do
 
     Jidoka.StorageCase.start_chat_runtime!()
     start_supervised!(Jidoka.Runtime.test_run_child())
-    {:ok, view, _html} = live(conn, ~p"/agents/operator")
+    {:ok, view, _html} = live_dm(conn)
 
     view
     |> form("#chat-post", post: %{text: "Create an Agent that reviews release notes."})
@@ -458,7 +519,7 @@ defmodule JidokaWeb.OperatorBuildAgentLiveTest do
 
     assert_receive {"new-agent", draft}, 5_000
     assert is_binary(draft)
-    {:ok, view, _html} = live(conn, ~p"/agents/operator")
+    {:ok, view, _html} = live_dm(conn)
     assert has_element?(view, "#operator-work-toggle-wide .chat-work-count", "1")
     assert has_element?(view, "#operator-work #agent-draft-#{draft}")
     refute has_element?(view, "#chat-transcript #agent-draft-#{draft}")
@@ -478,12 +539,12 @@ defmodule JidokaWeb.OperatorBuildAgentLiveTest do
     assert {:ok, %{status: :failed, revision: 1, stage: :inference, input: @input}} =
              await_run(owner, failed)
 
-    {:ok, view, _html} = live(conn, ~p"/agents/operator")
+    {:ok, view, _html} = live_dm(conn)
     assert has_element?(view, "#operator-test-#{failed}[data-status=failed]", "Model request")
     view |> element("#ask-operator-fix-#{failed}") |> render_click()
     assert_receive {"fix-agent", proposal}, 5_000
     assert is_binary(proposal)
-    {:ok, view, _html} = live(conn, ~p"/agents/operator")
+    {:ok, view, _html} = live_dm(conn)
     assert has_element?(view, "#agent-draft-#{proposal}", @working_model)
     assert {:ok, [%{definition_version: 1}]} = Jidoka.agent_definition_history(@agent)
     view |> element("#approve-agent-draft-#{proposal}") |> render_click()
@@ -504,7 +565,7 @@ defmodule JidokaWeb.OperatorBuildAgentLiveTest do
             }} =
              await_run(owner, rerun)
 
-    {:ok, view, _html} = live(conn, ~p"/agents/operator")
+    {:ok, view, _html} = live_dm(conn)
     assert has_element?(view, "#operator-test-#{failed}[data-status=failed]")
 
     assert has_element?(

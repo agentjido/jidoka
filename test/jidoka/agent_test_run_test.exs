@@ -123,7 +123,7 @@ defmodule Jidoka.AgentTestRunTest do
              Jidoka.finish_onboarding(owner, "Operator", @model, probe: fn _ -> :ok end)
 
     assert {:ok, %{id: room}} = Jidoka.open_agent_chat(owner, "operator")
-    assert {:ok, %{id: other_room}} = Jidoka.start_chat_conversation(owner, "operator")
+    assert {:ok, %{id: other_room}} = Jidoka.create_chat_group(owner, [{:agent, "operator"}])
     caller = self()
 
     Mimic.expect(ReqLLM, :generate_text, 2, fn @model, context, _opts ->
@@ -153,16 +153,15 @@ defmodule Jidoka.AgentTestRunTest do
             %{tests: [%{id: ^original, status: :failed, stage: :expectation, output: "Checked."}]}} =
              Jidoka.list_operator_tests(owner, room)
 
-    assert {:ok, %{tests: []}} = Jidoka.list_operator_tests(owner, other_room)
-    assert {:error, :test_run_not_found} = Jidoka.operator_test_results(other_room, original)
+    assert {:error, _reason} = Jidoka.list_operator_tests(owner, other_room)
+    assert {:error, _reason} = Jidoka.operator_test_results(other_room, original)
 
     assert {:ok, _} =
              Jidoka.revise_agent_fields(owner, @agent, 1, %{"prompt" => "Record approval."})
 
     rerun = %{id: Jido.Id.uuid7(), revision: 2, rerun_of: original}
 
-    assert {:error, :test_run_not_found} =
-             Jidoka.start_operator_test(owner, other_room, @agent, rerun)
+    assert {:error, _reason} = Jidoka.start_operator_test(owner, other_room, @agent, rerun)
 
     assert {:ok, %{id: second, input: @input, expectation: "Approved", rerun_of: ^original}} =
              Jidoka.start_operator_test(owner, room, @agent, rerun)

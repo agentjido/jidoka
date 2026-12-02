@@ -221,6 +221,12 @@ defmodule JidokaWeb.Chat.OperatorWork do
           <div>
             <dt class="font-medium">Tools</dt><dd>None</dd>
           </div>
+          <div :if={@draft.document["schedules"] not in [nil, []]} class="sm:col-span-2">
+            <dt class="font-medium">Schedules</dt>
+            <dd class="whitespace-pre-wrap break-words">
+              {field_value(@draft.document["schedules"])}
+            </dd>
+          </div>
         </dl>
         <details :if={!@draft.proposal} class="text-sm">
           <summary class="cursor-pointer font-medium">Edit draft</summary>
@@ -277,11 +283,11 @@ defmodule JidokaWeb.Chat.OperatorWork do
         <dl class="grid gap-2 text-sm sm:grid-cols-2">
           <div class="rounded border border-base-300 p-2">
             <dt class="font-medium">Before</dt>
-            <dd class="whitespace-pre-wrap break-words">{change["before"]}</dd>
+            <dd class="whitespace-pre-wrap break-words">{field_value(change["before"])}</dd>
           </div>
           <div class="rounded border border-base-300 p-2">
             <dt class="font-medium">Proposed</dt>
-            <dd class="whitespace-pre-wrap break-words">{change["after"]}</dd>
+            <dd class="whitespace-pre-wrap break-words">{field_value(change["after"])}</dd>
           </div>
         </dl>
       </div>
@@ -408,6 +414,9 @@ defmodule JidokaWeb.Chat.OperatorWork do
 
   defp field_label("prompt"), do: "Instructions"
   defp field_label(field), do: String.capitalize(field)
+
+  defp field_value(schedules) when is_list(schedules), do: Jason.encode!(schedules, pretty: true)
+  defp field_value(value), do: value
 
   defp status(:running), do: "Test in progress"
   defp status(:succeeded), do: "Test passed"

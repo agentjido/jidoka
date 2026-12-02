@@ -94,11 +94,11 @@ defmodule JidokaLinkTest.ChatTest do
     assert :ok = JidokaLink.close_events(reconnected)
   end
 
-  test "start opens a fresh room and turn access requires the owner and matching target" do
+  test "start opens the one direct message and turn access requires the owner and target" do
     granted = context()
     assert %{"room_id" => first} = result(granted, "command", "start", %{"agent_id" => @agent})
     assert {:ok, %{"room_id" => second}} = JidokaLink.chat(granted, {:start, @agent})
-    assert first != second
+    assert first == second
 
     assert %{"status" => "error", "error" => %{"code" => "forbidden"}} =
              request(%{granted | grants: MapSet.new()}, "command", "start", %{
@@ -119,7 +119,7 @@ defmodule JidokaLinkTest.ChatTest do
              request(%{granted | principal: {:agent, @agent}}, "query", "turn", read)
 
     assert %{"status" => "error", "error" => %{"code" => "turn_not_found"}} =
-             request(granted, "query", "turn", %{read | "room_id" => second})
+             request(granted, "query", "turn", %{read | "turn_id" => "reply_missing"})
 
     wrong_target = %{granted | grants: MapSet.put(granted.grants, {"chat.prompt", "other-agent"})}
 

@@ -8,8 +8,8 @@ defmodule Jidoka.Agents.Definition do
   @type_name "jidoka.agent"
   @ai_provider %{"id" => "jido.ai/agent", "vsn" => 1}
   @identity ~r/\A[a-z][a-z0-9_-]{0,63}\z/
-  @new_fields ~w(id template name description model prompt capabilities plugins)
-  @edit_fields ~w(name description model prompt add_capabilities plugins)
+  @new_fields ~w(id template name description model prompt capabilities plugins schedules)
+  @edit_fields ~w(name description model prompt add_capabilities plugins schedules)
   @secret_fields ~w(api_key access_token refresh_token token secret password client_secret private_key signing_key)
 
   @doc "Builds a blank Agent definition document."
@@ -73,7 +73,9 @@ defmodule Jidoka.Agents.Definition do
 
     case ai_config(document) do
       config when is_map(config) ->
-        Map.merge(fields, %{
+        fields
+        |> Map.merge(Map.take(document, ["schedules"]))
+        |> Map.merge(%{
           "model" => config["model"] || "",
           "prompt" => config["instructions"] || ""
         })
@@ -85,7 +87,7 @@ defmodule Jidoka.Agents.Definition do
 
   @doc "Validates and applies the fields available in the structured editor."
   def edit_fields(document, fields, catalog) do
-    with :ok <- only(fields, Map.keys(editor_fields(document))),
+    with :ok <- only(fields, ["schedules" | Map.keys(editor_fields(document))]),
          {:ok, fields} <- editor_model(fields) do
       edit(document, fields, catalog)
     end
@@ -119,7 +121,7 @@ defmodule Jidoka.Agents.Definition do
 
   @doc "Validates a document against the trusted catalog."
   def validate(document, catalog) do
-    with :ok <- only(document, ~w(type version id name description definition)),
+    with :ok <- only(document, ~w(type version id name description definition schedules)),
          :ok <- envelope(document),
          {:ok, _id} <- identity(document["id"]),
          :ok <- text(document["name"], "name", 200, false),
@@ -127,6 +129,7 @@ defmodule Jidoka.Agents.Definition do
          :ok <- check_json(document["definition"], ["definition"]),
          :ok <- no_secrets(document["definition"], ["definition"]),
          {:ok, agent} <- decode(document["definition"], catalog),
+         :ok <- validate_schedules(Map.get(document, "schedules", []), agent),
          {:ok, encoded} <- Codec.encode(agent, catalog: catalog.registry),
          :ok <- no_secrets(encoded, ["definition"]) do
       {:ok, %{document | "definition" => encoded}, effective(encoded, catalog)}
@@ -135,6 +138,51 @@ defmodule Jidoka.Agents.Definition do
       {:error, issues} when is_list(issues) -> codec_issues(issues)
       _ -> invalid(["definition"], :invalid_jido_definition, "The Jido definition is invalid.")
     end
+  end
+
+  defp validate_schedules([], _agent), do: :ok
+
+  defp validate_schedules(schedules, agent) when is_list(schedules) do
+    with :ok <- check_json(schedules, ["schedules"]),
+         {:ok, _route} <- Agent.Route.select(agent, "jido.ai.request"),
+         true <- Enum.all?(schedules, &valid_schedule?/1),
+         ids = Enum.map(schedules, & &1["id"]),
+         true <- Enum.uniq(ids) == ids do
+      :ok
+    else
+      _invalid -> invalid_schedules()
+    end
+  end
+
+  defp validate_schedules(_schedules, _agent), do: invalid_schedules()
+
+  defp valid_schedule?(%{"id" => id, "cron" => cron, "prompt" => prompt} = schedule)
+       when is_binary(cron) and byte_size(cron) in 1..128 do
+    with true <- Map.keys(schedule) -- ~w(id cron prompt timezone) == [],
+         {:ok, _id} <- identity(id),
+         :ok <- text(prompt, "prompt", 4_096, false),
+         true <- String.valid?(cron) and not String.contains?(prompt, <<0>>),
+         5 <- length(String.split(cron)),
+         {:ok, _due} <-
+           Jido.Plugin.Timer.next_occurrence(
+             cron,
+             Map.get(schedule, "timezone", "Etc/UTC"),
+             DateTime.utc_now()
+           ) do
+      true
+    else
+      _invalid -> false
+    end
+  end
+
+  defp valid_schedule?(_schedule), do: false
+
+  defp invalid_schedules do
+    invalid(
+      ["schedules"],
+      :invalid_schedules,
+      "Use unique schedule IDs, five-field cron expressions, and prompt text on an Agent with an AI request route."
+    )
   end
 
   @doc "Reads the Agent ID from the document."
@@ -179,7 +227,7 @@ defmodule Jidoka.Agents.Definition do
       encoded = put_in(jido, ["definition", "plugins"], plugins)
 
       document
-      |> Map.merge(Map.take(fields, ~w(name description)))
+      |> Map.merge(Map.take(fields, ~w(name description schedules)))
       |> Map.put("definition", encoded)
       |> validate(catalog)
     end

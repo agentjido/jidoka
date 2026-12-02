@@ -132,9 +132,9 @@ defmodule JidokaWeb.Routes do
                          auth
                        ) do
             live "/chat", ChatLive, :index
+            live "/chat/dm/:agent", ChatLive, :dm
             live "/chat/:room", ChatLive, :show
             live "/agents", AgentWorkbenchLive, :index
-            live "/agents/operator", ChatLive, :operator
             live "/agents/:agent", AgentWorkbenchLive, :show
             live "/actions", ActionWorkbenchLive, :index
             live "/actions/:action", ActionWorkbenchLive, :show

@@ -46,6 +46,45 @@ defmodule Jidoka.AgentDraftTest do
     assert {:ok, [%{approved: false, version: 1}]} = Jidoka.list_agent_drafts(owner, room)
   end
 
+  test "Operator proposals save schedules only after owner approval", %{owner: owner, room: room} do
+    schedule = %{"id" => "review", "cron" => "0 14 * * *", "prompt" => "Review open items."}
+    input = Map.merge(fields(), %{"room_id" => room, "schedules" => [schedule]})
+    agent = input["id"]
+
+    assert {:ok, %{"draft_id" => draft}} =
+             JidokaLink.operator_call(room, "agents.propose_chat", input)
+
+    assert {:error, :agent_not_found} = Jidoka.get_agent_definition(agent)
+
+    assert {:ok, _edited} =
+             Jidoka.edit_agent_draft(
+               owner,
+               room,
+               draft,
+               1,
+               fields("Review release notes each day.")
+             )
+
+    assert {:ok, %{document: %{"schedules" => [^schedule]}}} =
+             Jidoka.approve_agent_draft(owner, room, draft, 2)
+
+    assert {:ok, rows} = Jidoka.agent_schedules(owner)
+    assert [%{enabled?: false}] = Enum.filter(rows, &(&1.agent_id == agent))
+
+    assert {:ok, %{"draft_id" => removal}} =
+             JidokaLink.operator_call(room, "agents.propose_chat_revision", %{
+               "room_id" => room,
+               "id" => agent,
+               "expected_stream_version" => 1,
+               "fields" => %{"schedules" => []}
+             })
+
+    assert {:ok, %{document: %{"schedules" => [^schedule]}}} = Jidoka.get_agent_definition(agent)
+
+    assert {:ok, %{document: %{"schedules" => []}}} =
+             Jidoka.approve_agent_draft(owner, room, removal, 1)
+  end
+
   test "resolves names and requires a new approval after a competing Agent revision", %{
     owner: owner,
     room: room

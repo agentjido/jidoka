@@ -216,6 +216,40 @@ defmodule Jidoka.ChatRepliesTest do
     assert {:ok, %{agent_id: ^receiver}} = Chat.reply_work(:next)
   end
 
+  test "returns an asked Agent's answer to the Agent that asked, once" do
+    receiver = "another-agent"
+    assert {:ok, room} = Jidoka.create_chat_group(@human, [{:agent, @agent}, {:agent, receiver}])
+
+    assert {:ok, _request} =
+             Jido.Exec.run(
+               Jidoka.Agents.Actions.PostChatMessage,
+               %{
+                 room_id: room.id,
+                 text: "Can you check this?",
+                 mention_agent_ids: [receiver],
+                 idempotency_key: "ask"
+               },
+               %{agent_id: @agent}
+             )
+
+    assert {:ok, %{id: asked, agent_id: ^receiver}} = Chat.reply_work(:next)
+    assert {:ok, prepared} = Chat.reply_work({:prepare, asked, "chat-session:" <> asked, nil})
+    assert {:ok, %{failure: nil}} = Chat.reply_work({:publish, prepared, {:ok, "Checked."}})
+    assert {:ok, _done} = Chat.reply_work({:complete, prepared})
+
+    # The answer starts one Turn for the Agent that asked.
+    assert {:ok, %{id: returned, agent_id: @agent}} = Chat.reply_work(:next)
+
+    assert {:ok, prepared} =
+             Chat.reply_work({:prepare, returned, "chat-session:" <> returned, nil})
+
+    assert {:ok, %{failure: nil}} = Chat.reply_work({:publish, prepared, {:ok, "Thanks."}})
+    assert {:ok, _done} = Chat.reply_work({:complete, prepared})
+
+    # Its automatic reply does not go back to the other Agent.
+    assert {:ok, nil} = Chat.reply_work(:next)
+  end
+
   defp stub_reply(text) do
     stub(ReqLLM, :generate_text, fn model, context, _options ->
       {:ok,

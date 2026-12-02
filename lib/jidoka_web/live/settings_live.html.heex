@@ -195,6 +195,64 @@
       </div>
     </section>
 
+    <section id="agent-schedules" class="jidoka-settings-section">
+      <header>
+        <div class="jidoka-section-title">
+          <h2>Agent schedules</h2>
+          <p>Send prompts to Agents while Jidoka runs.</p>
+        </div>
+      </header>
+      <div class="jidoka-settings-section-body">
+        <p :if={@schedule_error?}>Schedules are unavailable.</p>
+        <div id="agent-schedule-list" phx-update="stream" class="space-y-4">
+          <p :if={!@schedule_error?} id="agent-schedules-empty" class="hidden only:block">
+            No Agents have schedules.
+          </p>
+          <article
+            :for={{dom_id, row} <- @streams.agent_schedules}
+            id={dom_id}
+            class="border-b border-base-300 pb-4 last:border-0 last:pb-0"
+          >
+            <div class="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h3 class="font-semibold">{row.agent_name} · {row.schedule["id"]}</h3>
+                <p class="text-sm">
+                  <code>{row.schedule["cron"]}</code> {Map.get(
+                    row.schedule,
+                    "timezone",
+                    "Etc/UTC"
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                class="jidoka-button"
+                phx-click="set-agent-schedule"
+                phx-value-agent={row.agent_id}
+                phx-value-schedule={row.schedule["id"]}
+                phx-value-enabled={to_string(!row.enabled?)}
+                phx-value-version={row.definition_version}
+              >
+                {if row.enabled?, do: "Disable", else: "Enable"}
+              </button>
+            </div>
+            <p class="mt-2 whitespace-pre-wrap break-words text-sm">{row.schedule["prompt"]}</p>
+            <p :if={row.next_due} class="mt-2 text-sm">
+              Next prompt {Calendar.strftime(row.next_due, "%Y-%m-%d %H:%M UTC")}
+            </p>
+            <p :if={row.failure} class="mt-2 text-sm">The scheduled Chat is unavailable.</p>
+            <.link
+              :if={row.room_id}
+              navigate={JidokaWeb.path(assigns, ~p"/chat/#{row.room_id}")}
+              class="mt-2 inline-block text-sm underline"
+            >
+              Open scheduled Chat
+            </.link>
+          </article>
+        </div>
+      </div>
+    </section>
+
     <section id="dictation" class="jidoka-settings-section">
       <header>
         <div class="jidoka-section-title">

@@ -8,6 +8,7 @@ defmodule Jidoka.Onboarding do
   alias Jidoka.Onboarding.Access
 
   @completion_key "onboarding.completed"
+  @name_key "onboarding.operator_name"
   @default_name "Jido"
 
   @doc "Reads the current onboarding state."
@@ -22,7 +23,7 @@ defmodule Jidoka.Onboarding do
          owner?: not is_nil(caller),
          owner_registered?: not is_nil(owner),
          can_scan?: decision(:scan, completed?, owner, caller) == :allow,
-         default_name: @default_name,
+         default_name: draft_name(caller),
          agent_id: entry_agent_id(completed?)
        }}
     end
@@ -45,7 +46,8 @@ defmodule Jidoka.Onboarding do
 
       {:ok,
        %{
-         models: Enum.map(assessment.models, &Map.take(&1, [:id, :provider, :provider_name])),
+         models:
+           Enum.map(assessment.models, &Map.take(&1, [:id, :provider, :provider_name, :source])),
          recommended_model: assessment.recommendation && assessment.recommendation.model
        }}
     end
@@ -62,6 +64,15 @@ defmodule Jidoka.Onboarding do
   def put_credential(user, provider, key) do
     with :ok <- authorize(:owner_mutation, user) do
       Inference.put_provider_credential(provider, key)
+    end
+  end
+
+  @doc "Saves the Operator name that the owner chose before setup is finished."
+  def put_name(user, name) do
+    with :ok <- authorize(:owner_mutation, user),
+         {:ok, name} <- normalize_agent_name(name),
+         :ok <- Settings.put(@name_key, name, updated_by: user.id) do
+      {:ok, name}
     end
   end
 
@@ -125,6 +136,15 @@ defmodule Jidoka.Onboarding do
       {:ok, revision} -> {:ok, %{agent_id: revision.id}}
       {:error, :agent_not_found} -> {:error, :already_complete}
       {:error, _reason} = error -> error
+    end
+  end
+
+  defp draft_name(nil), do: @default_name
+
+  defp draft_name(_owner) do
+    case Settings.resolve(@name_key, default: @default_name) do
+      {:ok, name} when is_binary(name) and name != "" -> name
+      _other -> @default_name
     end
   end
 

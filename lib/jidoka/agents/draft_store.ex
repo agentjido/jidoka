@@ -30,9 +30,12 @@ defmodule Jidoka.Agents.DraftStore do
     repo = Storage.repo()
     query = from d in pending(owner, room, id, version), where: is_nil(d.proposal)
 
-    case repo.update_all(query, set: [document: document], inc: [version: 1]) do
-      {1, _} -> result(read(owner, room, id))
-      {0, _} -> {:error, :draft_conflict}
+    with %Draft{document: current} <- repo.one(query),
+         document = Map.merge(Map.take(current, ["schedules"]), document),
+         {1, _} <- repo.update_all(query, set: [document: document], inc: [version: 1]) do
+      result(read(owner, room, id))
+    else
+      _stale -> {:error, :draft_conflict}
     end
   end
 

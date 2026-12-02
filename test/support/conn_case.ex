@@ -79,4 +79,17 @@ defmodule JidokaWeb.ConnCase do
 
   @doc "Sets the completion flag for tests that enter the product after setup."
   def complete_global_onboarding, do: Jidoka.Settings.put("onboarding.completed", true)
+
+  @doc "Opens the direct message with an Agent and follows it to the room address."
+  defmacro live_dm(conn, agent \\ "operator") do
+    quote do
+      case Phoenix.LiveViewTest.live(unquote(conn), "/chat/dm/" <> unquote(agent)) do
+        {:error, {kind, %{to: to}}} when kind in [:redirect, :live_redirect] ->
+          Phoenix.LiveViewTest.live(unquote(conn), to)
+
+        result ->
+          result
+      end
+    end
+  end
 end

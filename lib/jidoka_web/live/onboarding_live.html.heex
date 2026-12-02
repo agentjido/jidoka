@@ -9,30 +9,70 @@
     class="mx-auto w-full max-w-lg pt-6 sm:pt-16"
     aria-labelledby="onboarding-title"
   >
-    <header class="mb-8 space-y-5">
-      <div class="flex items-center gap-2 text-sm font-semibold">
-        <Layouts.brand_mark /> Jidoka
-      </div>
-      <div class="space-y-2">
-        <h1 id="onboarding-title" class="text-3xl font-semibold tracking-tight sm:text-4xl">
-          Set up your first Agent
-        </h1>
-        <p class="text-sm leading-relaxed text-base-content/70">
-          Give your Agent a name and connect a model so it can reply in Chat.
-        </p>
-      </div>
-    </header>
-
     <div :if={is_nil(@setup)} id="onboarding-unavailable" class="space-y-3" role="alert">
+      <h1 id="onboarding-title" class="text-2xl font-semibold">Set up Jidoka</h1>
       <p>Jidoka could not load setup.</p>
       <.link href={JidokaWeb.path(assigns, ~p"/")} class="underline underline-offset-4">Try again</.link>
     </div>
 
-    <div :if={@setup} class="rounded-2xl border border-base-300 bg-base-100 p-5 shadow-sm sm:p-7">
-      <div :if={!@setup.owner?} class="space-y-5">
-        <div :if={@local_device? && !@setup.owner_registered?}>
-          <h2 class="mb-3 font-semibold">Create the owner account</h2>
+    <div :if={@setup}>
+      <header class="mb-8 space-y-6">
+        <div class="flex items-center justify-between gap-4">
+          <div class="flex items-center gap-2 text-sm font-semibold">
+            <Layouts.brand_mark /> Jidoka
+          </div>
+          <ol
+            id="onboarding-steps"
+            class="jidoka-onboarding-progress"
+            aria-label={"Step #{step_number(@step)} of #{length(@steps)}"}
+          >
+            <li
+              :for={{step, label} <- @steps}
+              id={"onboarding-step-#{step}"}
+              class="flex items-center gap-1.5"
+              aria-current={if(step == @step, do: "step")}
+            >
+              <i class={step_state(step, @step)}></i>
+              <span class={if(step == @step, do: "font-semibold text-base-content")}>{label}</span>
+            </li>
+          </ol>
+        </div>
+        <div class="space-y-2">
+          <h1 id="onboarding-title" class="text-3xl font-semibold tracking-tight sm:text-4xl">
+            <%= case @step do %>
+              <% :owner -> %>
+                Sign in as the owner
+              <% :operator -> %>
+                Name your Operator
+              <% :inference -> %>
+                Choose an inference source
+            <% end %>
+          </h1>
+          <p class="text-sm leading-relaxed text-base-content/70">
+            <%= case @step do %>
+              <% :owner -> %>
+                One owner runs this Jidoka. Sign in to set it up.
+              <% :operator -> %>
+                The Operator is the built-in Agent that you talk to first.
+              <% :inference -> %>
+                {@name} needs a model to reply in Chat. Jidoka sends one short request to check it.
+            <% end %>
+          </p>
+        </div>
+      </header>
+
+      <div class="rounded-2xl border border-base-300 bg-base-100 p-5 shadow-sm sm:p-7">
+        <div :if={@step == :owner} id="onboarding-owner" class="space-y-4">
+          <.link
+            :if={Phoenix.Flash.get(@flash, :sign_in_link)}
+            id="local-sign-in-link"
+            href={Phoenix.Flash.get(@flash, :sign_in_link)}
+            class="btn btn-primary w-full"
+          >
+            Open sign-in link
+          </.link>
           <.form
+            :if={@owner_entry == :claim}
             for={@owner_form}
             id="owner-registration-form"
             action={JidokaWeb.path(assigns, ~p"/auth/local-device/claim")}
@@ -55,142 +95,239 @@
             />
             <.button id="claim-local-owner" variant="primary">Continue</.button>
           </.form>
-        </div>
-        <div :if={!@local_device? || @setup.owner_registered?} class="space-y-3">
-          <h2 class="font-semibold">Continue as the owner</h2>
-          <.button
-            :if={@setup.owner_registered?}
-            id="owner-sign-in"
-            href={@sign_in_path}
-            variant="primary"
-          >
-            Sign in
-          </.button>
-          <.button
-            :if={!@setup.owner_registered?}
-            id="owner-register"
-            href={@register_path}
-            variant="primary"
-          >
-            Register owner
-          </.button>
-        </div>
-      </div>
 
-      <.form
-        :if={@setup.owner?}
-        for={@operator_form}
-        id="operator-setup-form"
-        phx-change="change-operator"
-        phx-submit="finish"
-        class="space-y-3"
-      >
-        <.input
-          field={@operator_form[:name]}
-          id="operator-name"
-          label="Agent name"
-          maxlength="200"
-          autocomplete="off"
-          disabled={@finishing?}
-        />
-        <.input
-          field={@operator_form[:model]}
-          id="operator-model"
-          type="select"
-          label="Model"
-          prompt="Select a model"
-          options={Enum.map(@models, &model_option/1)}
-          disabled={@scan_state != :ready || @models == [] || @finishing?}
-          required
-        />
-        <.button
-          id="finish-operator-setup"
-          variant="primary"
-          disabled={@models == [] || @scan_state != :ready || @finishing?}
-          phx-disable-with="Checking model…"
+          <.form
+            :if={@owner_entry == :local_device}
+            for={@owner_form}
+            id="owner-local-device-form"
+            action={JidokaWeb.path(assigns, ~p"/auth/local-device/sign-in")}
+            method="post"
+            class="space-y-3"
+          >
+            <p class="text-sm">This Jidoka trusts access from this local device.</p>
+            <.button id="owner-sign-in" variant="primary">Continue on this device</.button>
+          </.form>
+
+          <div :if={@owner_entry == :magic_link} class="space-y-4">
+            <.form
+              :if={!Phoenix.Flash.get(@flash, :sign_in_link)}
+              for={@user_form}
+              id="owner-magic-link-form"
+              action={JidokaWeb.path(assigns, "/auth/user/magic_link/request")}
+              method="post"
+            >
+              <.input
+                field={@user_form[:email]}
+                type="email"
+                label="Owner email"
+                maxlength="320"
+                autocomplete="email"
+                required
+              />
+              <.button id="owner-request-link" variant="primary">
+                {if(@local_mail?, do: "Get a sign-in link", else: "Send a sign-in link")}
+              </.button>
+            </.form>
+            <p :if={@local_mail?} id="owner-local-mail" class="text-sm text-base-content/70">
+              Mail delivery is off on this computer. Jidoka shows the sign-in link here.
+            </p>
+          </div>
+
+          <.form
+            :if={@owner_entry in [:password_register, :password_sign_in]}
+            for={@user_form}
+            id="owner-password-form"
+            action={JidokaWeb.path(assigns, @password_form.path)}
+            method="post"
+          >
+            <.input
+              field={@user_form[:email]}
+              type="email"
+              label="Email"
+              autocomplete="username"
+              required
+            />
+            <.input
+              field={@user_form[:password]}
+              type="password"
+              label="Password"
+              autocomplete={
+                if(@owner_entry == :password_register,
+                  do: "new-password",
+                  else: "current-password"
+                )
+              }
+              required
+            />
+            <.input
+              :if={@password_form.confirmation?}
+              field={@user_form[:password_confirmation]}
+              type="password"
+              label="Confirm password"
+              autocomplete="new-password"
+              required
+            />
+            <.button id="owner-password-submit" variant="primary">
+              {if(@owner_entry == :password_register,
+                do: "Create the owner account",
+                else: "Sign in"
+              )}
+            </.button>
+          </.form>
+
+          <p
+            :if={@owner_entry in [:magic_link, :password_sign_in]}
+            class="border-t border-base-300 pt-4 text-sm"
+          >
+            <.link
+              id="owner-other-sign-in"
+              href={@sign_in_path}
+              class="underline decoration-base-300 underline-offset-4 transition-colors hover:text-primary"
+            >
+              Other sign-in options
+            </.link>
+          </p>
+        </div>
+
+        <.form
+          :if={@step == :operator}
+          for={@name_form}
+          id="operator-name-form"
+          phx-change="change-name"
+          phx-submit="save-name"
+          class="space-y-3"
         >
-          {if(@finishing?, do: "Checking model…", else: "Connect model and finish")}
-        </.button>
-      </.form>
+          <.input
+            field={@name_form[:name]}
+            id="operator-name"
+            label="Operator name"
+            maxlength="200"
+            autocomplete="off"
+            phx-mounted={JS.focus()}
+          />
+          <.button id="save-operator-name" variant="primary">Continue</.button>
+        </.form>
 
-      <div :if={@setup.can_scan?} class="mt-5 space-y-2 border-t border-base-300 pt-4 text-sm">
-        <div aria-live="polite" aria-busy={@scan_state == :running || @finishing?}>
-          <p :if={@scan_state == :running} id="operator-scan-pending" role="status">
-            Finding available models…
-          </p>
-          <p :if={@finishing?} id="operator-verify-pending" role="status">
-            Checking the model connection…
-          </p>
-          <p :if={@scan_state == :failed} id="operator-scan-error" role="alert">
-            Jidoka could not find models. Try again.
-          </p>
-          <p :if={@scan_state == :ready && @models == []} id="operator-no-models">
-            Jidoka found no compatible models. Start a local model server or add a provider key.
-          </p>
-          <p :if={@scan_state == :ready && @models != [] && !@setup.owner?} role="status">
-            Jidoka found {length(@models)} compatible {if(length(@models) == 1,
-              do: "model",
-              else: "models"
-            )}.
-          </p>
-        </div>
-        <div class="flex flex-wrap gap-x-5 gap-y-2">
-          <button
-            type="button"
-            id="scan-models"
-            phx-click="scan"
-            disabled={@scan_state == :running || @finishing?}
-            class="cursor-pointer font-medium underline decoration-base-300 underline-offset-4 transition-colors hover:text-primary disabled:cursor-default disabled:opacity-50"
+        <div :if={@step == :inference} id="onboarding-inference" class="space-y-5">
+          <div
+            aria-live="polite"
+            aria-busy={@scan_state == :running || @finishing?}
+            class="text-sm"
           >
-            {if(@scan_state == :idle, do: "Find models", else: "Refresh models")}
-          </button>
-          <button
-            :if={@setup.owner? && @providers != [] && !@show_credential?}
-            type="button"
-            id="add-provider-key"
-            phx-click="add-credential"
-            disabled={@finishing?}
-            class="cursor-pointer font-medium underline decoration-base-300 underline-offset-4 transition-colors hover:text-primary disabled:cursor-default disabled:opacity-50"
+            <p :if={@scan_state in [:idle, :running]} id="operator-scan-pending" role="status">
+              Finding local model servers and provider keys…
+            </p>
+            <p :if={@finishing?} id="operator-verify-pending" role="status">
+              Checking the model connection…
+            </p>
+            <p :if={@scan_state == :failed} id="operator-scan-error" role="alert">
+              Jidoka could not find models. Try again.
+            </p>
+            <p :if={@scan_state == :ready && @models == []} id="operator-no-models">
+              Jidoka found no inference source. Start a local model server and refresh, or add a provider key.
+            </p>
+          </div>
+
+          <.form
+            :if={@models != []}
+            for={@inference_form}
+            id="operator-setup-form"
+            phx-change="change-inference"
+            phx-submit="finish"
+            class="space-y-4"
           >
-            Add a provider key
-          </button>
+            <.input
+              field={@inference_form[:source]}
+              id="operator-source"
+              type="select"
+              label="Source"
+              options={source_options(@models)}
+              disabled={@scan_state != :ready || @finishing?}
+              required
+            />
+            <.input
+              field={@inference_form[:model]}
+              id="operator-model"
+              type="select"
+              label="Model"
+              options={model_options(@models, @inference_form[:source].value)}
+              disabled={@scan_state != :ready || @finishing?}
+              required
+            />
+            <.button
+              id="finish-operator-setup"
+              variant="primary"
+              disabled={@scan_state != :ready || @finishing?}
+            >
+              {if(@finishing?, do: "Checking model…", else: "Check model and finish")}
+            </.button>
+          </.form>
+
+          <.form
+            :if={@show_credential?}
+            for={@credential_form}
+            id="operator-provider-form"
+            phx-submit="save-credential"
+            class="space-y-3 border-t border-base-300 pt-4"
+          >
+            <.input
+              field={@credential_form[:provider]}
+              type="select"
+              label="Provider"
+              prompt="Select a provider"
+              options={@providers}
+              disabled={@finishing?}
+              required
+            />
+            <.input
+              field={@credential_form[:api_key]}
+              type="password"
+              label="API key"
+              autocomplete="off"
+              disabled={@finishing?}
+              required
+            />
+            <div class="flex flex-wrap items-center gap-4">
+              <.button id="save-provider-key" disabled={@finishing?}>Save key</.button>
+              <button
+                id="cancel-provider-key"
+                type="button"
+                phx-click="cancel-credential"
+                class="cursor-pointer text-sm underline underline-offset-4"
+              >Cancel</button>
+            </div>
+          </.form>
+
+          <div class="flex flex-wrap gap-x-5 gap-y-2 border-t border-base-300 pt-4 text-sm">
+            <.link
+              id="onboarding-back"
+              patch={JidokaWeb.path(assigns, ~p"/?step=operator")}
+              class="font-medium underline decoration-base-300 underline-offset-4 transition-colors hover:text-primary"
+            >
+              Back
+            </.link>
+            <button
+              type="button"
+              id="scan-models"
+              phx-click="scan"
+              disabled={@scan_state == :running || @finishing?}
+              class="cursor-pointer font-medium underline decoration-base-300 underline-offset-4 transition-colors hover:text-primary disabled:cursor-default disabled:opacity-50"
+            >
+              Refresh sources
+            </button>
+            <button
+              :if={@providers != [] && !@show_credential?}
+              type="button"
+              id="add-provider-key"
+              phx-click="add-credential"
+              disabled={@finishing?}
+              class="cursor-pointer font-medium underline decoration-base-300 underline-offset-4 transition-colors hover:text-primary disabled:cursor-default disabled:opacity-50"
+            >
+              Add a provider key
+            </button>
+          </div>
         </div>
       </div>
-
-      <.form
-        :if={@setup.owner? && @show_credential?}
-        for={@credential_form}
-        id="operator-provider-form"
-        phx-submit="save-credential"
-        class="mt-5 space-y-3"
-      >
-        <.input
-          field={@credential_form[:provider]}
-          type="select"
-          label="Provider"
-          prompt="Select a provider"
-          options={@providers}
-          disabled={@finishing?}
-          required
-        />
-        <.input
-          field={@credential_form[:api_key]}
-          type="password"
-          label="API key"
-          autocomplete="off"
-          disabled={@finishing?}
-          required
-        />
-        <div class="flex flex-wrap items-center gap-4">
-          <.button id="save-provider-key" disabled={@finishing?}>Save key</.button>
-          <button
-            id="cancel-provider-key"
-            type="button"
-            phx-click="cancel-credential"
-            class="cursor-pointer text-sm underline underline-offset-4"
-          >Cancel</button>
-        </div>
-      </.form>
     </div>
   </section>
 </Layouts.app>

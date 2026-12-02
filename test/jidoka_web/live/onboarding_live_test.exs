@@ -21,37 +21,74 @@ defmodule JidokaWeb.OnboardingLiveTest do
   test "first run displays the owner entry for this authentication profile", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/")
 
+    assert has_element?(view, "#onboarding-step-owner[aria-current=step]")
+
     if JidokaLink.authentication(:local_device?) do
       assert has_element?(view, "#owner-registration-form")
-      assert has_element?(view, "#scan-models")
-      view |> element("#scan-models") |> render_click()
-      render_async(view)
-      assert has_element?(view, "#operator-no-models")
     else
-      assert has_element?(view, "#owner-register")
-      refute has_element?(view, "#scan-models")
+      assert has_element?(view, "#owner-password-form[method=post]")
+      assert has_element?(view, "#owner-password-form input[name='user[password_confirmation]']")
     end
 
-    refute has_element?(view, "#operator-provider-form")
+    refute has_element?(view, "#scan-models")
+    refute has_element?(view, "#operator-name-form")
     refute has_element?(view, "#operator-setup-form")
+  end
+
+  test "a visitor without an owner session stays on the owner step", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/?step=inference")
+    assert has_element?(view, "#onboarding-step-owner[aria-current=step]")
+    refute has_element?(view, "#operator-setup-form")
+  end
+
+  test "the owner names the Operator before choosing an inference source", %{conn: conn} do
+    set_models([@model, "mistral:mistral-small-latest"])
+    conn = log_in_incomplete_owner(conn)
+    {:ok, view, _html} = live(conn, ~p"/")
+
+    assert has_element?(view, "#onboarding-step-operator[aria-current=step]")
+    assert has_element?(view, "#operator-name[value=Jido]")
+    refute has_element?(view, "#operator-setup-form")
+
+    view |> form("#operator-name-form", operator: %{name: "Desk"}) |> render_submit()
+    assert_patch(view, ~p"/?step=inference")
+    render_async(view)
+
+    assert has_element?(view, "#onboarding-step-inference[aria-current=step]")
+    assert has_element?(view, "#operator-source option[selected][value=openai]")
+    assert has_element?(view, "#operator-model option[value='#{@model}']")
+    refute has_element?(view, "#operator-model option[value='mistral:mistral-small-latest']")
+
+    view
+    |> form("#operator-setup-form", operator: %{source: "mistral"})
+    |> render_change()
+
+    assert has_element?(view, "#operator-source option[selected][value=mistral]")
+    assert has_element?(view, "#operator-model option[value='mistral:mistral-small-latest']")
+    refute has_element?(view, "#operator-model option[value='#{@model}']")
+
+    {:ok, reloaded, _html} = live(conn, ~p"/")
+    assert has_element?(reloaded, "#operator-name[value=Desk]")
   end
 
   test "the owner can set up the default name and open a private Chat", %{conn: conn} do
     set_models([@model])
     conn = log_in_incomplete_owner(conn)
     {:ok, view, _html} = live(conn, ~p"/")
+    assert has_element?(view, "#operator-name[value=Jido]")
+    view |> form("#operator-name-form") |> render_submit()
+    assert_patch(view, ~p"/?step=inference")
     render_async(view)
 
-    assert has_element?(view, "#operator-name[value=Jido]")
     assert has_element?(view, "#operator-model option[selected][value='#{@model}']")
 
     view |> form("#operator-setup-form") |> render_submit()
-    path = ~p"/agents/operator"
+    path = ~p"/chat/dm/operator"
     assert_redirect(view, path, 5_000)
 
     assert {:error, {:redirect, %{to: ^path}}} = live(conn, ~p"/")
-    {:ok, chat, _html} = live(conn, path)
-    assert has_element?(chat, "#operator-chat")
+    {:ok, chat, _html} = live_dm(conn)
+    assert has_element?(chat, "#chat")
     assert has_element?(chat, "#chat-conversation h1", "Jido")
     assert has_element?(chat, "#chat-post textarea[name='post[text]']")
     assert has_element?(chat, "#chat-sidebar #chat-operator[aria-current=page]", "Jido")
@@ -66,7 +103,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
     assert_patch(chat, path)
 
     {:ok, agent_view, _html} = live(conn, ~p"/agents")
-    assert has_element?(agent_view, "#definition-operator[href='/agents/operator']", "Jido")
+    assert has_element?(agent_view, "#definition-operator[href='/chat/dm/operator']", "Jido")
   end
 
   test "a failed model leaves the name and selection available for retry", %{conn: conn} do
@@ -80,25 +117,26 @@ defmodule JidokaWeb.OnboardingLiveTest do
 
     conn = log_in_incomplete_owner(conn)
     {:ok, view, _html} = live(conn, ~p"/")
+    view |> form("#operator-name-form", operator: %{name: "Desk"}) |> render_submit()
     render_async(view)
 
     view
-    |> form("#operator-setup-form", operator: %{name: "Desk", model: @model})
+    |> form("#operator-setup-form", operator: %{model: @model})
     |> render_submit()
 
     render_async(view)
     assert_received {:probe, @model}
     assert has_element?(view, "#flash-error", "The model did not reply.")
-    assert has_element?(view, "#operator-name[value=Desk]")
+    assert has_element?(view, "#operator-model option[selected][value='#{@model}']")
 
     view
-    |> form("#operator-setup-form", operator: %{name: "Desk", model: @other_model})
+    |> form("#operator-setup-form", operator: %{model: @other_model})
     |> render_submit()
 
-    path = ~p"/agents/operator"
+    path = ~p"/chat/dm/operator"
     assert_redirect(view, path, 5_000)
     assert_received {:probe, @other_model}
-    {:ok, chat, _html} = live(conn, path)
+    {:ok, chat, _html} = live_dm(conn)
     assert has_element?(chat, "#chat-conversation h1", "Desk")
     assert {:ok, %{document: %{"name" => "Desk"}}} = Jidoka.get_agent_definition("operator")
   end
@@ -108,10 +146,10 @@ defmodule JidokaWeb.OnboardingLiveTest do
     previous = Application.fetch_env(:req_llm, config_key)
     on_exit(fn -> restore_env(:req_llm, config_key, previous) end)
 
-    {:ok, view, _html} = live(log_in_incomplete_owner(conn), ~p"/")
+    {:ok, view, _html} = live(log_in_incomplete_owner(conn), ~p"/?step=inference")
     render_async(view)
     assert has_element?(view, "#operator-no-models")
-    assert has_element?(view, "#finish-operator-setup[disabled]")
+    refute has_element?(view, "#operator-setup-form")
     view |> element("#add-provider-key") |> render_click()
 
     key = "sample-key-for-onboarding-test"
