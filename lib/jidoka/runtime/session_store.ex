@@ -20,6 +20,42 @@ defmodule Jidoka.Runtime.SessionStore do
 
   def get(_id), do: {:error, :invalid_session_id}
 
+  @doc "Projects trace metadata for a session owned by the specified Agent."
+  def trace(agent_id, id) when is_binary(id) and byte_size(id) in 1..255 do
+    with {:ok, config} <- Config.open(Storage.checkpoint_adapter()),
+         {:ok, %{agent_id: ^agent_id} = head, _condition} <- read_head(config, id),
+         {:ok, session} <- restore(config, id, head) do
+      {:ok,
+       %{
+         id: session.id,
+         status: session.status,
+         thread_id: session.thread.id,
+         room_id: session.metadata["chat_room_id"],
+         previous_id: session.metadata["previous_session_id"],
+         updated_at: session.updated_at,
+         entries: Enum.map(session.thread.entries, &trace_entry/1)
+       }}
+    else
+      {:ok, _other_session, _condition} -> {:error, :session_not_found}
+      {:error, _reason} = error -> error
+    end
+  end
+
+  def trace(_agent_id, _id), do: {:error, :invalid_session_id}
+
+  defp trace_entry(entry) do
+    %{
+      id: entry.id,
+      seq: entry.seq,
+      at: entry.at,
+      kind: to_string(entry.kind),
+      turn_id: entry.refs[:request_id] || entry.refs["request_id"] || entry.refs["turn_id"],
+      name: entry.payload["tool_name"] || entry.payload["model"] || entry.payload["role"],
+      status: entry.payload["status"],
+      duration_ms: entry.payload["duration_ms"]
+    }
+  end
+
   @doc "Gets the Lua calls recorded for the selected Turn."
   def lua_calls(nil, _turn_id), do: {:ok, []}
 

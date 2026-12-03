@@ -177,10 +177,10 @@ copies a historical document into a new revision.
 
 ### Build an Agent from the Operator chat
 
-In `/agents/operator`, ask the Operator to create an Agent that summarizes
-meeting notes. The Operator uses AI to draft the Agent from your request.
-Review the ID, instructions, and model in Chat. Save any edits, then select
-**Approve Agent** to save revision 1.
+In Chat, select **Create Agent** or choose an example in the Operator's empty
+Chat. Edit the prompt and send it when you are ready. The Operator uses AI to
+draft the Agent. In **Agent work**, review the ID, instructions, and model.
+Save any edits, then select **Approve Agent** to save revision 1.
 
 The Agent appears once under **Agents** in the Chat sidebar. Select its name
 or select **Open chat** on the approved draft to open the main Chat. The
@@ -195,9 +195,10 @@ Select **Edit Agent** in the Chat header to change the definition. Select
 **Save revision** to save your changes. **Revision history** lists saved
 revisions, and **Advanced** opens the JSON editor.
 
-Select **Run a test** on the approved draft and enter an input in Operator
-Chat. You can also enter text that the reply must contain. The test uses
-the saved revision and a new Session.
+In **Agent work**, select **Run a test** on the approved draft or choose a
+saved Agent in **Agent to test**. On a small screen, select **Agent work** to
+open the panel. Enter the test input and, if needed, text that the reply must
+contain. The test uses the saved revision and a new Session.
 
 If it fails, read the failure details and select **Ask Operator for a fix**.
 Review the proposed change and select **Approve revision**. Select **Run same

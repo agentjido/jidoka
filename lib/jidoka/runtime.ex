@@ -23,16 +23,38 @@ defmodule Jidoka.Runtime do
       when is_integer(version) and version > 0 do
     with {:ok, address} <- Jido.agent_address(@instance, agent_id) do
       locked({:agent, address.id}, fn ->
-        with :ok <- ensure_checkpoint(address, version),
-             {:ok, worker} <- Jido.activate_agent(@instance, address),
-             :ok <- AgentServer.await_ready(worker) do
-          {:ok, %{definition_version: version, residency: :active}}
-        end
+        activate_revision(address, version, :exact)
       end)
     end
   end
 
   def activate_agent(_agent_id, _opts), do: {:error, :invalid_activation_options}
+
+  @doc "Activates the saved Operator revision if the expected version is still current."
+  def activate_operator(version) do
+    with {:ok, address} <- Jido.agent_address(@instance, Agents.operator_id()) do
+      locked({:agent, address.id}, fn ->
+        case Agents.operator() do
+          {:ok, %{definition_version: ^version}} ->
+            activate_revision(address, version, :replace_older)
+
+          {:ok, %{definition_version: current}} ->
+            {:error, {:agent_stream_conflict, current}}
+
+          {:error, _reason} = error ->
+            error
+        end
+      end)
+    end
+  end
+
+  defp activate_revision(address, version, policy) do
+    with :ok <- ensure_checkpoint(address, version, policy),
+         {:ok, worker} <- Jido.activate_agent(@instance, address),
+         :ok <- AgentServer.await_ready(worker) do
+      {:ok, %{definition_version: version, residency: :active}}
+    end
+  end
 
   @doc "Reads Runtime residency without starting an Agent."
   def agent_status(agent_id) do
@@ -120,6 +142,9 @@ defmodule Jidoka.Runtime do
   @doc "Reads a saved Session and its Thread without activating an Agent."
   @spec get_session(String.t()) :: {:ok, Session.t()} | {:error, term()}
   defdelegate get_session(session_id), to: SessionStore, as: :get
+
+  @doc "Reads a saved session trace for the specified Agent."
+  defdelegate session_trace(agent_id, session_id), to: SessionStore, as: :trace
 
   @doc false
   defdelegate lua_calls(session_id, turn_id), to: SessionStore

@@ -324,6 +324,9 @@ defmodule Jidoka.Chat do
   def reply_work({:defer, work}), do: Replies.defer(work)
 
   @doc false
+  defdelegate recent_agent_sessions(agent_id), to: Replies, as: :recent_sessions
+
+  @doc false
   defdelegate delete_agent_records(agent_id), to: Store, as: :destroy_for_agent
 
   @doc false

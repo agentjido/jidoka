@@ -244,6 +244,12 @@ defmodule JidokaWeb.OperatorInventoryLiveTest do
     assert_receive {:lua_tools, ["run_lua", "load_skill"]}, 5_000
     assert_receive {:lua_result, json, inference}, 5_000
     assert Jason.decode!(json) == %{"agent" => @agent, "action" => @action}
+
+    assert {:ok, %{messages: before_reply}} = Link.chat({:history, owner, dm_id, {:room, []}})
+    assert %{id: message_id, author: %{kind: :human}} = List.last(before_reply)
+
+    refute has_element?(view, "#chat-lua-calls")
+    view |> element("#chat-show-lua-#{message_id}") |> render_click()
     assert has_element?(view, "#chat-lua-calls summary [role=status]", "Completed")
     assert has_element?(view, "#chat-lua-calls summary [role=status]", "Failed")
     assert has_element?(view, "#chat-lua-calls .chat-lua-script", "local agents = assert")
@@ -254,7 +260,7 @@ defmodule JidokaWeb.OperatorInventoryLiveTest do
 
     assert {:ok, %{messages: messages}} = Link.chat({:history, owner, dm_id, {:room, []}})
 
-    assert [%{id: message_id}, %{id: reply_id, author: %{id: "operator"}}] =
+    assert [%{id: ^message_id}, %{id: reply_id, author: %{id: "operator"}}] =
              Enum.take(messages, -2)
 
     assert_push_event(view, "chat:updated", %{room_id: ^dm_id, last_message_id: ^reply_id})

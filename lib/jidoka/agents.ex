@@ -6,6 +6,7 @@ defmodule Jidoka.Agents do
   alias Jidoka.Agents.{Catalog, Definition, DraftStore, Operator, Store}
 
   @operator_id "operator"
+  @operator_base_version 1
 
   @doc "Returns the reserved ID of the built-in Operator."
   def operator_id, do: @operator_id
@@ -59,6 +60,56 @@ defmodule Jidoka.Agents do
   end
 
   def configure_operator_model(_model, _effort), do: {:error, :invalid_model_configuration}
+
+  @doc "Reads the saved Operator revision and the settings from its setup revision."
+  def operator_version do
+    with {:ok, current} <- operator(),
+         {:ok, base} <- operator_base(),
+         {:ok, document, _} <- operator_base_document(base) do
+      {:ok,
+       %{
+         saved: operator_version_info(current),
+         base: operator_version_info(base),
+         at_base?: current.document == document
+       }}
+    end
+  end
+
+  @doc "Saves the bundled Operator definition with the original setup settings."
+  def reset_operator(expected_stream_version) do
+    with {:ok, expected} <- expected_version(expected_stream_version: expected_stream_version),
+         {:ok, _current} <- operator(),
+         {:ok, base} <- operator_base(),
+         {:ok, document, _} <- operator_base_document(base) do
+      Store.revise(@operator_id, document, expected, base.definition_version)
+    end
+  end
+
+  defp operator_base do
+    with {:ok, revision} <- Store.revision(@operator_id, @operator_base_version) do
+      if Operator.document?(revision.document),
+        do: {:ok, revision},
+        else: {:error, :operator_conflict}
+    end
+  end
+
+  defp operator_base_document(base) do
+    case Definition.model_config(base.document) do
+      %{} = config -> operator_document(base.document["name"], config)
+      nil -> {:error, :agent_definition_unavailable}
+    end
+  end
+
+  defp operator_version_info(revision) do
+    config = Definition.model_config(revision.document) || %{}
+
+    revision
+    |> Map.take([:definition_version, :stream_version, :restored_from_definition_version])
+    |> Map.merge(%{
+      model: config["model"],
+      reasoning_effort: get_in(config, ["options", "reasoning_effort"])
+    })
+  end
 
   defp revise_operator(revision, model_config) do
     with {:ok, document, _} <- operator_document(revision.document["name"], model_config) do

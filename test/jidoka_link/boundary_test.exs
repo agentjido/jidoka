@@ -11,13 +11,20 @@ defmodule JidokaLinkTest.BoundaryTest do
              [BrowserAuth, JidokaLink.MCP, JidokaLink.ACP, JidokaLink.A2A]
   end
 
-  test "Web has Link as its only application boundary dependency" do
+  test "Web depends on Link and the Admin routing entry points" do
     assert [%{opts: opts}] = :"Elixir.JidokaWeb".__info__(:attributes)[Boundary]
     assert opts[:top_level?]
-    assert opts[:deps] == [JidokaLink]
+    assert opts[:deps] == [JidokaLink, JidokaAdmin]
     assert opts[:check][:out]
     assert opts[:check][:aliases]
     assert Keyword.get(opts, :dirty_xrefs, []) == []
+  end
+
+  test "Admin exports only the entry points used by the router" do
+    assert [%{opts: opts}] = JidokaAdmin.__info__(:attributes)[Boundary]
+    assert opts[:top_level?]
+    assert opts[:deps] == [:"Elixir.Jidoka"]
+    assert opts[:exports] == [Routes, AdminLive]
   end
 
   test "Link tests call the public boundary for all product behavior" do

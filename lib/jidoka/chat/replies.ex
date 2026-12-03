@@ -1,6 +1,7 @@
 defmodule Jidoka.Chat.Replies do
   @moduledoc false
 
+  import Ecto.Query, only: [from: 2]
   require Ash.Query
 
   alias Jido.Chat.Message
@@ -182,6 +183,26 @@ defmodule Jidoka.Chat.Replies do
 
   @doc "Reads reply work by ID."
   def get(id), do: Ash.get(ReplyWork, id, [not_found_error?: false] ++ @opts) |> wrap()
+
+  @doc "Lists up to 20 sessions by the time of their latest successful Chat turn."
+  def recent_sessions(agent_id) do
+    query =
+      from work in "jidoka_chat_reply_work",
+        join: trigger in "jidoka_chat_messages",
+        on: trigger.id == work.trigger_id,
+        where:
+          work.agent_id == ^agent_id and not is_nil(work.session_id) and
+            work.status in ["published", "done"] and is_nil(work.failure),
+        group_by: [work.session_id, work.room_id],
+        order_by: [desc: max(trigger.occurred_at_ms), asc: work.session_id],
+        limit: 20,
+        select: %{id: work.session_id, room_id: work.room_id, at: max(trigger.occurred_at_ms)}
+
+    {:ok, Jidoka.Storage.repo().all(query)}
+  rescue
+    _error in [Ecto.QueryError, DBConnection.ConnectionError, Postgrex.Error, Sediment.Error] ->
+      {:error, :chat_storage_error}
+  end
 
   @doc "Finds the Operator reply work for a message."
   def operator_work_for_message(room_id, message_id),

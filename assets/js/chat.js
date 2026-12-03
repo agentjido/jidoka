@@ -15,6 +15,14 @@ window.addEventListener("jidoka:copy-code", async (event) => {
   }
 })
 
+window.addEventListener("phx:chat:test-focus", ({detail: {id}}) => {
+  const result = document.getElementById(id)
+  if (!result) return
+
+  result.focus({preventScroll: true})
+  result.scrollIntoView({block: "nearest"})
+})
+
 export const ChatScroll = {
   mounted() {
     this.scope = this.el.dataset.chatScope
@@ -26,6 +34,7 @@ export const ChatScroll = {
   },
 
   beforeUpdate() {
+    if (!this.el.clientHeight) return
     this.follow = this.el.scrollHeight - this.el.scrollTop - this.el.clientHeight <= 32
   },
 
@@ -35,7 +44,7 @@ export const ChatScroll = {
       this.scope = scope
       this.follow = true
     }
-    if (this.follow) this.scrollToEnd()
+    if (this.follow && this.el.clientHeight) this.scrollToEnd()
   },
 
   scrollToEnd() {

@@ -2,13 +2,16 @@
    https://tailwindcss.com/docs/configuration */
 
 @import "tailwindcss" source(none);
+@import "jidoka_ui/priv/static/jidoka_ui.css" layer(components);
 @import "phoenix-colocated/jidoka/colocated.css";
 @import "./jidoka_ui.css";
+@import "./admin.css";
 @import "./chat.css";
 @import "./agent_workbench.css";
 @source "../css";
 @source "../js";
 @source "../../lib/jidoka_web";
+@source "../../lib/jidoka_admin";
 @source "../../deps/ash_authentication_phoenix";
 /* Required for Tailwind to automatically pick up changes in colocated CSS files in dev */
 @source "../../_build/dev/phoenix-colocated/jidoka/*/";
