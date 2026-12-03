@@ -34,11 +34,15 @@
     {
       "text": "Fixed the duplicate Operator Lua action ID locally. The legacy module has a separate discovery ID, and RunLua keeps the existing public ID. The new regression test reproduced the old conflict. A checkpoint saved before the change restored and executed Lua. Plain mix precommit passed with 479 passed and 12 skipped. The output contains no catalog refresh warning or catalog conflict. The broader Turn-limit work remains open.",
       "timestamp": "2026-12-03T18:46:36Z"
+    },
+    {
+      "text": "The duplicate Operator Lua action fix merged in PR #6 at 95f87ef. The merged tree matches the tested tree. Plain mix precommit passed with 479 passed and 12 skipped and no catalog discovery warning. Both GitHub test jobs passed. The Docs and Dialyzer failures match main, and the audit flagged advisories for dependencies already on main. Turn-limit work remains open.",
+      "timestamp": "2026-12-03T19:45:12Z"
     }
   ],
   "priority": 2,
   "status": "in_progress",
   "title": "Fix Operator discovery and silent Turn-limit failures",
   "type": "task",
-  "updated_at": "2026-12-03T18:46:36Z"
+  "updated_at": "2026-12-03T19:45:12Z"
 }
