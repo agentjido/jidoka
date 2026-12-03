@@ -1,12 +1,18 @@
 defmodule Jidoka.OperatorTest do
   use Jidoka.StorageCase, async: false
 
-  alias Jidoka.Agents.Operator.Workspace
+  alias Jido.Catalog.Discovery
+  alias Jidoka.Agents.Operator.{RunLua, Workspace}
   alias Jidoka.Realm
   alias JidokaLink, as: Link
 
   @model "openai:gpt-5-mini"
   @note "The notebook is in drawer nine."
+
+  test "catalog discovery resolves the stable Operator Lua action ID" do
+    assert :ok = Discovery.refresh()
+    assert %{target: RunLua} = Discovery.get("jidoka/agents/operator/run-inventory-lua", 1)
+  end
 
   test "keeps a note across turns in the Operator direct message" do
     Mimic.set_mimic_global()

@@ -12,8 +12,9 @@ defmodule Jidoka.Agents.Operator.RunInventoryLua do
   @timeout_ms 2_000
   @heap_words 1_000_000
 
+  # Old checkpoints can still call this module. RunLua owns the public catalog ID.
   use Jido.Action,
-    id: "jidoka/agents/operator/run-inventory-lua",
+    id: "jidoka/agents/operator/run-inventory-lua-legacy",
     name: "run_lua",
     description:
       "Inspect and act on Jidoka. Use call(operation_id, arguments) as a Link client. " <>
