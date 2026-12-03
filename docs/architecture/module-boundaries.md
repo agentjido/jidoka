@@ -98,10 +98,14 @@ Workflow boundaries can compose public context APIs:
   The default middleware logs only operation IDs, Signal IDs, outgoing types,
   and reply correlation at debug level.
 
-`JidokaWeb` is a top-level boundary. It can call the public exports of
-`JidokaLink`, its only application boundary dependency. Link calls the public
-`Jidoka` backend API. Boundary checks Web calls and aliases during compilation.
+`JidokaWeb` is a top-level boundary. It calls the product backend through
+`JidokaLink` and mounts the public route entry points of `JidokaAdmin`.
+Link calls the public `Jidoka` backend API. Boundary checks Web calls and
+aliases during compilation.
 `mix precommit` treats Boundary violations as compilation errors.
+`JidokaAdmin` calls the backend directly. The standalone router mounts `/admin`
+and `/admin/studio` on the same listener when `dev_routes` is enabled. These
+development routes use the browser pipeline and are open without a session.
 `JidokaLink.BrowserAuth` provides the Phoenix authentication hooks and keeps
 the account resource inside the Link boundary. Browser password forms send
 their submissions to this adapter. Link calls the public backend APIs.

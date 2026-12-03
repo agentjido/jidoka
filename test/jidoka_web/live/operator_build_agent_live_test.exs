@@ -30,6 +30,21 @@ defmodule JidokaWeb.OperatorBuildAgentLiveTest do
     %{conn: conn, owner: owner}
   end
 
+  test "opens an editable Agent starter from Chat without sending it", %{conn: conn} do
+    {:ok, view, _html} = live(conn, ~p"/chat")
+
+    view |> element("#chat-empty-create-agent") |> render_click()
+    assert_patch(view, ~p"/agents/operator")
+    assert has_element?(view, "#operator-welcome-title")
+    refute has_element?(view, "#chat-agent-operator")
+    assert_push_event(view, "chat:starter", %{text: "Help me create a Jido Agent that "})
+
+    view |> element("#operator-starter-release-notes") |> render_click()
+    assert_push_event(view, "chat:starter", %{text: prompt})
+    assert prompt =~ "Create a Release Notes Reviewer Agent"
+    refute has_element?(view, "#chat-transcript .chat-message")
+  end
+
   test "drafts with AI, approves in Chat, corrects a failed test, and runs the same input", %{
     conn: conn,
     owner: owner
@@ -258,6 +273,15 @@ defmodule JidokaWeb.OperatorBuildAgentLiveTest do
     assert has_element?(view, "#chat-operator[aria-current=page]")
     assert {:ok, %{rooms: [%{id: ^operator_room}]}} = Jidoka.list_chat_rooms(owner)
 
+    view |> form("#chat-agent-filter", agents: %{query: "missing"}) |> render_change()
+    refute has_element?(view, row)
+    assert has_element?(view, "#chat-agent-no-matches")
+    assert has_element?(view, "#chat-operator[aria-current=page]")
+
+    view |> form("#chat-agent-filter", agents: %{query: "RELEASE-REVIEWER"}) |> render_change()
+    assert has_element?(view, row)
+    refute has_element?(view, "#chat-agent-no-matches")
+
     render_click(view, "approve-agent-draft", %{
       "draft" => draft.id,
       "version" => to_string(draft.version)
@@ -435,9 +459,15 @@ defmodule JidokaWeb.OperatorBuildAgentLiveTest do
     assert_receive {"new-agent", draft}, 5_000
     assert is_binary(draft)
     {:ok, view, _html} = live(conn, ~p"/agents/operator")
+    assert has_element?(view, "#operator-work-toggle-wide .chat-work-count", "1")
+    assert has_element?(view, "#operator-work #agent-draft-#{draft}")
+    refute has_element?(view, "#chat-transcript #agent-draft-#{draft}")
+    view |> element("#operator-work-toggle-narrow") |> render_click()
+    assert has_element?(view, "#chat-workspace[data-work-panel=open]")
     view |> element("#approve-agent-draft-#{draft}") |> render_click()
     assert {:ok, %{definition_version: 1}} = Jidoka.activate_agent(@agent, definition_version: 1)
-    view |> element("#operator-open-test-#{draft}") |> render_click()
+    view |> form("#operator-test-picker", agent: @agent) |> render_submit()
+    assert has_element?(view, "#operator-test-form", "Test Release Notes Reviewer")
 
     view
     |> form("#operator-test-form", test: %{input: @input, expectation: "Priya owns"})
@@ -483,7 +513,11 @@ defmodule JidokaWeb.OperatorBuildAgentLiveTest do
              @reply
            )
 
-    view |> element("#operator-rerun-#{proposal}") |> render_click()
+    view |> element("#operator-test-#{rerun} a", "Open original test") |> render_click()
+    failed_card = "operator-test-#{failed}"
+    assert_push_event(view, "chat:test-focus", %{id: ^failed_card})
+
+    view |> element("#operator-rerun-#{proposal}", "View rerun result") |> render_click()
 
     assert {:ok, %{tests: [%{id: ^rerun}, %{id: ^failed}]}} =
              Jidoka.list_operator_tests(owner, room)
