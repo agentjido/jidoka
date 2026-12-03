@@ -30,11 +30,15 @@
     {
       "text": "Inference defaults re-aligned (alias, saved key, Anthropic/OpenAI/Google, local, Agent CLI, catalog) and Claude Code and Codex added as Harness-backed sources. Claude Code confirmed live with a run_lua round. Codex launches but this machine's Codex model is rejected by the provider; Jidoka now reports that as a failed request. Not committed.",
       "timestamp": "2026-11-30T02:46:45Z"
+    },
+    {
+      "text": "Fixed the duplicate Operator Lua action ID locally. The legacy module has a separate discovery ID, and RunLua keeps the existing public ID. The new regression test reproduced the old conflict. A checkpoint saved before the change restored and executed Lua. Plain mix precommit passed with 479 passed and 12 skipped. The output contains no catalog refresh warning or catalog conflict. The broader Turn-limit work remains open.",
+      "timestamp": "2026-12-03T18:46:36Z"
     }
   ],
   "priority": 2,
   "status": "in_progress",
   "title": "Fix Operator discovery and silent Turn-limit failures",
   "type": "task",
-  "updated_at": "2026-11-30T02:46:45Z"
+  "updated_at": "2026-12-03T18:46:36Z"
 }
