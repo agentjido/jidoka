@@ -1,14 +1,72 @@
 defmodule JidokaWeb.LinkSocketUnitTest do
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
   use Mimic
 
+  import Plug.Conn
+  import Plug.Test, only: [conn: 2]
+
   alias JidokaLink, as: Link
-  alias JidokaWeb.LinkSocket
+  alias JidokaWeb.{LinkSocket, LinkUpgrade}
 
   @moduletag :unit
   @context %{principal: {:agent, "scout"}}
   @events Map.put(@context, :event_stream, "stream")
   @message {:jidoka_link_event, "stream", %{type: "jidoka.link.event.chat.changed"}}
+
+  describe "HTTP upgrade" do
+    setup do
+      unless Process.whereis(JidokaWeb.Endpoint) do
+        {:ok, _} = Application.ensure_all_started(:phoenix)
+        start_supervised!({JidokaWeb.Endpoint, server: false})
+      end
+
+      :ok
+    end
+
+    test "requires one valid protocol token before it requests Link authorization" do
+      assert LinkUpgrade.init(:upgrade) == :upgrade
+
+      for protocol <- [nil, "phoenix", "phoenix, base64url.bearer.phx.?"] do
+        assert %{halted: true, status: 403} =
+                 protocol |> upgrade_conn() |> LinkUpgrade.call(:upgrade)
+      end
+
+      expect(Link, :authentication, fn {:external_context, "expired", "link"} ->
+        {:error, :expired}
+      end)
+
+      expired =
+        upgrade_conn(
+          "phoenix, base64url.bearer.phx." <> Base.url_encode64("expired", padding: false)
+        )
+
+      assert %{halted: true, status: 403} = LinkUpgrade.call(expired, :upgrade)
+    end
+
+    test "checks the upgrade handshake after Link authorization" do
+      protocol = "phoenix, base64url.bearer.phx." <> Base.url_encode64("token", padding: false)
+      request = upgrade_conn(protocol)
+
+      expect(Link, :authentication, 2, fn {:external_context, "token", "link"} ->
+        {:ok, @context}
+      end)
+
+      assert %{halted: true, status: 400} = LinkUpgrade.call(request, :upgrade)
+
+      request = %{request | req_headers: [{"host", "localhost"} | request.req_headers]}
+
+      upgraded =
+        request
+        |> put_req_header("connection", "upgrade")
+        |> put_req_header("upgrade", "websocket")
+        |> put_req_header("sec-websocket-key", Base.encode64(<<0::128>>))
+        |> put_req_header("sec-websocket-version", "13")
+        |> LinkUpgrade.call(:upgrade)
+
+      assert %{halted: true, state: :upgraded} = upgraded
+      assert get_resp_header(upgraded, "sec-websocket-protocol") == ["phoenix"]
+    end
+  end
 
   test "passes the token to Link and opens a stream only while the credential is active" do
     expect(Link, :authentication, fn {:external_context, "expired", "link"} ->
@@ -58,5 +116,10 @@ defmodule JidokaWeb.LinkSocketUnitTest do
 
     assert {:ok, @context} = LinkSocket.init(@context)
     assert_received :link_credential_revoked
+  end
+
+  defp upgrade_conn(protocol) do
+    request = conn(:get, "/link/websocket") |> put_private(:phoenix_endpoint, JidokaWeb.Endpoint)
+    if protocol, do: put_req_header(request, "sec-websocket-protocol", protocol), else: request
   end
 end

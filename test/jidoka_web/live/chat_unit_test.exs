@@ -94,6 +94,83 @@ defmodule JidokaWeb.ChatUnitTest do
     assert flash(missing) =~ "This conversation is unavailable."
   end
 
+  test "creates a room and opens an agent conversation through Link" do
+    socket = open(:group)
+
+    assert event(socket, "toggle-sidebar", %{}).assigns.sidebar_open? !=
+             socket.assigns.sidebar_open?
+
+    assert event(socket, "show-room-form", %{}).assigns.sidebar_form == :room
+
+    expect(Link, :chat, fn %{operation: "chat.rooms.create"}, {:create_room, ""} ->
+      {:error, :invalid_title}
+    end)
+
+    assert flash(event(socket, "create-room", %{"group" => %{"title" => ""}})) =~
+             "Enter a valid room name."
+
+    expect(Link, :chat, fn %{operation: "chat.rooms.create"}, {:create_room, "Handoff"} ->
+      {:ok, %{"room_id" => "handoff"}}
+    end)
+
+    created = event(socket, "create-room", %{"group" => %{"title" => "Handoff"}})
+    assert {:live, :patch, %{to: "/tools/chat/handoff"}} = created.redirected
+
+    expect(Link, :chat, fn %{operation: "chat.rooms.open_dm"}, {:open_dm, @agent} ->
+      {:ok, %{"room_id" => "direct"}}
+    end)
+
+    opened = event(socket, "open-agent-chat", %{"agent" => @agent})
+    assert {:live, :patch, %{to: "/tools/chat/direct"}} = opened.redirected
+  end
+
+  test "refreshes room members on add and retains the room when Link rejects the change" do
+    socket = open(:group)
+    params = %{"member" => %{"agent" => "operator"}}
+
+    expect(Link, :chat, fn
+      %{operation: "chat.rooms.add_agent"}, {:add_agent, @room, "operator"} ->
+        {:error, :forbidden}
+    end)
+
+    assert flash(event(socket, "add-agent", params)) =~ "The Agent could not join this room."
+
+    expect(Link, :chat, 2, fn
+      %{operation: "chat.rooms.add_agent"}, {:add_agent, @room, "operator"} ->
+        {:ok, %{}}
+
+      %{operation: "chat.rooms.get"}, {:get, @room} ->
+        {:ok, Map.put(room(:group), "agent_ids", [@agent, "operator"])}
+    end)
+
+    updated = event(socket, "add-agent", params)
+    assert updated.assigns.room.agents == [%{agent_id: @agent}, %{agent_id: "operator"}]
+    assert updated.assigns.member_form[:agent].value == ""
+  end
+
+  test "appends a room page and prepends older messages using their respective cursors" do
+    socket = open(:group, [message("recent", "Recent")])
+    socket = assign(socket, room_cursor: "rooms-next", older: "messages-next")
+
+    expect(Link, :chat, 2, fn
+      %{operation: "chat.rooms.list"}, {:list, %{"after" => "rooms-next"}} ->
+        {:ok, %{"rooms" => [Map.put(room(:group), "room_id", "next-room")], "next" => nil}}
+
+      %{operation: "chat.history"},
+      {:history, @room, %{"before" => "messages-next", "timeline" => true}} ->
+        {:ok, %{"messages" => [message("earlier", "Earlier")], "next" => "end"}}
+    end)
+
+    updated = socket |> event("more-rooms", %{}) |> event("older", %{})
+    assert updated.assigns.room_cursor == nil
+    assert updated.assigns.older == "end"
+
+    assert Enum.map(updated.assigns.streams.messages.inserts, &elem(&1, 0)) == [
+             "messages-earlier",
+             "messages-recent"
+           ]
+  end
+
   test "starts an Operator test, preserves invalid entries, and opens the saved result" do
     socket = open(:operator)
     expect(Link, :agents, fn {:test_profile, @owner, @agent} -> {:ok, %{revision: 3}} end)
