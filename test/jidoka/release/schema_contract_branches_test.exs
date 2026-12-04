@@ -155,4 +155,47 @@ ON jidoka_agent_revision (version)"
 
     assert {:error, :catalog_unavailable} = Schema.catalog(:repo, query, :desktop)
   end
+
+  test "accepts the released Desktop schema and classifies each contract violation" do
+    # These rows come from the Desktop migration catalog. They contain schema metadata only.
+    fixture =
+      Path.join(__DIR__, "fixtures/desktop_catalog.json")
+      |> File.read!()
+      |> Jason.decode!()
+
+    query = fn
+      :repo, "SELECT name, sql FROM sqlite_master" <> _, [] ->
+        {:ok, %{rows: fixture["tables"]}}
+
+      :repo, "SELECT tbl_name, name," <> _, [] ->
+        {:ok, %{rows: fixture["indexes"]}}
+
+      :repo, "PRAGMA table_info('" <> table, [] ->
+        {:ok, %{rows: Map.fetch!(fixture["columns"], String.trim_trailing(table, "')"))}}
+
+      :repo, "SELECT version FROM schema_migrations ORDER BY version", [] ->
+        {:ok, %{rows: fixture["versions"]}}
+    end
+
+    assert :ok = Schema.check(:repo, query, :desktop)
+    assert {:ok, catalog} = Schema.catalog(:repo, query, :desktop)
+
+    violations = [
+      {:required_tables, %{catalog | tables: List.delete(catalog.tables, "jidoka_settings")}},
+      {:required_columns, update_in(catalog.columns["jidoka_settings"], &List.delete(&1, "key"))},
+      {:column_contracts,
+       put_in(catalog.column_details["jidoka_settings"]["key"].type, "integer")},
+      {:column_contracts,
+       put_in(catalog.column_details["jidoka_settings"]["schema_version"].default, "0")},
+      {:primary_keys,
+       put_in(catalog.primary_keys["jidoka_agent_revision"], ["version", "agent_id"])},
+      {:required_indexes, %{catalog | indexes: []}},
+      {:required_constraints, %{catalog | constraints: []}},
+      {:migration_ledger, %{catalog | migration_versions: []}}
+    ]
+
+    for {reason, catalog} <- violations do
+      assert Schema.validate(catalog, :desktop, :current) == {:error, reason}
+    end
+  end
 end
