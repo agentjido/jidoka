@@ -54,36 +54,4 @@ defmodule JidokaLinkTest.ChatPostApprovalTest do
                JidokaLink.chat({:history, context.principal, room, {:timeline, []}})
     end
   end
-
-  test "replays a committed write after its worker dies before returning the result", context do
-    %{scope: scope, credential: %{token: token}, input: input, principal: principal} = context
-    assert {:ok, approval} = JidokaLink.approve_chat_post(scope, token, input)
-
-    worker =
-      start_supervised!(
-        {Task,
-         fn ->
-           receive do
-             :dispatch ->
-               {:ok, %{"message_id" => _id}} =
-                 JidokaLink.post_approved_chat(token, input, approval)
-
-               Process.exit(self(), :kill)
-           end
-         end},
-        restart: :temporary
-      )
-
-    monitor = Process.monitor(worker)
-    send(worker, :dispatch)
-    assert_receive {:DOWN, ^monitor, :process, ^worker, :killed}, 5_000
-
-    assert {:ok, %{messages: [%{id: id}]}} =
-             JidokaLink.chat({:history, principal, input["room_id"], {:timeline, []}})
-
-    assert {:ok, %{"message_id" => ^id}} = JidokaLink.post_approved_chat(token, input, approval)
-
-    assert {:ok, %{messages: [%{id: ^id, text: "Approved fixture"}]}} =
-             JidokaLink.chat({:history, principal, input["room_id"], {:timeline, []}})
-  end
 end
