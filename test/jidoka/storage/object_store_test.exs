@@ -6,13 +6,33 @@ defmodule Jidoka.Storage.ObjectStoreTest do
   alias Jidoka.Storage.ObjectStore.Backend.VFS
   alias Jidoka.Storage.ObjectStore.Ref
 
-  test "stores and deletes bytes in the configured object filesystem" do
-    content = "object-store-#{Ecto.UUID.generate()}"
+  @tag :unit
+  @tag :tmp_dir
+  test "publishes complete bytes in an isolated object filesystem", %{tmp_dir: root} do
+    with_local_filesystem(root)
+    content = "object-store payload"
 
     assert {:ok, %Ref{} = ref} = ObjectStore.put(content)
-    on_exit(fn -> ObjectStore.delete(ref) end)
+    path = Path.join(root, ref.key)
+    assert File.read!(path) == content
+    assert File.ls!(Path.dirname(path)) == [Path.basename(path)]
     assert {:ok, ^content} = ObjectStore.get(ref)
     assert :ok = ObjectStore.delete(ref)
+    refute File.exists?(path)
+  end
+
+  @tag :unit
+  @tag :tmp_dir
+  test "removes the staged object if the adapter cannot publish it", %{tmp_dir: root} do
+    with_local_filesystem(root)
+    content = "object to stage"
+    path = Path.join([root, "objects", "sha256", ObjectStore.digest(content)])
+    File.mkdir_p!(path)
+    File.write!(Path.join(path, "preserve"), "previous data")
+
+    assert {:error, _reason} = ObjectStore.put(content)
+    assert File.ls!(Path.dirname(path)) == [Path.basename(path)]
+    assert File.read!(Path.join(path, "preserve")) == "previous data"
   end
 
   @tag :unit
@@ -71,5 +91,21 @@ defmodule Jidoka.Storage.ObjectStoreTest do
     assert {:error, :invalid_options} = ObjectStore.put("bytes", [:not_a_keyword])
     assert {:error, :invalid_options} = ObjectStore.get(:invalid, [:not_a_keyword])
     assert {:error, :invalid_options} = ObjectStore.delete(ref, [:not_a_keyword])
+  end
+
+  defp with_local_filesystem(root) do
+    # Keep the backend under test while making its filesystem unique to each case.
+    previous = Application.fetch_env(:jidoka, :filesystems)
+
+    Application.put_env(:jidoka, :filesystems, %{
+      objects: %{adapter: Jido.VFS.Adapter.Local, adapter_opts: [prefix: root]}
+    })
+
+    on_exit(fn ->
+      case previous do
+        {:ok, value} -> Application.put_env(:jidoka, :filesystems, value)
+        :error -> Application.delete_env(:jidoka, :filesystems)
+      end
+    end)
   end
 end
