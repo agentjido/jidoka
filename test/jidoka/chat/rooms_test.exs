@@ -4,6 +4,7 @@ defmodule Jidoka.Chat.RoomsUnitTest do
 
   @moduletag :unit
 
+  alias Jidoka.Chat
   alias Jidoka.Chat.{AgentBinding, Domain, Membership, Room, Rooms, RoomSettings, Store}
 
   @id "room-review"
@@ -61,7 +62,7 @@ defmodule Jidoka.Chat.RoomsUnitTest do
               direct_agent_id: "reviewer",
               owner: {:human, "owner"},
               agents: [%{agent_id: "reviewer", response_policy: :always}]
-            }} = Rooms.start_conversation("owner", "reviewer", "retry-1")
+            }} = Chat.start_conversation("owner", "reviewer", "retry-1")
 
     expect(Ash, :get, 5, fn
       RoomSettings, ^id, _opts -> {:ok, %{settings | room_id: id}}
@@ -70,10 +71,10 @@ defmodule Jidoka.Chat.RoomsUnitTest do
     end)
 
     members_read(members)
-    assert {:ok, %{id: ^id}} = Rooms.start_conversation("owner", "reviewer", "retry-2")
+    assert {:ok, %{id: ^id}} = Chat.start_conversation("owner", "reviewer", "retry-2")
 
     assert {:error, :invalid_room} =
-             Rooms.start_conversation({:agent, "reviewer"}, "reviewer", nil)
+             Chat.start_conversation({:agent, "reviewer"}, "reviewer", nil)
   end
 
   test "an Agent needs an active shared room before inviting a participant" do
@@ -87,7 +88,7 @@ defmodule Jidoka.Chat.RoomsUnitTest do
         lookup
       end)
 
-      assert {:error, ^error} = Rooms.create(:group, {:agent, "reviewer"}, ["guest"], %{})
+      assert {:error, ^error} = Chat.create_group({:agent, "reviewer"}, ["guest"], %{})
     end
 
     expect(Ash, :exists, fn %Ash.Query{resource: Membership}, @opts -> {:ok, true} end)
@@ -112,7 +113,7 @@ defmodule Jidoka.Chat.RoomsUnitTest do
 
     assert {:ok,
             %{kind: :group, owner: {:agent, "reviewer"}, owner_user_id: nil, direct_agent_id: nil}} =
-             Rooms.create(:group, {:agent, "reviewer"}, ["guest"], %{title: "Planning"})
+             Chat.create_group({:agent, "reviewer"}, ["guest"], %{title: "Planning"})
   end
 
   test "managed room access follows current membership and closing blocks new posts" do
@@ -149,7 +150,7 @@ defmodule Jidoka.Chat.RoomsUnitTest do
     end)
 
     assert {:ok, %{kind: :legacy, agents: [%{agent_id: "reviewer", status: :active}]}} =
-             Rooms.get(@id, @owner)
+             Chat.get_room("owner", @id)
 
     for {binding, expected} <- [
           {{:ok, true}, {:ok, room()}},
@@ -165,7 +166,7 @@ defmodule Jidoka.Chat.RoomsUnitTest do
     expect_room()
     expect_settings(nil)
     assert {:error, :room_not_found} = Rooms.access(@id, @guest)
-    assert {:error, :room_not_found} = Rooms.get("", @owner)
+    assert {:error, :room_not_found} = Chat.get_room("owner", "")
   end
 
   test "only the room owner can change its settings and the revision must match" do
@@ -174,10 +175,11 @@ defmodule Jidoka.Chat.RoomsUnitTest do
     stub(Ash, :get, fn
       Room, @id, _opts -> {:ok, room()}
       RoomSettings, @id, _opts -> {:ok, settings(revision: 5)}
+      Membership, %{room_id: @id, principal_key: @owner}, _opts -> {:ok, member(@owner)}
     end)
 
-    assert {:error, :room_not_found} = Rooms.configure(@id, "guest", 5, %{title: "Unknown"})
-    assert {:error, :revision_conflict} = Rooms.configure(@id, "owner", 4, %{title: "Stale"})
+    assert {:error, :room_not_found} = Chat.update_room("guest", @id, 5, %{title: "Unknown"})
+    assert {:error, :revision_conflict} = Chat.update_room("owner", @id, 4, %{title: "Stale"})
 
     expect(Ash, :update, 2, fn
       %Room{id: @id} = room, %{title: "New title", status: :closed}, [action: :update] ++ @opts ->
@@ -188,9 +190,16 @@ defmodule Jidoka.Chat.RoomsUnitTest do
     end)
 
     members_read([member(@owner)])
+    members_read([member(@owner)])
+
+    expect(Phoenix.PubSub, :broadcast, fn Jidoka.PubSub,
+                                          "chat:" <> @id <> ":" <> @owner,
+                                          {:chat_changed, @id} ->
+      :ok
+    end)
 
     assert {:ok, %{title: "New title", status: :closed, revision: 6, access: :invite_only}} =
-             Rooms.configure(@id, "owner", 5, %{title: "New title", status: :closed})
+             Chat.update_room("owner", @id, 5, %{title: "New title", status: :closed})
   end
 
   test "an open group permits self-join but reserves policy changes for the owner" do
@@ -203,8 +212,8 @@ defmodule Jidoka.Chat.RoomsUnitTest do
       Membership, %{room_id: @id, principal_key: @agent}, _opts -> {:ok, member(@agent)}
     end)
 
-    assert {:error, :room_not_found} = Rooms.change(@id, "guest", "guest", {:join, :always})
-    assert {:error, :room_not_found} = Rooms.change(@id, "owner", "owner", :leave)
+    assert {:error, :room_not_found} = Chat.add_member("guest", @id, "guest", :always)
+    assert {:error, :room_not_found} = Chat.leave_room("owner", @id)
 
     members_read([member(@owner)])
 
@@ -217,7 +226,7 @@ defmodule Jidoka.Chat.RoomsUnitTest do
     members_read([member(@guest), member(@owner)])
 
     assert {:ok, %{participants: [%{principal: {:human, "guest"}}, _]}} =
-             Rooms.change(@id, "guest", "guest", {:join, nil})
+             Chat.join_room("guest", @id)
 
     expect(Ash, :update, fn %Membership{principal_key: @agent},
                             %{response_policy: :always},
@@ -263,7 +272,14 @@ defmodule Jidoka.Chat.RoomsUnitTest do
     end)
 
     members_read([member(@owner)])
-    assert {:ok, %{agents: []}} = Rooms.change(@id, "owner", {:agent, "reviewer"}, :leave)
+
+    expect(Phoenix.PubSub, :broadcast, fn Jidoka.PubSub,
+                                          "chat:" <> @id <> ":" <> @agent,
+                                          {:chat_changed, @id} ->
+      :ok
+    end)
+
+    assert {:ok, %{agents: []}} = Chat.remove_member("owner", @id, {:agent, "reviewer"})
   end
 
   test "a full group rejects a new member and direct message membership is fixed" do
@@ -295,14 +311,15 @@ defmodule Jidoka.Chat.RoomsUnitTest do
     members_read([member(@owner)])
 
     assert {:ok, %{rooms: [%{id: @id, owner: {:human, "owner"}}], next: @id}} =
-             Rooms.list(@owner, limit: 1)
+             Chat.list_rooms("owner", limit: 1)
 
     expect(Ash, :read, fn %Ash.Query{resource: Membership, filter: filter}, @opts ->
       assert inspect(filter) =~ @agent
       {:ok, []}
     end)
 
-    assert {:ok, %{rooms: [], next: nil}} = Rooms.list(@owner, agent_id: "reviewer", after: @id)
+    assert {:ok, %{rooms: [], next: nil}} =
+             Chat.list_rooms("owner", agent_id: "reviewer", after: @id)
 
     expect(Ash, :read, fn %Ash.Query{resource: Membership}, @opts -> {:ok, []} end)
 
@@ -312,7 +329,7 @@ defmodule Jidoka.Chat.RoomsUnitTest do
 
     expect_settings(nil)
     expect(Store, :active_agent?, fn @id, "reviewer" -> {:ok, false} end)
-    assert {:ok, %{rooms: [], next: nil}} = Rooms.list(@agent, [])
+    assert {:ok, %{rooms: [], next: nil}} = Chat.list_rooms({:agent, "reviewer"})
   end
 
   defp transact(times) do

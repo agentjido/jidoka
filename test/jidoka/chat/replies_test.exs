@@ -379,6 +379,158 @@ defmodule Jidoka.Chat.RepliesUnitTest do
     assert is_integer(retry_at)
   end
 
+  test "publishes a scoped reply, advances the thread, and returns it once to the requesting Agent" do
+    requester = "auditor"
+    trigger = message("agent", requester, "Review this") |> record(8)
+    trigger = %{trigger | author_key: "agent:auditor"}
+    pending = work(status: :prepared, context: %{"packet" => %{}})
+    turn_id = @turn
+    digest = :crypto.hash(:sha256, Jason.encode!([turn_id]))
+    reply_id = "msg_" <> Base.url_encode64(digest, padding: false)
+    transact()
+    expect(Ash, :transact, fn [RoomMessage, _mentions], body -> {:ok, body.()} end)
+
+    stub(Ash, :get, fn
+      Room, @room, _opts ->
+        {:ok, %Room{id: @room, status: :open}}
+
+      RoomSettings, @room, _opts ->
+        {:ok, %RoomSettings{room_id: @room, kind: :group}}
+
+      Membership, %{room_id: @room, principal_key: "agent:reviewer"}, _opts ->
+        {:ok, member(@agent, :mentioned) |> Map.put(:active, true)}
+
+      ReplyWork, @turn, _opts ->
+        {:ok, pending}
+
+      RoomMessage, @trigger, _opts ->
+        {:ok, trigger}
+
+      RoomMessage, ^reply_id, _opts ->
+        {:ok, Process.get(:published)}
+    end)
+
+    expect(Ash, :read_one, 2, fn %Ash.Query{resource: RoomMessage}, @opts -> {:ok, trigger} end)
+    expect(Ash, :read!, fn %Ash.Query{resource: RoomMessage}, @opts -> [trigger] end)
+
+    expect(Ash, :create, fn RoomMessage, attrs, _opts ->
+      assert %{
+               id: ^reply_id,
+               sequence: 9,
+               author_key: "agent:reviewer",
+               reply_author_key: "agent:auditor",
+               reply_to_id: @trigger,
+               thread_id: @trigger,
+               payload: payload
+             } = attrs
+
+      shaped = Message.from_map(payload)
+      assert Message.fallback_text(shaped) == "Reviewed."
+      assert shaped.metadata["reply_work_id"] == @turn
+      reply = struct!(RoomMessage, attrs)
+      Process.put(:published, reply)
+      {:ok, reply}
+    end)
+
+    expect(Ash, :update, fn ^trigger,
+                            %{thread_activity_sequence: 9},
+                            [action: :record_reply] ++ @opts ->
+      {:ok, trigger}
+    end)
+
+    expect(Ash, :read, fn %Ash.Query{resource: Membership}, @opts ->
+      {:ok, [member(requester, :mentioned)]}
+    end)
+
+    expect(Ash, :create, fn ReplyWork, attrs, [action: :create] ++ @opts ->
+      assert %{
+               agent_id: ^requester,
+               trigger_id: ^reply_id,
+               room_id: @room,
+               sequence: 9,
+               scope: "thread:" <> @trigger
+             } = attrs
+
+      {:ok, struct!(ReplyWork, attrs)}
+    end)
+
+    expect(Ash, :update, fn ^pending, attrs, [action: :update] ++ @opts ->
+      assert attrs == %{status: :published, failure: nil, retry_after: 0}
+      {:ok, struct!(pending, attrs)}
+    end)
+
+    repo(
+      insert_all: fn TurnEvents, [event], [log: false] ->
+        assert %{turn_id: @turn, stage: "reply_published", details: %{}} = event
+        {1, nil}
+      end,
+      index: fn rows ->
+        assert Enum.map(rows, & &1.term) == ["reviewed"]
+        {length(rows), nil}
+      end,
+      one: fn _query -> 0 end,
+      exists?: fn query ->
+        assert [%{params: [{^reply_id, _}]}] = query.wheres
+        true
+      end
+    )
+
+    notice(:reply_published)
+    room_notice()
+
+    expect(PubSub, :broadcast, fn Jidoka.PubSub, "chat:turn_traces", :chat_trace_changed ->
+      :ok
+    end)
+
+    expect(PubSub, :broadcast, fn Jidoka.PubSub, "chat:reply_work", :chat_reply_work_available ->
+      :ok
+    end)
+
+    assert {:ok, %{id: @turn, status: :published, failure: nil}} =
+             Replies.publish(pending, {:ok, "Reviewed."})
+  end
+
+  test "reads the timestamp and selected message of a Turn without exposing unrelated data" do
+    post = message("human", "owner", "Review this")
+    record = %{record(post, 8) | occurred_at_ms: 10}
+
+    expect(Ash, :get, fn ReplyWork, @turn, _opts -> {:ok, work()} end)
+
+    expect(Ash, :read_one, fn %Ash.Query{resource: RoomMessage, filter: filter}, @opts ->
+      assert inspect(filter) =~ @trigger
+      {:ok, record}
+    end)
+
+    assert {:ok, %{id: @trigger, text: "Review this", sequence: 8}} =
+             Replies.trace_message(@turn, :submitted)
+
+    repo(
+      one: fn query ->
+        assert query.from.source == {"jidoka_chat_messages", nil}
+        assert [%{params: [{"msg_" <> _, _}]}] = query.wheres
+        10
+      end
+    )
+
+    assert Replies.publication_time(@turn) == 10
+  end
+
+  test "counts orphaned references and selects successful recent Sessions for exactly one Agent" do
+    repo(
+      all: fn
+        %{limit: %{expr: 51}, joins: [_, _]} ->
+          [%{id: @turn, trigger_missing?: true, room_missing?: false}]
+
+        %{limit: %{expr: 20}, wheres: [where]} ->
+          assert Enum.any?(where.params, &(elem(&1, 0) == @agent))
+          [%{id: "session", room_id: @room, at: 10}]
+      end
+    )
+
+    assert {:ok, [%{id: @turn, trigger_missing?: true}]} = Replies.missing_references()
+    assert {:ok, [%{id: "session", room_id: @room, at: 10}]} = Replies.recent_sessions(@agent)
+  end
+
   test "counts open and completed work without exposing messages" do
     repo(
       all: fn query ->
@@ -484,6 +636,8 @@ defmodule Jidoka.Chat.RepliesUnitTest do
     stub(Storage, :repo, fn -> __MODULE__ end)
   end
 
+  def insert_all("jidoka_chat_search", values), do: callbacks().index.(values)
+  def exists?(query), do: callbacks().exists?.(query)
   def one(query), do: callbacks().one.(query)
   def all(query), do: callbacks().all.(query)
   def insert_all(resource, entries, opts), do: callbacks().insert_all.(resource, entries, opts)
