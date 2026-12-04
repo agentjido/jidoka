@@ -5,6 +5,7 @@ defmodule JidokaWeb.OnboardingUnitTest do
   import Phoenix.LiveViewTest, only: [render_component: 2]
 
   alias JidokaLink, as: Link
+  alias JidokaLink.BrowserAuth
   alias JidokaWeb.OnboardingLive, as: Onboarding
   alias Phoenix.LiveView.Socket
 
@@ -134,6 +135,182 @@ defmodule JidokaWeb.OnboardingUnitTest do
              Onboarding.handle_async(:finish, {:ok, {:ok, %{agent_id: "operator"}}}, ready)
 
     assert {:live, :redirect, %{to: "/tools/chat/dm/operator"}} = completed.redirected
+  end
+
+  test "chooses an owner entry form for the current authentication mode" do
+    expect(Link, :onboarding, 4, fn {:status, nil} ->
+      {:ok,
+       %{completed?: false, owner?: false, owner_registered?: true, default_name: "Operator"}}
+    end)
+
+    stub(Link, :authentication, fn
+      {:password_form, :sign_in} -> %{path: "/auth/user/password/sign_in", confirmation?: false}
+      :sign_in_path -> "/sign-in"
+    end)
+
+    expect(Link, :authentication, fn :local_device? -> true end)
+    assert {:ok, local} = Onboarding.mount(%{}, %{}, socket(nil))
+    assert exists?(render(local), "#owner-local-device-form")
+
+    expect(Link, :authentication, fn :local_device? -> false end)
+    assert {:ok, password} = Onboarding.mount(%{}, %{}, socket(nil))
+
+    assert exists?(
+             render(password),
+             "#owner-password-form[action='/tools/auth/user/password/sign_in']"
+           )
+
+    standalone = Phoenix.Component.assign(socket(nil), :jidoka_prefix, "")
+    expect(BrowserAuth, :magic_link_enabled?, fn -> true end)
+    expect(Link, :authentication, fn :local_device? -> false end)
+
+    assert {:ok, magic} =
+             Onboarding.mount(
+               %{},
+               %{"jidoka_local_sign_in_email" => "owner@example.test"},
+               standalone
+             )
+
+    assert exists?(render(magic), "#owner-magic-link-form input[value='owner@example.test']")
+    assert exists?(render(magic), "#owner-local-mail")
+
+    expect(BrowserAuth, :magic_link_enabled?, fn -> false end)
+    expect(Link, :authentication, fn :local_device? -> false end)
+    assert {:ok, password} = Onboarding.mount(%{}, %{}, standalone)
+    refute exists?(render(password), "#owner-magic-link-form")
+    assert exists?(render(password), "#owner-other-sign-in[href='/sign-in']")
+  end
+
+  test "offers password registration when a host permits it and has no owner" do
+    expect(Link, :onboarding, fn {:status, nil} ->
+      {:ok,
+       %{completed?: false, owner?: false, owner_registered?: false, default_name: "Operator"}}
+    end)
+
+    expect(Link, :authentication, 4, fn
+      :local_device? ->
+        false
+
+      :password_registration? ->
+        true
+
+      {:password_form, :register} ->
+        %{path: "/auth/user/password/register", confirmation?: true}
+
+      :sign_in_path ->
+        "/sign-in"
+    end)
+
+    assert {:ok, setup} = Onboarding.mount(%{}, %{}, socket(nil))
+    document = render(setup)
+    assert exists?(document, "#owner-password-form[action='/tools/auth/user/password/register']")
+    assert exists?(document, "#owner-password-form input[name='user[password_confirmation]']")
+  end
+
+  test "reports unavailable setup and redirects an owner who already completed it" do
+    expect(Link, :onboarding, fn {:status, @owner} -> {:error, :unavailable} end)
+    assert {:ok, unavailable} = Onboarding.mount(%{}, %{}, socket(@owner))
+
+    assert {:noreply, ^unavailable} =
+             Onboarding.handle_params(%{"step" => "inference"}, "/", unavailable)
+
+    assert exists?(render(unavailable), "#onboarding-unavailable[role=alert]")
+
+    expect(Link, :onboarding, 2, fn {:status, @owner} ->
+      {:ok, %{completed?: true, agent_id: "operator"}}
+    end)
+
+    assert {:ok, completed} = Onboarding.mount(%{}, %{}, socket(@owner))
+    assert {:redirect, %{to: "/tools/chat/dm/operator"}} = completed.redirected
+  end
+
+  test "keeps failed name changes on the name form and allows correction" do
+    owner_step = mount_owner()
+    {:noreply, name_step} = Onboarding.handle_params(%{}, "/", owner_step)
+    params = %{"operator" => %{"name" => "My Operator"}}
+    changed = event(name_step, "change-name", params)
+    assert exists?(render(changed), "#operator-name[value='My Operator']")
+
+    for {reason, message} <- [
+          {:invalid_agent_name, "Enter an Agent name of 200 bytes or less."},
+          {:owner_required, "Sign in as the owner to continue."},
+          {:unavailable, "Jidoka could not save this name."}
+        ] do
+      expect(Link, :onboarding, fn {:put_name, @owner, "My Operator"} -> {:error, reason} end)
+
+      failed = event(changed, "save-name", params)
+      assert text(render(failed), "#flash-error") =~ message
+      assert exists?(render(failed), "#operator-name[value='My Operator']")
+    end
+  end
+
+  test "rescans after storing a provider key and blocks duplicate completion requests" do
+    socket = mount_owner()
+    {:noreply, inference} = Onboarding.handle_params(%{"step" => "inference"}, "/", socket)
+    scanning = event(inference, "scan", %{})
+    assert exists?(render(scanning), "#scan-models[disabled]")
+
+    {:noreply, empty} =
+      Onboarding.handle_async(
+        :scan,
+        {:ok, {:ok, %{models: [], recommended_model: nil}}},
+        scanning
+      )
+
+    assert exists?(render(empty), "#operator-no-models")
+
+    form = event(empty, "add-credential", %{})
+    params = %{"credential" => %{"provider" => "openai", "api_key" => "test-key"}}
+
+    for {reason, message} <- [
+          {:owner_required, "Sign in as the owner"},
+          {:unavailable, "Jidoka could not save this provider key"}
+        ] do
+      expect(Link, :onboarding, fn {:put_credential, @owner, "openai", "test-key"} ->
+        {:error, reason}
+      end)
+
+      failed = event(form, "save-credential", params)
+      assert text(render(failed), "#flash-error") =~ message
+      refute exists?(render(failed), "#operator-provider-form input[value='test-key']")
+    end
+
+    expect(Link, :onboarding, fn {:put_credential, @owner, "openai", "test-key"} -> :ok end)
+    rescanning = event(form, "save-credential", params)
+    assert exists?(render(rescanning), "#scan-models[disabled]")
+    refute exists?(render(rescanning), "#operator-provider-form")
+
+    model = model("local", "one", :local, "Local")
+
+    {:noreply, ready} =
+      Onboarding.handle_async(
+        :scan,
+        {:ok, {:ok, %{models: [model], recommended_model: nil}}},
+        rescanning
+      )
+
+    no_source = event(ready, "change-inference", %{"operator" => %{"source" => "removed"}})
+    refute exists?(render(no_source), "#operator-model option[value='local:one'][selected]")
+
+    finish = %{"operator" => %{"model" => model.id}}
+    checking = event(ready, "finish", finish)
+    assert exists?(render(checking), "#operator-verify-pending")
+    assert exists?(render(checking), "#finish-operator-setup[disabled]")
+    assert ^checking = event(checking, "finish", finish)
+    assert ^checking = event(checking, "save-credential", params)
+
+    for {reason, message} <- [
+          {:invalid_agent_name, "Enter an Agent name"},
+          {:operator_conflict, "An Agent already uses the Operator ID"},
+          {:rate_limited, "The provider limited this request"},
+          {:invalid_model, "Select a model from the list"},
+          {:owner_required, "Sign in as the owner"},
+          {:unavailable_backend, "Jidoka could not finish setup"}
+        ] do
+      {:noreply, failed} = Onboarding.handle_async(:finish, {:ok, {:error, reason}}, checking)
+      assert text(render(failed), "#flash-error") =~ message
+      refute exists?(render(failed), "#finish-operator-setup[disabled]")
+    end
   end
 
   defp mount_owner do

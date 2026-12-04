@@ -179,6 +179,160 @@ defmodule JidokaWeb.AgentWorkbenchUnitTest do
              "Definition restored as revision 3."
   end
 
+  test "opens Chat from a selected definition and reports a failed room lookup" do
+    editor = open(2, %{})
+    assert exists?(render(editor), "#open-agent-chat")
+
+    for {result, expected} <- [
+          {{:ok, %{"room_id" => "private"}},
+           {:live, :redirect, %{to: "/tools/chat/private", kind: :push}}},
+          {{:error, :unavailable}, nil}
+        ] do
+      expect(Link, :authentication, fn {:chat_context, @scope, "chat.rooms.open_dm", @agent} ->
+        {:ok, @context}
+      end)
+
+      expect(Link, :chat, fn @context, {:open_dm, @agent} -> result end)
+
+      assert {:noreply, next} = Workbench.handle_event("open-chat", %{}, editor)
+      assert next.redirected == expected
+
+      if expected == nil do
+        assert text(render(next), "#flash-error") =~ "The Chat room could not be opened."
+      end
+    end
+  end
+
+  test "creates a blank definition or imports a JSON document from the unselected Workbench" do
+    assert {:noreply, index} = Workbench.handle_params(%{}, "/", open(2, %{}))
+    assert exists?(render(index), "#create-blank-definition")
+
+    expect(Link, :authentication, fn {:agent_context, @scope, "operator"} -> {:ok, @context} end)
+
+    expect(Link, :agents, fn @context, {:create_blank, "operator", "operator"} ->
+      {:error, :reserved_agent}
+    end)
+
+    params = %{"definition" => %{"id" => "operator"}}
+    assert {:noreply, reserved} = Workbench.handle_event("create-blank", params, index)
+    assert text(render(reserved), "#flash-error") =~ "reserved for the built-in Operator"
+
+    expect(Link, :authentication, fn {:agent_context, @scope, "reader"} -> {:ok, @context} end)
+
+    expect(Link, :agents, fn @context, {:create_blank, "reader", "reader"} ->
+      {:ok, %{"id" => "reader"}}
+    end)
+
+    params = %{"definition" => %{"id" => "reader"}}
+    assert {:noreply, created} = Workbench.handle_event("create-blank", params, index)
+    assert {:live, :patch, %{to: "/tools/agents/reader"}} = created.redirected
+
+    document = %{"id" => "reviewer", "name" => "Reviewer"}
+    expect(Link, :agents, fn {:create_document, ^document} -> {:ok, %{id: "reviewer"}} end)
+    params = %{"definition" => %{"document" => Jason.encode!(document)}}
+    assert {:noreply, imported} = Workbench.handle_event("save-document", params, index)
+    assert {:live, :patch, %{to: "/tools/agents/reviewer"}} = imported.redirected
+  end
+
+  test "leaves a usable Workbench when definitions or editor data cannot be loaded" do
+    editor = open(2, %{})
+    expect(Link, :agents, fn :list -> {:error, :unavailable} end)
+    assert {:noreply, unavailable} = Workbench.handle_params(%{"agent" => @agent}, "/", editor)
+    document = render(unavailable)
+    assert text(document, "#flash-error") =~ "The Agent definitions could not be loaded."
+    refute exists?(document, "#open-agent-chat")
+    assert exists?(document, "#create-blank-definition")
+
+    expect(Link, :agents, fn @context, {:get, @agent} ->
+      {:ok, %{"id" => @agent, "document" => %{"name" => "Scout"}, "stream_version" => 2}}
+    end)
+
+    expect(Link, :agents, 4, fn
+      :list -> {:ok, []}
+      {:history, @agent} -> {:ok, []}
+      {:test_profile, @owner, @agent} -> {:error, :unsupported_test_agent}
+      {:editor, @owner, @agent} -> {:error, :unavailable}
+    end)
+
+    assert {:noreply, limited} =
+             Workbench.handle_params(%{"agent" => @agent, "view" => "tests"}, "/", editor)
+
+    document = render(limited)
+    assert exists?(document, "#agent-test-heading")
+    refute exists?(document, "#run-agent-test")
+    assert text(document, "#agent-test-heading ~ p") == "This Agent has no test profile."
+  end
+
+  test "keeps the selected failed run when its Agent revision changes" do
+    editor =
+      open(2, %{"view" => "definition", "run" => "failed"}, {:ok, run("failed", :failed, 1)})
+
+    fields = %{"name" => "Reviewer", "prompt" => "Review notes"}
+
+    expect(Link, :agents, fn {:revise_fields, @owner, @agent, 2, ^fields} ->
+      {:error, %{issues: [%{path: ["tools", 0], message: "This tool is unavailable."}]}}
+    end)
+
+    assert {:noreply, invalid} =
+             Workbench.handle_event("save-agent-revision", %{"agent" => fields}, editor)
+
+    assert text(render(invalid), "#flash-error") == "This tool is unavailable."
+    assert exists?(render(invalid), "#agent_name[value=Reviewer]")
+
+    expect(Link, :agents, fn {:revise_fields, @owner, @agent, 2, ^fields} ->
+      {:ok, %{stream_version: 3, definition_version: 3}}
+    end)
+
+    assert {:noreply, saved} =
+             Workbench.handle_event("save-agent-revision", %{"agent" => fields}, editor)
+
+    assert {:live, :patch, %{to: "/tools/agents/scout?run=failed"}} = saved.redirected
+    assert Phoenix.Flash.get(saved.assigns.flash, :info) == "Saved revision 3."
+
+    params = %{"version" => "1", "base-version" => "older"}
+    assert {:noreply, invalid} = Workbench.handle_event("restore", params, editor)
+    assert text(render(invalid), "#flash-error") =~ "The definition could not be saved."
+
+    expect(Link, :agents, fn {:restore, @agent, 1, 2} ->
+      {:error, {:agent_stream_conflict, 3}}
+    end)
+
+    params = %{"version" => "1", "base-version" => "2"}
+    assert {:noreply, conflict} = Workbench.handle_event("restore", params, editor)
+    assert text(render(conflict), "#flash-error") =~ "This definition changed."
+  end
+
+  test "maps rejected test requests to recovery instructions" do
+    editor = open(2, %{"run" => "failed"}, {:ok, run("failed", :failed, 1)})
+
+    for {reason, text} <- [
+          {:test_revision_required, "Save a newer revision"},
+          {:test_run_not_retryable, "Only a failed or unknown outcome"},
+          {:test_request_conflict, "This request changed"},
+          {:unsupported_test_agent, "Use a basic chat Agent"},
+          {{:agent_stream_conflict, 3}, "This definition changed"},
+          {%{issues: [%{message: "The selected input is unavailable."}]},
+           "The selected input is unavailable."}
+        ] do
+      expect(Link, :agents, fn
+        {:start_test, @owner, @agent, %{id: "retry", revision: 2, rerun_of: "failed"}} ->
+          {:error, reason}
+      end)
+
+      params = %{"test" => %{"id" => "retry", "version" => "2"}}
+      assert {:noreply, failed} = Workbench.handle_event("rerun-agent-test", params, editor)
+      assert text(render(failed), "#flash-error") =~ text
+      assert exists?(render(failed), "#rerun-agent-test")
+    end
+
+    for fields <- [%{"id" => "retry", "version" => "2.1"}, %{"id" => "retry"}] do
+      assert {:noreply, invalid} =
+               Workbench.handle_event("run-agent-test", %{"test" => fields}, editor)
+
+      assert text(render(invalid), "#flash-error") == "The Agent test is unavailable."
+    end
+  end
+
   defp open(revision, params, run_result \\ nil) do
     run_id = params["run"]
     agent = %{id: @agent, document: %{"name" => "Scout"}}

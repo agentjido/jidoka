@@ -5,6 +5,7 @@ defmodule JidokaWeb.SettingsUnitTest do
   import Phoenix.LiveViewTest, only: [render_component: 2]
 
   alias JidokaLink, as: Link
+  alias JidokaLink.BrowserAuth
   alias JidokaWeb.{HostAuth, SettingsLive}
   alias Phoenix.LiveView.{Lifecycle, Socket}
 
@@ -188,7 +189,196 @@ defmodule JidokaWeb.SettingsUnitTest do
     assert exists?(document, "#upgrade-release-link[href='https://example.test/releases/new']")
   end
 
-  defp open do
+  test "updates protocol grants without dropping form input and reports a failed revocation" do
+    settings = open()
+    params = %{"transport" => "a2a", "label" => "Scouting tool", "grants" => "agents.get scout"}
+    expect(Link, :authentication, fn {:link_grants, "a2a"} -> ["agents.get", "agents.list"] end)
+
+    protocol = event(settings, "change-link-credential", %{"link_credential" => params})
+    document = render(protocol)
+    assert exists?(document, "#link-credential-form option[value=a2a][selected]")
+    assert exists?(document, "#link-credential-form input[value='Scouting tool']")
+    assert text(document, "#link-credential-form textarea") == "agents.get scout"
+    assert text(document, "#link-credential-form") =~ "agents.get, agents.list"
+
+    expect(Link, :authentication, 2, fn
+      {:host_owner, "host", "maintainer"} -> {:ok, @owner, @binding}
+      {:revoke_link_credential, @scope, "gone"} -> {:error, :unavailable}
+    end)
+
+    failed = event(protocol, "revoke-link-credential", %{"id" => "gone"})
+    assert text(render(failed), "#flash-error") == "Could not revoke the Link credential."
+  end
+
+  test "shows the saved update preference and reports a rejected change" do
+    settings = open()
+
+    expect(Link, :system, 2, fn
+      {:set_automatic_upgrade_checks, true} -> :ok
+      :upgrade_status -> %{upgrade() | automatic?: true, status: :checking}
+    end)
+
+    params = %{"upgrades" => %{"automatic" => "true"}}
+    enabled = event(settings, "set-automatic-upgrade-checks", params)
+    document = render(enabled)
+    assert exists?(document, "#upgrade-settings-form input[type=checkbox][checked]")
+    assert exists?(document, "#check-for-upgrade[disabled]")
+    assert text(document, "#upgrade-check-result") =~ "Checking for updates"
+
+    expect(Link, :system, 2, fn
+      {:set_automatic_upgrade_checks, false} -> {:error, :unavailable}
+      :upgrade_status -> %{upgrade() | automatic?: true, status: :unavailable}
+    end)
+
+    params = %{"upgrades" => %{"automatic" => "false"}}
+    failed = event(enabled, "set-automatic-upgrade-checks", params)
+    document = render(failed)
+    assert text(document, "#flash-error") == "Could not save update settings."
+    assert exists?(document, "#upgrade-settings-form input[type=checkbox][checked]")
+    assert text(document, "#upgrade-check-result") =~ "Update information is unavailable"
+
+    expect(Link, :system, 2, fn
+      :check_for_upgrade -> :ok
+      :upgrade_status -> %{upgrade() | status: :pending}
+    end)
+
+    checked = event(enabled, "check-for-upgrade", %{})
+    assert text(render(checked), "#upgrade-check-result") =~ "24-hour waiting period"
+
+    expect(Link, :system, fn :upgrade_status -> %{upgrade() | status: :current} end)
+    assert {:noreply, current} = SettingsLive.handle_info(:upgrade_status_changed, enabled)
+    assert text(render(current), "#upgrade-check-result") =~ "Jidoka is up to date."
+  end
+
+  test "refreshes provider cards after saving and removing a key without displaying its value" do
+    settings = open()
+    params = %{"provider" => "openai", "api_key" => "test-key"}
+
+    expect(Link, :inference, fn {:put_credential, "openai", "test-key"} ->
+      {:error, :unavailable}
+    end)
+
+    failed = event(settings, "save-credential", params)
+    assert text(render(failed), "#flash-error") == "Jidoka could not save the provider key."
+
+    expect(Link, :inference, 2, fn
+      {:put_credential, "openai", "test-key"} -> :ok
+      :providers -> [%{id: "openai", name: "OpenAI", source: :stored, env_var: nil}]
+    end)
+
+    stored = event(settings, "save-credential", params)
+    document = render(stored)
+    assert text(document, "#flash-info") == "Provider key saved."
+
+    assert exists?(
+             document,
+             "#configured-providers #provider-openai-form button[phx-click=remove-credential]"
+           )
+
+    refute exists?(document, "#provider-openai-form input[value='test-key']")
+
+    expect(Link, :inference, fn {:delete_credential, "openai"} -> {:error, :unavailable} end)
+    failed = event(stored, "remove-credential", %{"provider" => "openai"})
+    assert text(render(failed), "#flash-error") == "Jidoka could not remove the provider key."
+
+    expect(Link, :inference, 2, fn
+      {:delete_credential, "openai"} -> :ok
+      :providers -> [%{id: "openai", name: "OpenAI", source: :missing, env_var: nil}]
+    end)
+
+    removed = event(stored, "remove-credential", %{"provider" => "openai"})
+    document = render(removed)
+    assert text(document, "#flash-info") == "Provider key removed."
+    assert exists?(document, "#available-providers #provider-openai-form")
+    refute exists?(document, "#provider-openai-form button[phx-click=remove-credential]")
+  end
+
+  test "refreshes a saved alias and distinguishes list errors from an empty list" do
+    settings = open()
+    params = %{"model_alias" => %{"name" => "quick-chat", "model" => "local:chat"}}
+
+    for {reason, message} <- [
+          {:invalid_model_role, "Enter a name such as quick-chat."},
+          {:unavailable, "Jidoka could not save the model alias."}
+        ] do
+      expect(Link, :inference, fn {:put_alias, "quick-chat", "local:chat"} -> {:error, reason} end)
+
+      failed = event(settings, "save-model-alias", params)
+      assert text(render(failed), "#flash-error") == message
+      assert exists?(render(failed), "#model_alias_name[value=quick-chat]")
+    end
+
+    expect(Link, :inference, 2, fn
+      {:put_alias, "quick-chat", "local:chat"} -> :ok
+      :aliases -> {:ok, %{"quick-chat" => "local:chat"}}
+    end)
+
+    saved = event(settings, "save-model-alias", params)
+    document = render(saved)
+    assert text(document, "#flash-info") == "Model alias saved."
+    assert text(document, "#model-alias-list article") =~ "local:chat"
+    refute exists?(document, "#model_alias_name[value=quick-chat]")
+
+    expect(Link, :inference, 2, fn
+      {:delete_alias, "quick-chat"} -> :ok
+      :aliases -> {:error, :unavailable}
+    end)
+
+    removed = event(saved, "remove-model-alias", %{"name" => "quick-chat"})
+    document = render(removed)
+    assert text(document, "#flash-info") == "Model alias removed."
+    assert text(document, "#model-aliases") =~ "Jidoka could not load the aliases."
+    refute exists?(document, "#no-model-aliases")
+  end
+
+  test "preserves dictation configuration on rejection and renders the saved model on success" do
+    settings = open()
+    params = %{"dictation" => %{"model" => "openai:transcribe"}}
+
+    expect(Link, :inference, fn {:configure_dictation, "openai:transcribe"} ->
+      {:error, :not_available}
+    end)
+
+    failed = event(settings, "save-dictation-model", params)
+    assert text(render(failed), "#flash-error") == "Select an available transcription model."
+    assert exists?(render(failed), "#dictation-settings-form option[value=''][selected]")
+
+    expect(Link, :inference, 3, fn
+      {:configure_dictation, "openai:transcribe"} -> :ok
+      :dictation_model -> %{provider: "OpenAI", model: "openai:transcribe"}
+      :dictation_options -> [{"Transcribe", "openai:transcribe"}]
+    end)
+
+    document = render(event(settings, "save-dictation-model", params))
+
+    assert exists?(
+             document,
+             "#dictation-settings-form option[value='openai:transcribe'][selected]"
+           )
+
+    assert text(document, "#dictation") =~ "Jidoka sends recordings to OpenAI."
+  end
+
+  test "offers provider linking only on the standalone Settings page" do
+    expect(BrowserAuth, :providers, fn -> ["github", "google"] end)
+    standalone = open(:standalone) |> render()
+
+    assert exists?(
+             standalone,
+             "#link-sign-in-github[method=post][action='/auth/providers/github/link']"
+           )
+
+    assert exists?(
+             standalone,
+             "#link-sign-in-google[method=post][action='/auth/providers/google/link']"
+           )
+
+    assert text(standalone, "#link-sign-in-github button") == "Link GitHub"
+    assert text(standalone, "#link-sign-in-google button") == "Link Google"
+    refute exists?(render(open()), "#sign-in-providers")
+  end
+
+  defp open(target \\ :embedded) do
     stub(Link, :inference, fn
       {:scan, [mode: :local, refresh?: false]} ->
         %{local_servers: []}
@@ -225,8 +415,8 @@ defmodule JidokaWeb.SettingsUnitTest do
         __changed__: %{},
         flash: %{},
         current_scope: @scope,
-        jidoka_prefix: "/tools",
-        jidoka_binding_id: @binding,
+        jidoka_prefix: if(target == :embedded, do: "/tools", else: ""),
+        jidoka_binding_id: if(target == :embedded, do: @binding),
         jidoka_host_adapter: __MODULE__,
         jidoka_host_session: @host_session
       },
