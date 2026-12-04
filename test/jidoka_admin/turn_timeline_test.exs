@@ -1,6 +1,8 @@
 defmodule JidokaAdmin.TurnTimelineTest do
   use ExUnit.Case, async: true
 
+  @moduletag :unit
+
   alias JidokaAdmin.TurnTimeline
 
   test "matches saved responses and Actions to the right live call when timestamps tie" do

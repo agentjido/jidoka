@@ -1,6 +1,8 @@
 defmodule Jidoka.Inference.ContractsTest do
   use ExUnit.Case, async: true
 
+  @moduletag :unit
+
   alias Jidoka.Inference
   alias Jidoka.Inference.Catalog
 

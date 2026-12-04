@@ -1,6 +1,8 @@
 defmodule Jidoka.AuthenticationProfileTest do
   use ExUnit.Case, async: true
 
+  @moduletag :unit
+
   test "the compiled profile has its own strategy and shared public routes" do
     profile = Jidoka.Authentication.profile()
     strategies = %{desktop: :desktop_password, hosted: :hosted_password}

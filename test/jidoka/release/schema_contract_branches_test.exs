@@ -1,6 +1,8 @@
 defmodule Jidoka.Release.SchemaContractBranchesTest do
   use ExUnit.Case, async: true
 
+  @moduletag :unit
+
   alias Jidoka.Release.Schema
 
   test "builds a normalized PostgreSQL catalog from query rows" do

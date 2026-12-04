@@ -1,6 +1,8 @@
 defmodule Jidoka.Storage.S3Test do
   use ExUnit.Case, async: true
 
+  @moduletag :unit
+
   alias Jidoka.Storage.S3
   alias Jidoka.Storage.S3.Client.ExAws, as: S3Client
 

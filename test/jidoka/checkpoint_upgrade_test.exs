@@ -1,6 +1,8 @@
 defmodule Jidoka.CheckpointUpgradeTest do
   use ExUnit.Case, async: true
 
+  @moduletag :unit
+
   alias Jido.AI.Reasoning.ReAct
   alias Jidoka.Runtime.CheckpointUpgrade
 

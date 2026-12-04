@@ -1,6 +1,8 @@
 defmodule JidokaLinkTest.MiddlewareTest do
   use ExUnit.Case, async: false
 
+  @moduletag :unit
+
   import ExUnit.CaptureLog
 
   alias Jido.Signal

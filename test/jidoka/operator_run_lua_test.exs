@@ -1,6 +1,8 @@
 defmodule Jidoka.OperatorRunLuaTest do
   use ExUnit.Case, async: true
 
+  @moduletag :unit
+
   alias Jidoka.Agents.Operator.RunLua
 
   @dm %{agent_id: "operator", jidoka_operator_dm_id: "private-room"}

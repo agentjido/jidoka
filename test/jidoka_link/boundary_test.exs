@@ -1,6 +1,8 @@
 defmodule JidokaLinkTest.BoundaryTest do
   use ExUnit.Case, async: true
 
+  @moduletag :unit
+
   alias JidokaLink.BrowserAuth
 
   test "Link exports its root and framework adapters" do

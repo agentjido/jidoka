@@ -1,6 +1,8 @@
 defmodule Jidoka.InferenceTest do
   use ExUnit.Case, async: true
 
+  @moduletag :unit
+
   alias Jidoka.Inference
   alias Jidoka.Inference.Assessment
 

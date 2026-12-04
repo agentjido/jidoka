@@ -16,7 +16,7 @@ defmodule Jidoka.MixProject do
       package: package(),
       docs: docs(),
       test_coverage: [tool: ExCoveralls],
-      test_ignore_filters: [~r{^test/load/support/}],
+      test_ignore_filters: test_ignore_filters(),
       dialyzer: [plt_add_apps: [:mix]],
       elixir: "~> 1.19",
       elixirc_paths: elixirc_paths(Mix.env()),
@@ -137,6 +137,21 @@ defmodule Jidoka.MixProject do
   # Specifies which paths to compile per environment.
   defp elixirc_paths(:test), do: ["lib", "test/support"]
   defp elixirc_paths(_), do: ["lib"]
+
+  defp test_ignore_filters do
+    if System.get_env("JIDOKA_LOAD") == "1" do
+      [~r{^test/load/support/}]
+    else
+      [~r{^test/load/}]
+    end
+  end
+
+  defp prepare_test_database(args) do
+    unless "--no-start" in args do
+      Mix.Task.run("ecto.create", ["--quiet"])
+      Mix.Task.run("ecto.migrate", ["--quiet"])
+    end
+  end
 
   # Specifies your project dependencies.
   #
@@ -301,7 +316,7 @@ defmodule Jidoka.MixProject do
       "ecto.setup": ["ecto.create", "ecto.migrate"] ++ seeds,
       "ecto.reset": ["ecto.drop", "ecto.setup"],
       "phx.server": ["ecto.migrate --quiet", "phx.server"],
-      test: ["ecto.create --quiet", "ecto.migrate --quiet", "test"],
+      test: [&prepare_test_database/1, "test"],
       "assets.setup": ["tailwind.install --if-missing", "esbuild.install --if-missing"],
       "assets.build": ["compile", "tailwind jidoka", "esbuild jidoka"],
       "assets.deploy": [
