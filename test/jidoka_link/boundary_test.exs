@@ -6,7 +6,7 @@ defmodule JidokaLinkTest.BoundaryTest do
   alias JidokaLink.BrowserAuth
 
   test "Link exports its root and framework adapters" do
-    assert [%{opts: opts}] = JidokaLink.__info__(:attributes)[Boundary]
+    opts = boundary_options(JidokaLink)
     assert opts[:top_level?]
 
     assert Enum.map(opts[:exports], &Module.concat(JidokaLink, &1)) ==
@@ -14,7 +14,7 @@ defmodule JidokaLinkTest.BoundaryTest do
   end
 
   test "Web depends on Link and the Admin routing entry points" do
-    assert [%{opts: opts}] = :"Elixir.JidokaWeb".__info__(:attributes)[Boundary]
+    opts = boundary_options(:"Elixir.JidokaWeb")
     assert opts[:top_level?]
     assert opts[:deps] == [JidokaLink, JidokaAdmin]
     assert opts[:check][:out]
@@ -23,7 +23,7 @@ defmodule JidokaLinkTest.BoundaryTest do
   end
 
   test "Admin exports only the entry points used by the router" do
-    assert [%{opts: opts}] = JidokaAdmin.__info__(:attributes)[Boundary]
+    opts = boundary_options(JidokaAdmin)
     assert opts[:top_level?]
     assert opts[:deps] == [:"Elixir.Jidoka", JidokaLink]
 
@@ -62,6 +62,16 @@ defmodule JidokaLinkTest.BoundaryTest do
     for file <- entry_points ++ support_modules do
       assert Enum.filter(aliases_in(file), &protocol_backend_reference?/1) == [], file
     end
+  end
+
+  defp boundary_options(module) do
+    beam = Application.app_dir(:jidoka, "ebin/#{module}.beam")
+
+    assert {:ok, {^module, [attributes: attributes]}} =
+             :beam_lib.chunks(String.to_charlist(beam), [:attributes])
+
+    assert [%{opts: opts}] = attributes[Boundary]
+    opts
   end
 
   defp aliases_in(file) do
