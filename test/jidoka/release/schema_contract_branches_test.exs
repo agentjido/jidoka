@@ -88,4 +88,71 @@ defmodule Jidoka.Release.SchemaContractBranchesTest do
     assert {:error, :migration_ledger} = Schema.validate(minimal, :server, :migration_source)
     assert :ok = Schema.validate(%{minimal | migration_versions: [1]}, :server, :migration_source)
   end
+
+  test "builds the SQLite catalog in primary key order and normalizes SQL definitions" do
+    fetch = fn
+      "SELECT name, sql FROM sqlite_master" <> _ ->
+        {:ok,
+         [
+           [
+             "jidoka_agent_revision",
+             "CREATE TABLE jidoka_agent_revision (
+  agent_id TEXT, version INTEGER)"
+           ]
+         ]}
+
+      "SELECT tbl_name, name," <> _ ->
+        {:ok,
+         [
+           [
+             "jidoka_agent_revision",
+             "by_version",
+             "CREATE INDEX by_version
+ON jidoka_agent_revision (version)"
+           ]
+         ]}
+
+      "PRAGMA table_info('jidoka_agent_revision')" ->
+        {:ok, [[0, "agent_id", " TEXT ", 1, nil, 2], [1, "version", "INTEGER", 0, "  1  ", 1]]}
+
+      "PRAGMA table_info(" <> _ ->
+        {:ok, []}
+
+      "SELECT version FROM schema_migrations ORDER BY version" ->
+        {:ok, [[1], [4]]}
+    end
+
+    assert {:ok, catalog} = Schema.sqlite_catalog(fetch)
+    assert catalog.tables == ["jidoka_agent_revision"]
+    assert catalog.columns["jidoka_agent_revision"] == ["agent_id", "version"]
+    assert catalog.primary_keys["jidoka_agent_revision"] == ["version", "agent_id"]
+    assert catalog.migration_versions == [1, 4]
+
+    assert catalog.column_details["jidoka_agent_revision"] == %{
+             "agent_id" => %{type: "text", nullable: false, default: ""},
+             "version" => %{type: "integer", nullable: true, default: "1"}
+           }
+
+    assert [
+             %{
+               name: "by_version",
+               definition: "CREATE INDEX by_version ON jidoka_agent_revision (version)"
+             }
+           ] =
+             catalog.indexes
+
+    assert {:error, :required_tables} = Schema.validate(catalog, :desktop, :current)
+  end
+
+  test "propagates a failed SQLite column read before consulting the ledger" do
+    query = fn
+      :repo, "SELECT " <> _, [] ->
+        {:ok, %{rows: []}}
+
+      :repo, "PRAGMA " <> _, [] ->
+        {:error, :file_unavailable}
+    end
+
+    assert {:error, :catalog_unavailable} = Schema.catalog(:repo, query, :desktop)
+  end
 end
