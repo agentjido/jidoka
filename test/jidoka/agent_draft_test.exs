@@ -1,11 +1,10 @@
 defmodule Jidoka.AgentDraftTest do
-  use JidokaWeb.ConnCase, async: false
+  use Jidoka.StorageCase, async: false
 
-  @moduletag authenticated: false
   @model "openai:gpt-5-mini"
 
   setup do
-    {:ok, owner} = register_incomplete_user()
+    {:ok, owner} = JidokaTest.OwnerFixtures.register_incomplete_user()
 
     assert {:ok, _setup} =
              Jidoka.finish_onboarding(owner, "Operator", @model, probe: fn _ -> :ok end)
