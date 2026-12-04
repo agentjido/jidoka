@@ -174,4 +174,40 @@ defmodule Jidoka.AccountsUnitTest do
     assert {:ok, [%{label: "Local"} = summary]} = Accounts.list_link_credentials(@owner.id, nil)
     refute Map.has_key?(summary, :digest)
   end
+
+  test "revokes a matching Link credential and publishes the revocation" do
+    record = %LinkCredential{id: "credential", owner_id: @owner.id, binding_id: @binding.id}
+
+    stub(Ash, :read_one, fn
+      %{resource: User}, @options -> {:ok, @owner}
+      %{resource: IdentityBinding}, @options -> {:ok, @binding}
+      %{resource: LinkCredential}, @options -> {:ok, record}
+    end)
+
+    expect(Ash, :update, fn ^record, %{revoked_at: %DateTime{} = at}, opts ->
+      assert opts[:action] == :revoke
+      {:ok, %{record | revoked_at: at}}
+    end)
+
+    expect(Phoenix.PubSub, :broadcast, fn Jidoka.PubSub,
+                                          "link-credential:credential",
+                                          :link_credential_revoked ->
+      :ok
+    end)
+
+    assert :ok = Accounts.revoke_link_credential(@owner.id, @binding.id, record.id)
+
+    stub(Ash, :read_one, fn
+      %{resource: User}, @options ->
+        {:ok, @owner}
+
+      %{resource: IdentityBinding}, @options ->
+        {:ok, %{@binding | revoked_at: DateTime.utc_now()}}
+    end)
+
+    assert Accounts.revoke_link_credential(@owner.id, @binding.id, record.id) ==
+             {:error, :not_found}
+
+    assert Accounts.list_link_credentials(@owner.id, @binding.id) == {:error, :unauthorized}
+  end
 end
