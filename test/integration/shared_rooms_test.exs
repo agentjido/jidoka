@@ -3,6 +3,8 @@ defmodule JidokaTest.Integration.SharedRoomsTest do
     async: false,
     parameterize: [%{transport: :in_process}, %{transport: :websocket}]
 
+  import JidokaTest.Integration.LinkClient, only: [request!: 4]
+
   alias JidokaTest.Integration.LinkClient
 
   @owner {:human, "shared-room-owner"}
@@ -164,22 +166,12 @@ defmodule JidokaTest.Integration.SharedRoomsTest do
   end
 
   defp result(connection, kind, operation, data) do
-    assert %{"status" => "ok", "result" => result} = request(connection, kind, operation, data)
+    assert %{"status" => "ok", "result" => result} = request!(connection, kind, operation, data)
     result
   end
 
   defp request_error(connection, kind, operation, data) do
-    assert %{"status" => "error", "error" => error} = request(connection, kind, operation, data)
+    assert %{"status" => "error", "error" => error} = request!(connection, kind, operation, data)
     error
-  end
-
-  defp request(connection, kind, operation, data) do
-    signal = LinkClient.signal(kind, operation, data)
-
-    assert {:ok, [%{"linkreplyto" => id, "data" => reply}]} =
-             LinkClient.batch(connection, [signal])
-
-    assert id == signal.id
-    reply
   end
 end

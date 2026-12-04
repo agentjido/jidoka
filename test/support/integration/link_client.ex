@@ -6,6 +6,8 @@ defmodule JidokaTest.Integration.LinkClient do
     deps: [JidokaLink, JidokaTest.LinkWebSocketFixture],
     check: [aliases: true]
 
+  import ExUnit.Assertions, only: [assert: 1]
+
   alias Jido.Signal
   alias Jido.Signal.Codec
   alias JidokaTest.Integration.LinkClient.WebSocket
@@ -36,6 +38,13 @@ defmodule JidokaTest.Integration.LinkClient do
     with {:ok, frame} <- Codec.serialize(signals) do
       exchange(connection, frame)
     end
+  end
+
+  def request!(connection, kind, operation, data) do
+    signal = signal(kind, operation, data)
+    id = signal.id
+    assert {:ok, [%{"linkreplyto" => ^id, "data" => reply}]} = batch(connection, [signal])
+    reply
   end
 
   defp exchange({:websocket, socket, _id}, frame), do: WebSocket.batch(socket, frame)

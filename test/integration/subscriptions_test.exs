@@ -3,6 +3,8 @@ defmodule JidokaTest.Integration.SubscriptionsTest do
     async: false,
     parameterize: [%{transport: :in_process}, %{transport: :websocket}]
 
+  import JidokaTest.Integration.LinkClient, only: [request!: 4]
+
   alias JidokaTest.Integration.LinkClient
 
   @client_id "subscription-client"
@@ -35,7 +37,7 @@ defmodule JidokaTest.Integration.SubscriptionsTest do
     assert {:ok, connection} = LinkClient.connect(options)
 
     assert %{"status" => "error", "error" => %{"code" => "forbidden"}} =
-             request(connection, :command, "subscriptions.subscribe", %{
+             request!(connection, :command, "subscriptions.subscribe", %{
                "event" => "chat.changed",
                "target" => other_room
              })
@@ -90,23 +92,23 @@ defmodule JidokaTest.Integration.SubscriptionsTest do
     assert {:ok, connection} = LinkClient.connect(options)
 
     assert %{"status" => "ok"} =
-             request(connection, :command, "agents.create", %{
+             request!(connection, :command, "agents.create", %{
                "id" => @agent_id,
                "name" => "Turn target"
              })
 
     assert %{"status" => "ok", "result" => %{"room_id" => room_id}} =
-             request(connection, :command, "chat.start", %{"agent_id" => @agent_id})
+             request!(connection, :command, "chat.start", %{"agent_id" => @agent_id})
 
     turn = queue_turn(connection, room_id, "first")
     turn_id = turn["turn_id"]
     subscription_id = subscribe(connection, turn_watch(turn))
 
     assert %{"status" => "ok", "result" => %{"turn_id" => ^turn_id, "status" => "pending"}} =
-             request(connection, :query, "chat.turn", turn)
+             request!(connection, :query, "chat.turn", turn)
 
     cancelled = %{"status" => "ok", "result" => %{"turn_id" => turn_id, "status" => "cancelled"}}
-    assert request(connection, :command, "chat.cancel", turn) == cancelled
+    assert request!(connection, :command, "chat.cancel", turn) == cancelled
 
     assert_event(
       connection,
@@ -118,13 +120,13 @@ defmodule JidokaTest.Integration.SubscriptionsTest do
     unsubscribe(connection, subscribe(connection, turn_watch(silent_turn)))
 
     silent_outcome = put_in(cancelled, ["result", "turn_id"], silent_turn["turn_id"])
-    assert request(connection, :command, "chat.cancel", silent_turn) == silent_outcome
+    assert request!(connection, :command, "chat.cancel", silent_turn) == silent_outcome
     assert_no_event(connection)
 
     assert :ok = LinkClient.close(connection)
     assert {:ok, reconnected} = LinkClient.connect(options)
-    assert request(reconnected, :query, "chat.turn", turn) == cancelled
-    assert request(reconnected, :query, "chat.turn", silent_turn) == silent_outcome
+    assert request!(reconnected, :query, "chat.turn", turn) == cancelled
+    assert request!(reconnected, :query, "chat.turn", silent_turn) == silent_outcome
     assert :ok = LinkClient.close(reconnected)
   end
 
@@ -137,7 +139,7 @@ defmodule JidokaTest.Integration.SubscriptionsTest do
     prompt = Map.merge(target, %{"text" => "Check the queued Turn.", "retry_key" => key})
 
     assert %{"status" => "ok", "result" => %{"turn_id" => turn_id}} =
-             request(connection, :command, "chat.prompt", prompt)
+             request!(connection, :command, "chat.prompt", prompt)
 
     Map.put(target, "turn_id", turn_id)
   end
@@ -148,7 +150,7 @@ defmodule JidokaTest.Integration.SubscriptionsTest do
 
   defp subscribe(connection, data) do
     assert %{"status" => "ok", "result" => %{"subscription_id" => id}} =
-             request(connection, :command, "subscriptions.subscribe", data)
+             request!(connection, :command, "subscriptions.subscribe", data)
 
     assert is_binary(id) and id != ""
     id
@@ -156,17 +158,9 @@ defmodule JidokaTest.Integration.SubscriptionsTest do
 
   defp unsubscribe(connection, id) do
     assert %{"status" => "ok", "result" => %{"subscription_id" => ^id}} =
-             request(connection, :command, "subscriptions.unsubscribe", %{"subscription_id" => id})
-  end
-
-  defp request(connection, kind, operation, data) do
-    signal = LinkClient.signal(kind, operation, data)
-
-    assert {:ok, [%{"linkreplyto" => id, "data" => reply}]} =
-             LinkClient.batch(connection, [signal])
-
-    assert id == signal.id
-    reply
+             request!(connection, :command, "subscriptions.unsubscribe", %{
+               "subscription_id" => id
+             })
   end
 
   defp assert_event(connection, name, data) do

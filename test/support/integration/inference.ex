@@ -5,6 +5,10 @@ defmodule JidokaTest.Integration.Inference do
   @lmstudio_url_env "JIDOKA_INTEGRATION_LMSTUDIO_URL"
   @fixture_model "openai:gpt-5-mini"
 
+  def setup(%{async: false, fixture_only: true} = tags) do
+    {:ok, inference: setup_fixture(tags)}
+  end
+
   def setup(%{async: false} = tags) do
     inference =
       case System.fetch_env(@model_env) do

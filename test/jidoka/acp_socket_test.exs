@@ -5,8 +5,7 @@ defmodule JidokaTest.ACPSocketTest do
   alias Arbor.ACP.Client
   alias JidokaLink.ACP
   alias JidokaLink.ACP.Socket
-  alias JidokaTest.DefinitionFixtures
-  alias JidokaTest.Integration.Inference
+  alias JidokaTest.Integration.ACP, as: ACPFixture
   alias JidokaTest.LinkWebSocketFixture
 
   test "the ACP bridge distinguishes rejected credentials from invalid addresses" do
@@ -23,28 +22,7 @@ defmodule JidokaTest.ACPSocketTest do
 
   @tag model_replies: [{"Check the ACP connection", "The ACP connection works."}]
   test "the ACP bridge delivers a reply over an authenticated Link socket", tags do
-    {:ok, _inference} = Inference.setup(tags)
-    start_chat_runtime!()
-    owner = create_test_owner!()
-    scope = JidokaLink.authentication({:scope, owner})
-    agent_id = "managed-acp-fixture"
-
-    document =
-      DefinitionFixtures.document(agent_id, "ACP Fixture", %{
-        "id" => "fixture/ai-session",
-        "vsn" => 1
-      })
-
-    assert {:ok, _revision} = JidokaLink.agents({:create_document, document})
-
-    input = %{
-      "label" => "ACP client",
-      "transport" => "link",
-      "grants" => Map.new(~w(chat.start chat.prompt chat.turn), &{&1, [agent_id]})
-    }
-
-    assert {:ok, credential} = JidokaLink.authentication({:issue_link_credential, scope, input})
-    {:websocket, url, token} = LinkWebSocketFixture.start!(credential.token)
+    %{url: url, token: token, agent_id: agent_id} = ACPFixture.start!(tags)
     client = start_acp_client(url, token, agent_id)
 
     assert {:ok, %{"sessionId" => session}} = Client.new_session(client, File.cwd!())

@@ -2,8 +2,7 @@ defmodule JidokaTest.Integration.LinkAuthTest do
   use Jidoka.StorageCase, async: false
 
   alias Arbor.ACP.Client
-  alias JidokaTest.DefinitionFixtures
-  alias JidokaTest.Integration.Inference
+  alias JidokaTest.Integration.ACP, as: ACPFixture
   alias JidokaTest.Integration.LinkClient
   alias JidokaTest.LinkWebSocketFixture
 
@@ -23,14 +22,11 @@ defmodule JidokaTest.Integration.LinkAuthTest do
     options = LinkWebSocketFixture.start!(credential.token)
     assert {:ok, {:websocket, socket, _id} = connection} = LinkClient.connect(options)
 
-    watch =
-      LinkClient.signal(:command, "subscriptions.subscribe", %{
-        "event" => "chat.changed",
-        "target" => room_id
-      })
-
-    assert {:ok, [%{"data" => %{"result" => %{"subscription_id" => subscription_id}}}]} =
-             LinkClient.batch(connection, [watch])
+    assert %{"status" => "ok", "result" => %{"subscription_id" => subscription_id}} =
+             LinkClient.request!(connection, :command, "subscriptions.subscribe", %{
+               "event" => "chat.changed",
+               "target" => room_id
+             })
 
     assert {:ok, _message} =
              JidokaLink.chat(
@@ -47,28 +43,7 @@ defmodule JidokaTest.Integration.LinkAuthTest do
 
   @tag model_replies: [{"Check the ACP connection", "The ACP connection works."}]
   test "the ACP stdio bridge prompts through a scoped Link credential", tags do
-    {:ok, _inference} = Inference.setup(tags)
-    start_chat_runtime!()
-    owner = create_test_owner!()
-    scope = JidokaLink.authentication({:scope, owner})
-    agent_id = "managed-acp-fixture"
-
-    document =
-      DefinitionFixtures.document(agent_id, "ACP Fixture", %{
-        "id" => "fixture/ai-session",
-        "vsn" => 1
-      })
-
-    assert {:ok, _revision} = JidokaLink.agents({:create_document, document})
-
-    input = %{
-      "label" => "ACP client",
-      "transport" => "link",
-      "grants" => Map.new(~w(chat.start chat.prompt chat.turn), &{&1, [agent_id]})
-    }
-
-    assert {:ok, credential} = JidokaLink.authentication({:issue_link_credential, scope, input})
-    {:websocket, url, token} = LinkWebSocketFixture.start!(credential.token)
+    %{url: url, token: token, agent_id: agent_id} = ACPFixture.start!(tags)
 
     build_lib = :jidoka |> :code.lib_dir() |> to_string() |> Path.dirname()
 
