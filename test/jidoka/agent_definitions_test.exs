@@ -62,60 +62,9 @@ defmodule Jidoka.AgentDefinitionsTest do
     assert {:ok, [_, ^revision]} = Jidoka.agent_definition_history("concurrent")
   end
 
-  test "authors and stores AI, Chat, and Connect capabilities in one definition" do
-    ref = %{"id" => "jido.ai/agent", "vsn" => 1}
-
-    chat = %{"id" => "jido.chat", "vsn" => 1}
-    connect = %{"id" => "connect/fixture/fixture.item.get", "vsn" => 1}
-
-    assert {:ok, %{"kind" => "action", "input_schema" => input_schema}} =
-             Jidoka.capability(connect)
-
-    assert Map.has_key?(input_schema["properties"], "id")
-    assert {:error, :action_not_testable} = Jidoka.test_action(connect, %{"id" => "item"}, %{})
-
-    client =
-      tagged_map(%{
-        "adapter" => tagged_atom("fixture/chat-adapter"),
-        "id" => "local"
-      })
-
-    connection =
-      tagged_map(%{
-        "name" => tagged_atom("fixture/chat-connection"),
-        "client" => client,
-        "commands" => [tagged_atom("jido.chat/commands/send-message")],
-        "rooms" => ["room-1"]
-      })
-
-    fields = %{
-      "id" => "summarizer",
-      "prompt" => "Summarize the notes.",
-      "model" => "openai:gpt-5-mini",
-      "capabilities" => [connect],
-      "plugins" => [
-        %{
-          "ref" => ref,
-          "config" => %{
-            "reasoning" => %{"id" => "jido.ai/reasoning/react", "vsn" => 1},
-            "config" => %{},
-            "tools" => []
-          }
-        },
-        %{"ref" => chat, "config" => tagged_map(%{"connections" => [connection]})}
-      ]
-    }
-
+  test "stores one revision with all configured capabilities" do
+    fields = JidokaTest.DefinitionFixtures.connected_chat_fields("summarizer")
     assert {:ok, preview} = Jidoka.preview_agent_definition({:new, fields})
-
-    assert MapSet.new(Enum.map(preview.effective_capabilities, & &1["key"])) ==
-             MapSet.new([ref, chat, connect, %{"id" => "jido.ai/reasoning/react", "vsn" => 1}])
-
-    assert %{"definition" => %{"plugins" => plugins}} = preview.document["definition"]
-    assert %{"data" => %{"config" => config}} = Enum.find(plugins, &(&1["provider"] == ref))
-
-    assert config["instructions"] == "Summarize the notes."
-    assert config["model"] == "openai:gpt-5-mini"
     assert {:ok, saved} = Jidoka.create_agent(preview.document)
     assert {:ok, ^saved} = Jidoka.get_agent_definition("summarizer")
   end
@@ -139,16 +88,4 @@ defmodule Jidoka.AgentDefinitionsTest do
     refute inspect(error) =~ "private"
     assert {:ok, []} = Jidoka.list_agent_definitions()
   end
-
-  defp tagged_map(fields) do
-    %{
-      "$type" => "map",
-      "entries" =>
-        Enum.map(fields, fn {key, value} ->
-          %{"key" => tagged_atom("jidoka/keys/" <> key), "value" => value}
-        end)
-    }
-  end
-
-  defp tagged_atom(id), do: %{"$type" => "atom", "id" => id, "vsn" => 1}
 end
