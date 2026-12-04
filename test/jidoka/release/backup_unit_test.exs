@@ -48,6 +48,66 @@ defmodule Jidoka.Release.BackupUnitTest do
     refute File.exists?(ctx.source)
   end
 
+  test "publishes a validated snapshot once and removes temporary files", ctx do
+    File.write!(ctx.database, "original")
+    destination = Path.join(Path.dirname(ctx.source), "owner's backup.sqlite3")
+    options = restore_options(ctx) ++ [destination: destination, available_bytes: 4_000_000]
+    mock_readonly_catalog()
+
+    expect(SQL, :query, fn @repo, "PRAGMA quick_check", [] ->
+      {:ok, %{rows: [["ok"]]}}
+    end)
+
+    expect(SQL, :query, fn @repo, "VACUUM INTO '" <> quoted, [] ->
+      assert quoted =~ "owner''s backup.sqlite3.tmp-"
+      staged = quoted |> String.trim_trailing("'") |> String.replace("''", "'")
+      File.cp!(ctx.database, staged)
+      {:ok, %{rows: []}}
+    end)
+
+    assert {:ok, %{path: ^destination, bytes: 8}} = Backup.create(options)
+    assert File.read!(destination) == "original"
+    assert {:ok, info} = File.stat(destination)
+    assert Bitwise.band(info.mode, 0o777) == 0o600
+    assert Path.wildcard(destination <> ".tmp-*") == []
+    assert {:error, :backup_exists} = Backup.create(options)
+  end
+
+  test "requires an exclusive Sediment connection and a successful checkpoint", ctx do
+    File.write!(ctx.database, "original")
+    repo = Jidoka.Repo.Sqlite
+
+    options = [
+      repo: repo,
+      database: ctx.database,
+      destination: ctx.source,
+      available_bytes: 4_000_000
+    ]
+
+    stub(repo, :__adapter__, fn -> Ecto.Adapters.Sediment end)
+    stub(SQL, :query, fn ^repo, "PRAGMA quick_check", [] -> {:ok, %{rows: [["ok"]]}} end)
+    expect(repo, :config, fn -> [pool_size: 2] end)
+    assert {:error, :backup_requires_single_connection} = Backup.create(options)
+
+    stub(repo, :config, fn -> [pool_size: 1] end)
+    stub(repo, :checkout, fn operation -> operation.() end)
+
+    expect(SQL, :query, fn ^repo, "PRAGMA quick_check", [] -> {:ok, %{rows: [["ok"]]}} end)
+
+    expect(SQL, :query, fn ^repo, "PRAGMA wal_checkpoint(TRUNCATE)", [] ->
+      {:ok, %{rows: [[1, 2, 1]]}}
+    end)
+
+    assert {:error, :backup_checkpoint_busy} = Backup.create(options)
+
+    expect(SQL, :query, fn ^repo, "PRAGMA quick_check", [] -> {:ok, %{rows: [["ok"]]}} end)
+    expect(SQL, :query, fn ^repo, "PRAGMA wal_checkpoint(TRUNCATE)", [] -> {:ok, %{rows: []}} end)
+    assert {:error, :backup_checkpoint_failed} = Backup.create(options)
+
+    refute File.exists?(ctx.source)
+    assert File.read!(ctx.database) == "original"
+  end
+
   test "moves the prior database and its sidecar into quarantine on successful restore", ctx do
     write_database_pair(ctx)
     mock_readonly_catalog()

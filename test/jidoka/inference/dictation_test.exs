@@ -8,6 +8,7 @@ defmodule Jidoka.Inference.DictationTest do
   alias Jidoka.Settings
 
   @model "openai:whisper-1"
+  @scribe "elevenlabs:scribe_v2"
   @webm <<0x1A, 0x45, 0xDF, 0xA3, 0, 1>>
   @mp4 <<0, 0, 0, 20, "ftyp", "M4A ">>
 
@@ -79,6 +80,33 @@ defmodule Jidoka.Inference.DictationTest do
 
     expect(Settings, :delete, fn "dictation.model" -> :ok end)
     assert :ok = Jidoka.configure_dictation("")
+  end
+
+  test "lists only available transcription models and saves the selected canonical model" do
+    with_provider_keys()
+    expect(Ash, :read, fn Jidoka.Inference.Credentials.ProviderCredential, _opts -> {:ok, []} end)
+    expect(Settings, :put, fn "dictation.model", @scribe -> :ok end)
+    expect(Settings, :get, fn "dictation.model" -> {:ok, @scribe} end)
+
+    choices = Jidoka.dictation_options()
+    assert {"ElevenLabs · Scribe v2", @scribe} in choices
+    assert Enum.any?(choices, fn {_label, model} -> model == @model end)
+    refute Enum.any?(choices, fn {_label, model} -> model == "openai:gpt-5-mini" end)
+    assert :ok = Jidoka.configure_dictation(@scribe)
+    assert %{model: @scribe, provider: "ElevenLabs"} = Jidoka.dictation_model()
+  end
+
+  defp with_provider_keys do
+    vars = ["OPENAI_API_KEY", "ELEVENLABS_API_KEY"]
+    previous = Map.new(vars, &{&1, System.get_env(&1)})
+    Enum.each(vars, &System.put_env(&1, "dictation-fixture"))
+
+    on_exit(fn ->
+      Enum.each(previous, fn
+        {var, nil} -> System.delete_env(var)
+        {var, value} -> System.put_env(var, value)
+      end)
+    end)
   end
 
   defp configured_model(reads) do
