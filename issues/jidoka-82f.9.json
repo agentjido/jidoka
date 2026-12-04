@@ -1,0 +1,21 @@
+{
+  "assignee": "",
+  "blocked_by": [
+    "jidoka-82f.6",
+    "jidoka-82f.7",
+    "jidoka-82f.8"
+  ],
+  "blocks": [
+    "jidoka-82f.10"
+  ],
+  "created": "2026-12-04T22:17:08Z",
+  "description": "Remove daisyUI plugin and themes, alias shim, and unused rules in jidoka_ui.css, chat.css, agent_workbench.css. Accept: grep finds no base-*, btn, daisyUI classes, old --jidoka-* token names, or data-jidoka-accent in lib/jidoka_web and assets; mix precommit passes. Plan: docs/plans/2026-12-04-jidoka-web-ui-conversion-plan.md (unit U8).",
+  "id": "jidoka-82f.9",
+  "labels": [],
+  "parent": "jidoka-82f",
+  "priority": 2,
+  "status": "open",
+  "title": "U8: Remove daisyUI, token shim, and old CSS",
+  "type": "task",
+  "updated_at": "2026-12-04T22:17:09Z"
+}

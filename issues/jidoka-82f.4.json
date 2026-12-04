@@ -1,0 +1,21 @@
+{
+  "assignee": "",
+  "blocked_by": [
+    "jidoka-82f.3"
+  ],
+  "blocks": [
+    "jidoka-82f.6",
+    "jidoka-82f.7",
+    "jidoka-82f.8"
+  ],
+  "created": "2026-12-04T22:17:07Z",
+  "description": "Layouts.app, flash_group, theme_toggle, profile_menu, and CoreComponents (button, input, header, table, list, icon) use Jidoka UI. Keep \u003c.input\u003e/\u003c.button\u003e call forms. Accept: mix test passes; no layout regressions vs U0. Plan: docs/plans/2026-12-04-jidoka-web-ui-conversion-plan.md (unit U3).",
+  "id": "jidoka-82f.4",
+  "labels": [],
+  "parent": "jidoka-82f",
+  "priority": 2,
+  "status": "open",
+  "title": "U3: Convert shell and core components to Jidoka UI",
+  "type": "task",
+  "updated_at": "2026-12-04T22:17:08Z"
+}

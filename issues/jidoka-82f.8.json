@@ -1,0 +1,19 @@
+{
+  "assignee": "",
+  "blocked_by": [
+    "jidoka-82f.4"
+  ],
+  "blocks": [
+    "jidoka-82f.9"
+  ],
+  "created": "2026-12-04T22:17:08Z",
+  "description": "Agent, action, and system workbenches and chat preview. Accept: workbench tests pass; layouts usable at 390 px. Plan: docs/plans/2026-12-04-jidoka-web-ui-conversion-plan.md (unit U7).",
+  "id": "jidoka-82f.8",
+  "labels": [],
+  "parent": "jidoka-82f",
+  "priority": 2,
+  "status": "open",
+  "title": "U7: Convert workbenches and chat preview to Jidoka UI",
+  "type": "task",
+  "updated_at": "2026-12-04T22:17:09Z"
+}

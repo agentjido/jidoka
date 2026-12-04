@@ -1,0 +1,17 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [
+    "jidoka-82f.3"
+  ],
+  "created": "2026-12-04T22:17:07Z",
+  "description": "Screenshot chat, chat preview, settings, onboarding, sign-in, home, agent/action/system workbench, and admin in light and dark modes into a temp folder. Later units compare layout and content against them, not colors. Plan: docs/plans/2026-12-04-jidoka-web-ui-conversion-plan.md (unit U0).",
+  "id": "jidoka-82f.1",
+  "labels": [],
+  "parent": "jidoka-82f",
+  "priority": 2,
+  "status": "open",
+  "title": "U0: Capture baseline page screenshots",
+  "type": "task",
+  "updated_at": "2026-12-04T22:17:08Z"
+}

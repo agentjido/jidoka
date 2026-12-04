@@ -1,0 +1,19 @@
+{
+  "assignee": "",
+  "blocked_by": [
+    "jidoka-82f.4"
+  ],
+  "blocks": [
+    "jidoka-82f.9"
+  ],
+  "created": "2026-12-04T22:17:08Z",
+  "description": "Accept: onboarding, factory-reset, and settings tests pass; docs/architecture/onboarding.md rules stay valid. Plan: docs/plans/2026-12-04-jidoka-web-ui-conversion-plan.md (unit U6).",
+  "id": "jidoka-82f.7",
+  "labels": [],
+  "parent": "jidoka-82f",
+  "priority": 2,
+  "status": "open",
+  "title": "U6: Convert settings, onboarding, sign-in, and home to Jidoka UI",
+  "type": "task",
+  "updated_at": "2026-12-04T22:17:08Z"
+}

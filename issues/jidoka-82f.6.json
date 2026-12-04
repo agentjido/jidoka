@@ -1,0 +1,20 @@
+{
+  "assignee": "",
+  "blocked_by": [
+    "jidoka-82f.4",
+    "jidoka-82f.5"
+  ],
+  "blocks": [
+    "jidoka-82f.9"
+  ],
+  "created": "2026-12-04T22:17:07Z",
+  "description": "All JidokaWeb.Chat.* modules use Jidoka UI or thin wrappers. Decide and add gaps G3 (Lua calls), G4 (choice interaction), G5 (room event) only if existing components do not fit. Keep old ChatEditor until browser checks pass. Accept: chat LiveView tests pass; tests use IDs not .chat-* classes; browser check of send, threads, attachments, interaction, Lua calls, dictation, scroll follow. Plan: docs/plans/2026-12-04-jidoka-web-ui-conversion-plan.md (unit U4).",
+  "id": "jidoka-82f.6",
+  "labels": [],
+  "parent": "jidoka-82f",
+  "priority": 2,
+  "status": "open",
+  "title": "U4: Convert chat components to Jidoka UI",
+  "type": "task",
+  "updated_at": "2026-12-04T22:17:08Z"
+}

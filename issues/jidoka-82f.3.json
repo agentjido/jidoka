@@ -1,0 +1,20 @@
+{
+  "assignee": "",
+  "blocked_by": [
+    "jidoka-82f.1",
+    "jidoka-82f.2"
+  ],
+  "blocks": [
+    "jidoka-82f.4"
+  ],
+  "created": "2026-12-04T22:17:07Z",
+  "description": "Root layout and Admin use UI.Theme.scope palette=plum; theme script drives scope mode. Remove accent picker, setAccent script, jidoka:accent storage. Replace local :root tokens with the alias shim from the plan (removed in U8). Use path dep ../jidoka_ui. Accept: Jidoka UI neutrals with plum accent on every page; no layout breaks vs U0; Admin shows magenta. Plan: docs/plans/2026-12-04-jidoka-web-ui-conversion-plan.md (unit U2).",
+  "id": "jidoka-82f.3",
+  "labels": [],
+  "parent": "jidoka-82f",
+  "priority": 2,
+  "status": "open",
+  "title": "U2: Wrap Jidoka in plum theme scope and remove accent picker",
+  "type": "task",
+  "updated_at": "2026-12-04T22:17:08Z"
+}

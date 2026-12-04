@@ -1,0 +1,14 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-04T22:17:07Z",
+  "description": "Render all of JidokaWeb with Jidoka.UI components, Jidoka UI defaults (radius, fonts, neutrals, status colors) plus a plum (#b04fa6) palette. Add generic gap components to Jidoka UI. Remove blue/amber accents. Plan: docs/plans/2026-12-04-jidoka-web-ui-conversion-plan.md",
+  "id": "jidoka-82f",
+  "labels": [],
+  "priority": 2,
+  "status": "open",
+  "title": "Convert Jidoka Web to Jidoka UI",
+  "type": "epic",
+  "updated_at": "2026-12-04T22:17:07Z"
+}
