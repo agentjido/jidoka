@@ -1,6 +1,8 @@
 defmodule Jidoka.Storage.FilesystemsTest do
   use ExUnit.Case, async: false
 
+  @moduletag :unit
+
   alias Jidoka.Storage.Filesystems
 
   setup do

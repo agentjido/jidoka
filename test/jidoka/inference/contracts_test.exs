@@ -1,10 +1,13 @@
 defmodule Jidoka.Inference.ContractsTest do
   use ExUnit.Case, async: true
+  use Mimic
 
   @moduletag :unit
 
   alias Jidoka.Inference
   alias Jidoka.Inference.Catalog
+  alias Jidoka.Inference.Credentials.ProviderCredential
+  alias Jidoka.Settings
 
   test "probe default options reject an unknown model before a provider call" do
     model = "provider-that-does-not-exist:model-that-does-not-exist"
@@ -143,10 +146,50 @@ defmodule Jidoka.Inference.ContractsTest do
     refute Enum.any?(assessment.models, &(&1.id == "vllm:offline"))
   end
 
+  test "uses a user alias before the system alias and ignores malformed values" do
+    settings = %{
+      "models.fast" => "invalid-model",
+      "models.quick-chat" => "openai:gpt-5-mini"
+    }
+
+    expect(Settings, :list, 2, fn -> {:ok, settings} end)
+
+    expect(Settings, :list_for_user, fn "user-1" ->
+      {:ok, %{"models.quick-chat" => "gpt-6-luna@openai"}}
+    end)
+
+    expect(Settings, :list_for_user, fn "user-2" -> {:ok, %{}} end)
+
+    opts = [
+      refresh?: false,
+      provider_sources: %{},
+      available_models: fn _opts ->
+        ["anthropic:claude-haiku-4-5", "openai:gpt-5-mini", "openai:gpt-6-luna"]
+      end
+    ]
+
+    assert %{model: "openai:gpt-6-luna", reason: :configured_alias} =
+             Inference.scan([scope: {:user, "user-1"}] ++ opts).recommendation
+
+    assert %{model: "openai:gpt-5-mini", reason: :configured_alias} =
+             Inference.scan([scope: {:user, "user-2"}] ++ opts).recommendation
+
+    assert %{model: "anthropic:claude-haiku-4-5", reason: :preferred_provider} =
+             Inference.scan([settings: Map.take(settings, ["models.fast"])] ++ opts).recommendation
+  end
+
   test "uses configured provider discovery and rejects an invalid settings fixture" do
     scan = %{harnesses: [], local_llms: []}
 
-    assert %Jidoka.Inference.Assessment{} = Inference.scan(scan: scan)
+    expect(Ash, :read, fn ProviderCredential, opts ->
+      assert opts[:authorize?] == false
+      {:ok, []}
+    end)
+
+    expect(Settings, :list, fn [scope: :system] -> {:ok, %{}} end)
+
+    assert %Jidoka.Inference.Assessment{recommendation: %{model: "openai:gpt-5-mini"}} =
+             Inference.scan(scan: scan, available_models: fn _opts -> ["openai:gpt-5-mini"] end)
 
     assessment =
       Inference.scan(

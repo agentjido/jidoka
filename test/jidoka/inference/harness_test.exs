@@ -1,6 +1,8 @@
 defmodule Jidoka.Inference.HarnessTest do
   use ExUnit.Case, async: true
 
+  @moduletag :unit
+
   alias Jidoka.Inference.{Assessor, Harness}
   alias ReqLLM.{Context, ToolCall}
 

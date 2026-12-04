@@ -1,6 +1,8 @@
 defmodule Jidoka.StorageTest do
   use ExUnit.Case, async: true
 
+  @moduletag :unit
+
   alias Jidoka.Agents.Revision
   alias Jidoka.Storage.Checkpoints.{Domain, Record}
 
