@@ -1,8 +1,9 @@
 defmodule Jidoka.System.AdminHistoryTest do
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
   use Mimic
 
   alias Jidoka.Release
+  alias Jidoka.System, as: JidokaSystem
   alias Jidoka.System.AdminHistory
 
   @moduletag :unit
@@ -18,6 +19,24 @@ defmodule Jidoka.System.AdminHistoryTest do
              %{status: :healthy, target: :desktop, agent_count: 2, revision_count: 3}
 
     assert Jidoka.system_health() == %{status: :unavailable, error: :audit_unavailable}
+  end
+
+  test "returns an empty history when unstarted and accepts telemetry after startup" do
+    unless Process.whereis(AdminHistory) do
+      assert [] = JidokaSystem.admin_events(:services)
+      start_supervised!(JidokaSystem.admin_history_child([]))
+    end
+
+    turn_id = Ecto.UUID.generate()
+    event = %{turn_id: turn_id, stage: :failed, status: :error, reason: :fixture}
+    :telemetry.execute([:jidoka, :runtime, :turn], %{system_time: 123}, event)
+
+    assert Enum.any?(JidokaSystem.admin_events(:services), fn event ->
+             match?(
+               %{turn_id: ^turn_id, at: 123, stage: :failed, service: "Chat reply queue"},
+               event
+             )
+           end)
   end
 
   test "retains the latest 1,000 allowed observations and their public fields" do

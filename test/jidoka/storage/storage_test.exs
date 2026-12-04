@@ -1,5 +1,6 @@
 defmodule Jidoka.StorageTest do
   use ExUnit.Case, async: true
+  use Mimic
 
   @moduletag :unit
 
@@ -40,6 +41,22 @@ defmodule Jidoka.StorageTest do
     assert Jidoka.Storage.target() == Jidoka.Storage.config_target().target
     assert Jidoka.Storage.checkpoint_adapter() == Jidoka.Jido.__jido_persistence__().store
     assert {:ok, %{enabled: false}} = Jidoka.Storage.health()
+  end
+
+  test "reads the migration ledger without creating it and translates a storage failure" do
+    repo = Jidoka.Storage.repo()
+    path = Jidoka.Storage.migration_path()
+    ledger = [{:up, 1, "complete"}, {:down, 2, "pending"}]
+
+    expect(Ecto.Migrator, :migrations, fn ^repo, ^path, [skip_table_creation: true] -> ledger end)
+    assert Jidoka.Storage.migration_status() == {:ok, ledger}
+
+    expect(Ecto.Migrator, :migrations, fn ^repo, ^path, [skip_table_creation: true] ->
+      raise DBConnection.ConnectionError, "internal details"
+    end)
+
+    assert Jidoka.Storage.migration_status() == {:error, :migration_read_failed}
+    assert :ok = Jidoka.Storage.ensure_object_storage(enabled: false)
   end
 
   defp resource_repo(resource, data_layer) do

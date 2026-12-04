@@ -16,7 +16,11 @@ defmodule Jidoka.Storage.ObjectStoreTest do
     path = Path.join(root, ref.key)
     assert File.read!(path) == content
     assert File.ls!(Path.dirname(path)) == [Path.basename(path)]
-    assert {:ok, ^content} = ObjectStore.get(ref)
+    assert :ok = Jidoka.Storage.put_object(content)
+
+    assert {:ok, ^content} =
+             Jidoka.Storage.get_object(Jidoka.Storage.object_digest(content), ref.size)
+
     assert :ok = ObjectStore.delete(ref)
     refute File.exists?(path)
   end

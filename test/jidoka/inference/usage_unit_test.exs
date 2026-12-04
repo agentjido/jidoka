@@ -5,7 +5,7 @@ defmodule Jidoka.Inference.UsageUnitTest do
   import ExUnit.CaptureLog
 
   alias Jidoka.Inference
-  alias Jidoka.Inference.Client
+  alias Jidoka.Inference.{Client, Usage}
   alias Jidoka.Inference.Usage.{Domain, Request, StreamTracker}
   alias Jidoka.Storage
 
@@ -133,6 +133,27 @@ defmodule Jidoka.Inference.UsageUnitTest do
              Client.generate_text(@model, "hello", [])
   end
 
+  test "normalizes model references from request options and provider responses" do
+    for {model, result, identity} <- [
+          {{"openai", "gpt-5-mini"}, {:ok, :value}, @model},
+          {{:openai, [id: "gpt-5-mini"]}, {:ok, :value}, @model},
+          {%{"provider" => "openai", "id" => "gpt-5-mini"}, {:ok, :value}, @model},
+          {"invalid-reference", {:ok, :value}, nil},
+          {:unknown, {:ok, :value}, nil},
+          {"openai:alias", {:ok, response(@model)}, @model},
+          {@model, {:ok, response("invalid-reference")}, @model}
+        ] do
+      expect(Ash, :create, fn Request, attrs, _opts ->
+        assert attrs.model == identity
+        assert attrs.provider == if(identity, do: "openai", else: nil)
+        assert attrs.status == :ok
+        {:ok, %Request{}}
+      end)
+
+      assert Usage.observe(:evaluate, model, fn -> result end) == result
+    end
+  end
+
   test "uses a bounded read and maps usage storage failures" do
     expect(Ash, :read, fn query, opts ->
       assert query.resource == Request
@@ -163,5 +184,16 @@ defmodule Jidoka.Inference.UsageUnitTest do
 
     expect(repo, :all, fn _query -> raise DBConnection.ConnectionError, "internal details" end)
     assert Inference.usage_trends(since, until) == {:error, :usage_storage_error}
+  end
+
+  defp response(model) do
+    %ReqLLM.Response{
+      id: "response-fixture",
+      model: model,
+      context: nil,
+      finish_reason: :stop,
+      message: ReqLLM.Context.assistant("private fixture"),
+      usage: %{input_tokens: 1}
+    }
   end
 end
