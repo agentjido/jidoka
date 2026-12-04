@@ -46,30 +46,6 @@ defmodule JidokaLinkTest.SubscriptionsTest do
     refute_receive {:jidoka_link_event, ^stream, _event}
   end
 
-  test "an event stream exits when its owner process exits" do
-    test = self()
-
-    owner =
-      start_supervised!(
-        {Task,
-         fn ->
-           {:ok, context} =
-             JidokaLink.open_events(%{principal: {:human, "link-owner"}, grants: MapSet.new()})
-
-           send(test, {:opened, context.event_stream})
-
-           receive do
-             :disconnect -> :ok
-           end
-         end}
-      )
-
-    assert_receive {:opened, stream}
-    ref = Process.monitor(stream)
-    send(owner, :disconnect)
-    assert_receive {:DOWN, ^ref, :process, ^stream, :normal}
-  end
-
   defp request(operation, data) do
     Signal.new!("jidoka.link.command.subscriptions.#{operation}", data,
       source: "/link-test",

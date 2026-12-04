@@ -1,5 +1,9 @@
+Code.require_file("link_helper.exs", __DIR__)
+
 defmodule JidokaLinkTest.MiddlewareTest do
   use ExUnit.Case, async: false
+
+  import JidokaLinkTest.Helpers
 
   @moduletag :unit
 
@@ -9,9 +13,15 @@ defmodule JidokaLinkTest.MiddlewareTest do
   alias Jido.Signal.Codec
 
   setup do
+    defaults = Application.fetch_env!(:jidoka, :link_middleware)
     level = Logger.level()
     Logger.configure(level: :debug)
-    on_exit(fn -> Logger.configure(level: level) end)
+
+    on_exit(fn ->
+      Logger.configure(level: level)
+    end)
+
+    %{defaults: defaults, context: %{principal: {:agent, "private-actor"}, grants: MapSet.new()}}
   end
 
   test "logs a local request and reply without logging their data" do
@@ -28,15 +38,10 @@ defmodule JidokaLinkTest.MiddlewareTest do
     refute logs =~ "/sign-in"
   end
 
-  test "logs a published request and its error reply with the same correlation ID" do
-    request =
-      Signal.new!("jidoka.link.query.agents.get", %{"id" => "private-target"},
-        id: "published-request",
-        source: "/link-test",
-        dataschema: "urn:jidoka:link:agents.get:1"
-      )
-
-    context = %{principal: {:agent, "private-actor"}, grants: MapSet.new()}
+  test "logs a published request and its error reply with the same correlation ID", %{
+    context: context
+  } do
+    request = agent_query("published-request")
 
     logs =
       capture_log(fn ->
@@ -58,10 +63,8 @@ defmodule JidokaLinkTest.MiddlewareTest do
     refute logs =~ "JidokaLink outbound"
   end
 
-  test "one configuration list controls both directions" do
-    defaults = Application.fetch_env!(:jidoka, :link_middleware)
-    on_exit(fn -> Application.put_env(:jidoka, :link_middleware, defaults) end)
-    Application.put_env(:jidoka, :link_middleware, [__MODULE__ | defaults])
+  test "one configuration list controls both directions", %{defaults: defaults} do
+    put_test_env(:jidoka, :link_middleware, [__MODULE__ | defaults])
 
     logs =
       capture_log(fn ->
@@ -81,19 +84,9 @@ defmodule JidokaLinkTest.MiddlewareTest do
     refute_received {:middleware, _direction}
   end
 
-  test "each Signal and reply in a batch goes through middleware" do
+  test "each Signal and reply in a batch goes through middleware", %{context: context} do
     ids = ["batch-first", "batch-second"]
-
-    requests =
-      for id <- ids do
-        Signal.new!("jidoka.link.query.agents.get", %{"id" => "private-target"},
-          id: id,
-          source: "/link-test",
-          dataschema: "urn:jidoka:link:agents.get:1"
-        )
-      end
-
-    context = %{principal: {:agent, "private-actor"}, grants: MapSet.new()}
+    requests = Enum.map(ids, &agent_query/1)
 
     logs =
       capture_log(fn ->
@@ -104,6 +97,14 @@ defmodule JidokaLinkTest.MiddlewareTest do
       assert logs =~ ~s(JidokaLink inbound operation=agents.get id="#{id}")
       assert logs =~ ~s(JidokaLink outbound type="jidoka.link.reply" reply_to="#{id}")
     end
+  end
+
+  defp agent_query(id) do
+    Signal.new!("jidoka.link.query.agents.get", %{"id" => "private-target"},
+      id: id,
+      source: "/link-test",
+      dataschema: "urn:jidoka:link:agents.get:1"
+    )
   end
 
   def call(:inbound, signal) do

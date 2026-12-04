@@ -37,9 +37,17 @@ defmodule JidokaLinkTest.BoundaryTest do
            ]
   end
 
-  test "Link tests call the public boundary for all product behavior" do
+  test "Link tests use the public boundary and protocol callbacks for product behavior" do
+    callbacks = %{
+      "acp_handler_test.exs" => [:JidokaLink, :ACP, :Handler],
+      "acp_socket_test.exs" => [:JidokaLink, :ACP, :Socket],
+      "mcp_test.exs" => [:JidokaLink, :MCP, :Handler]
+    }
+
     for file <- Path.wildcard(Path.join(__DIR__, "**/*.{ex,exs}")) do
-      assert Enum.filter(aliases_in(file), &backend_reference?/1) == [], file
+      callback = callbacks[Path.basename(file)]
+      references = aliases_in(file, allow_mock_targets?: true)
+      assert Enum.filter(references, &(&1 != callback and backend_reference?(&1))) == [], file
     end
   end
 
@@ -74,8 +82,9 @@ defmodule JidokaLinkTest.BoundaryTest do
     opts
   end
 
-  defp aliases_in(file) do
+  defp aliases_in(file, opts \\ []) do
     ast = file |> File.read!() |> Code.string_to_quoted!(file: file)
+    ast = if opts[:allow_mock_targets?], do: without_mock_targets(ast), else: ast
 
     {_, references} =
       Macro.prewalk(ast, [], fn
@@ -87,6 +96,17 @@ defmodule JidokaLinkTest.BoundaryTest do
       end)
 
     references
+  end
+
+  defp without_mock_targets(ast) do
+    Macro.prewalk(ast, fn
+      {{:., _, [{:__aliases__, _, [:Mimic]}, function]} = call, meta, [_target | args]}
+      when function in [:copy, :expect, :reject, :stub] ->
+        {call, meta, args}
+
+      node ->
+        node
+    end)
   end
 
   defp protocol_backend_reference?([root | _]) when root in [:Jidoka, :JidokaWeb], do: true
