@@ -4,6 +4,7 @@
   "blocks": [
     "jidoka-82f.3"
   ],
+  "closed_at": "2026-12-04T22:25:44Z",
   "created": "2026-12-04T22:17:07Z",
   "description": "Repo: jidoka_ui. Add hue-306 plum palette with accent #b04fa6 to priv/static/jidoka_ui.css, Storybook palette menu, and Appearance template. Accept: accent computes to #b04fa6 (or recorded AA-adjusted value); accent, hover, focus pass WCAG AA in light and dark; mix test and format check pass. Plan: docs/plans/2026-12-04-jidoka-web-ui-conversion-plan.md (unit U1).",
   "id": "jidoka-82f.2",
@@ -16,8 +17,8 @@
     }
   ],
   "priority": 2,
-  "status": "in_progress",
+  "status": "closed",
   "title": "U1: Add plum palette to Jidoka UI",
   "type": "task",
-  "updated_at": "2026-12-04T22:21:33Z"
+  "updated_at": "2026-12-04T22:25:44Z"
 }
