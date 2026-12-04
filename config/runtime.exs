@@ -198,7 +198,7 @@ case {config_env(), storage.target} do
 
   {:test, :server} ->
     partition = System.get_env("MIX_TEST_PARTITION")
-    data_root = Path.expand("../tmp", __DIR__)
+    data_root = Path.expand(if(partition, do: "../tmp/test#{partition}", else: "../tmp"), __DIR__)
 
     config :jidoka, :data_root, data_root
     config :jidoka, :filesystems, filesystems.(data_root)
@@ -213,7 +213,7 @@ case {config_env(), storage.target} do
 
   {:test, :desktop} ->
     partition = System.get_env("MIX_TEST_PARTITION")
-    data_root = Path.expand("../tmp", __DIR__)
+    data_root = Path.expand(if(partition, do: "../tmp/test#{partition}", else: "../tmp"), __DIR__)
     database = Path.join(data_root, "jidoka_test#{partition}.sqlite3")
 
     config :jidoka, :data_root, data_root

@@ -52,8 +52,9 @@ defmodule Jidoka.Agents.Definition do
   end
 
   defp initial_definition(%{"id" => _, "vsn" => _} = ref, _id, catalog) do
-    with {:ok, %{kind: "agent", target: target}} <- Catalog.find(catalog, ref) do
-      {:ok, Agent.definition(target)}
+    case Catalog.find(catalog, ref) do
+      {:ok, %{kind: "agent", target: target}} -> {:ok, Agent.definition(target)}
+      _ -> {:error, :invalid_template}
     end
   end
 

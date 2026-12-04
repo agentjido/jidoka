@@ -1,6 +1,8 @@
 defmodule Jidoka.Inference.ScannerTest do
   use ExUnit.Case, async: false
 
+  @moduletag :unit
+
   alias Jidoka.Inference
   alias Jidoka.Inference.Scanner
 

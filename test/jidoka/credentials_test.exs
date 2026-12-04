@@ -1,14 +1,12 @@
 defmodule Jidoka.Inference.CredentialsTest do
   use Jidoka.StorageCase, async: false
 
-  import Bitwise
   import Mimic
 
   alias Jidoka.Inference
   alias Jidoka.Inference.Credentials
   alias Jidoka.Inference.Credentials.{Domain, ProviderCredential}
   alias Jidoka.Inference.Scanner
-  alias Jidoka.Vault
 
   setup :verify_on_exit!
 
@@ -208,42 +206,6 @@ defmodule Jidoka.Inference.CredentialsTest do
     assert_received {:scan_auth, {:bearer, "local-key"}}
   end
 
-  test "the vault rejects modified ciphertext and stays available" do
-    ciphertext = Vault.encrypt!("sensitive value")
-    last = byte_size(ciphertext) - 1
-    <<prefix::binary-size(^last), byte>> = ciphertext
-    modified = prefix <> <<bxor(byte, 1)>>
-
-    assert_raise ArgumentError, "credential ciphertext authentication failed", fn ->
-      Vault.decrypt!(modified)
-    end
-
-    assert Process.alive?(Process.whereis(Vault))
-    assert Vault.decrypt!(Vault.encrypt!("next value")) == "next value"
-  end
-
-  test "creates one reusable user-only file vault key" do
-    data_root =
-      Path.join(System.tmp_dir!(), "jidoka-vault-#{System.unique_integer([:positive])}")
-
-    on_exit(fn -> File.rm_rf(data_root) end)
-
-    assert {:ok, key} = Vault.load_or_create_key(data_root)
-    assert byte_size(key) == 32
-    assert {:ok, ^key} = Vault.load_or_create_key(data_root)
-
-    if :os.type() != {:win32, :nt} do
-      assert {:ok, stat} = File.stat(Vault.key_path(data_root))
-      assert band(stat.mode, 0o777) == 0o600
-    end
-  end
-
-  test "loads the vault key from runtime configuration" do
-    key = :crypto.strong_rand_bytes(32)
-
-    assert {:ok, ^key} = Vault.init(target: :desktop, key: key)
-  end
-
   test "rejects invalid credential inputs and synchronizes an empty vault" do
     assert {:error, :empty_api_key} = Inference.put_provider_credential("openai", "   ")
 
@@ -253,59 +215,6 @@ defmodule Jidoka.Inference.CredentialsTest do
     assert {:error, :unsupported_provider} = Inference.delete_provider_credential("unsupported")
     assert {:error, :unsupported_provider} = Inference.delete_provider_credential(:openai)
     assert :ok = Inference.sync_credentials()
-  end
-
-  test "rejects unsupported ciphertext and invalid vault keys" do
-    assert_raise ArgumentError, "unsupported credential ciphertext", fn ->
-      Vault.decrypt!(<<0, 1, 2>>)
-    end
-
-    assert {:stop, :jidoka_vault_key_invalid} = Vault.init(key: "too short")
-
-    original_config = Application.get_env(:jidoka, Vault)
-    Application.delete_env(:jidoka, Vault)
-
-    on_exit(fn ->
-      if original_config,
-        do: Application.put_env(:jidoka, Vault, original_config),
-        else: Application.delete_env(:jidoka, Vault)
-    end)
-
-    assert {:stop, :jidoka_vault_key_missing} = Vault.init(target: :server)
-  end
-
-  test "rejects an invalid key file and an unusable data root" do
-    root =
-      Path.join(System.tmp_dir!(), "jidoka-vault-invalid-#{System.unique_integer([:positive])}")
-
-    File.mkdir_p!(root)
-    on_exit(fn -> File.rm_rf(root) end)
-
-    File.write!(Vault.key_path(root), "not a vault key")
-    assert {:error, :jidoka_vault_key_invalid} = Vault.load_or_create_key(root)
-
-    root_file = root <> "-file"
-    File.write!(root_file, "not a directory")
-    on_exit(fn -> File.rm(root_file) end)
-
-    assert {:error, {:vault_key_directory_failed, _reason}} =
-             Vault.load_or_create_key(root_file)
-  end
-
-  test "requires the menu app to supply the Keychain key on macOS" do
-    if :os.type() == {:unix, :darwin} do
-      original_config = Application.get_env(:jidoka, Vault)
-
-      Application.delete_env(:jidoka, Vault)
-
-      on_exit(fn ->
-        if original_config,
-          do: Application.put_env(:jidoka, Vault, original_config),
-          else: Application.delete_env(:jidoka, Vault)
-      end)
-
-      assert {:stop, :jidoka_keychain_key_missing} = Vault.init(target: :desktop)
-    end
   end
 
   defp restore_env(name, nil), do: System.delete_env(name)

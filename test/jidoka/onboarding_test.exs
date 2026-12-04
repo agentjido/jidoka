@@ -10,7 +10,7 @@ defmodule Jidoka.OnboardingTest do
   @completion "onboarding.completed"
 
   setup do
-    {:ok, owner} = JidokaWeb.ConnCase.register_incomplete_user()
+    {:ok, owner} = JidokaTest.OwnerFixtures.register_incomplete_user()
     {:ok, owner: owner}
   end
 

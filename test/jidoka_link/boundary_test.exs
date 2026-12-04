@@ -1,10 +1,12 @@
 defmodule JidokaLinkTest.BoundaryTest do
   use ExUnit.Case, async: true
 
+  @moduletag :unit
+
   alias JidokaLink.BrowserAuth
 
   test "Link exports its root and framework adapters" do
-    assert [%{opts: opts}] = JidokaLink.__info__(:attributes)[Boundary]
+    opts = boundary_options(JidokaLink)
     assert opts[:top_level?]
 
     assert Enum.map(opts[:exports], &Module.concat(JidokaLink, &1)) ==
@@ -12,7 +14,7 @@ defmodule JidokaLinkTest.BoundaryTest do
   end
 
   test "Web depends on Link and the Admin routing entry points" do
-    assert [%{opts: opts}] = :"Elixir.JidokaWeb".__info__(:attributes)[Boundary]
+    opts = boundary_options(:"Elixir.JidokaWeb")
     assert opts[:top_level?]
     assert opts[:deps] == [JidokaLink, JidokaAdmin]
     assert opts[:check][:out]
@@ -21,7 +23,7 @@ defmodule JidokaLinkTest.BoundaryTest do
   end
 
   test "Admin exports only the entry points used by the router" do
-    assert [%{opts: opts}] = JidokaAdmin.__info__(:attributes)[Boundary]
+    opts = boundary_options(JidokaAdmin)
     assert opts[:top_level?]
     assert opts[:deps] == [:"Elixir.Jidoka", JidokaLink]
 
@@ -35,9 +37,17 @@ defmodule JidokaLinkTest.BoundaryTest do
            ]
   end
 
-  test "Link tests call the public boundary for all product behavior" do
+  test "Link tests use the public boundary and protocol callbacks for product behavior" do
+    callbacks = %{
+      "acp_handler_test.exs" => [:JidokaLink, :ACP, :Handler],
+      "acp_socket_test.exs" => [:JidokaLink, :ACP, :Socket],
+      "mcp_test.exs" => [:JidokaLink, :MCP, :Handler]
+    }
+
     for file <- Path.wildcard(Path.join(__DIR__, "**/*.{ex,exs}")) do
-      assert Enum.filter(aliases_in(file), &backend_reference?/1) == [], file
+      callback = callbacks[Path.basename(file)]
+      references = aliases_in(file, allow_mock_targets?: true)
+      assert Enum.filter(references, &(&1 != callback and backend_reference?(&1))) == [], file
     end
   end
 
@@ -62,8 +72,19 @@ defmodule JidokaLinkTest.BoundaryTest do
     end
   end
 
-  defp aliases_in(file) do
+  defp boundary_options(module) do
+    beam = Application.app_dir(:jidoka, "ebin/#{module}.beam")
+
+    assert {:ok, {^module, [attributes: attributes]}} =
+             :beam_lib.chunks(String.to_charlist(beam), [:attributes])
+
+    assert [%{opts: opts}] = attributes[Boundary]
+    opts
+  end
+
+  defp aliases_in(file, opts \\ []) do
     ast = file |> File.read!() |> Code.string_to_quoted!(file: file)
+    ast = if opts[:allow_mock_targets?], do: without_mock_targets(ast), else: ast
 
     {_, references} =
       Macro.prewalk(ast, [], fn
@@ -75,6 +96,17 @@ defmodule JidokaLinkTest.BoundaryTest do
       end)
 
     references
+  end
+
+  defp without_mock_targets(ast) do
+    Macro.prewalk(ast, fn
+      {{:., _, [{:__aliases__, _, [:Mimic]}, function]} = call, meta, [_target | args]}
+      when function in [:copy, :expect, :reject, :stub] ->
+        {call, meta, args}
+
+      node ->
+        node
+    end)
   end
 
   defp protocol_backend_reference?([root | _]) when root in [:Jidoka, :JidokaWeb], do: true

@@ -3,21 +3,22 @@ defmodule JidokaWeb.SettingsLiveTest do
 
   import Phoenix.LiveViewTest
 
-  setup do
-    original_detector = Application.get_env(:jidoka, :inference_scanner)
-    original_local_models = Application.get_env(:jidoka, :inference_local_models)
-    original_openai_env = System.get_env("OPENAI_API_KEY")
+  setup {JidokaTest.InferenceScannerStub, :setup}
 
-    Application.put_env(:jidoka, :inference_scanner, Jidoka.InferenceScannerStub)
-    Application.put_env(:jidoka, :inference_local_models, [])
+  setup do
+    original_openai_env = System.get_env("OPENAI_API_KEY")
+    original_req_key = Application.fetch_env(:req_llm, :openai_api_key)
+
     System.delete_env("OPENAI_API_KEY")
     Application.delete_env(:req_llm, :openai_api_key)
 
     on_exit(fn ->
-      restore_app_env(:inference_scanner, original_detector)
-      restore_app_env(:inference_local_models, original_local_models)
       restore_env("OPENAI_API_KEY", original_openai_env)
-      Application.delete_env(:req_llm, :openai_api_key)
+
+      case original_req_key do
+        {:ok, value} -> Application.put_env(:req_llm, :openai_api_key, value)
+        :error -> Application.delete_env(:req_llm, :openai_api_key)
+      end
     end)
 
     :ok
@@ -173,7 +174,4 @@ defmodule JidokaWeb.SettingsLiveTest do
 
   defp restore_env(name, nil), do: System.delete_env(name)
   defp restore_env(name, value), do: System.put_env(name, value)
-
-  defp restore_app_env(key, nil), do: Application.delete_env(:jidoka, key)
-  defp restore_app_env(key, value), do: Application.put_env(:jidoka, key, value)
 end

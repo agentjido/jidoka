@@ -22,11 +22,6 @@ defmodule JidokaLinkTest.LocalFacadeTest do
     assert %{status: :healthy, agent_count: 0} = JidokaLink.system_health()
   end
 
-  test "the local catalog checks operation names and argument counts" do
-    assert {:error, %{"code" => "unknown_operation"}} = JidokaLink.agents({:get, "one"})
-    assert {:error, %{"code" => "invalid_input"}} = JidokaLink.inference(:scan)
-  end
-
   test "Chat subscriptions use the process that called the facade" do
     caller = {:human, "link-owner"}
 

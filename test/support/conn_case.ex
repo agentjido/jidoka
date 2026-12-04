@@ -38,47 +38,31 @@ defmodule JidokaWeb.ConnCase do
     if tags[:authenticated] == false do
       {:ok, conn: conn}
     else
-      {:ok, conn: register_and_log_in_user(conn)}
+      owner = register_onboarded_owner!()
+      {:ok, conn: log_in_user(conn, owner), owner: owner}
     end
   end
 
   @doc "Registers the one test user and stores its AshAuthentication token in the session."
   def register_and_log_in_user(conn) do
-    {:ok, user} = register_incomplete_user()
-    :ok = complete_global_onboarding()
+    log_in_user(conn, register_onboarded_owner!())
+  end
 
+  @doc "Stores the session for an existing test owner."
+  def log_in_user(conn, user) do
     conn
     |> Phoenix.ConnTest.init_test_session(%{})
     |> AshAuthentication.Phoenix.Plug.store_in_session(user)
   end
 
-  @doc "Registers the one test user without completing onboarding."
-  def register_incomplete_user do
-    strategy =
-      AshAuthentication.Info.strategy!(
-        Jidoka.Accounts.User,
-        Jidoka.Authentication.strategy()
-      )
+  defdelegate register_incomplete_user(), to: JidokaTest.OwnerFixtures
+  defdelegate complete_global_onboarding(), to: JidokaTest.OwnerFixtures
 
-    email = "owner-#{System.unique_integer([:positive])}@example.test"
-
-    params = %{
-      "email" => email,
-      "password" => "correct horse battery staple"
-    }
-
-    params =
-      if strategy.confirmation_required? do
-        Map.put(params, "password_confirmation", "correct horse battery staple")
-      else
-        params
-      end
-
-    AshAuthentication.Strategy.action(strategy, :register, params, [])
+  defp register_onboarded_owner! do
+    {:ok, owner} = register_incomplete_user()
+    :ok = complete_global_onboarding()
+    owner
   end
-
-  @doc "Sets the completion flag for tests that enter the product after setup."
-  def complete_global_onboarding, do: Jidoka.Settings.put("onboarding.completed", true)
 
   @doc "Opens the direct message with an Agent and follows it to the room address."
   defmacro live_dm(conn, agent \\ "operator") do

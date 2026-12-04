@@ -1,7 +1,9 @@
 defmodule Jidoka.Storage.CredentialsTest do
-  use Jidoka.StorageCase, async: false
+  use ExUnit.Case, async: false
+  use Mimic
 
   alias Jidoka.Storage.{Credentials, S3}
+  alias Jidoka.Storage.Credentials.Credential
 
   @names [
     "JIDOKA_S3_ACCESS_KEY_ID",
@@ -12,7 +14,9 @@ defmodule Jidoka.Storage.CredentialsTest do
     "AWS_SESSION_TOKEN"
   ]
 
-  setup do
+  setup tags do
+    unless tags[:unit], do: Jidoka.StorageCase.setup_sandbox(tags)
+
     original = Map.new(@names, &{&1, System.get_env(&1)})
     original_s3 = Application.get_env(:jidoka, S3)
     Enum.each(@names, &System.delete_env/1)
@@ -78,6 +82,7 @@ defmodule Jidoka.Storage.CredentialsTest do
     refute :binary.match(encrypted_session, session_token) != :nomatch
   end
 
+  @tag :unit
   test "requires a complete bootstrap credential" do
     System.put_env("JIDOKA_S3_ACCESS_KEY_ID", "partial")
 
@@ -85,6 +90,7 @@ defmodule Jidoka.Storage.CredentialsTest do
              Credentials.sync(enabled: true)
   end
 
+  @tag :unit
   test "does not combine Jidoka and AWS credential families" do
     System.put_env("JIDOKA_S3_ACCESS_KEY_ID", "jidoka-access")
     System.put_env("AWS_ACCESS_KEY_ID", "aws-access")
@@ -98,44 +104,42 @@ defmodule Jidoka.Storage.CredentialsTest do
     assert System.get_env("AWS_SECRET_ACCESS_KEY") == "aws-secret"
   end
 
+  @tag :unit
   test "does not require credentials when object storage is local" do
     assert :ok = Credentials.sync(enabled: false)
   end
 
+  @tag :unit
   test "imports AWS fallback credentials and clears only consumed values" do
     System.put_env("AWS_ACCESS_KEY_ID", "aws-access")
     System.put_env("AWS_SECRET_ACCESS_KEY", "aws-secret")
 
+    expect_stored_credentials("aws-access", "aws-secret", nil)
     assert :ok = Credentials.sync(enabled: true, environment: :standalone)
-
-    assert {:ok,
-            %{access_key_id: "aws-access", secret_access_key: "aws-secret", session_token: nil}} =
-             Credentials.fetch()
 
     assert is_nil(System.get_env("AWS_ACCESS_KEY_ID"))
     assert is_nil(System.get_env("AWS_SECRET_ACCESS_KEY"))
   end
 
+  @tag :unit
   test "shared runtime preserves both credential families" do
     System.put_env("AWS_ACCESS_KEY_ID", "host-access")
     System.put_env("AWS_SECRET_ACCESS_KEY", "host-secret")
+    expect(Ash, :get, fn Credential, :object_store, _ -> {:ok, nil} end)
     assert {:error, :object_store_credentials_missing} = Credentials.sync(enabled: true)
 
     System.put_env("JIDOKA_S3_ACCESS_KEY_ID", "jidoka-access")
     System.put_env("JIDOKA_S3_SECRET_ACCESS_KEY", "jidoka-secret")
+    expect_stored_credentials("jidoka-access", "jidoka-secret", nil)
     assert :ok = Credentials.sync(enabled: true)
-    assert {:ok, %{access_key_id: "jidoka-access"}} = Credentials.fetch()
     assert System.get_env("AWS_SECRET_ACCESS_KEY") == "host-secret"
     assert System.get_env("JIDOKA_S3_SECRET_ACCESS_KEY") == "jidoka-secret"
   end
 
+  @tag :unit
   test "uses stored credentials when the environment is empty" do
-    System.put_env("JIDOKA_S3_ACCESS_KEY_ID", "stored-access")
-    System.put_env("JIDOKA_S3_SECRET_ACCESS_KEY", "stored-secret")
+    expect(Ash, :get, fn Credential, :object_store, _ -> {:ok, %Credential{}} end)
     assert :ok = Credentials.sync(enabled: true)
-
-    assert :ok = Credentials.sync(enabled: true)
-    assert {:ok, %{access_key_id: "stored-access"}} = Credentials.fetch()
   end
 
   test "atomically replaces stored credentials" do
@@ -155,30 +159,92 @@ defmodule Jidoka.Storage.CredentialsTest do
             }} = Credentials.fetch()
   end
 
+  @tag :unit
   test "reports missing stored and environment credentials" do
+    expect(Ash, :get, 2, fn Credential, :object_store, _ -> {:ok, nil} end)
     assert {:error, :object_store_credentials_missing} = Credentials.sync(enabled: true)
     assert {:error, :object_store_credentials_missing} = Credentials.fetch()
   end
 
-  test "supplies vault credentials to the S3 filesystem adapter" do
-    System.put_env("JIDOKA_S3_ACCESS_KEY_ID", "vault-access")
-    System.put_env("JIDOKA_S3_SECRET_ACCESS_KEY", "vault-secret")
-    System.put_env("JIDOKA_S3_SESSION_TOKEN", "vault-session")
-    assert :ok = Credentials.sync(enabled: true)
-
+  @tag :unit
+  test "uses vault credentials for the S3 adapter without inheriting an old session token" do
     Application.put_env(:jidoka, S3,
       enabled: true,
       client: JidokaTest.S3Client,
-      client_config: [test_pid: self()],
+      client_config: [test_pid: self(), security_token: "stale"],
       credentials: :vault,
       bucket: "jidoka",
       region: "us-east-1",
       encryption: :aes256
     )
 
+    credential = %Credential{
+      name: :object_store,
+      access_key_id: "vault-access",
+      secret_access_key: "vault-secret"
+    }
+
+    expect(Ash, :get, 2, fn Credential, :object_store, _opts -> {:ok, credential} end)
+
+    expect(Ash, :load, fn ^credential, _fields, _opts ->
+      {:ok, %{credential | session_token: "vault-session"}}
+    end)
+
+    expect(Ash, :load, fn ^credential, _fields, _opts ->
+      {:ok, %{credential | session_token: nil}}
+    end)
+
+    assert Jidoka.Storage.object_storage_enabled?()
+
+    assert Jidoka.Storage.object_storage_configuration() ==
+             %{enabled?: true, region: "us-east-1", encryption: :aes256}
+
     assert {:ok, [config: config, bucket: "jidoka", prefix: "/"]} = S3.adapter_options()
     assert config[:access_key_id] == "vault-access"
     assert config[:secret_access_key] == "vault-secret"
     assert config[:security_token] == "vault-session"
+
+    assert {:ok, [config: config, bucket: "jidoka", prefix: "/"]} = S3.adapter_options()
+    refute Keyword.has_key?(config, :security_token)
+  end
+
+  @tag :unit
+  test "retains bootstrap values after a vault write failure and propagates read failures" do
+    System.put_env("JIDOKA_S3_ACCESS_KEY_ID", "bootstrap-access")
+    System.put_env("JIDOKA_S3_SECRET_ACCESS_KEY", "bootstrap-secret")
+    expect(Ash, :create, fn %Ash.Changeset{resource: Credential}, _ -> {:error, :unavailable} end)
+    assert {:error, :unavailable} = Credentials.sync(enabled: true, environment: :standalone)
+    assert System.get_env("JIDOKA_S3_ACCESS_KEY_ID") == "bootstrap-access"
+    assert System.get_env("JIDOKA_S3_SECRET_ACCESS_KEY") == "bootstrap-secret"
+
+    expect(Ash, :get, fn Credential, :object_store, _ -> {:error, :offline} end)
+    assert {:error, :offline} = Credentials.fetch()
+  end
+
+  @tag :unit
+  test "fetches decrypted fields and preserves errors at the credential boundary" do
+    credential = %Credential{name: :object_store}
+    expect(Ash, :get, 2, fn Credential, :object_store, _ -> {:ok, credential} end)
+
+    values = %{access_key_id: "key", secret_access_key: "secret", session_token: nil}
+
+    expect(Ash, :load, fn ^credential, [:access_key_id, :secret_access_key, :session_token], _ ->
+      {:ok, struct!(credential, values)}
+    end)
+
+    assert {:ok, ^values} = Credentials.fetch()
+
+    expect(Ash, :load, fn ^credential, _fields, _ -> {:error, :invalid_ciphertext} end)
+    assert {:error, :invalid_ciphertext} = Credentials.fetch()
+  end
+
+  defp expect_stored_credentials(access, secret, token) do
+    expect(Ash, :create, fn %Ash.Changeset{resource: Credential} = changeset, _options ->
+      assert changeset.action.name == :put
+      assert Ash.Changeset.get_argument(changeset, :access_key_id) == access
+      assert Ash.Changeset.get_argument(changeset, :secret_access_key) == secret
+      assert Ash.Changeset.get_argument(changeset, :session_token) == token
+      {:ok, %Credential{name: :object_store}}
+    end)
   end
 end

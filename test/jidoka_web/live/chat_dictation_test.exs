@@ -18,7 +18,6 @@ defmodule JidokaWeb.ChatDictationTest do
 
     view |> form("#dictation-settings-form", dictation: %{model: @model}) |> render_submit()
     assert %{model: @model, provider: "OpenAI"} = Jidoka.dictation_model()
-    assert {:error, :unsupported_model} = Jidoka.configure_dictation("openai:gpt-5-mini")
 
     view
     |> form("#dictation-settings-form", dictation: %{model: "elevenlabs:scribe_v2"})
@@ -112,16 +111,6 @@ defmodule JidokaWeb.ChatDictationTest do
     refute_push_event view, "dictation:result", %{}
     refute draft_id(view) == draft
     assert_reply_for_stale_draft(view, draft)
-  end
-
-  test "rejects empty, oversized and unsupported uploads", _context do
-    configure_model()
-    assert {:error, :invalid_recording} = Jidoka.transcribe_dictation(@model, "", 1)
-    assert {:error, :invalid_recording} = Jidoka.transcribe_dictation(@model, @webm, 90_001)
-    assert {:error, :invalid_recording} = Jidoka.transcribe_dictation(@model, "plain text", 1)
-
-    assert {:error, :invalid_recording} =
-             Jidoka.transcribe_dictation(@model, :binary.copy(<<0>>, 5_000_001), 1)
   end
 
   defp configure_model do

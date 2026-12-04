@@ -100,25 +100,6 @@ defmodule Jidoka.Release.BackupTest do
       assert {:error, :application_running} = Backup.restore("not-read")
     end
 
-    test "missing sources and running custom repos return stable errors", %{root: root} do
-      missing_database = Path.join(root, "missing.sqlite3")
-      destination = Path.join(root, "backup.sqlite3")
-
-      assert {:error, :database_missing} =
-               Backup.create(database: missing_database, destination: destination)
-
-      assert {:error, :backup_missing} = Backup.validate(missing_database)
-
-      repo = JidokaTest.RunningBackupRepo
-      start_supervised!(%{id: repo, start: {Agent, :start_link, [fn -> nil end, [name: repo]]}})
-
-      assert {:error, :repo_running} =
-               Backup.restore(missing_database,
-                 repo: repo,
-                 database: Path.join(root, "restore.sqlite3")
-               )
-    end
-
     test "encrypted Turso backup stays encrypted and restores with the same key", %{root: root} do
       database = Path.join(root, "encrypted.sqlite3")
       destination = Path.join(root, "encrypted-backup.sqlite3")

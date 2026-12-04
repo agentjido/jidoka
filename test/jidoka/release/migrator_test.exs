@@ -40,15 +40,17 @@ defmodule Jidoka.Release.MigratorTest do
              )
   end
 
-  test "schema checks reject a failed desktop integrity result" do
-    query = fn repo, statement, params ->
-      if statement == "PRAGMA quick_check",
-        do: {:ok, %{rows: [["not-ok"]]}},
-        else: Ecto.Adapters.SQL.query(repo, statement, params)
-    end
+  if Application.compile_env!(:jidoka, :storage).target == :desktop do
+    test "schema checks reject a failed desktop integrity result" do
+      query = fn repo, statement, params ->
+        if statement == "PRAGMA quick_check",
+          do: {:ok, %{rows: [["not-ok"]]}},
+          else: Ecto.Adapters.SQL.query(repo, statement, params)
+      end
 
-    assert {:error, {:schema_check_failed, :integrity}} =
-             Migrator.check_schema(query: query)
+      assert {:error, {:schema_check_failed, :integrity}} =
+               Migrator.check_schema(query: query)
+    end
   end
 
   test "raising migration entry points redact Repo startup failures" do

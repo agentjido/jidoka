@@ -1,13 +1,36 @@
 defmodule Jidoka.System.UpgradeCheckTest do
-  use Jidoka.StorageCase, async: false
+  use ExUnit.Case, async: false
+  use Mimic
 
   alias Jidoka.System.UpgradeCheck
 
+  @moduletag :unit
   @time ~U[2026-11-25 12:00:00Z]
   @day 86_400
   @setting "updates.automatic_checks"
 
   setup do
+    Mimic.set_mimic_global()
+
+    preference =
+      start_supervised!(%{Agent.child_spec(fn -> :unset end) | id: :upgrade_preference})
+
+    stub(Jidoka.Settings, :get, fn @setting ->
+      case Agent.get(preference, & &1) do
+        :unset -> {:error, :setting_not_found}
+        value -> {:ok, value}
+      end
+    end)
+
+    stub(Jidoka.Settings, :put, fn @setting, value ->
+      Agent.update(preference, fn _prior -> value end)
+    end)
+
+    unless Process.whereis(Jidoka.PubSub) do
+      {:ok, _} = Application.ensure_all_started(:phoenix_pubsub)
+      start_supervised!({Phoenix.PubSub, name: Jidoka.PubSub})
+    end
+
     owner = self()
     clock = start_supervised!({Agent, fn -> DateTime.to_unix(@time) end})
     supervisor = start_supervised!(Task.Supervisor)
@@ -32,7 +55,7 @@ defmodule Jidoka.System.UpgradeCheckTest do
       request_options: [plug: {Req.Test, __MODULE__}]
     ]
 
-    %{options: options, clock: clock}
+    %{options: options, clock: clock, preference: preference}
   end
 
   test "does not start a production checker in test" do
@@ -77,7 +100,10 @@ defmodule Jidoka.System.UpgradeCheckTest do
     assert %{notification: ^candidate} = JidokaLink.system(:upgrade_status)
   end
 
-  test "turning off checks cancels an automatic request and survives restart", %{options: options} do
+  test "turning off checks cancels an automatic request and reloads the saved preference", %{
+    options: options,
+    preference: preference
+  } do
     checker = start_supervised!({UpgradeCheck, options})
     {task, _conn} = request(checker)
     ref = Process.monitor(task)
@@ -85,7 +111,7 @@ defmodule Jidoka.System.UpgradeCheckTest do
     assert :ok = Jidoka.set_automatic_upgrade_checks(false)
     assert_receive {:DOWN, ^ref, :process, ^task, :killed}
     assert %{status: :disabled, automatic?: false, notification: nil} = Jidoka.upgrade_status()
-    assert {:ok, false} = Jidoka.Settings.get(@setting)
+    assert Agent.get(preference, & &1) == false
 
     stop_supervised!(UpgradeCheck)
     checker = start_supervised!({UpgradeCheck, options})
@@ -150,7 +176,6 @@ defmodule Jidoka.System.UpgradeCheckTest do
 
   test "skips automatic checks on a settings failure and keeps the prior choice on write error",
        context do
-    Mimic.set_mimic_global()
     Mimic.stub(Jidoka.Settings, :get, fn @setting -> {:error, :settings_storage_error} end)
 
     Mimic.stub(Jidoka.Settings, :put, fn @setting, true ->
@@ -163,6 +188,47 @@ defmodule Jidoka.System.UpgradeCheckTest do
     assert {:error, :settings_unavailable} = Jidoka.set_automatic_upgrade_checks(true)
     assert %{automatic?: false} = Jidoka.upgrade_status()
     refute_received {:upgrade_request, _, _}
+  end
+
+  test "preserves a manual request when automatic updates are disabled and handles its deadline",
+       context do
+    Agent.update(context.preference, fn _ -> false end)
+    checker = start_supervised!({UpgradeCheck, context.options})
+    assert %{automatic?: false, status: :disabled} = Jidoka.upgrade_status()
+
+    assert :ok = Jidoka.set_automatic_upgrade_checks(true)
+    {first, _conn} = request(checker)
+
+    assert %{status: :unavailable} =
+             respond(first, &Req.Test.json(&1, %{"tag_name" => nil}))
+
+    assert :ok = Jidoka.check_for_upgrade()
+    {task, _conn} = request(checker)
+    assert :ok = Jidoka.set_automatic_upgrade_checks(false)
+    flush_status()
+    ref = :sys.get_state(checker).request.task.ref
+    monitor = Process.monitor(task)
+
+    send(checker, {:request_timeout, ref})
+
+    assert_receive {:DOWN, ^monitor, :process, ^task, :killed}
+    assert_receive :upgrade_status_changed
+    assert %{automatic?: false, status: :unavailable} = Jidoka.upgrade_status()
+    assert {:error, :cooldown} = Jidoka.check_for_upgrade()
+  end
+
+  test "recovers from an update task crash and a 304 without a cached release", context do
+    checker = start_supervised!({UpgradeCheck, context.options})
+    {first, _conn} = request(checker)
+    Process.exit(first, :kill)
+    assert_receive :upgrade_status_changed
+    assert %{status: :unavailable, update: nil} = Jidoka.upgrade_status()
+
+    assert :ok = Jidoka.check_for_upgrade()
+    {task, _conn} = request(checker)
+
+    assert %{status: :unavailable, update: nil} =
+             respond(task, &Plug.Conn.send_resp(&1, 304, ""))
   end
 
   defp request(checker) do

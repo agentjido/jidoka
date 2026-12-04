@@ -1,6 +1,8 @@
 defmodule Jidoka.System.ReleaseFeedTest do
   use ExUnit.Case, async: true
 
+  @moduletag :unit
+
   alias Jidoka.System.ReleaseFeed
 
   @published ~U[2026-11-24 12:00:00Z]

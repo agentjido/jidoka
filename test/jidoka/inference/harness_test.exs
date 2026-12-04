@@ -1,7 +1,9 @@
 defmodule Jidoka.Inference.HarnessTest do
   use ExUnit.Case, async: true
 
-  alias Jidoka.Inference.{Assessor, Harness}
+  @moduletag :unit
+
+  alias Jidoka.Inference.{Assessor, Client, Harness}
   alias ReqLLM.{Context, ToolCall}
 
   test "only ready Claude Code and Codex harnesses become models" do
@@ -28,7 +30,7 @@ defmodule Jidoka.Inference.HarnessTest do
     context = Context.new([Context.system("Be brief."), Context.user("Say ready.")])
 
     assert {:ok, response} =
-             Harness.generate_text("codex:default", context, harness_run: run)
+             Client.generate_text("codex:default", context, harness_run: run)
 
     assert ReqLLM.Response.text(response) == "harness-ready"
     assert response.finish_reason == :stop
@@ -40,6 +42,10 @@ defmodule Jidoka.Inference.HarnessTest do
     refute prompt =~ "tool_calls"
     assert options[:sandbox_mode] == :read_only
     assert File.dir?(options[:cwd])
+
+    assert {:ok, stream} = Client.stream_text("codex:default", context, harness_run: run)
+    assert {:ok, streamed} = ReqLLM.StreamResponse.process_stream(stream)
+    assert ReqLLM.Response.text(streamed) == "harness-ready"
   end
 
   test "a JSON reply becomes tool calls and results return in the next prompt" do
@@ -115,6 +121,21 @@ defmodule Jidoka.Inference.HarnessTest do
 
     assert {:error, {:harness, "The model is not supported."}} =
              Harness.generate_text("codex:default", "Hi", harness_run: run)
+  end
+
+  test "the Harness reports a stable error when the CLI cannot provide a reply" do
+    for {outcome, message} <- [
+          {{:ok, %{status: :completed, text: ""}}, "The CLI returned no reply."},
+          {{:ok, %{status: :completed, text: ~s({"type":"error"})}},
+           "The CLI reported a provider error."},
+          {{:error, %{message: "CLI unavailable"}}, "CLI unavailable"},
+          {{:error, :enoent}, "The CLI run did not start."}
+        ] do
+      run = fn :codex, _prompt, _options -> outcome end
+
+      assert {:error, {:harness, ^message}} =
+               Harness.generate_text("codex:default", "Hi", harness_run: run)
+    end
   end
 
   describe "default model" do

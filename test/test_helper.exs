@@ -1,18 +1,66 @@
-Mimic.copy(Ash)
-Mimic.copy(ExAws)
-Mimic.copy(Jido)
-Mimic.copy(Jido.AgentServer)
-Mimic.copy(Jidoka.Agents.Catalog)
-Mimic.copy(ReqLLM)
-Mimic.copy(Jidoka.Chat.Store)
-Mimic.copy(Jidoka.Settings)
+for dependency <- [:mimic, :req_llm] do
+  {:ok, _} = Application.ensure_all_started(dependency)
+end
+
+# Register mocks before tests load in parallel so coverage can restore the original modules.
+for dependency <- [
+      Arbor.ACP.Agent,
+      Arbor.MCP.HttpPlug,
+      Ash,
+      AshAuthentication.Jwt,
+      AshAuthentication.Phoenix.StrategyRouter,
+      AshAuthentication.Plug.Helpers,
+      AshAuthentication.Strategy,
+      AshAuthentication.Strategy.MagicLink,
+      AshAuthentication.TokenResource.Actions,
+      Ecto.Adapters.SQL,
+      Ecto.Migrator,
+      ExAws,
+      Exqlite.Sqlite3,
+      Jido,
+      Jido.AgentServer,
+      Jido.Persistence.Store,
+      Jido.Realm.Host,
+      Jidoka,
+      Jidoka.Accounts,
+      Jidoka.Agents,
+      Jidoka.Agents.Catalog,
+      Jidoka.Authentication,
+      Jidoka.Chat,
+      Jidoka.Chat.Store,
+      Jidoka.Inference,
+      Jidoka.Mailer,
+      Jidoka.Onboarding,
+      Jidoka.Realm,
+      Jidoka.Release,
+      Jidoka.Release.Backup,
+      Jidoka.Release.Schema,
+      Jidoka.Repo.Sqlite,
+      Jidoka.Repo.Postgres,
+      Jidoka.Runtime,
+      Jidoka.Settings,
+      Jidoka.Storage,
+      Jidoka.Storage.ObjectStore.Backend.VFS,
+      Jidoka.System,
+      JidokaLink,
+      JidokaLink.BrowserAuth,
+      JidokaWeb.Endpoint,
+      LLMDB,
+      Phoenix.PubSub,
+      :public_key,
+      ReqLLM,
+      WebSockex
+    ] do
+  Mimic.copy(dependency)
+end
+
 ExUnit.start()
 
-repo = Jidoka.Storage.repo()
+if Process.whereis(Jidoka.ApplicationSupervisor) do
+  repo = Jidoka.Storage.repo()
+  repo_config = Application.get_env(:jidoka, repo, [])
 
-repo_config = Application.get_env(:jidoka, repo, [])
-
-if not is_nil(Process.whereis(repo)) and
-     Keyword.get(repo_config, :pool) == Ecto.Adapters.SQL.Sandbox do
-  Ecto.Adapters.SQL.Sandbox.mode(repo, :manual)
+  if Process.whereis(repo) && repo_config[:pool] == Ecto.Adapters.SQL.Sandbox do
+    Ecto.Adapters.SQL.Sandbox.mode(repo, :manual)
+  end
 end

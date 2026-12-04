@@ -67,8 +67,9 @@ defmodule JidokaAdmin.DiagnosticsLiveTest do
     assert_patch(view, ~p"/admin/traces?#{%{session: session}}")
     assert has_element?(view, "#admin-session-facts a", agent)
 
+    {:ok, finder, _html} = live(conn, ~p"/admin/find")
+
     for {id, kind} <- [{agent, "Agent"}, {room, "Room"}, {session, "Session"}, {turn, "Turn"}] do
-      {:ok, finder, _html} = live(conn, ~p"/admin/find")
       finder |> form("#admin-lookup-form", lookup: %{id: id}) |> render_submit()
       assert_patch(finder, ~p"/admin/find?#{%{id: id}}")
       assert has_element?(finder, "#admin-find-results a", "#{kind} · #{id}")
@@ -93,6 +94,7 @@ defmodule JidokaAdmin.DiagnosticsLiveTest do
            ]
 
     assert get_resp_header(downloaded, "content-type") == ["application/json"]
+    assert get_resp_header(downloaded, "cache-control") == ["no-store"]
     json = response(downloaded, 200)
     assert String.trim(preview) == String.trim(json)
     assert %{"trace" => %{"events" => events}} = JSON.decode!(json)
@@ -173,7 +175,7 @@ defmodule JidokaAdmin.DiagnosticsLiveTest do
     assert has_element?(view, "#admin-grant-result p", "The credential was revoked.")
   end
 
-  test "reports time-window inference totals and a saved settings source", %{conn: conn} do
+  test "shows stored inference totals for the selected time window", %{conn: conn} do
     duration = System.convert_time_unit(8, :millisecond, :native)
 
     Jidoka.Inference.Usage.complete(
@@ -194,8 +196,6 @@ defmodule JidokaAdmin.DiagnosticsLiveTest do
       duration
     )
 
-    assert :ok = Jidoka.Settings.put("updates.automatic_checks", false)
-
     {:ok, inference, _html} = live(conn, ~p"/admin/inference")
     inference |> element("#admin-context-inference_trends a", "Last hour") |> render_click()
     assert_patch(inference, ~p"/admin/inference?#{%{window: "1h"}}")
@@ -204,14 +204,6 @@ defmodule JidokaAdmin.DiagnosticsLiveTest do
              inference,
              "#admin-context-inference_trends-rows tr",
              ~r/openai.*gpt-4o-mini\s*2\s*1\s*0\s*5\s*1\s*8.0 ms\s*8.0 ms/s
-           )
-
-    {:ok, settings, _html} = live(conn, ~p"/admin/settings")
-
-    assert has_element?(
-             settings,
-             "#admin-context-configuration_sources-rows tr",
-             ~r/Automatic upgrade checks\s*No.*System setting/s
            )
   end
 

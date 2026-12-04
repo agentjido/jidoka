@@ -27,6 +27,7 @@ defmodule Jidoka.Authentication.TokenSigningSecretTest do
     assert byte_size(decoded) == 32
   end
 
+  @tag :unit
   test "rejects secret paths that it does not own" do
     assert :error =
              AshAuthentication.Secret.secret_for(
