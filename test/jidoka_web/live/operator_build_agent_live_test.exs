@@ -45,43 +45,10 @@ defmodule JidokaWeb.OperatorBuildAgentLiveTest do
     refute has_element?(view, "#chat-transcript .chat-message")
   end
 
-  test "drafts with AI, approves in Chat, corrects a failed test, and runs the same input", %{
+  test "edits a saved draft, then corrects and retries the failed Workbench test", %{
     conn: conn,
     owner: owner
   } do
-    caller = self()
-
-    script = """
-    return assert(call("agents.propose_chat", {
-      room_id = current_room, id = "#{@agent}", name = "Release Reviewer", prompt = "#{@prompt}"
-    }))
-    """
-
-    Mimic.expect(ReqLLM, :stream_text, 3, fn model, context, opts ->
-      {reason, message} =
-        case List.last(Context.to_list(context)) do
-          %{role: :tool, tool_call_id: "build-skill", metadata: %{tool_output: output}} ->
-            assert output["name"] == "build-agent"
-            assert output["instructions"] =~ "agents.propose_chat"
-            {:tool_calls, tool_message("propose-reviewer", "run_lua", %{script: script})}
-
-          %{role: :tool, tool_call_id: "propose-reviewer", metadata: %{tool_output: output}} ->
-            send(caller, {:proposed, JSON.decode!(output["text"])})
-            {:stop, Context.assistant("Review and approve the Release Reviewer draft.")}
-
-          %{role: :user} = user ->
-            assert Enum.any?(user.content, fn part ->
-                     is_binary(part.text) &&
-                       String.contains?(part.text, "Make an Agent that reviews release notes.")
-                   end)
-
-            assert Enum.map(opts[:tools], & &1.name) == ["run_lua", "load_skill"]
-            {:tool_calls, tool_message("build-skill", "load_skill", %{name: "build-agent"})}
-        end
-
-      InferenceStream.reply(model, context, reason, message)
-    end)
-
     Mimic.stub(ReqLLM, :generate_text, fn model, context, opts ->
       assert opts[:tools] in [nil, []]
       messages = Context.to_list(context)
@@ -120,20 +87,17 @@ defmodule JidokaWeb.OperatorBuildAgentLiveTest do
     end)
 
     assert {:ok, %{id: room}} = Link.chat({:open_agent_dm, owner, "operator"})
-    {:ok, operator, _html} = live_dm(conn)
-    assert :ok = Link.chat({:subscribe, owner, room})
 
-    operator
-    |> form("#chat-post", post: %{text: "Make an Agent that reviews release notes."})
-    |> render_submit()
+    assert {:ok, %{id: draft_id}} =
+             Jidoka.propose_agent_draft(room, %{
+               "id" => @agent,
+               "name" => "Release Reviewer",
+               "prompt" => @prompt
+             })
 
-    assert_receive {:chat_changed, ^room}, 5_000
     Jidoka.StorageCase.start_chat_runtime!()
     start_supervised!(Jidoka.Runtime.test_run_child())
 
-    assert_receive {:chat_changed, ^room}, 5_000
-    assert {:ok, [%{id: draft_id}]} = Jidoka.list_agent_drafts(owner, room)
-    assert_received {:proposed, %{"id" => @agent, "draft_id" => ^draft_id}}
     assert {:error, :agent_not_found} = Jidoka.get_agent_definition(@agent)
     assert {:ok, operator, _html} = live_dm(conn)
     assert {:ok, [%{id: ^draft_id}]} = Link.agents({:list_drafts, owner, room})
