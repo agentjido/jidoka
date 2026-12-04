@@ -145,11 +145,13 @@ defmodule Jidoka.MixProject do
          not String.starts_with?(Path.relative_to_cwd(file), "test/load/"))
   end
 
-  defp prepare_test_database(args) do
+  defp test(args) do
     unless "--no-start" in args do
       Mix.Task.run("ecto.create", ["--quiet"])
       Mix.Task.run("ecto.migrate", ["--quiet"])
     end
+
+    Mix.Task.run("test", args)
   end
 
   # Specifies your project dependencies.
@@ -315,7 +317,7 @@ defmodule Jidoka.MixProject do
       "ecto.setup": ["ecto.create", "ecto.migrate"] ++ seeds,
       "ecto.reset": ["ecto.drop", "ecto.setup"],
       "phx.server": ["ecto.migrate --quiet", "phx.server"],
-      test: [&prepare_test_database/1, "test"],
+      test: [&test/1],
       "assets.setup": ["tailwind.install --if-missing", "esbuild.install --if-missing"],
       "assets.build": ["compile", "tailwind jidoka", "esbuild jidoka"],
       "assets.deploy": [
