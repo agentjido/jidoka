@@ -125,16 +125,39 @@ defmodule Jidoka.Storage.S3Test do
              S3.ensure_ready(options(client_config: [:invalid]))
   end
 
-  test "retries a temporary bucket check failure" do
-    sequence = sequence([{:error, :econnrefused}, true])
+  test "retries temporary bucket failures with the same config" do
+    for failure <- [
+          :econnrefused,
+          %{reason: :timeout},
+          {:error, {:http_error, 429, "rate limited"}},
+          {:http_error, 503, [], "unavailable"}
+        ] do
+      attempts = sequence([{:error, failure}, true])
 
-    assert :ok =
-             S3.ensure_ready(
-               options(bucket_exists: sequence, startup_attempts: 2, startup_backoff_ms: 0)
-             )
+      assert :ok =
+               S3.ensure_ready(options(bucket_exists: attempts, startup_attempts: 2))
 
-    assert_received {:s3, :bucket_exists?, "jidoka"}
-    assert_received {:s3, :bucket_exists?, "jidoka"}
+      assert_received {:s3, :bucket_exists?, "jidoka"}
+      assert_received {:s3, :bucket_exists?, "jidoka"}
+      refute_received {:s3, :bucket_exists?, "jidoka"}
+    end
+  end
+
+  test "rejects invalid configuration before checking the network" do
+    for {key, value} <- [
+          client: "not a module",
+          client_config: :invalid,
+          credentials: :invalid,
+          bucket: "",
+          region: nil,
+          encryption: :none,
+          startup_attempts: 0,
+          startup_backoff_ms: -1
+        ] do
+      assert {:error, {:invalid_configuration, ^key}} = S3.ensure_ready(options([{key, value}]))
+    end
+
+    refute_received {:s3, :bucket_exists?, _bucket}
   end
 
   test "retries a temporary bucket creation failure" do

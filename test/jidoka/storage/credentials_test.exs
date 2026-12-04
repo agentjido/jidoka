@@ -166,26 +166,46 @@ defmodule Jidoka.Storage.CredentialsTest do
     assert {:error, :object_store_credentials_missing} = Credentials.fetch()
   end
 
-  test "supplies vault credentials to the S3 filesystem adapter" do
-    System.put_env("JIDOKA_S3_ACCESS_KEY_ID", "vault-access")
-    System.put_env("JIDOKA_S3_SECRET_ACCESS_KEY", "vault-secret")
-    System.put_env("JIDOKA_S3_SESSION_TOKEN", "vault-session")
-    assert :ok = Credentials.sync(enabled: true)
-
+  @tag :unit
+  test "uses vault credentials for the S3 adapter without inheriting an old session token" do
     Application.put_env(:jidoka, S3,
       enabled: true,
       client: JidokaTest.S3Client,
-      client_config: [test_pid: self()],
+      client_config: [test_pid: self(), security_token: "stale"],
       credentials: :vault,
       bucket: "jidoka",
       region: "us-east-1",
       encryption: :aes256
     )
 
+    credential = %Credential{
+      name: :object_store,
+      access_key_id: "vault-access",
+      secret_access_key: "vault-secret"
+    }
+
+    expect(Ash, :get, 2, fn Credential, :object_store, _opts -> {:ok, credential} end)
+
+    expect(Ash, :load, fn ^credential, _fields, _opts ->
+      {:ok, %{credential | session_token: "vault-session"}}
+    end)
+
+    expect(Ash, :load, fn ^credential, _fields, _opts ->
+      {:ok, %{credential | session_token: nil}}
+    end)
+
+    assert Jidoka.Storage.object_storage_enabled?()
+
+    assert Jidoka.Storage.object_storage_configuration() ==
+             %{enabled?: true, region: "us-east-1", encryption: :aes256}
+
     assert {:ok, [config: config, bucket: "jidoka", prefix: "/"]} = S3.adapter_options()
     assert config[:access_key_id] == "vault-access"
     assert config[:secret_access_key] == "vault-secret"
     assert config[:security_token] == "vault-session"
+
+    assert {:ok, [config: config, bucket: "jidoka", prefix: "/"]} = S3.adapter_options()
+    refute Keyword.has_key?(config, :security_token)
   end
 
   @tag :unit
