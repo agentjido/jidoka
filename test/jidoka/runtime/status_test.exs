@@ -31,6 +31,18 @@ defmodule Jidoka.Runtime.StatusTest do
     assert {:error, :runtime_status_unavailable} = Runtime.agent_status(@agent)
   end
 
+  test "reports unavailable status when the worker stops after reporting active" do
+    {address, worker} = resident_agent()
+
+    expect(AgentServer, :status, fn ^worker -> active_status(address) end)
+
+    expect(AgentServer, :snapshot, fn ^worker ->
+      exit({{:shutdown, :result_acknowledged}, {:gen_statem, :call, [worker, :snapshot, 5_000]}})
+    end)
+
+    assert {:error, :runtime_status_unavailable} = Runtime.agent_status(@agent)
+  end
+
   test "distinguishes a known nonresident Agent from a missing definition" do
     address = agent_address()
 

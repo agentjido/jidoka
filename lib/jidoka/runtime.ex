@@ -171,6 +171,8 @@ defmodule Jidoka.Runtime do
       {:error, _reason} = error ->
         error
     end
+  catch
+    :exit, {_reason, {:gen_statem, :call, _args}} -> {:error, :runtime_status_unavailable}
   end
 
   @doc """
