@@ -9,9 +9,15 @@
   "id": "jidoka-82f.2",
   "labels": [],
   "parent": "jidoka-82f",
+  "comments": [
+    {
+      "text": "Added plum palette in ../jidoka_ui (uncommitted): CSS block (neutral hue 306, accent-dark hsl(306 38% 50%)=#b04fa6, accent-light hsl(306 38% 45%)=#9e4796 for AA: 5.0:1 on light canvas; #b04fa6 was 4.21:1), Theme.scope values, Storybook catalog, plum_dark story, contract test, docs. mix test 42/42 pass, format clean, storybook compiles. Browser: dark button computes rgb(176,79,166) with white text; light accent rgb(158,71,150).",
+      "timestamp": "2026-12-04T22:21:33Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "U1: Add plum palette to Jidoka UI",
   "type": "task",
-  "updated_at": "2026-12-04T22:19:08Z"
+  "updated_at": "2026-12-04T22:21:33Z"
 }
