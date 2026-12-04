@@ -997,7 +997,7 @@ defmodule JidokaWeb.ChatUnitTest do
   defp text(document, selector),
     do: document |> LazyHTML.query(selector) |> LazyHTML.text() |> String.trim()
 
-  defp exists?(document, selector), do: Enum.count(LazyHTML.query(document, selector)) > 0
+  defp exists?(document, selector), do: not Enum.empty?(LazyHTML.query(document, selector))
 
   defp flash(socket), do: Phoenix.Flash.get(socket.assigns.flash, :error)
 end
