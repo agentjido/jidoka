@@ -11,10 +11,6 @@ defmodule JidokaWeb.WorkbenchUnitTest do
 
   @moduletag :unit
 
-  setup_all do
-    :ok = Mimic.copy(Link)
-  end
-
   describe "Action workbench" do
     test "selects the requested version, fills samples, and lists Agents that use it" do
       properties = %{

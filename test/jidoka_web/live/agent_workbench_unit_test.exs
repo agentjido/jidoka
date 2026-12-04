@@ -15,10 +15,6 @@ defmodule JidokaWeb.AgentWorkbenchUnitTest do
   @agent "scout"
   @context %{principal: {:human, "owner"}}
 
-  setup_all do
-    :ok = Mimic.copy(Link)
-  end
-
   test "renders a failed run and allows retry only on a newer saved revision" do
     failed = {:ok, %{run("failed", :failed, 1) | reason: "Model unavailable", stage: :inference}}
     current = open(1, %{"run" => "failed"}, failed)

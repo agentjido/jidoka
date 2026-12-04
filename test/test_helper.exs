@@ -2,14 +2,35 @@ for dependency <- [:mimic, :req_llm] do
   {:ok, _} = Application.ensure_all_started(dependency)
 end
 
-Mimic.copy(Ash)
-Mimic.copy(ExAws)
-Mimic.copy(Jido)
-Mimic.copy(Jido.AgentServer)
-Mimic.copy(Jidoka.Agents.Catalog)
-Mimic.copy(ReqLLM)
-Mimic.copy(Jidoka.Chat.Store)
-Mimic.copy(Jidoka.Settings)
+# Register mocks before tests load in parallel so coverage can restore the original modules.
+for dependency <- [
+      Ash,
+      ExAws,
+      Jido,
+      Jido.AgentServer,
+      Jido.Persistence.Store,
+      Jidoka,
+      Jidoka.Accounts,
+      Jidoka.Agents,
+      Jidoka.Agents.Catalog,
+      Jidoka.Chat,
+      Jidoka.Chat.Store,
+      Jidoka.Inference,
+      Jidoka.Onboarding,
+      Jidoka.Realm,
+      Jidoka.Runtime,
+      Jidoka.Settings,
+      Jidoka.Storage,
+      Jidoka.Storage.ObjectStore.Backend.VFS,
+      Jidoka.System,
+      JidokaLink,
+      JidokaWeb.Endpoint,
+      LLMDB,
+      ReqLLM
+    ] do
+  Mimic.copy(dependency)
+end
+
 ExUnit.start()
 
 if Process.whereis(Jidoka.ApplicationSupervisor) do

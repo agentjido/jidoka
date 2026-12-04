@@ -15,10 +15,6 @@ defmodule JidokaWeb.ChatUnitTest do
   @room "operations"
   @agent "scout"
 
-  setup_all do
-    :ok = Mimic.copy(Link)
-  end
-
   test "opens and filters a group room, looks up pages, and opens the full message" do
     socket = open(:group, [message("initial", "Welcome")])
     document = render(socket)

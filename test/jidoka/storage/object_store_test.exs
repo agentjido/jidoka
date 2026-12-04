@@ -6,10 +6,6 @@ defmodule Jidoka.Storage.ObjectStoreTest do
   alias Jidoka.Storage.ObjectStore.Backend.VFS
   alias Jidoka.Storage.ObjectStore.Ref
 
-  setup_all do
-    :ok = Mimic.copy(VFS)
-  end
-
   test "stores and deletes bytes in the configured object filesystem" do
     content = "object-store-#{Ecto.UUID.generate()}"
 

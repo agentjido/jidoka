@@ -1,5 +1,3 @@
-Code.require_file("unit_mocks_test.exs", __DIR__)
-
 defmodule JidokaAdmin.TracePayloadTest do
   use ExUnit.Case, async: true
 
