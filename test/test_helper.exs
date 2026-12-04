@@ -30,6 +30,7 @@ for dependency <- [
       Jidoka.Inference,
       Jidoka.Onboarding,
       Jidoka.Realm,
+      Jidoka.Release,
       Jidoka.Release.Backup,
       Jidoka.Release.Schema,
       Jidoka.Repo.Sqlite,

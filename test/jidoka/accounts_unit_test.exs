@@ -59,7 +59,7 @@ defmodule Jidoka.AccountsUnitTest do
       %{resource: IdentityBinding}, @options -> {:ok, @binding}
     end)
 
-    assert Accounts.bind_host_owner("example", "subject", "other@example.test") ==
+    assert Jidoka.bind_host_owner("example", "subject", "other@example.test") ==
              {:error, :owner_binding_failed}
 
     expect(Ash, :create, fn IdentityBinding, attrs, @options ->
@@ -67,12 +67,12 @@ defmodule Jidoka.AccountsUnitTest do
       {:ok, @binding}
     end)
 
-    assert Accounts.bind_host_owner("example", "subject", "OWNER@example.test") ==
+    assert Jidoka.bind_host_owner("example", "subject", "OWNER@example.test") ==
              {:ok, "492e1b52-79c3-4dfb-b540-69f2dc74377a"}
 
     expect(Ash, :create, fn IdentityBinding, _attrs, @options -> {:error, :duplicate} end)
 
-    assert Accounts.bind_host_owner("example", "subject", "owner@example.test") ==
+    assert Jidoka.bind_host_owner("example", "subject", "owner@example.test") ==
              {:ok, "492e1b52-79c3-4dfb-b540-69f2dc74377a"}
 
     assert Accounts.resolve_host_owner("example", "subject") ==
@@ -89,11 +89,11 @@ defmodule Jidoka.AccountsUnitTest do
       :ok
     end)
 
-    assert :ok = Accounts.revoke_host_owner("example", "subject")
+    assert :ok = Jidoka.revoke_host_owner("example", "subject")
 
     stub(Ash, :read_one, fn %{resource: IdentityBinding}, @options -> {:ok, nil} end)
     assert Accounts.resolve_host_owner("example", "subject") == {:error, :unauthorized}
-    assert Accounts.revoke_host_owner("example", "subject") == {:error, :not_found}
+    assert Jidoka.revoke_host_owner("example", "subject") == {:error, :not_found}
   end
 
   test "stores only the digest of an issued credential and enforces the transport" do

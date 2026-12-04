@@ -36,7 +36,7 @@ defmodule Jidoka.Inference.CredentialsUnitTest do
     System.put_env("OPENAI_API_KEY", "fixture-environment")
     stub(Ash, :read, fn ProviderCredential, _opts -> {:error, :offline} end)
 
-    statuses = Map.new(Inference.provider_statuses(), &{&1.id, &1})
+    statuses = Map.new(Jidoka.inference_provider_statuses(), &{&1.id, &1})
     assert %{env_var: "OPENAI_API_KEY", source: :environment} = statuses.openai
     assert %{source: :unknown} = statuses.groq
     assert %{source: :unknown} = statuses.vllm
@@ -95,23 +95,23 @@ defmodule Jidoka.Inference.CredentialsUnitTest do
       {:error, :store_unavailable}
     end)
 
-    assert Inference.import_environment_credentials() ==
+    assert Jidoka.import_inference_environment_credentials() ==
              {:error, {:import_failed, :groq, :store_unavailable, [:anthropic]}}
   end
 
   test "validates writes and makes deletion of an absent key idempotent" do
-    assert Inference.put_provider_credential("openai", "  ") == {:error, :empty_api_key}
-    assert Inference.put_provider_credential("openai", nil) == {:error, :invalid_api_key}
+    assert Jidoka.put_inference_provider_credential("openai", "  ") == {:error, :empty_api_key}
+    assert Jidoka.put_inference_provider_credential("openai", nil) == {:error, :invalid_api_key}
 
-    assert Inference.put_provider_credential("unsupported", "fixture") ==
+    assert Jidoka.put_inference_provider_credential("unsupported", "fixture") ==
              {:error, :unsupported_provider}
 
-    assert Inference.delete_provider_credential(:openai) == {:error, :unsupported_provider}
+    assert Jidoka.delete_inference_provider_credential(:openai) == {:error, :unsupported_provider}
 
     expect(Ash, :get, fn ProviderCredential, :openai, _opts -> {:ok, nil} end)
     expect(Ash, :get, fn ProviderCredential, :openai, _opts -> {:error, :offline} end)
-    assert Inference.delete_provider_credential("openai") == :ok
-    assert Inference.delete_provider_credential("openai") == {:error, :offline}
+    assert Jidoka.delete_inference_provider_credential("openai") == :ok
+    assert Jidoka.delete_inference_provider_credential("openai") == {:error, :offline}
   end
 
   test "stops a startup key check when a saved value cannot be read" do

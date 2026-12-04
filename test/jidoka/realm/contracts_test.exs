@@ -30,27 +30,33 @@ defmodule Jidoka.Realm.ContractsTest do
     end)
 
     for id <- [nil, "../outside", "", "Upper"] do
-      assert Realm.create(id) == {:error, :invalid_realm_id}
-      assert Realm.get_profile(id) == {:error, :invalid_realm_profile_id}
+      assert Jidoka.create_realm(id) == {:error, :invalid_realm_id}
+      assert Jidoka.get_realm_profile(id) == {:error, :invalid_realm_profile_id}
     end
 
     for config <- [nil, %{"root" => "/tmp"}, %{"provider" => "memory"}, %{"access" => "execute"}] do
-      assert Realm.create(@id, config) == {:error, :invalid_realm_config}
+      assert Jidoka.create_realm(@id, config) == {:error, :invalid_realm_config}
     end
 
-    assert Realm.create(@id, %{}, profile_id: "missing") == {:error, :realm_profile_not_found}
-    assert Realm.create(@id, %{}, owner: self()) == {:error, :invalid_input}
-    assert Realm.open(@id, owner: nil) == {:error, :invalid_input}
-    assert Realm.create_profile(@id, "Docker", "docker") == {:error, :unsupported_realm_provider}
+    assert Jidoka.create_realm(@id, %{}, profile_id: "missing") ==
+             {:error, :realm_profile_not_found}
 
-    assert Realm.create_profile(@id, "Local", "local", %{"root" => "/tmp"}) ==
+    assert Jidoka.create_realm(@id, %{}, owner: self()) == {:error, :invalid_input}
+    assert Realm.open(@id, owner: nil) == {:error, :invalid_input}
+
+    assert Jidoka.create_realm_profile(@id, "Docker", "docker") ==
+             {:error, :unsupported_realm_provider}
+
+    assert Jidoka.create_realm_profile(@id, "Local", "local", %{"root" => "/tmp"}) ==
              {:error, :invalid_realm_profile_config}
 
     for name <- [nil, "", <<"bad", 0>>, String.duplicate("á", 101)] do
-      assert Realm.create_profile(@id, name, "local") == {:error, :invalid_realm_profile_name}
+      assert Jidoka.create_realm_profile(@id, name, "local") ==
+               {:error, :invalid_realm_profile_name}
     end
 
-    assert Realm.update_profile("local-files", "Other", %{}) == {:error, :default_realm_profile}
+    assert Jidoka.update_realm_profile("local-files", "Other", %{}) ==
+             {:error, :default_realm_profile}
   end
 
   test "exposes public definitions and distinguishes duplicate and unavailable storage" do
@@ -64,7 +70,7 @@ defmodule Jidoka.Realm.ContractsTest do
       {:ok, @realm}
     end)
 
-    assert {:ok, public} = Realm.create(@id)
+    assert {:ok, public} = Jidoka.create_realm(@id)
 
     assert public ==
              Map.take(@realm, [:id, :profile_id, :config, :archived, :inserted_at, :updated_at])
@@ -76,11 +82,11 @@ defmodule Jidoka.Realm.ContractsTest do
     end)
 
     expect(Ash, :get, fn Record, @id, _opts -> {:ok, @realm} end)
-    assert Realm.create(@id) == {:error, :realm_already_exists}
+    assert Jidoka.create_realm(@id) == {:error, :realm_already_exists}
 
     expect(Ash, :get, fn Profile, "local-files", _opts -> {:ok, @profile} end)
     expect(Ash, :get, fn Record, @id, _opts -> {:error, :read_failed} end)
-    assert Realm.create(@id) == {:error, :realm_storage_error}
+    assert Jidoka.create_realm(@id) == {:error, :realm_storage_error}
 
     expect(Ash, :read, fn query, _opts ->
       assert query.resource == Record
@@ -93,8 +99,8 @@ defmodule Jidoka.Realm.ContractsTest do
       {:error, :read_failed}
     end)
 
-    assert Realm.list() == {:ok, [public]}
-    assert Realm.list_profiles() == {:error, :realm_storage_error}
+    assert Jidoka.list_realms() == {:ok, [public]}
+    assert Jidoka.list_realm_profiles() == {:error, :realm_storage_error}
   end
 
   test "normalizes profile updates and maps rejected Realm writes" do
@@ -118,7 +124,7 @@ defmodule Jidoka.Realm.ContractsTest do
       {:ok, struct!(Profile, attrs)}
     end)
 
-    assert {:ok, %{name: "Review"}} = Realm.create_profile("review", " Review ", "local")
+    assert {:ok, %{name: "Review"}} = Jidoka.create_realm_profile("review", " Review ", "local")
 
     expect(Ash, :update, fn ^profile, attrs, opts ->
       assert attrs == %{name: "Read", config: %{"access" => "read_only"}}
@@ -134,9 +140,24 @@ defmodule Jidoka.Realm.ContractsTest do
     end)
 
     assert {:ok, %{config: %{"access" => "read_only"}}} =
-             Realm.update_profile("review", " Read ", %{"access" => "read_only"})
+             Jidoka.update_realm_profile("review", " Read ", %{"access" => "read_only"})
 
-    assert Realm.update(@id, %{"access" => "read_only"}) == {:error, :realm_storage_error}
+    assert Jidoka.update_realm(@id, %{"access" => "read_only"}) == {:error, :realm_storage_error}
+
+    expect(Ash, :update, fn @realm, %{archived: true}, opts ->
+      assert opts[:action] == :set_archived
+      {:ok, %{@realm | archived: true}}
+    end)
+
+    assert {:ok, %{archived: true}} = Jidoka.archive_realm(@id)
+
+    expect(Ash, :update, fn @realm, %{archived: false}, opts ->
+      assert opts[:action] == :set_archived
+      {:ok, @realm}
+    end)
+
+    assert {:ok, %{archived: false}} = Jidoka.restore_realm(@id)
+    assert {:ok, %{id: @id}} = Jidoka.get_realm(@id)
   end
 
   @tag :tmp_dir
