@@ -9,9 +9,15 @@
   "id": "jidoka-82f.1",
   "labels": [],
   "parent": "jidoka-82f",
+  "comments": [
+    {
+      "text": "Baseline captured: 17 screenshots at 1280x860 in tmp/u0-baseline/ (git-ignored): chat, chat preview (/dev/chat-components), agents, agent detail (pirate-greeter), actions, system, settings, admin in dark and light; sign-in dark only. Not captured: onboarding and home (owner already onboarded; would need factory reset), light sign-in. Observed: agents/actions/system use daisyUI primary (indigo dark, orange light), not magenta; Admin shows Jidoka UI charcoal standard palette, no magenta (confirms token-conflict inference).",
+      "timestamp": "2026-12-04T22:24:09Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "U0: Capture baseline page screenshots",
   "type": "task",
-  "updated_at": "2026-12-04T22:19:08Z"
+  "updated_at": "2026-12-04T22:24:09Z"
 }
