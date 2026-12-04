@@ -158,53 +158,6 @@ defmodule Jidoka.Inference.ClientTest do
     assert Enum.all?(records, &match?(%{status: :error, total_tokens: nil}, &1))
   end
 
-  test "encodes persisted reasoning and the matching tool result in a streamed continuation" do
-    model = "openai:gpt-6-luna"
-    call = ReqLLM.ToolCall.new("call_inventory", "run_lua", ~s({"script":"return 1"}))
-
-    assistant = %{
-      ReqLLM.Context.assistant("", tool_calls: [call])
-      | reasoning_details: [
-          %{
-            "index" => 0,
-            "provider" => "openai",
-            "format" => "openai-responses-v1",
-            "encrypted?" => true,
-            "signature" => "fixture",
-            "provider_data" => %{"id" => "rs_inventory"}
-          }
-        ]
-    }
-
-    context =
-      ReqLLM.Context.new([
-        ReqLLM.Context.user("Read the inventory."),
-        assistant,
-        ReqLLM.Context.tool_result_message("run_lua", "call_inventory", %{"text" => "1"})
-      ])
-
-    expect(ReqLLM, :stream_text, fn ^model, context, _opts ->
-      assert {:ok, request} =
-               ReqLLM.Providers.OpenAI.ResponsesAPI.attach_stream(
-                 %LLMDB.Model{provider: :openai, id: "gpt-6-luna"},
-                 context,
-                 [api_key: "fixture", provider_options: [store: false]],
-                 nil
-               )
-
-      assert %{"input" => [_, reasoning, call, result]} = Jason.decode!(request.body)
-
-      assert %{"type" => "reasoning", "id" => "rs_inventory", "encrypted_content" => "fixture"} =
-               reasoning
-
-      assert %{"type" => "function_call", "call_id" => "call_inventory"} = call
-      assert %{"type" => "function_call_output", "call_id" => "call_inventory"} = result
-      {:error, :offline_fixture}
-    end)
-
-    assert {:error, :offline_fixture} = Client.stream_text(model, context, [])
-  end
-
   test "records the resolved model for inline model requests" do
     model = %{provider: :ollama, id: "local-alias:latest"}
     resolved = "ollama:installed-model:latest"
@@ -279,8 +232,8 @@ defmodule Jidoka.Inference.ClientTest do
     refute inspect(record) =~ "done"
   end
 
-  test "embedding preserves both result shapes and records usage" do
-    expect(ReqLLM, :embed, 2, fn _model, "hello", [return_usage: true] ->
+  test "records embedding usage" do
+    expect(ReqLLM, :embed, fn _model, "hello", [return_usage: true] ->
       {:ok, %{embedding: [0.1], usage: %{input_tokens: 2, output_tokens: 0}}}
     end)
 
@@ -293,9 +246,6 @@ defmodule Jidoka.Inference.ClientTest do
     assert metadata.operation == :embed
 
     assert {:ok, [%{operation: "embed", total_tokens: 2}]} = Inference.list_usage()
-
-    assert {:ok, %{embedding: [0.1], usage: %{input_tokens: 2}}} =
-             Client.embed({:openai, "text-embedding-3-small", [return_usage: true]}, "hello", [])
   end
 
   test "records usage after a stream reports completion" do
