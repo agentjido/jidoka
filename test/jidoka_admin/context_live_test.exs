@@ -6,19 +6,7 @@ defmodule JidokaAdmin.ContextLiveTest do
   @moduletag authenticated: false
   @model "openai:gpt-4o-mini"
 
-  setup do
-    keys = [:inference_scanner, :inference_scan]
-    previous = Enum.map(keys, &{&1, Application.fetch_env(:jidoka, &1)})
-    Application.put_env(:jidoka, :inference_scanner, Jidoka.InferenceScannerStub)
-    Application.put_env(:jidoka, :inference_scan, %{harnesses: [], local_llms: []})
-
-    on_exit(fn ->
-      Enum.each(previous, fn
-        {key, {:ok, previous_value}} -> Application.put_env(:jidoka, key, previous_value)
-        {key, :error} -> Application.delete_env(:jidoka, key)
-      end)
-    end)
-  end
+  setup {JidokaTest.InferenceScannerStub, :setup}
 
   test "opens each context without a session and offers only read controls", %{conn: conn} do
     pages = [

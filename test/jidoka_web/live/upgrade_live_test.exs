@@ -7,23 +7,7 @@ defmodule JidokaWeb.UpgradeLiveTest do
 
   @setting "updates.automatic_checks"
 
-  setup do
-    original =
-      for key <- [:inference_scanner, :inference_local_models],
-          do: {key, Application.fetch_env(:jidoka, key)}
-
-    Application.put_env(:jidoka, :inference_scanner, Jidoka.InferenceScannerStub)
-    Application.put_env(:jidoka, :inference_local_models, [])
-
-    on_exit(fn ->
-      Enum.each(original, fn
-        {key, {:ok, value}} -> Application.put_env(:jidoka, key, value)
-        {key, :error} -> Application.delete_env(:jidoka, key)
-      end)
-    end)
-
-    :ok
-  end
+  setup {JidokaTest.InferenceScannerStub, :setup}
 
   test "shows a release on open Chat, then hides it when automatic checks are off", %{conn: conn} do
     :ok = Jidoka.Settings.put(@setting, false)
