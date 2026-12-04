@@ -13,11 +13,15 @@
     {
       "text": "Implemented on jidoka_ui branch jidoka-82f/rich-composer (from plum-palette, uncommitted). UI.Chat.composer gains rich, suggestions, and dictation attrs. chat.js adds ChatEditor, ChatSuggestions, ChatDictation driven by JidokaChatComposer; events jidoka:chat:draft and jidoka:chat:dictation. Story variation :rich; 4 new component tests (45 pass). Browser-checked in Storybook: Enter and Cmd+Enter send Markdown, Shift+Enter newline, bold to **text**, @ / $ suggestions with arrow, Enter, Tab, /dictate opens consent notice. No JS test harness in jidoka_ui; recording and upload flow not exercised (needs a LiveView host, U4).",
       "timestamp": "2026-12-04T22:55:02Z"
+    },
+    {
+      "text": "Committed jidoka_ui 5876021 on jidoka-82f/rich-composer (stacked on plum-palette 58fc816). Ships in the U9 release.",
+      "timestamp": "2026-12-04T22:57:07Z"
     }
   ],
   "priority": 2,
   "status": "in_progress",
   "title": "U5: Add rich composer surface to Jidoka UI (G1)",
   "type": "task",
-  "updated_at": "2026-12-04T22:55:02Z"
+  "updated_at": "2026-12-04T22:57:07Z"
 }
