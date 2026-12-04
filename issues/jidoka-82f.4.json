@@ -21,11 +21,15 @@
     {
       "text": "U3 implemented on branch jidoka-82f/u3-shell (uncommitted): CoreComponents delegate to Jidoka.UI (flash-\u003eFeedback.alert, button-\u003eButton/Navigation.link, input-\u003eField.input, header-\u003eLayout.page_header, table-\u003eTable.table, list-\u003eData.facts). Shell rail is UI.Navigation.sidebar; profile menu is UI.Navigation.popover; theme toggle is UI.Theme.mode_switch driven by the head script. Body carries .jidoka-ui scope with plum palette; all Jidoka UI hooks registered. mix precommit passes with JIDOKA_UI_LOCAL_PATH; browser-checked /chat, /agents, /settings in dark, light and 700px.",
       "timestamp": "2026-12-04T22:44:09Z"
+    },
+    {
+      "text": "Committed 383b1c7 on jidoka-82f/u3-shell. Merge waits on the jidoka_ui plum release (U9).",
+      "timestamp": "2026-12-04T22:45:06Z"
     }
   ],
   "priority": 2,
   "status": "in_progress",
   "title": "U3: Convert shell and core components to Jidoka UI",
   "type": "task",
-  "updated_at": "2026-12-04T22:44:09Z"
+  "updated_at": "2026-12-04T22:45:06Z"
 }
