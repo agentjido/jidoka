@@ -5,7 +5,7 @@ defmodule JidokaAdmin.CapabilityLiveTest do
 
   @moduletag authenticated: false
 
-  test "shows the catalog and decorative menu icons without a session", %{conn: conn} do
+  test "paginates, filters and opens a capability without a session", %{conn: conn} do
     assert {:ok, view, _html} = live(conn, ~p"/admin/capabilities")
     assert has_element?(view, "#admin-capability-heading h1", "Capability catalog")
 
@@ -26,11 +26,8 @@ defmodule JidokaAdmin.CapabilityLiveTest do
     render_click(view, "page", %{"page" => 2})
     assert_patch(view, ~p"/admin/capabilities?#{%{page: 2}}")
     assert has_element?(view, "#admin-capability-count", ~r/^21–/)
-  end
 
-  test "combines filters and opens the exact capability version", %{conn: conn} do
     filters = %{"q" => "versioned-action", "kind" => "action", "readiness" => "ready"}
-    assert {:ok, view, _html} = live(conn, ~p"/admin/capabilities")
     view |> form("#admin-capability-filters", catalog: filters) |> render_change()
     assert_patch(view, ~p"/admin/capabilities?#{filters}")
     assert has_element?(view, "#admin-capability-entries tr:only-child")
