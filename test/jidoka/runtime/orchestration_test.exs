@@ -310,6 +310,140 @@ defmodule Jidoka.Runtime.OrchestrationTest do
     assert {:error, :turn_cancelled} = Runtime.run_chat_turn(@agent, room, session, request())
   end
 
+  test "admits one prepared Operator Turn with stream routing and saves its activation result" do
+    address = address("operator")
+    worker = self()
+
+    room = %{
+      id: "room_review",
+      kind: :dm,
+      owner: {:human, "owner"},
+      agents: [%{agent_id: "operator"}]
+    }
+
+    work = %{status: :prepared, room_id: room.id, id: @turn, trigger_id: "post-1"}
+    session = Session.new(id: "review")
+    request = %{request() | data: %{"input" => "Review this.", stream: false}}
+    pending = %Pending{turn_id: @turn, request_id: "request"}
+    result = turn(address, :committed)
+
+    expect(Jido, :agent_address, fn @instance, "operator" -> {:ok, address} end)
+    expect(Chat, :reply_work, fn {:get, @turn} -> {:ok, work} end)
+    expect(Jido, :turn_result, 2, fn @instance, ^address, @turn -> {:error, :not_found} end)
+    expect(Agents, :runtime_revision, fn "operator" -> {:ok, %{definition_version: 1}} end)
+    expect(Jido, :activate_agent, fn @instance, ^address -> {:ok, worker} end)
+    expect(AgentServer, :status, 2, fn ^worker -> worker_status(address) end)
+
+    for stage <- [:agent_ready, :submitted, :runtime_result, :session_saved] do
+      expect(Chat, :record_turn_event, fn @turn, ^stage, details, nil, nil ->
+        send(self(), {:stage, stage, details})
+        :ok
+      end)
+    end
+
+    expect(Jido, :submit, fn @instance, ^address, signal, opts ->
+      assert signal.data.stream
+      assert opts[:result_handoff] == true
+      context = opts[:context]
+      assert context.jidoka_chat_automatic_reply
+      assert context.jidoka_chat_room_id == room.id
+      assert context.jidoka_operator_dm_id == room.id
+
+      assert {Runtime.ChatReplyStream,
+              [owner: "owner", room: "room_review", turn: @turn, trigger: "post-1"]} =
+               context.jido_ai_dispatch
+
+      assert context.jido_ai_tool_sources == [Runtime.OperatorSkills]
+      pending
+    end)
+
+    expect(AgentServer, :await, fn ^pending, 30_000 -> {:ok, result} end)
+    expect(Storage, :checkpoint_adapter, fn -> @adapter end)
+
+    expect(Store, :read, fn @adapter, "jidoka:runtime:session:v1:review" ->
+      {:error, :not_found}
+    end)
+
+    expect(Storage, :compare_and_swap_checkpoints, fn @adapter,
+                                                      [_block, {_key, :not_found, data}] ->
+      assert {:ok, config} = Config.open(@adapter)
+
+      assert {:ok, %{agent_id: "operator", session: %{"metadata" => %{"chat_turn_id" => @turn}}}} =
+               Config.decode(config, data)
+
+      :ok
+    end)
+
+    assert {:ok, ^result} = Runtime.run_chat_turn("operator", room, session, request)
+    assert_received {:stage, :agent_ready, %{activation_id: "activation"}}
+    assert_received {:stage, :submitted, %{activation_id: "activation"}}
+    assert_received {:stage, :runtime_result, %{status: :committed}}
+    assert_received {:stage, :session_saved, %{status: :ok}}
+  end
+
+  test "does not submit a second Chat Turn when the resident worker is busy" do
+    address = address()
+    worker = self()
+    room = %{id: "room_review"}
+    work = %{status: :prepared, room_id: room.id, id: @turn}
+    expect(Jido, :agent_address, fn @instance, @agent -> {:ok, address} end)
+    expect(Chat, :reply_work, fn {:get, @turn} -> {:ok, work} end)
+    expect(Jido, :turn_result, fn @instance, ^address, @turn -> {:error, :not_found} end)
+    expect(Agents, :runtime_revision, fn @agent -> {:ok, %{definition_version: 2}} end)
+    expect(Jido, :activate_agent, fn @instance, ^address -> {:ok, worker} end)
+
+    expect(AgentServer, :status, fn ^worker ->
+      %{worker_status(address) | work_state: :running}
+    end)
+
+    reject(&Jido.submit/4)
+
+    assert {:error, :chat_turn_in_progress} =
+             Runtime.run_chat_turn(@agent, room, Session.new(), request())
+  end
+
+  test "reports terminal cancelled and failed Chat outcomes without saving their Session" do
+    address = address()
+    room = %{id: "room_review"}
+    work = %{status: :prepared, room_id: room.id, id: @turn}
+
+    for {status, error} <- [cancelled: :turn_cancelled, failed: :chat_turn_failed] do
+      result = turn(address, status)
+      expect(Jido, :agent_address, fn @instance, @agent -> {:ok, address} end)
+      expect(Chat, :reply_work, fn {:get, @turn} -> {:ok, work} end)
+      expect(Jido, :turn_result, fn @instance, ^address, @turn -> {:ok, result} end)
+
+      expect(Chat, :record_turn_event, fn @turn, :runtime_result, %{status: ^status}, nil, nil ->
+        :ok
+      end)
+
+      assert {:error, ^error} = Runtime.run_chat_turn(@agent, room, Session.new(), request())
+    end
+  end
+
+  test "returns the durable open Session for a normal Action Turn" do
+    session = Session.new(id: "review")
+    {address, _worker, request, pending} = start_action_turn(session, :full)
+    result = turn(address, :committed)
+    expect(AgentServer, :await, fn ^pending, 30_000 -> {:ok, result} end)
+
+    expect(Storage, :compare_and_swap_checkpoints, fn @adapter,
+                                                      [_block, {_key, :not_found, data}] ->
+      assert {:ok, config} = Config.open(@adapter)
+
+      assert {:ok, %{session: %{"id" => "review", "status" => "open"}}} =
+               Config.decode(config, data)
+
+      :ok
+    end)
+
+    assert {:ok,
+            %{turn: ^result, session: %Session{id: "review", status: :open, thread: %{rev: 2}}}} =
+             Runtime.run_turn(@agent, session, request)
+
+    assert {:error, :session_closed} = Runtime.run_turn(@agent, Session.close(session), request)
+  end
+
   defp start_action_turn(session, history) do
     address = address()
     worker = self()
