@@ -1,5 +1,5 @@
 defmodule Jidoka.Runtime.TestRunsTest do
-  use ExUnit.Case, async: true
+  use ExUnit.Case, async: false
   use Mimic
 
   alias Jido.Persistence.{Config, Store}
@@ -113,6 +113,215 @@ defmodule Jidoka.Runtime.TestRunsTest do
 
     assert {:error, :test_run_not_found} =
              TestRuns.start("other", @agent, Map.put(base, :rerun_of, failed.id))
+  end
+
+  test "reserves a run and its Chat index, then publishes the verified result", %{config: config} do
+    id = Jido.Id.uuid7()
+
+    records =
+      isolate_execution(config, id, fn ids ->
+        response(ids, %{status: :completed, output: "Review outcome"})
+      end)
+
+    request = %{
+      id: id,
+      revision: 2,
+      input: "Review this.",
+      expectation: "outcome",
+      room_id: @room
+    }
+
+    assert {:ok, %{id: ^id, status: :running, agent_id: @agent, revision: 2}} =
+             TestRuns.start(@owner, @agent, request)
+
+    assert_receive {:reserved, index, %{id: ^id, status: :running, owner_id: @owner}}, 1_000
+    assert String.starts_with?(index, "jidoka:runtime:chat-tests:v1:" <> @room <> ":")
+    assert String.ends_with?(index, ":" <> id)
+    assert_receive {:finished, %{id: ^id, status: :succeeded, output: "Review outcome"}}, 1_000
+    assert_receive :worker_stopped, 1_000
+
+    assert {:ok, %{status: :succeeded, output: "Review outcome"} = result} =
+             TestRuns.start(@owner, @agent, request)
+
+    refute Map.has_key?(result, :owner_id)
+    assert :ets.lookup(records, run_key(id)) != []
+
+    assert {:error, :test_request_conflict} =
+             TestRuns.start(@owner, @agent, %{request | input: "Different input"})
+  end
+
+  test "preserves a valid result that fails its text expectation", %{config: config} do
+    id = Jido.Id.uuid7()
+
+    isolate_execution(config, id, fn ids ->
+      response(ids, %{status: :completed, output: "No matching items."})
+    end)
+
+    request = %{id: id, revision: 2, input: "Review this.", expectation: "at least one"}
+    assert {:ok, %{status: :running}} = TestRuns.start(@owner, @agent, request)
+
+    assert_receive {:finished,
+                    %{stage: :expectation, status: :failed, output: "No matching items."}},
+                   1_000
+
+    assert_receive :worker_stopped, 1_000
+  end
+
+  test "maps a model rate limit to an inference failure with a safe reason", %{config: config} do
+    id = Jido.Id.uuid7()
+
+    isolate_execution(config, id, fn ids ->
+      response(ids, %{reason_code: :model, model_attempts: [%{outcome: %{category: :rate_limit}}]})
+    end)
+
+    assert {:ok, %{status: :running}} =
+             TestRuns.start(@owner, @agent, %{id: id, revision: 2, input: "Review this."})
+
+    assert_receive {:finished,
+                    %{
+                      stage: :inference,
+                      status: :failed,
+                      reason: "The provider limited the request rate."
+                    }},
+                   1_000
+
+    assert_receive :worker_stopped, 1_000
+  end
+
+  test "retains the original input and expectation when an unknown run is retried", %{
+    config: config
+  } do
+    old = %{fixture() | status: :unknown} |> Map.put(:expectation, "outcome")
+    id = Jido.Id.uuid7()
+
+    records =
+      isolate_execution(config, id, fn ids ->
+        result = response(ids, %{status: :completed, output: "Review outcome"})
+        {:ok, turn} = result
+        {:ok, %{turn | status: :timed_out}}
+      end)
+
+    {:ok, bytes} = Config.encode(config, old)
+    :ets.insert(records, {run_key(old.id), bytes})
+
+    assert {:ok, %{status: :running, rerun_of: prior, input: input, expectation: "outcome"}} =
+             TestRuns.start(@owner, @agent, %{
+               id: id,
+               revision: 2,
+               rerun_of: old.id,
+               room_id: @room
+             })
+
+    assert {prior, input} == {old.id, old.input}
+    assert_receive {:finished, %{stage: :runtime, status: :unknown}}, 1_000
+    assert_receive :worker_stopped, 1_000
+  end
+
+  defp isolate_execution(config, id, result) do
+    start_supervised!(TestRuns.child_spec())
+    caller = self()
+    key = run_key(id)
+    records = :ets.new(:test_runs, [:public])
+    worker = self()
+
+    stub(Store, :read, fn @store, key ->
+      case :ets.lookup(records, key) do
+        [{^key, bytes}] -> {:ok, bytes, {:token, "saved-version"}}
+        [] -> {:error, :not_found}
+      end
+    end)
+
+    expect(Storage, :compare_and_swap_checkpoints, fn @store, writes ->
+      {indexes, [{^key, :not_found, bytes}]} = Enum.split(writes, -1)
+      assert {:ok, %{status: :running, id: ^id} = run} = Config.decode(config, bytes)
+      :ets.insert(records, {key, bytes})
+
+      case indexes do
+        [{index, :not_found, ^id}] -> send(caller, {:reserved, index, run})
+        [] -> refute Map.has_key?(run, :room_id)
+      end
+
+      :ok
+    end)
+
+    expect(Storage, :compare_and_swap_checkpoints, fn @store,
+                                                      [{^key, {:token, "saved-version"}, bytes}] ->
+      assert {:ok, run} = Config.decode(config, bytes)
+      :ets.insert(records, {key, bytes})
+      send(caller, {:finished, run})
+      :ok
+    end)
+
+    expect(Jidoka.Agents, :get, fn @agent ->
+      {:ok, %{definition_version: 2, document: %{"id" => @agent}}}
+    end)
+
+    expect(Jidoka.Agents, :test_profile, fn %{"id" => @agent} ->
+      {:ok, %{model: "openai:gpt-5-mini"}}
+    end)
+
+    expect(Jidoka.Agents, :load_definition, fn @agent, 2 ->
+      {:ok, Jido.Agent.define!(%{name: "Reviewer"})}
+    end)
+
+    expect(Jido, :start_agent, fn Jidoka.Jido, agent, opts ->
+      assert "test-run-" <> id = agent.id
+      assert Jido.Id.uuid7?(id)
+      assert opts == [persistence: false, idle_timeout: 45_000, idle_policy: :stop]
+      {:ok, worker}
+    end)
+
+    expect(Jido.AgentServer, :await_ready, fn ^worker -> :ok end)
+
+    expect(Jido.AgentServer, :submit, fn ^worker, signal, opts ->
+      assert %Jido.Signal{
+               type: "jido.ai.request",
+               source: "/jidoka/test-run",
+               data: %{input: _, stream: false}
+             } =
+               signal
+
+      assert opts[:turn_id] == signal.id
+      assert %{"id" => session_id} = opts[:context].jido_ai_session
+      Process.put(:test_run_ids, {signal.id, session_id})
+      %Jido.AgentServer.Pending{turn_id: signal.id, request_id: "request"}
+    end)
+
+    expect(Jido.AgentServer, :await, fn pending, 30_000 ->
+      {id, _session} = ids = Process.get(:test_run_ids)
+      assert id == pending.turn_id
+      result.(ids)
+    end)
+
+    expect(Jido.AgentServer, :cancel_turn, fn ^worker, id ->
+      assert Jido.Id.uuid7?(id)
+      :ok
+    end)
+
+    expect(Jido, :stop_agent, fn Jidoka.Jido, ^worker ->
+      send(caller, :worker_stopped)
+      :ok
+    end)
+
+    records
+  end
+
+  defp response({turn, session}, data) do
+    data = Map.merge(data, %{request_id: turn, session_id: session})
+    signal = Jido.Signal.new!("jido.ai.response", data, source: "/test")
+    address = Jido.Agent.Address.new!(namespace: "jidoka", id: @agent)
+
+    {:ok,
+     %Jido.AgentServer.TurnResult{
+       turn_id: turn,
+       agent_address: address,
+       agent_activation_id: "test",
+       status: :committed,
+       durability: :memory,
+       agent_revision: 1,
+       persistence_revision: nil,
+       reply: signal
+     }}
   end
 
   defp fixture do
