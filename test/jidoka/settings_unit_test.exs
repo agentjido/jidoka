@@ -107,4 +107,75 @@ defmodule Jidoka.SettingsUnitTest do
 
     assert {:error, :setting_not_found} = Settings.resolve("models.default")
   end
+
+  test "uses the user value before the system value and fails closed on damaged data" do
+    key = "appearance.theme"
+    user = %Setting{key: key, value: %{"value" => "dark"}}
+    system = %Setting{key: key, value: %{"value" => "light"}}
+
+    expect(Ash, :read_one, fn query, _opts ->
+      assert inspect(query.filter) =~ "owner"
+      {:ok, user}
+    end)
+
+    assert Settings.resolve_for_user("owner", key) == {:ok, "dark"}
+
+    expect(Ash, :read_one, fn _query, _opts -> {:ok, nil} end)
+
+    expect(Ash, :read_one, fn query, _opts ->
+      assert inspect(query.filter) =~ "global"
+      {:ok, system}
+    end)
+
+    assert Settings.resolve_for_user("owner", key) == {:ok, "light"}
+
+    expect(Ash, :read_one, fn _query, _opts ->
+      {:ok, %{user | value: %{"damaged" => "ignore"}}}
+    end)
+
+    assert Settings.get_for_user("owner", key) == {:error, :settings_storage_error}
+
+    expect(Ash, :read_one, fn _query, _opts -> {:error, :offline} end)
+
+    assert Settings.resolve_for_user("owner", key, default: "fallback") ==
+             {:error, :settings_storage_error}
+
+    expect(Ash, :read_one, fn _query, _opts -> {:ok, %{system | value: %{}}} end)
+    assert Settings.resolve(key, default: "fallback") == {:error, :settings_storage_error}
+  end
+
+  test "decodes all listed values and returns no partial map for a damaged scope" do
+    theme = %Setting{key: "appearance.theme", value: %{"value" => "dark"}}
+    language = %Setting{key: "appearance.language", value: %{"value" => "en"}}
+
+    expect(Ash, :read, fn query, _opts ->
+      assert query.sort == [key: :asc]
+      assert inspect(query.filter) =~ "owner"
+      {:ok, [theme, language]}
+    end)
+
+    assert Settings.list_for_user("owner") ==
+             {:ok, %{"appearance.theme" => "dark", "appearance.language" => "en"}}
+
+    expect(Ash, :read, fn _query, _opts -> {:ok, [theme, %{language | value: %{}}]} end)
+    assert Settings.list() == {:error, :settings_storage_error}
+  end
+
+  test "limits deletions to one scope and reports a failed bulk write" do
+    expect(Ash, :bulk_destroy, fn query, :destroy, %{}, opts ->
+      assert opts == [domain: Domain, authorize?: false]
+      assert inspect(query.filter) =~ "owner"
+      assert inspect(query.filter) =~ "appearance.theme"
+      %Ash.BulkResult{status: :success}
+    end)
+
+    expect(Ash, :bulk_destroy, fn query, :destroy, %{}, _opts ->
+      assert inspect(query.filter) =~ "owner"
+      refute inspect(query.filter) =~ "appearance.theme"
+      %Ash.BulkResult{status: :partial_success}
+    end)
+
+    assert :ok = Settings.delete_for_user("owner", "appearance.theme")
+    assert Settings.delete_all_for_user("owner") == {:error, :settings_storage_error}
+  end
 end
