@@ -10,7 +10,6 @@ defmodule JidokaLinkTest.SubscriptionLifecycleTest do
   setup :verify_on_exit!
 
   setup do
-    Mimic.copy(Jidoka)
     Mimic.set_mimic_global()
     :ok
   end

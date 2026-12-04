@@ -14,12 +14,6 @@ defmodule JidokaLinkTest.ACPSocketTest do
 
   setup :verify_on_exit!
 
-  setup do
-    Mimic.copy(WebSockex)
-    Mimic.copy(:public_key)
-    :ok
-  end
-
   test "requires a token and accepts plaintext only over loopback without user information or fragments" do
     Mimic.reject(WebSockex, :start_link, 4)
 

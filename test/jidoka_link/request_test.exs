@@ -1,5 +1,3 @@
-Code.require_file("link_helper.exs", __DIR__)
-
 defmodule JidokaLinkTest.RequestTest do
   use ExUnit.Case, async: false
 

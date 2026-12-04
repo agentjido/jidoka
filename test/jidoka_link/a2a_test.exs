@@ -1,5 +1,3 @@
-Code.require_file("link_helper.exs", __DIR__)
-
 defmodule JidokaLinkTest.A2ATest do
   use ExUnit.Case, async: false
 
@@ -24,9 +22,6 @@ defmodule JidokaLinkTest.A2ATest do
   setup :verify_on_exit!
 
   setup do
-    Mimic.copy(Jidoka)
-    Mimic.copy(Jidoka.Accounts)
-
     put_test_env(:jidoka, :link_clients, [
       client(@token, @grants),
       client(@limited_token, ~w(chat.start chat.prompt)),

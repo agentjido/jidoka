@@ -17,11 +17,6 @@ defmodule JidokaLinkTest.ChatOperationsTest do
 
   setup :verify_on_exit!
 
-  setup do
-    Mimic.copy(Jidoka)
-    :ok
-  end
-
   test "maps room summaries, ownership, and active participants through the facade" do
     context =
       access([
@@ -282,8 +277,6 @@ defmodule JidokaLinkTest.ChatOperationsTest do
     test = self()
     event = [:jidoka, :link, :write, :result]
     handler_id = {__MODULE__, make_ref()}
-
-    Mimic.copy(Jidoka.Chat)
 
     Mimic.stub(Jidoka.Chat, :record_turn_event, fn "reply_operator",
                                                    :link_write,

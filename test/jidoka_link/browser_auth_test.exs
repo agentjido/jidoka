@@ -1,5 +1,3 @@
-Code.require_file("link_helper.exs", __DIR__)
-
 defmodule JidokaLinkTest.BrowserAuthTest do
   use ExUnit.Case, async: false
 
@@ -23,14 +21,6 @@ defmodule JidokaLinkTest.BrowserAuthTest do
   setup :verify_on_exit!
 
   setup do
-    Mimic.copy(Jidoka)
-    Mimic.copy(Jidoka.Accounts)
-    Mimic.copy(Jwt)
-    Mimic.copy(Helpers)
-    Mimic.copy(Actions)
-    Mimic.copy(Strategy)
-    Mimic.copy(StrategyRouter)
-
     owner =
       struct(BrowserAuth.user_resource(),
         id: "owner",

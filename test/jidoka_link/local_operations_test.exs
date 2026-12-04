@@ -1,5 +1,3 @@
-Code.require_file("link_helper.exs", __DIR__)
-
 defmodule JidokaLinkTest.LocalOperationsTest do
   use ExUnit.Case, async: false
 
@@ -13,11 +11,6 @@ defmodule JidokaLinkTest.LocalOperationsTest do
   @agent "desk"
 
   setup :verify_on_exit!
-
-  setup do
-    Mimic.copy(Jidoka)
-    :ok
-  end
 
   test "onboarding passes the owner and the configured scan and verification options" do
     owner = struct(BrowserAuth.user_resource(), id: "owner", node_owner: true)

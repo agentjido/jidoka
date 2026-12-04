@@ -18,13 +18,6 @@ defmodule JidokaLinkTest.MCPTest do
 
   setup :verify_on_exit!
 
-  setup do
-    Mimic.copy(Jidoka)
-    Mimic.copy(Jidoka.Accounts)
-    Mimic.copy(HttpPlug)
-    :ok
-  end
-
   test "authenticates before mounting and separates managed credential principals" do
     assert %{status: 401, halted: true} = rejected = MCP.call(conn(:post, "/"), [])
     assert get_resp_header(rejected, "www-authenticate") == ["Bearer"]

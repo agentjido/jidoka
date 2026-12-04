@@ -1,5 +1,3 @@
-Code.require_file("link_helper.exs", __DIR__)
-
 defmodule JidokaLinkTest.AgentOperationsTest do
   use ExUnit.Case, async: false
 
@@ -24,11 +22,6 @@ defmodule JidokaLinkTest.AgentOperationsTest do
   }
 
   setup :verify_on_exit!
-
-  setup do
-    Mimic.copy(Jidoka)
-    :ok
-  end
 
   test "creates a blank revision from a preview and maps backend definition errors to public errors" do
     context = context(~w(agents.get agents.create agents.revise))

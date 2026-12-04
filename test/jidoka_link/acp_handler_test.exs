@@ -18,7 +18,6 @@ defmodule JidokaLinkTest.ACPHandlerTest do
   setup :verify_on_exit!
 
   setup do
-    Mimic.copy(Agent)
     tasks = start_supervised!(Task.Supervisor)
     %{tasks: tasks, context: %{agent: self(), prompt_id: "prompt-acp"}}
   end

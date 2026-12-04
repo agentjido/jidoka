@@ -4,7 +4,14 @@ end
 
 # Register mocks before tests load in parallel so coverage can restore the original modules.
 for dependency <- [
+      Arbor.ACP.Agent,
+      Arbor.MCP.HttpPlug,
       Ash,
+      AshAuthentication.Jwt,
+      AshAuthentication.Phoenix.StrategyRouter,
+      AshAuthentication.Plug.Helpers,
+      AshAuthentication.Strategy,
+      AshAuthentication.TokenResource.Actions,
       ExAws,
       Jido,
       Jido.AgentServer,
@@ -26,7 +33,10 @@ for dependency <- [
       JidokaLink,
       JidokaWeb.Endpoint,
       LLMDB,
-      ReqLLM
+      Phoenix.PubSub,
+      :public_key,
+      ReqLLM,
+      WebSockex
     ] do
   Mimic.copy(dependency)
 end

@@ -1,4 +1,11 @@
 defmodule JidokaLinkTest.Helpers do
+  @moduledoc false
+
+  use Boundary,
+    top_level?: true,
+    deps: [JidokaLink, JidokaTest.Integration.LinkClient],
+    check: [aliases: true]
+
   import ExUnit.Assertions
 
   alias Jido.Signal

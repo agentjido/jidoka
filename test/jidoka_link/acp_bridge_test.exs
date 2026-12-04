@@ -14,13 +14,6 @@ defmodule JidokaLinkTest.ACPBridgeTest do
 
   setup :verify_on_exit!
 
-  setup do
-    Mimic.copy(Agent)
-    Mimic.copy(WebSockex)
-
-    :ok
-  end
-
   test "checks run configuration before starting the ACP handler" do
     preserve_run_env()
     Mimic.reject(Agent, :run, 1)

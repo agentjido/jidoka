@@ -16,8 +16,6 @@ defmodule JidokaLinkTest.AccessTest do
   setup :verify_on_exit!
 
   setup do
-    Mimic.copy(Jidoka)
-    Mimic.copy(Jidoka.Accounts)
     resource = BrowserAuth.user_resource()
     owner = struct(resource, id: @owner, node_owner: true)
     scope = %{auth({:scope, owner}) | binding_id: @binding}
@@ -296,8 +294,6 @@ defmodule JidokaLinkTest.AccessTest do
   end
 
   test "watches only the credential and host binding associated with the context" do
-    Mimic.copy(Phoenix.PubSub)
-
     Mimic.expect(Phoenix.PubSub, :subscribe, fn :"Elixir.Jidoka.PubSub",
                                                 "link-credential:" <> @credential ->
       :ok
