@@ -1,0 +1,33 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [],
+  "blocks": [],
+  "closed_at": "2026-12-04T14:30:13Z",
+  "created": "2026-12-04T13:12:47Z",
+  "description": "Mike Hostetler accepts. Review all four production namespaces and all of test/support. Establish repeatable line coverage, simplify tests and fixtures while preserving behavioral checks, and keep load tests separate. Initial assignment is read-only review and orchestration.",
+  "id": "jidoka-2g4",
+  "labels": [],
+  "comments": [
+    {
+      "text": "Normal discovery now excludes the 12 opt-in load cases. Consolidated single-item Link requests and ACP registration, credentials and loopback setup. Preserved correlation and the real memory, WebSocket and stdio contracts. Twenty targeted transport and boundary tests passed.",
+      "timestamp": "2026-12-04T13:23:01Z"
+    },
+    {
+      "text": "Integrated the four implementation chats on local branch jidoka-2g4/test-cleanup. Admin and Link met the unit target. Core and Web are still below it. The coverage report and completed checks are recorded on the child tasks.",
+      "timestamp": "2026-12-04T13:45:02Z"
+    },
+    {
+      "text": "Delivered for Mike to accept on local branch jidoka-2g4/test-cleanup at 67ae87d. All four namespaces meet 90% isolated unit coverage on both CI versions. The CI gate, final test counts, and load discovery evidence are recorded on jidoka-2g4.8.",
+      "timestamp": "2026-12-04T14:20:33Z"
+    },
+    {
+      "text": "Accepted for shipping. Merged PR #7 at bf91a43. GitHub test jobs on Elixir 1.19/OTP 28 and Elixir 1.20/OTP 29 passed all 976 regular tests and 676 isolated unit tests each. Both enforce 90% in all four namespaces. Docs and Dialyzer match the baseline failures. Audit flags dependencies already present on main and the lockfile is unchanged.",
+      "timestamp": "2026-12-04T14:30:13Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Simplify Jidoka tests and reach 90% unit coverage per namespace",
+  "type": "epic",
+  "updated_at": "2026-12-04T14:30:13Z"
+}

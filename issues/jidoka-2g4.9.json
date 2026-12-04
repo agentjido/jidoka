@@ -1,0 +1,58 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [
+    "jidoka-2g4.7"
+  ],
+  "blocks": [
+    "jidoka-2g4.8"
+  ],
+  "closed_at": "2026-12-04T14:16:05Z",
+  "created": "2026-12-04T13:16:15Z",
+  "description": "Split pure validation and conversion from database and runtime setup. Start with chat storage read contracts and Runtime result shaping. Preserve persistence, recovery and audit behavior. Coordinate socket setup with Link and avoid overlap with the active Operator changes. See review jidoka-2g4.1.",
+  "id": "jidoka-2g4.9",
+  "labels": [],
+  "parent": "jidoka-2g4",
+  "comments": [
+    {
+      "text": "Start with Settings, catalog paging and schema metadata without storage setup, plus attachment, card and dictation validation. Check the suspected Server release migration gap separately as a source finding. Keep release migration and long-history index checks in integration.",
+      "timestamp": "2026-12-04T13:17:02Z"
+    },
+    {
+      "text": "Committed scoped test changes at b6ec7df on jidoka-2g4.9/core-tests. Core suite: 337 passed. Isolated unit suite: 128 passed, 1,076/5,530 lines (19.46%), up from 446/5,530 (8.07%). The 90% target is open. The Server release migration failed on both fresh and version-12 local PostgreSQL databases. Both left 20261129204253 and 20261129205530 pending and jidoka_chat_turn_events absent. The Web dictation suite still has a backend-only rejection test that overlaps the new core unit checks.",
+      "timestamp": "2026-12-04T13:29:06Z"
+    },
+    {
+      "text": "Integrated the first Core unit and integration cleanup. Core reached 1,076/5,530 unit lines (19.46%) before later shared checks. Appended the two missing packaged Server migrations without changing existing version numbers. The Server migration suite passed five tests, including a fresh database and an upgrade from version 12 that preserves checkpoint data.",
+      "timestamp": "2026-12-04T13:31:41Z"
+    },
+    {
+      "text": "Combined branch a885d5b has 1617/5532 unit lines (29.23%), up from 8.07%. Recent changes cover Agent template validation, update checks without a database, room and search validation, and attachment inputs. The Agent template and Server migration regressions are fixed. Another 3362 lines are needed at the current size. The largest gaps are Chat Rooms and Replies, Runtime, Agent orchestration, and release and persistence boundaries.",
+      "timestamp": "2026-12-04T13:45:02Z"
+    },
+    {
+      "text": "Continuation starts at a885d5b on jidoka-2g4.9/core-coverage. Slices are Chat, Runtime and Session persistence, Agent orchestration and facade, then release and remaining storage and credential boundaries. Each slice will run isolated units and the affected functional tests before commit.",
+      "timestamp": "2026-12-04T13:46:17Z"
+    },
+    {
+      "text": "Core continuation measured 4376/5532 (79.10%) in the assigned worktree. The coordinator had 4577/5532 (82.74%) after five more verified patches. The latest scoped run before this checkpoint passed 168 units, and the selected Chat, Agent, and Runtime functional suite passed all 36 tests.",
+      "timestamp": "2026-12-04T14:10:06Z"
+    },
+    {
+      "text": "Verified the integrated Core unit suite at 4,969 of 5,508 lines (90.21%). The unit run passed all 675 tests, with application startup disabled. Integration and load checks remain separate. Integrated Core chat patch 62ef2a8 as 4720683.",
+      "timestamp": "2026-12-04T14:16:05Z"
+    },
+    {
+      "text": "The exact four-namespace unit gate passed in the Core worktree at b7a4ee1: Core 4975/5508 (90.32%), Admin 982/1018 (96.46%), Link 946/1048 (90.27%), and Web 1796/1981 (90.66%). The isolated run passed 676 tests. The previous full Core run passed 604. Core patch e9b2eb0 adds the final public Runtime cancellation and status checks. The first precommit run hit an Admin Operator snapshot race with shutdown reason result_acknowledged, outside the assigned Core test changes.",
+      "timestamp": "2026-12-04T14:16:06Z"
+    },
+    {
+      "text": "Final assigned-worktree verification at b7a4ee1 passed: 676 isolated unit tests and the exact 90% gate, 607 Core tests, and mix precommit on rerun. The Admin snapshot test passed on its own. The coordinator owns the Runtime status fallback fix and matrix checks.",
+      "timestamp": "2026-12-04T14:17:41Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Simplify and cover core tests",
+  "type": "task",
+  "updated_at": "2026-12-04T14:17:41Z"
+}

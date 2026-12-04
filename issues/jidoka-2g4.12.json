@@ -1,0 +1,38 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [
+    "jidoka-2g4.7"
+  ],
+  "blocks": [
+    "jidoka-2g4.8"
+  ],
+  "closed_at": "2026-12-04T13:55:57Z",
+  "created": "2026-12-04T13:16:15Z",
+  "description": "Start with direct error and component rendering, route prefixes and Markdown behavior. Use explicit owner and draft fixtures. Retain one full Operator build flow and focused browser-facing contracts. Agree with Link about WebSocket and grant ownership. Cover Workbench and Chat gaps. See review jidoka-2g4.4.",
+  "id": "jidoka-2g4.12",
+  "labels": [],
+  "parent": "jidoka-2g4",
+  "comments": [
+    {
+      "text": "Verified local branch jidoka-2g4.12/web-tests at 79565ad. Web unit line coverage without application startup is 1,571/2,014 (78.00%, 242 lines short of 90%). All 77 Web unit tests and 167 scoped Web tests passed. Repository precommit passed with 548 tests and 12 skips. The full Operator Chat workflow and the WebSocket integration test remain. Web tests that mock Link run after the async Link metadata checks. All changes are under test/jidoka_web.",
+      "timestamp": "2026-12-04T13:39:44Z"
+    },
+    {
+      "text": "Combined branch a885d5b has 1603/1981 unit lines (80.92%), up from 0.15%. Added isolated Chat room and pagination checks and WebSocket upgrade scenarios. Removed the unused Workbench prototype and its dedicated styles. Another 180 lines are needed at the current size, with Chat LiveView the largest gap.",
+      "timestamp": "2026-12-04T13:45:02Z"
+    },
+    {
+      "text": "Follow-up verified on jidoka-2g4.12/web-coverage at ad15992, based on a885d5b. Web unit line coverage reached 90.66% (1,796 of 1,981 executable lines) without application startup. The unit run passed 109 tests with 89 excluded. The Web functional suite passed 198 tests, and repository precommit passed 709 tests. Commits f6e0d92, 1e18c6d, and ad15992 cover Chat, Workbench, Onboarding, Settings, host access, and attachment errors.",
+      "timestamp": "2026-12-04T13:53:00Z"
+    },
+    {
+      "text": "Integrated Web coverage is 1796/1981 (90.66%) in the unit-only run with all four namespaces and application startup disabled.",
+      "timestamp": "2026-12-04T13:55:57Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Simplify and cover Web tests",
+  "type": "task",
+  "updated_at": "2026-12-04T13:55:57Z"
+}

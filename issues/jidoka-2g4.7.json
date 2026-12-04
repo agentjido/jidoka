@@ -1,0 +1,33 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [
+    "jidoka-2g4.6"
+  ],
+  "blocks": [
+    "jidoka-2g4.10",
+    "jidoka-2g4.11",
+    "jidoka-2g4.12",
+    "jidoka-2g4.9"
+  ],
+  "closed_at": "2026-12-04T13:20:51Z",
+  "created": "2026-12-04T13:15:17Z",
+  "description": "Use the support review to split connection setup, owner and onboarding data, storage isolation and runtime setup. Add small opt-in helpers where consumers share real setup. Keep transport helpers and load fixtures scoped to their suites. Check cleanup guarantees, database targets, and the same observed behavior before and after each change.",
+  "id": "jidoka-2g4.7",
+  "labels": [],
+  "parent": "jidoka-2g4",
+  "comments": [
+    {
+      "text": "Support review covers all 22 files. Prioritize explicit owner and session fixtures, separate storage lifecycle and runtime setup, isolate temporary object-store roots, reuse the definition and inference builders, scope transport and scanner helpers, and check callers before removing AshData or errors_on. Keep real SQLite, PostgreSQL and S3 fixture contracts.",
+      "timestamp": "2026-12-04T13:17:02Z"
+    },
+    {
+      "text": "Shared foundation separates owner creation from Phoenix connection setup, returns the owner in ConnCase, removes two unused Ash helpers, and isolates the data root for named test partitions. Targeted draft, onboarding, auth, and attachment checks passed 32 tests. Namespace reviews retain their scoped fixture follow-ups.",
+      "timestamp": "2026-12-04T13:20:51Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Simplify shared test fixtures and case templates",
+  "type": "task",
+  "updated_at": "2026-12-04T13:20:51Z"
+}

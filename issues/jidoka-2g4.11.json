@@ -1,0 +1,30 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [
+    "jidoka-2g4.7"
+  ],
+  "blocks": [
+    "jidoka-2g4.8"
+  ],
+  "closed_at": "2026-12-04T13:45:02Z",
+  "created": "2026-12-04T13:16:15Z",
+  "description": "Extract database-free Link contract tests first. Combine repeated create, revise, batch and middleware setup while retaining retry, grants, redaction, result correlation and independent batch failures. Agree with Web about transport ownership. Keep real transport and persistence cases. See review jidoka-2g4.3.",
+  "id": "jidoka-2g4.11",
+  "labels": [],
+  "parent": "jidoka-2g4",
+  "comments": [
+    {
+      "text": "Commit 87ccdc0 is ready for integration. Link unit coverage is 945/1048 lines (90.17%), with 78 unit tests passing. All 101 Link tests pass. The scoped changes use a Link test fixture for repeated configuration and single-item JSON requests.",
+      "timestamp": "2026-12-04T13:35:08Z"
+    },
+    {
+      "text": "Combined branch a885d5b verified 946/1048 unit lines (90.27%). The normal precommit suite passed 682 tests and the separate integration suite passed 12. Shared request and ACP fixtures preserve reply correlation.",
+      "timestamp": "2026-12-04T13:45:02Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Simplify and cover Link tests",
+  "type": "task",
+  "updated_at": "2026-12-04T13:45:02Z"
+}

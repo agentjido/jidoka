@@ -1,0 +1,31 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [
+    "jidoka-2g4.10",
+    "jidoka-2g4.11",
+    "jidoka-2g4.12",
+    "jidoka-2g4.9"
+  ],
+  "blocks": [],
+  "closed_at": "2026-12-04T14:20:33Z",
+  "created": "2026-12-04T13:15:17Z",
+  "description": "Verify at least 90.00 percent unit line coverage for each of the four namespaces. Make CI enforce each namespace after the target is met. Verify mix precommit and separately run normal integration scenarios. Keep the documented load command opt-in. Compare test size, setup, runtime, and unique behavior with the baseline. Record the result for Mike Hostetler to accept.",
+  "id": "jidoka-2g4.8",
+  "labels": [],
+  "parent": "jidoka-2g4",
+  "comments": [
+    {
+      "text": "Final local checks on a885d5b passed 358 isolated unit tests, 682 precommit tests, and 12 separate integration tests. Load tests are opt-in. The per-namespace check correctly fails Core and Web, so the CI threshold is pending. Duplicate checks were consolidated, and the suite grew as uncovered behavior gained tests.",
+      "timestamp": "2026-12-04T13:45:02Z"
+    },
+    {
+      "text": "Verified local commit 67ae87d. The exact CI commands passed on Elixir 1.19.5/OTP 28 and Elixir 1.20.5/OTP 29. Each passed 976 regular tests and 676 isolated units. Core/Admin/Link/Web unit coverage was 90.31%/96.50%/90.25%/91.04% on OTP 28 and 90.22%/96.46%/90.27%/90.66% on OTP 29. mix precommit passed 976 tests and the separate integration run passed 12 tests. Load discovery found 12 opt-in cases and executed none. Compared with a885d5b, isolated units grew from 358 to 676 and their ExUnit runtime moved from 8.7s to 5.9s in the final OTP 29 CI run. Full precommit grew from 682 to 976 tests and took 45.4s versus 40.4s. Shared fixtures retain the owner, Agent definition, Link, and ACP contracts. Added regression coverage for a worker stopping during the Admin status read.",
+      "timestamp": "2026-12-04T14:20:33Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Verify unit coverage and all functional tests after consolidation",
+  "type": "task",
+  "updated_at": "2026-12-04T14:20:33Z"
+}

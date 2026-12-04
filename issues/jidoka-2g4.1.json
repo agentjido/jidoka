@@ -1,0 +1,24 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [],
+  "blocks": [
+    "jidoka-2g4.5"
+  ],
+  "closed_at": "2026-12-04T13:17:02Z",
+  "created": "2026-12-04T13:12:52Z",
+  "description": "Read-only assessment. Identify missing behavior, tests to consolidate, and fixture or case improvements. Preserve load-test separation.",
+  "id": "jidoka-2g4.1",
+  "labels": [],
+  "parent": "jidoka-2g4",
+  "comments": [
+    {
+      "text": "Review returned. Mixed suite 4,565/5,530 lines (82.55%). Reviewed all 22 test/support files. Split direct Settings, catalog, schema, attachment, interaction and dictation checks from real persistence. Confirm current Chat.Store callers before adding tests. Verify the suspected Server migration ledger gap from empty and version-12 databases in a separate integration check. Preserve the Operator Turn-limit regression and lifecycle behavior.",
+      "timestamp": "2026-12-04T13:17:02Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Review jidoka tests and coverage",
+  "type": "task",
+  "updated_at": "2026-12-04T13:17:02Z"
+}

@@ -1,0 +1,33 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [
+    "jidoka-2g4.1",
+    "jidoka-2g4.2",
+    "jidoka-2g4.3",
+    "jidoka-2g4.4"
+  ],
+  "blocks": [
+    "jidoka-2g4.6"
+  ],
+  "closed_at": "2026-12-04T13:17:02Z",
+  "created": "2026-12-04T13:12:52Z",
+  "description": "Combine the four reviews. Record a measured baseline and an ordered implementation plan with acceptance checks.",
+  "id": "jidoka-2g4.5",
+  "labels": [],
+  "parent": "jidoka-2g4",
+  "comments": [
+    {
+      "text": "Baseline at 95f87ef with existing local edits. MIX_ENV=test mix coveralls.json test/jidoka test/jidoka_admin test/jidoka_link test/jidoka_web passed 468 tests. This is mixed-suite line coverage, not unit-only. Separate mix test test/integration passed 12 tests. Load was not run. Keep the reports separate and use covered executable lines per exact production namespace.",
+      "timestamp": "2026-12-04T13:16:45Z"
+    },
+    {
+      "text": "Four app reviews returned. Implementation order: establish isolated unit baseline, simplify shared support, run four namespace cleanup tasks, then verify and enforce the per-namespace target. Implementation remains open under this epic.",
+      "timestamp": "2026-12-04T13:17:02Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Order Jidoka test cleanup and verify the coverage baseline",
+  "type": "task",
+  "updated_at": "2026-12-04T13:17:02Z"
+}

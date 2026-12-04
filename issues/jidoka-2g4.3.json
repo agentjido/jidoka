@@ -1,0 +1,24 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [],
+  "blocks": [
+    "jidoka-2g4.5"
+  ],
+  "closed_at": "2026-12-04T13:17:02Z",
+  "created": "2026-12-04T13:12:52Z",
+  "description": "Read-only assessment. Identify missing behavior, tests to consolidate, and fixture or case improvements. Preserve load-test separation.",
+  "id": "jidoka-2g4.3",
+  "labels": [],
+  "parent": "jidoka-2g4",
+  "comments": [
+    {
+      "text": "Review returned. Mixed suite 810/1,048 lines (77.29%). First slice moves database-free request validation, discovery and codec checks out of StorageCase. Preserve retry IDs, mixed batch correlation, independent outcomes, redaction and transport-specific behavior. Largest gaps include BrowserAuth, A2A RPC and ACP.",
+      "timestamp": "2026-12-04T13:16:45Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Review jidoka_link tests and coverage",
+  "type": "task",
+  "updated_at": "2026-12-04T13:17:02Z"
+}

@@ -1,0 +1,26 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [
+    "jidoka-2g4.5"
+  ],
+  "blocks": [
+    "jidoka-2g4.7"
+  ],
+  "closed_at": "2026-12-04T13:20:09Z",
+  "created": "2026-12-04T13:15:17Z",
+  "description": "Classify tests by their actual dependencies. Run isolated unit checks separately from storage, authenticated LiveView and transport integration scenarios. Report covered and executable production lines for each namespace using exact lib paths, including root modules. Check that zero-hit files count and that dependencies, support and load tests do not affect the score. Preserve the full functional run. Record the unit-only baseline before changing behavior or thresholds.",
+  "id": "jidoka-2g4.6",
+  "labels": [],
+  "parent": "jidoka-2g4",
+  "comments": [
+    {
+      "text": "Initial unit-only selection passed 75 tests with Jidoka stopped and no database migration. Coverage: Core 446/5530, Admin 64/1018, Link 75/1048, and Web 3/2014. Report counts all production .ex paths. Further classify and extend tests per namespace.",
+      "timestamp": "2026-12-04T13:20:09Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Define the unit suite and report line coverage for each namespace",
+  "type": "task",
+  "updated_at": "2026-12-04T13:20:09Z"
+}

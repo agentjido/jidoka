@@ -1,0 +1,30 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [
+    "jidoka-2g4.7"
+  ],
+  "blocks": [
+    "jidoka-2g4.8"
+  ],
+  "closed_at": "2026-12-04T13:45:02Z",
+  "created": "2026-12-04T13:16:15Z",
+  "description": "Start with diagnostic report shape, trace pagination and payload privacy. Move context data checks below LiveView. Keep preview/download parity, changed-token rejection, authorization and one refresh at their real boundaries. Coordinate worker-loss replay ownership with Link and failed-Action assertions with core. See review jidoka-2g4.2.",
+  "id": "jidoka-2g4.10",
+  "labels": [],
+  "parent": "jidoka-2g4",
+  "comments": [
+    {
+      "text": "Admin commit d28c232. Required no-start unit command and report passed: 982/1,018 Admin lines (96.46%), 44 unit tests passed. Admin suite: 60 passed. mix precommit: 518 passed, 12 skipped. The worker-loss replay test is retained. Parallel Mimic.copy registrations can omit source entries from coverage JSON. Admin registers its mocks in one file. If the integrated report omits entries, --max-requires 1 avoids the race.",
+      "timestamp": "2026-12-04T13:32:58Z"
+    },
+    {
+      "text": "Combined branch a885d5b verified 982/1018 unit lines (96.46%). The normal precommit suite passed 682 tests.",
+      "timestamp": "2026-12-04T13:45:02Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Simplify and cover Admin tests",
+  "type": "task",
+  "updated_at": "2026-12-04T13:45:02Z"
+}

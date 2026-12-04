@@ -1,0 +1,24 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [],
+  "blocks": [
+    "jidoka-2g4.5"
+  ],
+  "closed_at": "2026-12-04T13:17:02Z",
+  "created": "2026-12-04T13:12:52Z",
+  "description": "Read-only assessment. Identify missing behavior, tests to consolidate, and fixture or case improvements. Preserve load-test separation.",
+  "id": "jidoka-2g4.2",
+  "labels": [],
+  "parent": "jidoka-2g4",
+  "comments": [
+    {
+      "text": "Review returned. Mixed suite 883/1,018 lines (86.74%). First slice is direct report, trace and redaction checks. Keep preview/download parity, invalid token, no-store and private LiveView payload checks. Consolidate repeat mounts. Give Link the worker-loss replay and Runtime the failed-Action behavior.",
+      "timestamp": "2026-12-04T13:16:45Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Review jidoka_admin tests and coverage",
+  "type": "task",
+  "updated_at": "2026-12-04T13:17:02Z"
+}

@@ -1,0 +1,24 @@
+{
+  "assignee": "Mike Hostetler",
+  "blocked_by": [],
+  "blocks": [
+    "jidoka-2g4.5"
+  ],
+  "closed_at": "2026-12-04T13:17:02Z",
+  "created": "2026-12-04T13:12:52Z",
+  "description": "Read-only assessment. Identify missing behavior, tests to consolidate, and fixture or case improvements. Preserve load-test separation.",
+  "id": "jidoka-2g4.4",
+  "labels": [],
+  "parent": "jidoka-2g4",
+  "comments": [
+    {
+      "text": "Review returned. Mixed suite 1,542/2,014 lines (76.56%). First slice moves direct error and form rendering out of ConnCase and tests route prefixes and Markdown. Keep one complete Operator build flow. Focus later cases on Workbench forms, Chat error paths and embedded routes. Keep JS interaction verification in the in-app browser.",
+      "timestamp": "2026-12-04T13:16:45Z"
+    }
+  ],
+  "priority": 2,
+  "status": "closed",
+  "title": "Review jidoka_web tests and coverage",
+  "type": "task",
+  "updated_at": "2026-12-04T13:17:02Z"
+}
