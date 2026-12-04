@@ -207,6 +207,30 @@ defmodule Jidoka.Chat.NativeStorageUnitTest do
     end
   end
 
+  test "handles unavailable cursors and invalid records without returning a partial list" do
+    expect(Ash, :get, fn RoomSettings, @anchor, @settings_opts -> {:error, :connection_lost} end)
+    assert {:error, :chat_storage_error} = NativeStorage.list_rooms(Domain, after: @anchor)
+
+    expect(Ash, :get, fn RoomSettings, @room, @settings_opts -> {:error, :connection_lost} end)
+    assert {:error, :chat_storage_error} = NativeStorage.get_room(Domain, @room)
+
+    expect(Ash, :read_one, fn %Ash.Query{resource: RoomMessage}, @opts -> {:error, :offline} end)
+
+    assert {:error, :chat_storage_error} =
+             NativeStorage.list_history(Domain, @room, after: "anchor")
+
+    expect(Ash, :read, fn %Ash.Query{resource: RoomMessage, sort: [sequence: :asc]}, @opts ->
+      {:ok, [record("post-1", 1, nil)]}
+    end)
+
+    expect(Jido, :agent_address, fn Jidoka.Jido, @room, [partition: "chat"] ->
+      {:ok, address(@room, "chat")}
+    end)
+
+    expect(Jido, :agent_address, fn Jidoka.Jido, "reviewer" -> {:error, :missing_agent} end)
+    assert {:error, :missing_agent} = NativeStorage.list_history(Domain, @room, [])
+  end
+
   test "native writes cannot bypass the Jidoka Chat API" do
     assert {:error, :chat_api_required} = NativeStorage.insert_room(Domain, %{})
     assert {:error, :chat_api_required} = NativeStorage.update_room(Domain, @room, 1, %{})

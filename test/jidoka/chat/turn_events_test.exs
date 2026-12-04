@@ -82,6 +82,22 @@ defmodule Jidoka.Chat.TurnEventsUnitTest do
     end
   end
 
+  test "uses distinct subscriptions for all traces and for one Turn" do
+    for {target, topic} <- [
+          {:recent, "chat:turn_traces"},
+          {@turn, "chat:turn_trace:reply_review"}
+        ] do
+      expect(PubSub, :subscribe, fn Jidoka.PubSub, ^topic -> :ok end)
+      expect(PubSub, :unsubscribe, fn Jidoka.PubSub, ^topic -> :ok end)
+
+      assert :ok = Chat.subscribe_turn_events(target)
+      assert :ok = Chat.unsubscribe_turn_events(target)
+    end
+
+    expect(PubSub, :subscribe, fn Jidoka.PubSub, "chat:reply_work" -> :ok end)
+    assert :ok = Chat.subscribe_reply_work()
+  end
+
   test "returns a retry reason only for the requested latest deadline" do
     repo = Storage.repo()
 

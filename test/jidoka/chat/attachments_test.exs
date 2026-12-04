@@ -1,13 +1,15 @@
 defmodule Jidoka.Chat.AttachmentsTest do
   use ExUnit.Case, async: true
+  use Mimic
 
   @moduletag :unit
 
   alias Jido.Chat.{Content, Message}
-  alias Jidoka.Chat.Attachments
+  alias Jidoka.Storage
+  alias Jidoka.Chat.{Attachments, Domain, Room, RoomMessage, RoomSettings}
 
   test "rejects unsafe names, oversized data, and too many files" do
-    %{max_entries: max_entries, max_file_size: max_size} = Attachments.limits()
+    %{max_entries: max_entries, max_file_size: max_size} = Jidoka.chat_attachment_limits()
 
     for name <- ["", "  ", ".", "..", "../notes.txt", "dir\\notes.txt", "a\nb", <<255>>] do
       assert {:error, :invalid_chat_post} = Attachments.prepare([%{filename: name, bytes: "x"}])
@@ -59,6 +61,50 @@ defmodule Jidoka.Chat.AttachmentsTest do
       assert [%{media_type: ^media_type, image?: true, inline?: true}] =
                Attachments.describe(message(parts))
     end
+  end
+
+  test "reads only the requested attachment from an accessible Chat message" do
+    files = [%{filename: "notes.txt", bytes: "Notes"}]
+    assert {:ok, content} = Attachments.prepare(files)
+    message = message(content)
+    digest = Storage.object_digest("Notes")
+
+    stub(Ash, :get, fn
+      Room, "review", _opts -> {:ok, %Room{id: "review", owner_user_id: "owner", status: :open}}
+      RoomSettings, "review", _opts -> {:ok, nil}
+    end)
+
+    expect(Ash, :read_one, 3, fn %Ash.Query{resource: RoomMessage}, options ->
+      assert options == [domain: Domain, authorize?: false]
+      {:ok, %RoomMessage{payload: Message.to_map(message)}}
+    end)
+
+    expect(Storage, :get_object, fn ^digest, 5 -> {:ok, "Notes"} end)
+    expect(Storage, :get_object, fn ^digest, 5 -> {:error, :missing_data} end)
+
+    assert {:ok, %{id: "1", bytes: "Notes", filename: "notes.txt", media_type: "text/plain"}} =
+             Jidoka.read_chat_history("owner", "review", {:attachment, message.id, "1"})
+
+    assert {:error, :attachment_storage_error} =
+             Jidoka.read_chat_history("owner", "review", {:attachment, message.id, "1"})
+
+    assert {:error, :attachment_not_found} =
+             Jidoka.read_chat_history("owner", "review", {:attachment, message.id, "2"})
+
+    assert {:error, :room_not_found} =
+             Jidoka.read_chat_history("observer", "review", {:attachment, message.id, "1"})
+  end
+
+  test "stops attachment writes after the object store rejects a file" do
+    expect(Storage, :put_object, fn "First" -> :ok end)
+    expect(Storage, :put_object, fn "Second" -> {:error, :storage_unavailable} end)
+
+    assert {:error, :attachment_storage_error} =
+             Attachments.store([
+               %{bytes: "First"},
+               %{bytes: "Second"},
+               %{bytes: "Do not write"}
+             ])
   end
 
   defp message(parts) do

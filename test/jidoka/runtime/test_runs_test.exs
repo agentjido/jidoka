@@ -167,25 +167,69 @@ defmodule Jidoka.Runtime.TestRunsTest do
     assert_receive :worker_stopped, 1_000
   end
 
-  test "maps a model rate limit to an inference failure with a safe reason", %{config: config} do
-    id = Jido.Id.uuid7()
+  for {category, reason} <- [
+        timeout: "The model request timed out.",
+        rate_limit: "The provider limited the request rate.",
+        unavailable: "The model provider was unavailable.",
+        overloaded: "The model provider was overloaded.",
+        invalid_provider_reply: "The model request failed. Check the model and provider settings."
+      ] do
+    @tag category: category, reason: reason
+    test "uses a safe public reason for model failure #{category}", %{
+      config: config,
+      category: category,
+      reason: reason
+    } do
+      id = Jido.Id.uuid7()
 
-    isolate_execution(config, id, fn ids ->
-      response(ids, %{reason_code: :model, model_attempts: [%{outcome: %{category: :rate_limit}}]})
-    end)
+      isolate_execution(config, id, fn ids ->
+        response(ids, %{
+          reason_code: :model,
+          model_attempts: [%{outcome: %{category: category, message: "private provider details"}}]
+        })
+      end)
 
-    assert {:ok, %{status: :running}} =
-             TestRuns.start(@owner, @agent, %{id: id, revision: 2, input: "Review this."})
+      assert {:ok, %{status: :running}} =
+               TestRuns.start(@owner, @agent, %{id: id, revision: 2, input: "Review this."})
 
-    assert_receive {:finished,
-                    %{
-                      stage: :inference,
-                      status: :failed,
-                      reason: "The provider limited the request rate."
-                    }},
-                   1_000
+      assert_receive {:finished, %{id: ^id, stage: :inference, status: :failed, reason: ^reason}},
+                     1_000
 
-    assert_receive :worker_stopped, 1_000
+      assert_receive :worker_stopped, 1_000
+    end
+  end
+
+  for {outcome, stage, status} <- [
+        {:limits, :inference, :failed},
+        {:empty, :response, :failed},
+        {:unavailable, :runtime, :unknown},
+        {:mismatched, :runtime, :failed}
+      ] do
+    @tag outcome: outcome, stage: stage, status: status
+    test "records #{outcome} and stops the isolated Agent", %{
+      config: config,
+      outcome: outcome,
+      stage: stage,
+      status: status
+    } do
+      id = Jido.Id.uuid7()
+
+      isolate_execution(config, id, fn ids ->
+        case outcome do
+          :limits -> response(ids, %{reason_code: :limits})
+          :empty -> response(ids, %{status: :completed, output: ""})
+          :unavailable -> {:error, :worker_unavailable}
+          :mismatched -> response({"different-turn", elem(ids, 1)}, %{output: "Wrong answer"})
+        end
+      end)
+
+      assert {:ok, %{status: :running}} =
+               TestRuns.start(@owner, @agent, %{id: id, revision: 2, input: "Review this."})
+
+      assert_receive {:finished, %{id: ^id, stage: ^stage, status: ^status} = run}, 1_000
+      refute Map.has_key?(run, :output)
+      assert_receive :worker_stopped, 1_000
+    end
   end
 
   test "retains the original input and expectation when an unknown run is retried", %{
@@ -215,6 +259,47 @@ defmodule Jidoka.Runtime.TestRunsTest do
     assert {prior, input} == {old.id, old.input}
     assert_receive {:finished, %{stage: :runtime, status: :unknown}}, 1_000
     assert_receive :worker_stopped, 1_000
+  end
+
+  test "rejects a stale definition or a test history that belongs to another Agent", %{
+    config: config
+  } do
+    old = %{fixture() | agent_id: "different-agent", status: :failed}
+    stub_read(config, [old])
+    reject(&Storage.compare_and_swap_checkpoints/2)
+    reject(&Jidoka.Agents.test_profile/1)
+
+    request = %{id: Jido.Id.uuid7(), revision: 2, room_id: @room}
+
+    assert {:error, :test_run_not_found} =
+             TestRuns.start(@owner, @agent, Map.put(request, :rerun_of, old.id))
+
+    assert {:error, :test_run_not_found} =
+             TestRuns.start(@owner, @agent, Map.put(request, :rerun_of, "invalid"))
+
+    expect(Jidoka.Agents, :get, fn @agent -> {:ok, %{definition_version: 3, document: %{}}} end)
+
+    assert {:error, {:agent_stream_conflict, 3}} =
+             TestRuns.start(@owner, @agent, Map.put(request, :input, "Check this."))
+  end
+
+  test "distinguishes a broken test record from a missing one and hides it from the room" do
+    id = Jido.Id.uuid7()
+    key = run_key(id)
+
+    expect(Store, :read, fn @store, ^key -> {:ok, "invalid checkpoint", :present} end)
+    expect(Store, :read, fn @store, ^key -> {:error, :not_found} end)
+    expect(Store, :read, 2, fn @store, ^key -> {:error, :disk_unavailable} end)
+
+    assert {:error, :test_run_storage_error} = TestRuns.get(@owner, @agent, id)
+    assert {:error, :test_run_not_found} = TestRuns.get(@owner, @agent, id)
+
+    assert {:error, :test_run_storage_error} =
+             TestRuns.start(@owner, @agent, %{id: id, revision: 2, input: "Check this."})
+
+    assert {:error, :test_run_not_found} = TestRuns.get_chat_test(@owner, @room, id)
+    assert {:error, :test_run_not_found} = TestRuns.get_chat_test(@owner, @room, nil)
+    assert {:error, :test_run_not_found} = TestRuns.get(@owner, @agent, nil)
   end
 
   defp isolate_execution(config, id, result) do

@@ -381,6 +381,59 @@ defmodule Jidoka.Chat.RepliesUnitTest do
     assert is_integer(retry_at)
   end
 
+  test "does not overwrite work published by another attempt or one with a failed read" do
+    prepared = work(status: :prepared)
+    published = work(status: :published)
+
+    for {stored, error} <- [
+          {{:ok, published}, :reply_conflict},
+          {{:error, :connection_lost}, :chat_storage_error}
+        ] do
+      transact()
+      expect(Ash, :get, fn ReplyWork, @turn, _opts -> stored end)
+      assert {:error, ^error} = Chat.reply_work({:publish, prepared, {:ok, "Stale answer"}})
+
+      transact()
+      expect(Ash, :get, fn ReplyWork, @turn, _opts -> stored end)
+      assert {:error, ^error} = Chat.reply_work({:defer, prepared})
+    end
+
+    transact()
+    expect(Ash, :get, fn ReplyWork, @turn, _opts -> {:error, :connection_lost} end)
+    assert {:error, :chat_storage_error} = Chat.reply_work({:cancel, prepared})
+
+    expect(Ash, :get, fn ReplyWork, @turn, _opts -> {:ok, published} end)
+    assert {:error, :reply_conflict} = Chat.reply_work({:prepare, @turn, "unused", nil})
+
+    expect(Ash, :get, fn ReplyWork, @turn, _opts -> {:error, :connection_lost} end)
+    assert {:error, :chat_storage_error} = Chat.reply_work({:prepare, @turn, "unused", nil})
+  end
+
+  test "records membership removal as a reply failure if the room closes during a Turn" do
+    prepared = work(status: :prepared)
+    transact()
+
+    expect(Ash, :get, fn ReplyWork, @turn, _opts -> {:ok, prepared} end)
+
+    expect(Ash, :get, fn Room, @room, _opts ->
+      {:ok, %Room{id: @room, status: :closed}}
+    end)
+
+    expect(Ash, :get, fn ReplyWork, @turn, _opts -> {:ok, prepared} end)
+
+    expect(Ash, :update, fn ^prepared, attrs, _opts ->
+      assert attrs == %{failure: "membership_removed", retry_after: 0, status: :published}
+      {:ok, struct!(prepared, attrs)}
+    end)
+
+    record_event("failed", %{"reason" => "membership_removed"})
+    notice(:failed)
+    room_notice()
+
+    assert {:ok, %{id: @turn, status: :published, failure: "membership_removed"}} =
+             Chat.reply_work({:publish, prepared, {:ok, "Do not post in the closed room"}})
+  end
+
   test "publishes a scoped reply, advances the thread, and returns it once to the requesting Agent" do
     requester = "auditor"
     trigger = message("agent", requester, "Review this") |> record(8)
