@@ -10,10 +10,6 @@ defmodule JidokaWeb.LinkSocketUnitTest do
   @events Map.put(@context, :event_stream, "stream")
   @message {:jidoka_link_event, "stream", %{type: "jidoka.link.event.chat.changed"}}
 
-  setup_all do
-    :ok = Mimic.copy(Link)
-  end
-
   test "passes the token to Link and opens a stream only while the credential is active" do
     expect(Link, :authentication, fn {:external_context, "expired", "link"} ->
       {:error, :expired}

@@ -12,10 +12,6 @@ defmodule JidokaWeb.ChatAttachmentControllerTest do
   @owner %{id: "owner"}
   @params %{"room" => "room", "message" => "message", "attachment" => "file"}
 
-  setup_all do
-    :ok = Mimic.copy(Link)
-  end
-
   test "sends text as UTF-8 inline and serves other file types with the download disposition" do
     for {media_type, filename, inline?, disposition, content_type} <- [
           {"text/plain", "notes.txt", true, "inline", "text/plain; charset=utf-8"},

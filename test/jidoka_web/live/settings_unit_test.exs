@@ -22,10 +22,6 @@ defmodule JidokaWeb.SettingsUnitTest do
   @impl HostAuth
   def from_session(@host_session), do: {:ok, "host", "maintainer"}
 
-  setup_all do
-    :ok = Mimic.copy(Link)
-  end
-
   test "rejects malformed grants and groups multiple targets for an operation" do
     settings = open()
     invalid = %{"label" => "tool", "transport" => "mcp", "grants" => "agents.get"}

@@ -11,10 +11,6 @@ defmodule JidokaWeb.DictationUnitTest do
   @id "00000000-0000-4000-8000-000000000001"
   @draft "new-post"
 
-  setup_all do
-    :ok = Mimic.copy(Link)
-  end
-
   test "accepts only a current draft, valid recording ID and duration, and the configured model" do
     socket = mount()
 

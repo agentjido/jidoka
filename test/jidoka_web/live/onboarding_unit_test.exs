@@ -11,10 +11,6 @@ defmodule JidokaWeb.OnboardingUnitTest do
   @moduletag :unit
   @owner %{id: "owner"}
 
-  setup_all do
-    :ok = Mimic.copy(Link)
-  end
-
   test "keeps an unsigned visitor on the local owner step" do
     expect(Link, :onboarding, fn {:status, nil} ->
       {:ok,

@@ -15,10 +15,6 @@ defmodule JidokaWeb.AuthenticationUnitTest do
   @moduletag :unit
   @owner %{id: "owner"}
 
-  setup_all do
-    :ok = Mimic.copy(Link)
-  end
-
   test "authentication uses neutral public routes" do
     assert Jidoka.Authentication.sign_in_path() == "/sign-in"
     assert Jidoka.Authentication.register_path() == "/register"
