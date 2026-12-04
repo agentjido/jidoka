@@ -191,7 +191,11 @@ ON jidoka_agent_revision (version)"
        put_in(catalog.primary_keys["jidoka_agent_revision"], ["version", "agent_id"])},
       {:required_indexes, %{catalog | indexes: []}},
       {:required_constraints, %{catalog | constraints: []}},
-      {:migration_ledger, %{catalog | migration_versions: []}}
+      {:migration_ledger,
+       %{
+         catalog
+         | migration_versions: List.delete(catalog.migration_versions, 20_261_129_205_531)
+       }}
     ]
 
     for {reason, catalog} <- violations do

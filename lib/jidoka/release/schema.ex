@@ -22,6 +22,36 @@ defmodule Jidoka.Release.Schema do
   @server_turn_payload_migration 20_261_129_205_530
   @desktop_turn_payload_migration 20_261_129_205_531
 
+  @shared_migrations [
+    @definition_migration,
+    @chat_search_migration,
+    @realms_migration,
+    @agent_drafts_migration,
+    @revision_proposals_migration,
+    @chat_turn_events_migration
+  ]
+
+  @target_migrations %{
+    desktop: [
+      @desktop_migration,
+      @desktop_chat_history_migration,
+      @desktop_chat_rooms_migration,
+      @desktop_chat_work_migration,
+      @desktop_realm_profiles_migration,
+      @desktop_auth_migration,
+      @desktop_turn_payload_migration
+    ],
+    server: [
+      @server_migration,
+      @server_chat_history_migration,
+      @server_chat_rooms_migration,
+      @server_chat_work_migration,
+      @server_realm_profiles_migration,
+      @server_auth_migration,
+      @server_turn_payload_migration
+    ]
+  }
+
   @required_columns %{
     "jidoka_agent_drafts" =>
       ~w(id owner_id room_id version document proposal approved inserted_at),
@@ -729,37 +759,10 @@ defmodule Jidoka.Release.Schema do
     Enum.all?(tokens, &String.contains?(normalized, String.downcase(&1)))
   end
 
-  defp current_migration?(catalog, :desktop),
-    do:
-      @desktop_migration in catalog.migration_versions and
-        @definition_migration in catalog.migration_versions and
-        @desktop_chat_history_migration in catalog.migration_versions and
-        @desktop_chat_rooms_migration in catalog.migration_versions and
-        @chat_search_migration in catalog.migration_versions and
-        @desktop_chat_work_migration in catalog.migration_versions and
-        @realms_migration in catalog.migration_versions and
-        @desktop_realm_profiles_migration in catalog.migration_versions and
-        @desktop_auth_migration in catalog.migration_versions and
-        @agent_drafts_migration in catalog.migration_versions and
-        @revision_proposals_migration in catalog.migration_versions and
-        @chat_turn_events_migration in catalog.migration_versions and
-        @desktop_turn_payload_migration in catalog.migration_versions
-
-  defp current_migration?(catalog, :server),
-    do:
-      @server_migration in catalog.migration_versions and
-        @definition_migration in catalog.migration_versions and
-        @server_chat_history_migration in catalog.migration_versions and
-        @server_chat_rooms_migration in catalog.migration_versions and
-        @chat_search_migration in catalog.migration_versions and
-        @server_chat_work_migration in catalog.migration_versions and
-        @realms_migration in catalog.migration_versions and
-        @server_realm_profiles_migration in catalog.migration_versions and
-        @server_auth_migration in catalog.migration_versions and
-        @agent_drafts_migration in catalog.migration_versions and
-        @revision_proposals_migration in catalog.migration_versions and
-        @chat_turn_events_migration in catalog.migration_versions and
-        @server_turn_payload_migration in catalog.migration_versions
+  defp current_migration?(catalog, target) do
+    required = @shared_migrations ++ Map.fetch!(@target_migrations, target)
+    Enum.all?(required, &(&1 in catalog.migration_versions))
+  end
 
   defp normalize_type(type), do: type |> to_string() |> String.downcase() |> String.trim()
 
