@@ -326,7 +326,7 @@ defmodule JidokaWeb.Chat.OperatorWork do
         If you enter text, the reply must contain that exact text.
       </p>
       <div class="flex flex-wrap gap-3">
-        <.button class="btn btn-primary chat-work-primary" phx-disable-with="Starting test…">
+        <.button variant="primary" class="chat-work-primary" phx-disable-with="Starting test…">
           Run isolated test
         </.button>
         <button type="button" phx-click="cancel-operator-test" class="text-sm underline">

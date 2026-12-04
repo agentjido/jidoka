@@ -26,6 +26,13 @@
       (() => {
         const systemTheme = () => matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
 
+        const toggleInputs = () => document.querySelectorAll(".jidoka-theme-toggle input[type=radio]");
+
+        const syncToggles = () => {
+          const theme = localStorage.getItem("jidoka:theme") || "system";
+          toggleInputs().forEach((input) => { input.checked = input.value === theme; });
+        };
+
         const setTheme = (theme) => {
           if (theme === "system") {
             localStorage.removeItem("jidoka:theme");
@@ -36,6 +43,7 @@
             document.documentElement.setAttribute("data-theme", theme);
             document.documentElement.setAttribute("data-theme-source", "user");
           }
+          syncToggles();
         };
         if (!document.documentElement.hasAttribute("data-theme")) {
           setTheme(localStorage.getItem("jidoka:theme") || "system");
@@ -43,7 +51,11 @@
 
         localStorage.removeItem("jidoka:accent");
         window.addEventListener("storage", (e) => e.key === "jidoka:theme" && setTheme(e.newValue || "system"));
-        window.addEventListener("phx:set-jidoka-theme", (e) => setTheme(e.target.dataset.phxTheme));
+        document.addEventListener("change", (e) => {
+          if (e.target.matches?.(".jidoka-theme-toggle input[type=radio]")) setTheme(e.target.value);
+        });
+        document.addEventListener("DOMContentLoaded", syncToggles);
+        window.addEventListener("phx:page-loading-stop", syncToggles);
 
         matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => {
           if (document.documentElement.getAttribute("data-theme-source") === "system") {
@@ -53,7 +65,7 @@
       })();
     </script>
   </head>
-  <body>
+  <body class="jidoka-ui jidoka-theme" data-jidoka-palette="plum">
     {@inner_content}
   </body>
 </html>

@@ -11,7 +11,7 @@
         <h1>Models and providers</h1>
         <p>Connect the services that Agents can use.</p>
       </div>
-      <.link navigate={JidokaWeb.path(assigns, ~p"/agents")} class="jidoka-button">
+      <.link navigate={JidokaWeb.path(assigns, ~p"/agents")} class="jidoka-settings-button">
         <.icon name="hero-arrow-left" class="size-4" /> Agents
       </.link>
     </header>
@@ -28,7 +28,7 @@
           action={JidokaWeb.path(assigns, "/auth/providers/" <> provider <> "/link")}
           method="post"
         >
-          <button type="submit" class="jidoka-button">Link {provider_name(provider)}</button>
+          <button type="submit" class="jidoka-settings-button">Link {provider_name(provider)}</button>
         </.form>
       </div>
     </section>
@@ -66,12 +66,12 @@
           />
           <p>Available operations: {Enum.join(@link_grants, ", ")}</p>
           <p>Credentials expire after 30 days.</p>
-          <button type="submit" class="jidoka-button">Issue credential</button>
+          <button type="submit" class="jidoka-settings-button">Issue credential</button>
         </.form>
         <div :if={@link_credential_token} id="issued-link-credential">
           <p>Copy this credential now. Jidoka shows it once.</p>
           <code class="break-all">{@link_credential_token}</code>
-          <button type="button" phx-click="hide-link-credential" class="jidoka-button">Hide</button>
+          <button type="button" phx-click="hide-link-credential" class="jidoka-settings-button">Hide</button>
         </div>
         <div id="link-credential-list" phx-update="stream" class="jidoka-model-list">
           <article :for={{dom_id, credential} <- @streams.link_credentials} id={dom_id}>
@@ -87,7 +87,7 @@
               type="button"
               phx-click="revoke-link-credential"
               phx-value-id={credential.id}
-              class="jidoka-button"
+              class="jidoka-settings-button"
             >
               Revoke
             </button>
@@ -106,7 +106,7 @@
           id="check-for-upgrade"
           type="button"
           phx-click="check-for-upgrade"
-          class="jidoka-button"
+          class="jidoka-settings-button"
           disabled={@upgrade_status.status == :checking}
         >
           Check for updates
@@ -158,7 +158,7 @@
           type="button"
           phx-click="rescan-local-models"
           disabled={@scanning}
-          class="jidoka-button"
+          class="jidoka-settings-button"
         >
           <.icon
             name="hero-arrow-path"
@@ -179,7 +179,7 @@
                 <h3>{model.name}</h3>
                 <p class="font-mono">{model.endpoint}</p>
               </div>
-              <span class={["jidoka-status", local_model_status_class(model)]}>
+              <span class={["jidoka-settings-status", local_model_status_class(model)]}>
                 {local_model_status(model)}
               </span>
             </header>
@@ -226,7 +226,7 @@
               </div>
               <button
                 type="button"
-                class="jidoka-button"
+                class="jidoka-settings-button"
                 phx-click="set-agent-schedule"
                 phx-value-agent={row.agent_id}
                 phx-value-schedule={row.schedule["id"]}
@@ -276,7 +276,7 @@
             label="Transcription model"
             options={[{"Off", ""} | @dictation_options]}
           />
-          <button type="submit" class="jidoka-button primary">Save dictation settings</button>
+          <button type="submit" class="jidoka-settings-button primary">Save dictation settings</button>
         </.form>
       </div>
     </section>
@@ -290,14 +290,14 @@
       </header>
 
       <div class="jidoka-settings-section-body">
-        <p :if={@alias_list_error} class="jidoka-empty-state">
+        <p :if={@alias_list_error} class="jidoka-settings-empty">
           Jidoka could not load the aliases.
         </p>
         <div id="model-alias-list" phx-update="stream" class="jidoka-model-list">
           <p
             :if={!@alias_list_error}
             id="no-model-aliases"
-            class="jidoka-empty-state hidden only:block"
+            class="jidoka-settings-empty hidden only:block"
           >
             No model aliases are configured.
           </p>
@@ -316,7 +316,7 @@
                 phx-click="remove-model-alias"
                 phx-value-name={row.id}
                 aria-label={"Remove alias #{row.id}"}
-                class="jidoka-button"
+                class="jidoka-settings-button"
               >
                 Remove
               </button>
@@ -334,7 +334,7 @@
               required
             />
           </div>
-          <button type="submit" class="jidoka-button primary">Save alias</button>
+          <button type="submit" class="jidoka-settings-button primary">Save alias</button>
         </.form>
       </div>
     </section>
@@ -348,7 +348,7 @@
 
     <div id="configured-providers" class="jidoka-settings-grid">
       <.provider_card :for={provider <- configured_providers(@providers)} provider={provider} />
-      <p :if={configured_providers(@providers) == []} class="jidoka-empty-state">
+      <p :if={configured_providers(@providers) == []} class="jidoka-settings-empty">
         No provider keys or tokens are configured.
       </p>
     </div>

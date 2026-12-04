@@ -135,7 +135,7 @@ defmodule JidokaWeb.AgentWorkbenchUnitTest do
     assert {:noreply, invalid} =
              Workbench.handle_event("save-agent-revision", %{"agent" => fields}, editor)
 
-    assert text(render(invalid), "#agent-revision-form .text-error") ==
+    assert text(render(invalid), "#agent-revision-form .jidoka-field__errors") ==
              "Name exceeds the field limit."
 
     expect(Link, :agents, fn {:revise_fields, @owner, @agent, 2, ^fields} ->
@@ -276,7 +276,9 @@ defmodule JidokaWeb.AgentWorkbenchUnitTest do
     assert {:noreply, invalid} =
              Workbench.handle_event("save-agent-revision", %{"agent" => fields}, editor)
 
-    assert text(render(invalid), "#flash-error") == "This tool is unavailable."
+    assert text(render(invalid), "#flash-error [data-part=content]") ==
+             "This tool is unavailable."
+
     assert exists?(render(invalid), "#agent_name[value=Reviewer]")
 
     expect(Link, :agents, fn {:revise_fields, @owner, @agent, 2, ^fields} ->
@@ -329,7 +331,8 @@ defmodule JidokaWeb.AgentWorkbenchUnitTest do
       assert {:noreply, invalid} =
                Workbench.handle_event("run-agent-test", %{"test" => fields}, editor)
 
-      assert text(render(invalid), "#flash-error") == "The Agent test is unavailable."
+      assert text(render(invalid), "#flash-error [data-part=content]") ==
+               "The Agent test is unavailable."
     end
   end
 

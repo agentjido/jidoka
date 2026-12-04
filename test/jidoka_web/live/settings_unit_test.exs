@@ -207,7 +207,9 @@ defmodule JidokaWeb.SettingsUnitTest do
     end)
 
     failed = event(protocol, "revoke-link-credential", %{"id" => "gone"})
-    assert text(render(failed), "#flash-error") == "Could not revoke the Link credential."
+
+    assert text(render(failed), "#flash-error [data-part=content]") ==
+             "Could not revoke the Link credential."
   end
 
   test "shows the saved update preference and reports a rejected change" do
@@ -233,7 +235,7 @@ defmodule JidokaWeb.SettingsUnitTest do
     params = %{"upgrades" => %{"automatic" => "false"}}
     failed = event(enabled, "set-automatic-upgrade-checks", params)
     document = render(failed)
-    assert text(document, "#flash-error") == "Could not save update settings."
+    assert text(document, "#flash-error [data-part=content]") == "Could not save update settings."
     assert exists?(document, "#upgrade-settings-form input[type=checkbox][checked]")
     assert text(document, "#upgrade-check-result") =~ "Update information is unavailable"
 
@@ -259,7 +261,9 @@ defmodule JidokaWeb.SettingsUnitTest do
     end)
 
     failed = event(settings, "save-credential", params)
-    assert text(render(failed), "#flash-error") == "Jidoka could not save the provider key."
+
+    assert text(render(failed), "#flash-error [data-part=content]") ==
+             "Jidoka could not save the provider key."
 
     expect(Link, :inference, 2, fn
       {:put_credential, "openai", "test-key"} -> :ok
@@ -268,7 +272,7 @@ defmodule JidokaWeb.SettingsUnitTest do
 
     stored = event(settings, "save-credential", params)
     document = render(stored)
-    assert text(document, "#flash-info") == "Provider key saved."
+    assert text(document, "#flash-info [data-part=content]") == "Provider key saved."
 
     assert exists?(
              document,
@@ -279,7 +283,9 @@ defmodule JidokaWeb.SettingsUnitTest do
 
     expect(Link, :inference, fn {:delete_credential, "openai"} -> {:error, :unavailable} end)
     failed = event(stored, "remove-credential", %{"provider" => "openai"})
-    assert text(render(failed), "#flash-error") == "Jidoka could not remove the provider key."
+
+    assert text(render(failed), "#flash-error [data-part=content]") ==
+             "Jidoka could not remove the provider key."
 
     expect(Link, :inference, 2, fn
       {:delete_credential, "openai"} -> :ok
@@ -288,7 +294,7 @@ defmodule JidokaWeb.SettingsUnitTest do
 
     removed = event(stored, "remove-credential", %{"provider" => "openai"})
     document = render(removed)
-    assert text(document, "#flash-info") == "Provider key removed."
+    assert text(document, "#flash-info [data-part=content]") == "Provider key removed."
     assert exists?(document, "#available-providers #provider-openai-form")
     refute exists?(document, "#provider-openai-form button[phx-click=remove-credential]")
   end
@@ -304,7 +310,7 @@ defmodule JidokaWeb.SettingsUnitTest do
       expect(Link, :inference, fn {:put_alias, "quick-chat", "local:chat"} -> {:error, reason} end)
 
       failed = event(settings, "save-model-alias", params)
-      assert text(render(failed), "#flash-error") == message
+      assert text(render(failed), "#flash-error [data-part=content]") == message
       assert exists?(render(failed), "#model_alias_name[value=quick-chat]")
     end
 
@@ -315,7 +321,7 @@ defmodule JidokaWeb.SettingsUnitTest do
 
     saved = event(settings, "save-model-alias", params)
     document = render(saved)
-    assert text(document, "#flash-info") == "Model alias saved."
+    assert text(document, "#flash-info [data-part=content]") == "Model alias saved."
     assert text(document, "#model-alias-list article") =~ "local:chat"
     refute exists?(document, "#model_alias_name[value=quick-chat]")
 
@@ -326,7 +332,7 @@ defmodule JidokaWeb.SettingsUnitTest do
 
     removed = event(saved, "remove-model-alias", %{"name" => "quick-chat"})
     document = render(removed)
-    assert text(document, "#flash-info") == "Model alias removed."
+    assert text(document, "#flash-info [data-part=content]") == "Model alias removed."
     assert text(document, "#model-aliases") =~ "Jidoka could not load the aliases."
     refute exists?(document, "#no-model-aliases")
   end
@@ -340,7 +346,10 @@ defmodule JidokaWeb.SettingsUnitTest do
     end)
 
     failed = event(settings, "save-dictation-model", params)
-    assert text(render(failed), "#flash-error") == "Select an available transcription model."
+
+    assert text(render(failed), "#flash-error [data-part=content]") ==
+             "Select an available transcription model."
+
     assert exists?(render(failed), "#dictation-settings-form option[value=''][selected]")
 
     expect(Link, :inference, 3, fn

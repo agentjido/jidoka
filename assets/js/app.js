@@ -23,7 +23,7 @@ import "phoenix_html"
 import {Socket} from "phoenix"
 import {LiveSocket} from "phoenix_live_view"
 import {hooks as colocatedHooks} from "phoenix-colocated/jidoka"
-import {JidokaSectionNav} from "jidoka_ui/priv/static/jidoka_ui/components.js"
+import {hooks as jidokaUIHooks} from "jidoka_ui/priv/static/jidoka_ui/hooks.js"
 import topbar from "../vendor/topbar"
 import "./jidoka-cup.js"
 import {ChatScroll} from "./chat.js"
@@ -34,7 +34,7 @@ const livePath = document.querySelector("meta[name=jidoka-live-path]").content
 const liveSocket = new LiveSocket(livePath, Socket, {
   longPollFallbackMs: 2500,
   params: {_csrf_token: csrfToken},
-  hooks: {...colocatedHooks, ChatEditor, ChatScroll, JidokaSectionNav},
+  hooks: {...jidokaUIHooks, ...colocatedHooks, ChatEditor, ChatScroll},
 })
 
 // Show progress bar on live navigation and form submits

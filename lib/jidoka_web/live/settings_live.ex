@@ -43,7 +43,7 @@ defmodule JidokaWeb.SettingsLive do
           <h2>{@provider.name}</h2>
           <p :if={@provider.env_var} class="font-mono">{@provider.env_var}</p>
         </div>
-        <span class={["jidoka-status", status_class(@provider.source)]}>
+        <span class={["jidoka-settings-status", status_class(@provider.source)]}>
           {status_label(@provider.source)}
         </span>
       </header>
@@ -68,7 +68,7 @@ defmodule JidokaWeb.SettingsLive do
           />
         </label>
         <div class="jidoka-settings-actions">
-          <button type="submit" class="jidoka-button primary">
+          <button type="submit" class="jidoka-settings-button primary">
             {if @provider.source == :stored, do: "Replace key", else: "Save key"}
           </button>
           <button
@@ -77,7 +77,7 @@ defmodule JidokaWeb.SettingsLive do
             phx-click="remove-credential"
             phx-value-provider={@provider.id}
             data-confirm={"Remove the saved #{@provider.name} key?"}
-            class="jidoka-button danger"
+            class="jidoka-settings-button danger"
           >
             Remove
           </button>

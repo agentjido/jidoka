@@ -36,8 +36,30 @@ body {
   margin: 0;
   background: var(--jidoka-bg);
   color: var(--jidoka-text);
-  font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  font-size: 14px;
+}
+
+/* The head script sets data-theme. Jidoka UI reads color-scheme. */
+:root[data-theme="dark"] .jidoka-ui {
+  color-scheme: dark;
+}
+
+:root[data-theme="light"] .jidoka-ui {
+  color-scheme: light;
+}
+
+.jidoka-flash-group {
+  position: fixed;
+  z-index: 90;
+  top: 1rem;
+  right: 1rem;
+  display: grid;
+  width: min(24rem, calc(100vw - 2rem));
+  gap: 0.5rem;
+  pointer-events: none;
+}
+
+.jidoka-flash-group > * {
+  pointer-events: auto;
 }
 
 .jidoka-brand-mark {
@@ -58,7 +80,7 @@ body {
   fill: currentColor;
 }
 
-.jidoka-button {
+.jidoka-settings-button {
   display: inline-flex;
   min-height: 36px;
   cursor: pointer;
@@ -76,45 +98,45 @@ body {
   transition: border-color 140ms ease, background-color 140ms ease, color 140ms ease;
 }
 
-.jidoka-button:hover {
+.jidoka-settings-button:hover {
   border-color: var(--jidoka-muted);
   background: var(--jidoka-hover);
 }
 
-.jidoka-button.primary {
+.jidoka-settings-button.primary {
   border-color: var(--jidoka-accent);
   background: var(--jidoka-accent);
   color: var(--jidoka-accent-text);
 }
 
-.jidoka-button.primary:hover {
+.jidoka-settings-button.primary:hover {
   border-color: var(--jidoka-accent-strong);
   background: var(--jidoka-accent-strong);
 }
 
-.jidoka-button.danger {
+.jidoka-settings-button.danger {
   border-color: transparent;
   background: transparent;
   color: var(--jidoka-danger);
 }
 
-.jidoka-button.compact {
+.jidoka-settings-button.compact {
   min-height: 28px;
   padding: 0 9px;
   font-size: 11px;
 }
 
-.jidoka-button.icon-only {
+.jidoka-settings-button.icon-only {
   width: 34px;
   padding: 0;
 }
 
-.jidoka-button:disabled {
+.jidoka-settings-button:disabled {
   cursor: not-allowed;
   opacity: 0.45;
 }
 
-.jidoka-button:focus-visible,
+.jidoka-settings-button:focus-visible,
 .jidoka-auth-page a:focus-visible,
 .jidoka-auth-page input:focus-visible,
 .jidoka-onboarding a:focus-visible,
@@ -159,35 +181,30 @@ body {
   font-weight: 650;
 }
 
-.jidoka-utility-nav {
+.jidoka-utility-rail ul {
   display: grid;
   gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-.jidoka-utility-nav a {
+.jidoka-utility-rail .jidoka-link[data-variant="nav"] {
   display: flex;
+  width: 100%;
   min-height: 34px;
   align-items: center;
   gap: 9px;
-  border-radius: 5px;
-  color: var(--jidoka-muted);
   padding: 0 9px;
   text-decoration: none;
 }
 
-.jidoka-utility-nav a:hover,
-.jidoka-utility-nav a[aria-current="page"] {
-  background: var(--jidoka-hover);
-  color: var(--jidoka-text);
+.jidoka-utility-nav-icon {
+  display: inline-flex;
+  order: -1;
 }
 
-.jidoka-utility-divider {
-  margin: 6px 4px;
-  border-top: 1px solid var(--jidoka-line);
-}
-
-.jidoka-utility-rail .jidoka-profile {
-  width: 100%;
+.jidoka-utility-rail > .jidoka-sidebar__edge:last-child {
   margin-top: auto;
 }
 
@@ -203,7 +220,82 @@ body {
   padding: 42px 36px 64px;
 }
 
-/* Chat */
+/* Profile */
+
+.jidoka-profile {
+  --jidoka-popover-width: 13rem;
+  display: block;
+  width: 100%;
+  border-top: 1px solid var(--jidoka-line);
+  padding-top: 14px;
+}
+
+.jidoka-ui .jidoka-profile-trigger {
+  display: grid;
+  width: 100%;
+  height: auto;
+  min-height: 0;
+  grid-template-columns: 30px minmax(0, 1fr) 14px;
+  align-items: center;
+  justify-content: stretch;
+  gap: 8px;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: var(--jidoka-text);
+  cursor: pointer;
+  font: inherit;
+  padding: 6px;
+  text-align: left;
+}
+
+.jidoka-ui .jidoka-profile-trigger:hover {
+  background: var(--jidoka-hover);
+}
+
+.jidoka-profile-trigger strong {
+  overflow: hidden;
+  color: var(--jidoka-text-soft);
+  font-size: 12px;
+  font-weight: 550;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jidoka-profile-avatar {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--jidoka-accent-soft);
+  color: var(--jidoka-text);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.jidoka-profile-menu {
+  display: grid;
+  gap: 2px;
+  border-bottom: 1px solid var(--jidoka-line);
+  padding-bottom: 6px;
+}
+
+.jidoka-profile-menu .jidoka-link {
+  display: flex;
+  width: 100%;
+  justify-content: flex-start;
+}
+
+.jidoka-profile-option {
+  display: grid;
+  gap: 6px;
+  padding-top: 9px;
+  color: var(--jidoka-muted);
+  font-size: 11px;
+}
+
+/* Compact rail: chat and narrow screens */
 
 .jidoka-utility-shell.jidoka-utility-shell-chat {
   grid-template-columns: 60px minmax(0, 1fr);
@@ -218,29 +310,34 @@ body {
 }
 
 .jidoka-utility-shell-chat .jidoka-brand,
-.jidoka-utility-shell-chat .jidoka-utility-nav a,
-.jidoka-utility-shell-chat .jidoka-profile summary {
+.jidoka-utility-shell-chat .jidoka-utility-rail .jidoka-link[data-variant="nav"] {
+  justify-content: center;
+  padding-inline: 0;
+}
+
+.jidoka-utility-shell-chat .jidoka-profile-trigger {
+  display: flex;
   justify-content: center;
   padding-inline: 0;
 }
 
 .jidoka-utility-shell-chat .jidoka-brand strong,
-.jidoka-utility-shell-chat .jidoka-nav-label,
-.jidoka-utility-shell-chat .jidoka-profile strong,
-.jidoka-utility-shell-chat .jidoka-profile summary > .hero-chevron-up-down {
+.jidoka-utility-shell-chat .jidoka-profile-trigger strong,
+.jidoka-utility-shell-chat .jidoka-profile-chevron {
   display: none;
 }
 
-.jidoka-utility-shell-chat .jidoka-utility-nav a {
-  min-height: 40px;
+.jidoka-utility-shell-chat .jidoka-utility-rail .jidoka-link > span:not(.jidoka-utility-nav-icon) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
-.jidoka-utility-shell-chat .jidoka-profile-menu {
-  right: auto;
-  bottom: 8px;
-  left: 48px;
-  z-index: 10;
-  width: 190px;
+.jidoka-utility-shell-chat .jidoka-utility-rail .jidoka-link[data-variant="nav"] {
+  min-height: 40px;
 }
 
 .jidoka-utility-shell-chat .jidoka-utility-main {
@@ -804,7 +901,7 @@ body {
 }
 
 .jidoka-connection-state,
-.jidoka-empty-state {
+.jidoka-settings-empty {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -813,7 +910,7 @@ body {
   font-size: 12px;
 }
 
-.jidoka-empty-state {
+.jidoka-settings-empty {
   border: 1px dashed var(--jidoka-line-strong);
   border-radius: 5px;
   padding: 14px;
@@ -876,7 +973,7 @@ body {
   white-space: nowrap;
 }
 
-.jidoka-status {
+.jidoka-settings-status {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
@@ -889,22 +986,22 @@ body {
   font-weight: 620;
 }
 
-.jidoka-status.success {
+.jidoka-settings-status.success {
   background: var(--jidoka-success-soft);
   color: var(--jidoka-success);
 }
 
-.jidoka-status.info {
+.jidoka-settings-status.info {
   background: var(--jidoka-info-soft);
   color: var(--jidoka-info);
 }
 
-.jidoka-status.warning {
+.jidoka-settings-status.warning {
   background: var(--jidoka-warning-soft);
   color: var(--jidoka-warning);
 }
 
-.jidoka-status.danger {
+.jidoka-settings-status.danger {
   background: var(--jidoka-danger-soft);
   color: var(--jidoka-danger);
 }
@@ -1242,37 +1339,35 @@ body {
     padding: 14px 8px;
   }
 
-  .jidoka-brand {
+  .jidoka-brand,
+  .jidoka-utility-rail .jidoka-link[data-variant="nav"] {
+    justify-content: center;
+    padding-inline: 0;
+  }
+
+  .jidoka-profile-trigger {
+    display: flex;
     justify-content: center;
     padding-inline: 0;
   }
 
   .jidoka-brand strong,
-  .jidoka-utility-nav .jidoka-nav-label,
-  .jidoka-utility-rail .jidoka-profile strong,
-  .jidoka-utility-rail .jidoka-profile summary > .hero-chevron-up-down {
+  .jidoka-profile-trigger strong,
+  .jidoka-profile-chevron {
     display: none;
   }
 
-  .jidoka-utility-nav a {
-    justify-content: center;
-    padding: 0;
+  .jidoka-utility-rail .jidoka-link > span:not(.jidoka-utility-nav-icon) {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .jidoka-utility-content {
     padding: 28px 18px 48px;
-  }
-
-  .jidoka-utility-rail .jidoka-profile summary {
-    justify-content: center;
-    padding-inline: 0;
-  }
-
-  .jidoka-utility-rail .jidoka-profile-menu {
-    right: auto;
-    bottom: 8px;
-    left: 48px;
-    width: 190px;
   }
 
   .jidoka-metric-strip {
@@ -1311,7 +1406,7 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .jidoka-button,
+  .jidoka-settings-button,
   .jidoka-provider-row {
     transition: none;
   }

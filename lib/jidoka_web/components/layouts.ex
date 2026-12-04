@@ -5,6 +5,8 @@ defmodule JidokaWeb.Layouts do
   """
   use JidokaWeb, :html
 
+  alias Jidoka.UI
+
   # Embed all files in layouts/* within this module.
   # The default root.html.heex file contains the HTML
   # skeleton of your application, namely HTML headers
@@ -54,9 +56,6 @@ defmodule JidokaWeb.Layouts do
     default: "/chat",
     doc: "the path opened from the brand"
 
-  slot :navigation,
-    doc: "optional navigation that replaces the default application links"
-
   slot :inner_block, required: true
 
   def app(assigns) do
@@ -65,75 +64,35 @@ defmodule JidokaWeb.Layouts do
       :if={!@agent_workspace && !@onboarding && !@authentication}
       class={["jidoka-utility-shell", @section == :chat && "jidoka-utility-shell-chat"]}
     >
-      <aside class="jidoka-utility-rail">
-        <.link
-          navigate={JidokaWeb.path(assigns, @brand_path)}
-          class="jidoka-brand"
-          aria-label={"Open #{@brand_label}"}
+      <UI.Navigation.sidebar label="Application" class="jidoka-utility-rail">
+        <:header>
+          <.link
+            navigate={JidokaWeb.path(assigns, @brand_path)}
+            class="jidoka-brand"
+            aria-label={"Open #{@brand_label}"}
+          >
+            <.brand_mark />
+            <strong>{@brand_label}</strong>
+          </.link>
+        </:header>
+        <:item
+          :for={{section, label, path, icon} <- utility_sections()}
+          label={label}
+          navigate={JidokaWeb.path(assigns, path)}
+          current={@section == section}
         >
-          <.brand_mark />
-          <strong>{@brand_label}</strong>
-        </.link>
-
-        <nav class="jidoka-utility-nav" aria-label="Application">
-          <%= if @navigation == [] do %>
-            <.link
-              navigate={JidokaWeb.path(assigns, ~p"/chat")}
-              aria-current={@section == :chat && "page"}
-              aria-label="Chat"
-              title="Chat"
-            >
-              <.icon name="hero-chat-bubble-left-right" class="size-4" />
-              <span class="jidoka-nav-label">Chat</span>
-            </.link>
-            <.link
-              navigate={JidokaWeb.path(assigns, ~p"/agents")}
-              aria-current={@section == :agents && "page"}
-              aria-label="Agents"
-              title="Agents"
-            >
-              <.icon name="hero-cpu-chip" class="size-4" />
-              <span class="jidoka-nav-label">Agents</span>
-            </.link>
-            <.link
-              navigate={JidokaWeb.path(assigns, ~p"/settings")}
-              aria-current={@section == :settings && "page"}
-              aria-label="Settings"
-              title="Settings"
-            >
-              <.icon name="hero-cog-6-tooth" class="size-4" />
-              <span class="jidoka-nav-label">Settings</span>
-            </.link>
-            <div class="jidoka-utility-divider" aria-hidden="true"></div>
-            <.link
-              navigate={JidokaWeb.path(assigns, ~p"/actions")}
-              aria-current={@section == :actions && "page"}
-              aria-label="Actions"
-              title="Actions"
-            >
-              <.icon name="hero-bolt" class="size-4" />
-              <span class="jidoka-nav-label">Actions</span>
-            </.link>
-            <.link
-              navigate={JidokaWeb.path(assigns, ~p"/system")}
-              aria-current={@section == :system && "page"}
-              aria-label="System"
-              title="System"
-            >
-              <.icon name="hero-server-stack" class="size-4" />
-              <span class="jidoka-nav-label">System</span>
-            </.link>
-          <% else %>
-            {render_slot(@navigation)}
-          <% end %>
-        </nav>
-
-        <.profile_menu
-          id="utility-profile"
-          current_scope={@current_scope}
-          jidoka_prefix={@jidoka_prefix}
-        />
-      </aside>
+          <span class="jidoka-utility-nav-icon" aria-hidden="true">
+            <.icon name={icon} class="size-4" />
+          </span>
+        </:item>
+        <:footer>
+          <.profile_menu
+            id="utility-profile"
+            current_scope={@current_scope}
+            jidoka_prefix={@jidoka_prefix}
+          />
+        </:footer>
+      </UI.Navigation.sidebar>
 
       <main class="jidoka-utility-main">
         <div class="jidoka-utility-content">
@@ -181,28 +140,36 @@ defmodule JidokaWeb.Layouts do
     assigns = assign(assigns, :profile_name, profile_name(assigns.current_scope))
 
     ~H"""
-    <details id={@id} class="jidoka-profile">
-      <summary aria-label={"Profile for #{@profile_name}"}>
-        <span class="jidoka-profile-avatar">{String.first(@profile_name)}</span>
+    <UI.Navigation.popover
+      id={@id}
+      title={@profile_name}
+      align="start"
+      class="jidoka-profile"
+      trigger_class="jidoka-profile-trigger"
+      trigger_attrs={%{"aria-label" => "Profile for #{@profile_name}"}}
+    >
+      <:trigger>
+        <span class="jidoka-profile-avatar" aria-hidden="true">{String.first(@profile_name)}</span>
         <strong>{@profile_name}</strong>
-        <.icon name="hero-chevron-up-down" class="size-3" />
-      </summary>
-      <div class="jidoka-profile-menu">
-        <nav>
-          <.link navigate={JidokaWeb.path(assigns, ~p"/settings")}>Settings</.link>
-          <.link
-            :if={is_nil(Map.get(@current_scope || %{}, :binding_id))}
-            href={JidokaWeb.path(assigns, Link.authentication(:sign_out_path))}
-          >
-            Sign out
-          </.link>
-        </nav>
-        <div class="jidoka-profile-option">
-          <span>Appearance</span>
-          <.theme_toggle />
-        </div>
+        <.icon name="hero-chevron-up-down" class="jidoka-profile-chevron size-3" />
+      </:trigger>
+      <nav class="jidoka-profile-menu" aria-label="Profile">
+        <UI.Navigation.link variant="nav" navigate={JidokaWeb.path(assigns, ~p"/settings")}>
+          Settings
+        </UI.Navigation.link>
+        <UI.Navigation.link
+          :if={is_nil(Map.get(@current_scope || %{}, :binding_id))}
+          variant="nav"
+          href={JidokaWeb.path(assigns, Link.authentication(:sign_out_path))}
+        >
+          Sign out
+        </UI.Navigation.link>
+      </nav>
+      <div class="jidoka-profile-option">
+        <span>Appearance</span>
+        <.theme_toggle id={"#{@id}-theme"} />
       </div>
-    </details>
+    </UI.Navigation.popover>
     """
   end
 
@@ -218,7 +185,7 @@ defmodule JidokaWeb.Layouts do
 
   def flash_group(assigns) do
     ~H"""
-    <div id={@id} aria-live="polite">
+    <div id={@id} class="jidoka-flash-group" aria-live="polite">
       <.flash kind={:info} flash={@flash} />
       <.flash kind={:error} flash={@flash} />
 
@@ -256,41 +223,27 @@ defmodule JidokaWeb.Layouts do
   end
 
   @doc """
-  Provides dark vs light theme toggle based on themes defined in app.css.
+  Renders the color mode switch.
 
-  See <head> in root.html.heex which applies the theme before page load.
+  The head script in `root.html.heex` applies the saved mode before the page
+  loads, selects it in each switch, and saves each change.
   """
+  attr :id, :string, default: "theme-mode"
+
   def theme_toggle(assigns) do
     ~H"""
-    <div class="jidoka-theme-toggle" aria-label="Color theme">
-      <button
-        class="jidoka-theme-system"
-        phx-click={JS.dispatch("phx:set-jidoka-theme")}
-        data-phx-theme="system"
-        aria-label="Use system theme"
-      >
-        <.icon name="hero-computer-desktop-micro" class="size-4 opacity-75 hover:opacity-100" />
-      </button>
-
-      <button
-        class="jidoka-theme-light"
-        phx-click={JS.dispatch("phx:set-jidoka-theme")}
-        data-phx-theme="light"
-        aria-label="Use light theme"
-      >
-        <.icon name="hero-sun-micro" class="size-4 opacity-75 hover:opacity-100" />
-      </button>
-
-      <button
-        class="jidoka-theme-dark"
-        phx-click={JS.dispatch("phx:set-jidoka-theme")}
-        data-phx-theme="dark"
-        aria-label="Use dark theme"
-      >
-        <.icon name="hero-moon-micro" class="size-4 opacity-75 hover:opacity-100" />
-      </button>
-    </div>
+    <UI.Theme.mode_switch id={@id} name={"#{@id}-value"} class="jidoka-theme-toggle" />
     """
+  end
+
+  defp utility_sections do
+    [
+      {:chat, "Chat", ~p"/chat", "hero-chat-bubble-left-right"},
+      {:agents, "Agents", ~p"/agents", "hero-cpu-chip"},
+      {:settings, "Settings", ~p"/settings", "hero-cog-6-tooth"},
+      {:actions, "Actions", ~p"/actions", "hero-bolt"},
+      {:system, "System", ~p"/system", "hero-server-stack"}
+    ]
   end
 
   defp profile_name(%{user: %{email: email}}) do

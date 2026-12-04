@@ -35,8 +35,8 @@ defmodule JidokaWeb.ComponentsTest do
       |> render_component(form: form)
       |> LazyHTML.from_fragment()
 
-    assert exists?(document, ~s(input#agent_name.input-error[value="Scout"]))
-    assert text(document, "label[for=agent_name] > span") == "Name"
+    assert exists?(document, ~s(input#agent_name[aria-invalid=true][value="Scout"]))
+    assert text(document, "label[for=agent_name]") == "Name"
     assert exists?(document, "label[for=agent_enabled] input[type=checkbox][checked]")
     assert exists?(document, "label[for=agent_enabled] input[type=hidden][value=false]")
 
@@ -47,8 +47,8 @@ defmodule JidokaWeb.ComponentsTest do
 
     assert exists?(document, "#agent_revision[type=hidden][value='2']")
     assert text(document, "#agent_notes") == "First line\nSecond line"
-    assert text(document, ".text-error") == "must have at least 6 characters"
-    refute exists?(document, "#agent_notes.textarea-error")
+    assert text(document, "#agent_name-errors") == "must have at least 6 characters"
+    refute exists?(document, "#agent_notes[aria-invalid]")
   end
 
   test "renders table actions and lets the header link and submit button keep their semantics" do
@@ -61,7 +61,7 @@ defmodule JidokaWeb.ComponentsTest do
     assert exists?(document, "header a[href='/agents/new']")
     assert text(document, "#agents-table #agent-scout td[phx-click=show]") == "Scout"
     assert exists?(document, "#agent-scout button")
-    assert text(document, ".list-row") =~ "1 saved Agent"
+    assert text(document, ".jidoka-facts dd") =~ "1 saved Agent"
   end
 
   test "shows JSON as code and renders Workbench Markdown in its requested container" do
@@ -346,9 +346,7 @@ defmodule JidokaWeb.ComponentsTest do
   defp agent_list(assigns) do
     ~H"""
     <section>
-      <.header>
-        Agents
-        <:subtitle>Saved definitions</:subtitle>
+      <.header title="Agents" description="Saved definitions">
         <:actions><.button navigate="/agents/new">New</.button></:actions>
       </.header>
       <.table
