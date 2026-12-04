@@ -255,6 +255,43 @@ defmodule Jidoka.PublicApiUnitTest do
            }
   end
 
+  test "inspects saved Agent details only in the private Operator room" do
+    owner()
+
+    expect(Chat, :get_room, fn @caller, @room -> {:error, :not_found} end)
+    assert {:error, :forbidden} = Jidoka.inspect_operator_agent(@room, "Review")
+
+    operator_room()
+    expect(Agents, :resolve_chat_agent, fn "Unknown" -> {:ok, %{matches: []}} end)
+
+    expect(Agents, :resolve_chat_agent, fn "Review" ->
+      {:ok, %{agent: %{id: @agent, revision: 4}}}
+    end)
+
+    expect(Runtime, :agent_status, fn @agent ->
+      {:ok, %{residency: :active, definition_version: 3}}
+    end)
+
+    assert {:ok, %{matches: []}} = Jidoka.inspect_operator_agent(@room, "Unknown")
+
+    assert {:ok, %{agent: %{id: @agent, revision: 4, live_revision: 3}}} =
+             Jidoka.inspect_operator_agent(@room, "Review")
+
+    expect(Agents, :propose_chat_revision, fn @owner_id, @room, @agent, 4, @fields, nil ->
+      {:ok, :revision_draft}
+    end)
+
+    assert {:ok, :revision_draft} = Jidoka.propose_operator_revision(@room, @agent, 4, @fields)
+  end
+
+  test "scopes Operator session and trace queries to the built-in identity" do
+    expect(Chat, :recent_agent_sessions, fn "operator" -> {:ok, [%{id: "run"}]} end)
+    expect(Runtime, :session_trace, fn "operator", "run" -> {:ok, [%{event: :completed}]} end)
+
+    assert {:ok, [%{id: "run"}]} = Jidoka.recent_operator_sessions()
+    assert {:ok, [%{event: :completed}]} = Jidoka.operator_session_trace("run")
+  end
+
   defp owner, do: stub(Accounts, :owner, fn -> {:ok, @owner} end)
 
   defp operator_room do

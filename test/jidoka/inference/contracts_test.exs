@@ -53,6 +53,27 @@ defmodule Jidoka.Inference.ContractsTest do
     assert {:error, :invalid_model} = Inference.configure_model(:default, :invalid)
   end
 
+  test "stores the canonical alias in the requested user scope and deletes only that alias" do
+    scope = {:user, "owner-1"}
+
+    expect(Settings, :put, fn "models.quick-chat", "openai:gpt-5-mini", opts ->
+      assert Keyword.get(opts, :scope) == scope
+      assert opts[:updated_by] == "owner-1"
+      :ok
+    end)
+
+    expect(Settings, :delete, fn "models.quick-chat", [scope: ^scope] -> :ok end)
+
+    assert :ok =
+             Jidoka.put_inference_model_alias(" quick-chat ", "gpt-5-mini@openai",
+               scope: scope,
+               updated_by: "owner-1"
+             )
+
+    assert :ok = Jidoka.delete_inference_model_alias("quick-chat", scope: scope)
+    assert {:error, :invalid_model_role} = Jidoka.delete_inference_model_alias("bad role")
+  end
+
   test "normalizes probe failures without exposing provider details" do
     opts = [available_models: fn _opts -> ["openai:gpt-5-mini"] end]
 

@@ -3,8 +3,10 @@ defmodule Jidoka.Release.MigratorUnitTest do
   use Mimic
 
   alias Ecto.Adapters.SQL
-  alias Jidoka.Release.{Backup, Migrator}
-  alias Jidoka.Storage
+  alias Jidoka.{Release, Storage}
+  alias Jidoka.Release.{Backup, Migrator, Schema}
+
+  import ExUnit.CaptureIO
 
   @moduletag :unit
   @current [{:up, 1, "completed_base"}]
@@ -60,6 +62,21 @@ defmodule Jidoka.Release.MigratorUnitTest do
     stopped = Jidoka.Release.StoppedCheckRepo
     expect(Ecto.Migrator, :with_repo, fn ^stopped, _ -> {:error, :offline} end)
     assert {:error, {:schema_check_failed, :repo_start}} = Migrator.schema_check(repo: stopped)
+  end
+
+  test "checks integrity after a successful catalog check" do
+    repo = Jidoka.Release.StoppedCheckRepo
+
+    query = fn
+      ^repo, "SELECT id FROM jidoka_agents WHERE 1 = 0", [] -> {:error, :missing_legacy_table}
+      ^repo, "SELECT " <> _, [] -> {:ok, %{rows: []}}
+      ^repo, "PRAGMA quick_check", [] -> {:ok, %{rows: [["ok"]]}}
+    end
+
+    expect(Schema, :check, fn ^repo, ^query, @target -> :ok end)
+    expect(Ecto.Migrator, :with_repo, fn ^repo, operation -> {:ok, operation.(repo), []} end)
+
+    assert :ok = Release.check_schema(repo: repo, migrations: fn -> @current end, query: query)
   end
 
   if @target == :desktop do
@@ -137,6 +154,51 @@ defmodule Jidoka.Release.MigratorUnitTest do
       expect(Ecto.Migrator, :with_repo, fn _, _ -> {:error, "private driver details"} end)
       error = assert_raise Migrator.Error, "Jidoka migration failed", &Migrator.run!/0
       assert error.reason == {:migration_failed, :repo_start}
+    end
+
+    test "prints the package migration and schema results through the default runner" do
+      repo = migration_repo(@current, false)
+      path = Storage.migration_path()
+      expect(Ecto.Migrator, :run, fn ^repo, ^path, :up, [all: true] -> [] end)
+      stub(Ecto.Migrator, :migrations, fn ^repo, ^path -> @current end)
+
+      stub(SQL, :query, fn
+        ^repo, "SELECT id FROM jidoka_agents WHERE 1 = 0", [] -> {:error, :missing_legacy_table}
+        ^repo, "SELECT " <> _, [] -> {:ok, %{rows: []}}
+        ^repo, "PRAGMA quick_check", [] -> {:ok, %{rows: [["ok"]]}}
+      end)
+
+      stub(Schema, :check, fn ^repo, _query, :desktop -> :ok end)
+
+      assert capture_io(fn -> assert :ok = Release.migrate() end) |> Jason.decode!() ==
+               %{
+                 "status" => "current",
+                 "result" => %{
+                   "backup" => nil,
+                   "target" => "desktop",
+                   "pending_versions" => [],
+                   "migrated_versions" => []
+                 }
+               }
+
+      unless Process.whereis(repo) do
+        expect(Ecto.Migrator, :with_repo, fn ^repo, operation -> {:ok, operation.(repo), []} end)
+      end
+
+      assert capture_io(fn -> assert :ok = Release.schema_check() end) |> Jason.decode!() ==
+               %{"status" => "current", "target" => "desktop"}
+
+      stub(SQL, :query, fn
+        ^repo, "SELECT id FROM jidoka_agents WHERE 1 = 0", [] -> {:error, :missing_legacy_table}
+        ^repo, "SELECT " <> _, [] -> {:ok, %{rows: []}}
+        ^repo, "PRAGMA quick_check", [] -> {:ok, %{rows: [["integrity check failed"]]}}
+      end)
+
+      unless Process.whereis(repo) do
+        expect(Ecto.Migrator, :with_repo, fn ^repo, operation -> {:ok, operation.(repo), []} end)
+      end
+
+      assert_raise RuntimeError, ~r/schema is not current.*integrity/, &Release.schema_check/0
     end
 
     defp migration_repo(ledger, existing?) do

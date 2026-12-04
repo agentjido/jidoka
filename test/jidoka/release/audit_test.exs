@@ -2,9 +2,11 @@ defmodule Jidoka.Release.AuditTest do
   use ExUnit.Case, async: false
   use Mimic
 
+  import ExUnit.CaptureIO
+
   alias Jido.Persistence.Store, as: PersistenceStore
   alias Ecto.Adapters.SQL
-  alias Jidoka.Agents
+  alias Jidoka.{Agents, Release}
   alias Jidoka.Release.{Audit, Schema}
   alias Jidoka.Storage
 
@@ -45,9 +47,11 @@ defmodule Jidoka.Release.AuditTest do
     expect(Storage, :checkpoint_records, 2, fn -> {:ok, [checkpoint]} end)
     expect(Storage, :checkpoint_records, fn -> {:ok, [%{checkpoint | value: "new bytes"}]} end)
 
-    assert {:ok, first} = Audit.run()
-    assert {:ok, repeated} = Audit.run()
-    assert {:ok, changed} = Audit.run()
+    expect(Ecto.Migrator, :with_repo, fn ^repo, operation -> {:ok, operation.(repo), []} end)
+
+    assert {:ok, first} = Release.audit_report()
+    repeated = capture_io(fn -> assert :ok = Release.audit() end) |> Jason.decode!()
+    assert {:ok, changed} = Release.audit_report()
 
     assert %{
              compiled_target: ^target,
@@ -57,9 +61,9 @@ defmodule Jidoka.Release.AuditTest do
              checkpoint_count: 1
            } = first
 
-    assert first.agent_digest == repeated.agent_digest
+    assert first.agent_digest == repeated["agent_digest"]
     assert first.schema_fingerprint == changed.schema_fingerprint
-    assert first.checkpoint_digest == repeated.checkpoint_digest
+    assert first.checkpoint_digest == repeated["checkpoint_digest"]
     assert first.checkpoint_digest != changed.checkpoint_digest
 
     evidence = Jason.encode!(first)
