@@ -15,6 +15,7 @@ for dependency <- [
       Ecto.Adapters.SQL,
       Ecto.Migrator,
       ExAws,
+      Exqlite.Sqlite3,
       Jido,
       Jido.AgentServer,
       Jido.Persistence.Store,
