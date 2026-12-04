@@ -1,5 +1,5 @@
 {
-  "assignee": "",
+  "assignee": "Mike Hostetler",
   "blocked_by": [
     "jidoka-82f.3"
   ],
@@ -20,8 +20,8 @@
     }
   ],
   "priority": 2,
-  "status": "open",
+  "status": "in_progress",
   "title": "U3: Convert shell and core components to Jidoka UI",
   "type": "task",
-  "updated_at": "2026-12-04T22:33:08Z"
+  "updated_at": "2026-12-04T22:33:31Z"
 }
