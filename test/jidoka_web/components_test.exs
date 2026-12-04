@@ -8,6 +8,7 @@ defmodule JidokaWeb.ComponentsTest do
   alias JidokaWeb.AgentWorkbenchLive.Components
   alias JidokaWeb.Chat.{Attachments, LuaCalls, OperatorWork, Request}
   alias JidokaWeb.Upgrade
+  alias Phoenix.LiveView.{UploadConfig, UploadEntry}
 
   @moduletag :unit
 
@@ -216,6 +217,39 @@ defmodule JidokaWeb.ComponentsTest do
     refute exists?(document, "#chat-lua-result-1 input")
     assert text(document, "#chat-lua-result-2 .chat-lua-duration") == "8 ms"
     assert text(document, "#chat-lua-result-3 .chat-lua-error") == "denied"
+  end
+
+  test "shows pending file actions and puts upload errors beside the affected file" do
+    upload = %UploadConfig{
+      ref: "attachments",
+      max_entries: 2,
+      max_file_size: 1_024,
+      entries: [
+        %UploadEntry{ref: "large", client_name: "large.pdf"},
+        %UploadEntry{ref: "failed", client_name: "notes.pdf"}
+      ],
+      errors: [
+        {"attachments", :too_many_files},
+        {"large", :too_large},
+        {"failed", :external_client_failure}
+      ]
+    }
+
+    document =
+      render_component(&Attachments.pending/1, upload: upload) |> LazyHTML.from_fragment()
+
+    assert exists?(
+             document,
+             "#chat-upload-large button[phx-value-ref=large][aria-label='Remove large.pdf']"
+           )
+
+    assert text(document, "#chat-upload-large [role=alert]") ==
+             "Each file must be 1.0 KiB or smaller."
+
+    assert text(document, "#chat-upload-failed [role=alert]") == "The file could not be uploaded."
+
+    assert text(document, "#chat-pending-attachments + [role=alert]") ==
+             "Attach up to 2 files."
   end
 
   test "renders saved attachment sizes and prefixes open and download links" do
