@@ -19,7 +19,11 @@ jobs:
     uses: agentjido/github-actions/.github/workflows/jido-ci.yml@v5
     with:
       test_matrix: '[{"elixir":"1.19","otp":"28"},{"elixir":"1.20","otp":"29"}]'
-      test_command: mix coveralls
+      test_command: |
+        mix coveralls
+        mix coveralls.json --no-start --only unit --output-dir cover/unit \
+          test/jidoka test/jidoka_admin test/jidoka_link test/jidoka_web
+        mix run --no-start scripts/unit_coverage.exs cover/unit/excoveralls.json 90
       credo_command: mix credo --min-priority high
       docs_command: mix docs -f html --warnings-as-errors && mix doctor --raise
       # This repository is adding its first versioned changelog.
