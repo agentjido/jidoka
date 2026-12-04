@@ -198,6 +198,49 @@ defmodule Jidoka.Runtime.SessionStoreUnitTest do
     assert {:error, :invalid_saved_session} = SessionStore.get(@id)
   end
 
+  test "closes an existing Session without writing another history block", %{config: config} do
+    base = Session.new(id: @id)
+
+    saved =
+      encode(config, %{
+        agent_id: @agent,
+        last: nil,
+        session: Session.encode(base),
+        history_hash: :crypto.hash(:sha256, :erlang.term_to_iovec([], [:deterministic]))
+      })
+
+    expect(Store, :read, fn _store, @head -> {:ok, saved, @token} end)
+
+    expect(Storage, :compare_and_swap_checkpoints, fn _store, [{@head, @token, updated}] ->
+      assert {:ok, %{last: nil, session: %{"id" => @id, "status" => "closed"}}} =
+               Config.decode(config, updated)
+
+      :ok
+    end)
+
+    assert :ok = Jidoka.Runtime.close_chat_session(@agent, base)
+
+    expect(Store, :read, fn _store, @head -> {:ok, saved, @token} end)
+
+    expect(Storage, :compare_and_swap_checkpoints, fn _store, [{@head, @token, _updated}] ->
+      {:error, :disk_unavailable}
+    end)
+
+    assert {:error, {:session_write_failed, @id, :disk_unavailable}} =
+             Jidoka.Runtime.close_chat_session(@agent, base)
+
+    expect(Store, :read, fn _store, @head -> {:ok, saved, @token} end)
+    expect(Store, :read, fn _store, @block -> {:error, :timeout} end)
+    assert {:error, {:session_read_failed, :timeout}} = SessionStore.prepare(@agent, base, "turn")
+
+    expect(Store, :read, fn _store, @head -> {:ok, saved, @token} end)
+    assert {:error, :trace_payload_not_found} = SessionStore.trace_payload(@agent, @id, "absent")
+
+    expect(Store, :read, fn _store, @head -> {:ok, "invalid checkpoint", @token} end)
+    assert {:error, :invalid_saved_session} = SessionStore.get(@id)
+    assert {:error, :invalid_session_id} = SessionStore.trace_payload(@agent, "", "absent")
+  end
+
   test "rejects an append with no new entries before writing" do
     base = Session.new(id: @id)
     expect(Store, :read, fn _store, @head -> {:error, :not_found} end)

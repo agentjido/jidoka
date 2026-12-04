@@ -43,11 +43,11 @@ defmodule Jidoka.Chat.ApiUnitTest do
           {"Text", [idempotency_key: ""]},
           {"Text", %{}}
         ] do
-      assert {:error, :invalid_chat_post} = Chat.post_message(@owner, @room, post, options)
+      assert {:error, :invalid_chat_post} = Jidoka.post_chat_message(@owner, @room, post, options)
     end
 
-    assert {:error, :invalid_chat_principal} = Chat.post_message(nil, @room, "Text")
-    assert {:error, :invalid_chat_post} = Chat.prompt(@owner, @room, @agent, "Text", nil)
+    assert {:error, :invalid_chat_principal} = Jidoka.post_chat_message(nil, @room, "Text")
+    assert {:error, :invalid_chat_post} = Jidoka.prompt_chat(@owner, @room, @agent, "Text", nil)
   end
 
   test "stores a portable post and its attachment once and sends a scoped notification on replay" do
@@ -110,18 +110,19 @@ defmodule Jidoka.Chat.ApiUnitTest do
     }
 
     assert {:ok, %Message{id: ^id} = message} =
-             Chat.post_message(@owner, @room, post, idempotency_key: "once")
+             Jidoka.post_chat_message(@owner, @room, post, idempotency_key: "once")
 
     assert_received {:mention, 1}
     assert_received {:mention, 2}
 
-    assert {:ok, ^message} = Chat.post_message(@owner, @room, post, idempotency_key: "once")
+    assert {:ok, ^message} =
+             Jidoka.post_chat_message(@owner, @room, post, idempotency_key: "once")
   end
 
   test "a manual prompt and scheduled occurrence queue one scoped Turn under different authors" do
     cases = [
       {:human, @owner, :prompt,
-       fn -> Chat.prompt(@owner, @room, @agent, "Review this.", "once") end},
+       fn -> Jidoka.prompt_chat(@owner, @room, @agent, "Review this.", "once") end},
       {:system, "scheduler", :schedule,
        fn ->
          Chat.scheduled_prompt(@owner, @room, @agent, "Review this.", "once")
@@ -224,15 +225,15 @@ defmodule Jidoka.Chat.ApiUnitTest do
     transaction(2)
 
     assert {:error, :invalid_chat_interaction} =
-             Chat.respond_to_interaction("observer", @room, "card", "1")
+             Jidoka.respond_to_chat_card("observer", @room, "card", "1")
 
-    assert {:ok, ^response} = Chat.respond_to_interaction(@owner, @room, "card", "1")
+    assert {:ok, ^response} = Jidoka.respond_to_chat_card(@owner, @room, "card", "1")
 
     assert {:error, :interaction_already_answered} =
-             Chat.respond_to_interaction(@owner, @room, "card", "2")
+             Jidoka.respond_to_chat_card(@owner, @room, "card", "2")
 
     assert {:error, :invalid_chat_interaction} =
-             Chat.respond_to_interaction(@owner, @room, "card", "missing")
+             Jidoka.respond_to_chat_card(@owner, @room, "card", "missing")
   end
 
   test "only authorized callers read transcripts and subscribe to room updates" do
@@ -243,18 +244,20 @@ defmodule Jidoka.Chat.ApiUnitTest do
       {:ok, [stored(post)]}
     end)
 
-    assert {:ok, [^post]} = Chat.list_messages(@owner, @room, limit: 1)
-    assert {:error, :room_not_found} = Chat.list_messages("observer", @room)
+    assert {:ok, [^post]} = Jidoka.list_chat_messages(@owner, @room, limit: 1)
+    assert {:error, :room_not_found} = Jidoka.list_chat_messages("observer", @room)
 
     expect(Ash, :read_one, fn %Ash.Query{resource: RoomMessage}, @opts -> {:ok, stored(post)} end)
-    assert {:ok, ^post} = Chat.read_history(@owner, @room, {:message, "post-1"})
-    assert {:error, :room_not_found} = Chat.read_history("observer", @room, {:message, "post-1"})
+    assert {:ok, ^post} = Jidoka.read_chat_history(@owner, @room, {:message, "post-1"})
+
+    assert {:error, :room_not_found} =
+             Jidoka.read_chat_history("observer", @room, {:message, "post-1"})
 
     expect(PubSub, :subscribe, fn Jidoka.PubSub, "chat:room_review:human:owner" -> :ok end)
     expect(PubSub, :unsubscribe, fn Jidoka.PubSub, "chat:room_review:human:owner" -> :ok end)
-    assert :ok = Chat.subscribe(@owner, @room)
-    assert {:error, :room_not_found} = Chat.subscribe("observer", @room)
-    assert :ok = Chat.unsubscribe(@owner, @room)
+    assert :ok = Jidoka.subscribe_chat(@owner, @room)
+    assert {:error, :room_not_found} = Jidoka.subscribe_chat("observer", @room)
+    assert :ok = Jidoka.unsubscribe_chat(@owner, @room)
   end
 
   test "allows only the trigger author to read or subscribe to a Turn" do
@@ -275,12 +278,15 @@ defmodule Jidoka.Chat.ApiUnitTest do
     end)
 
     assert {:ok, %{status: :pending, message_id: "post-1"}} =
-             Chat.get_turn(@owner, @room, @agent, @turn)
+             Jidoka.get_chat_turn(@owner, @room, @agent, @turn)
 
-    assert {:error, :room_not_found} = Chat.get_turn("observer", @room, @agent, @turn)
+    assert {:error, :room_not_found} = Jidoka.get_chat_turn("observer", @room, @agent, @turn)
 
     expect(PubSub, :subscribe, fn Jidoka.PubSub, "chat_turn:reply_review" -> :ok end)
-    assert :ok = Chat.subscribe_turn(@owner, @room, @agent, @turn)
+    assert :ok = Jidoka.subscribe_chat_turn(@owner, @room, @agent, @turn)
+
+    expect(PubSub, :unsubscribe, fn Jidoka.PubSub, "chat_turn:reply_review" -> :ok end)
+    assert :ok = Jidoka.unsubscribe_chat_turn(@turn)
   end
 
   test "reserves scheduler Turns and Operator progress notifications for the room owner" do
@@ -307,8 +313,8 @@ defmodule Jidoka.Chat.ApiUnitTest do
       :ok
     end)
 
-    assert :ok = Chat.subscribe_reply_progress(@owner, @room)
-    assert {:error, :room_not_found} = Chat.subscribe_reply_progress("observer", @room)
+    assert :ok = Jidoka.subscribe_chat_reply_progress(@owner, @room)
+    assert {:error, :room_not_found} = Jidoka.subscribe_chat_reply_progress("observer", @room)
 
     event = {:text, "partial"}
 
@@ -319,6 +325,12 @@ defmodule Jidoka.Chat.ApiUnitTest do
     end)
 
     assert :ok = Chat.publish_reply_progress(@owner, @room, @turn, event)
+
+    expect(PubSub, :unsubscribe, fn Jidoka.PubSub, "chat_reply_progress:room_review:owner" ->
+      :ok
+    end)
+
+    assert :ok = Jidoka.unsubscribe_chat_reply_progress(@owner, @room)
   end
 
   test "reports replies only for accessible thread roots" do
@@ -349,10 +361,12 @@ defmodule Jidoka.Chat.ApiUnitTest do
     end)
 
     assert {:ok, [%{id: @turn, status: :pending, owned?: true}]} =
-             Chat.thread_reply_status(@owner, @room, root.id)
+             Jidoka.chat_thread_reply_status(@owner, @room, root.id)
 
-    assert {:error, :thread_not_found} = Chat.thread_reply_status(@owner, @room, nested.id)
-    assert {:error, :invalid_chat_principal} = Chat.thread_reply_status(nil, @room, root.id)
+    assert {:error, :thread_not_found} = Jidoka.chat_thread_reply_status(@owner, @room, nested.id)
+
+    assert {:error, :invalid_chat_principal} =
+             Jidoka.chat_thread_reply_status(nil, @room, root.id)
   end
 
   test "keeps the Operator status and Session private to the room owner" do
@@ -370,10 +384,10 @@ defmodule Jidoka.Chat.ApiUnitTest do
         {:ok, []}
     end)
 
-    assert {:ok, []} = Chat.operator_reply_status(@owner, @room)
-    assert {:ok, []} = Chat.private_reply_status(@owner, @room)
-    assert {:error, :room_not_found} = Chat.operator_reply_status("observer", @room)
-    assert {:error, :room_not_found} = Chat.private_reply_status("observer", @room)
+    assert {:ok, []} = Jidoka.chat_operator_reply_status(@owner, @room)
+    assert {:ok, []} = Jidoka.chat_private_reply_status(@owner, @room)
+    assert {:error, :room_not_found} = Jidoka.chat_operator_reply_status("observer", @room)
+    assert {:error, :room_not_found} = Jidoka.chat_private_reply_status("observer", @room)
     assert {:error, :room_not_found} = Chat.operator_reply_session(@owner, @room, nil)
 
     work = %ReplyWork{id: work_id, room_id: @room, agent_id: "operator", session_id: "session"}
@@ -393,10 +407,13 @@ defmodule Jidoka.Chat.ApiUnitTest do
     expect(Ash, :read, fn %Ash.Query{resource: RoomMessage}, @opts -> {:ok, []} end)
 
     assert {:ok, %{summary: nil, revision: 0, messages: []}} =
-             Chat.summary_batch("observer", @room)
+             Jidoka.chat_summary_batch("observer", @room)
 
-    assert {:error, :room_not_found} = Chat.save_summary("observer", @room, nil, 0, [], "Text")
-    assert {:error, :invalid_chat_summary} = Chat.save_summary(@owner, @room, nil, 0, [], "")
+    assert {:error, :room_not_found} =
+             Jidoka.save_chat_summary("observer", @room, nil, 0, [], "Text")
+
+    assert {:error, :invalid_chat_summary} =
+             Jidoka.save_chat_summary(@owner, @room, nil, 0, [], "")
   end
 
   test "keeps imported messages confined to the requested room and authority" do

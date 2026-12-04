@@ -51,6 +51,58 @@ defmodule Jidoka.Runtime.StatusTest do
     assert {:error, :agent_not_found} = Runtime.agent_status("unknown")
   end
 
+  test "reports non-active and initializing workers without reading their snapshot" do
+    reject(&AgentServer.snapshot/1)
+
+    for {residency, ready?, expected} <- [
+          {:passivating, false, :passivating},
+          {:active, false, :activating}
+        ] do
+      {address, worker} = resident_agent()
+
+      expect(AgentServer, :status, fn ^worker ->
+        %{active_status(address) | residency: residency, ready?: ready?}
+      end)
+
+      assert {:ok, %{residency: ^expected, saved_definition_version: 3} = result} =
+               Runtime.agent_status(@agent)
+
+      refute Map.has_key?(result, :definition_version)
+    end
+
+    address = agent_address()
+    saved_definition()
+    expect(Jido, :agent_address, fn @instance, @agent -> {:ok, address} end)
+    expect(Jido, :resolve_agent, fn @instance, ^address -> {:error, :registry_unavailable} end)
+    assert {:error, :registry_unavailable} = Runtime.agent_status(@agent)
+  end
+
+  test "reports a resident worker as unavailable when it supplies no status" do
+    worker = self()
+    expect(Jido, :list_agents, fn @instance -> [{@agent, worker}] end)
+    expect(Jido, :list_agents, fn @instance, [partition: "chat"] -> [] end)
+    expect(AgentServer, :status, fn ^worker, 500 -> {:error, :not_ready} end)
+
+    assert {:ok, [%{id: @agent, partition: "Agents", residency: :unavailable}]} =
+             Runtime.resident_agents()
+  end
+
+  test "reports the configured persistence adapter and current services" do
+    assert %{
+             namespace: "jidoka/runtime/v1",
+             persistence: AshJido.Persistence.Adapter,
+             enabled?: enabled?,
+             enabled_source: source,
+             runtime_running?: running?,
+             reply_worker_running?: reply_running?
+           } = Runtime.configuration_status()
+
+    assert enabled? == Application.get_env(:jidoka, :jido_enabled, true)
+    assert source in [:default, :application, :environment]
+    assert running? == is_pid(Process.whereis(@instance))
+    assert reply_running? == is_pid(Process.whereis(Jidoka.Runtime.ChatReplies))
+  end
+
   test "reports resident Agents and Chat rooms and marks a stopped worker unavailable" do
     agent = agent_address()
     worker = self()
