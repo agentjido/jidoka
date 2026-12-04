@@ -18,7 +18,7 @@ defmodule Jidoka.Chat.RepliesUnitTest do
     TurnEvents
   }
 
-  alias Jidoka.Storage
+  alias Jidoka.{Chat, Storage}
   alias Phoenix.PubSub
 
   @room "room-review"
@@ -195,14 +195,14 @@ defmodule Jidoka.Chat.RepliesUnitTest do
       {:ok, work()}
     end)
 
-    assert {:ok, %{id: @turn, status: :pending}} = Replies.next()
+    assert {:ok, %{id: @turn, status: :pending}} = Chat.reply_work(:next)
 
     expect(Ash, :read_one, fn %Ash.Query{resource: ReplyWork, limit: 1, sort: [retry_after: :asc]},
                               @opts ->
       {:ok, work(retry_after: 3_000)}
     end)
 
-    assert {:ok, 3_000} = Replies.next_retry_at()
+    assert {:ok, 3_000} = Chat.reply_work(:next_retry_at)
 
     expect(Ash, :read_one, fn %Ash.Query{
                                 resource: ReplyWork,
@@ -215,15 +215,15 @@ defmodule Jidoka.Chat.RepliesUnitTest do
       {:ok, work(id: "earlier", session_id: "session-1", status: :done)}
     end)
 
-    assert {:ok, %{id: "earlier", session_id: "session-1"}} = Replies.previous(work())
+    assert {:ok, %{id: "earlier", session_id: "session-1"}} = Chat.reply_work({:previous, work()})
 
     expect(Ash, :exists, 2, fn %Ash.Query{resource: ReplyWork, filter: filter}, @opts ->
       assert inspect(filter) =~ @room
       {:ok, true}
     end)
 
-    assert {:ok, true} = Replies.earlier?(work())
-    assert {:ok, true} = Replies.open?(@room, @agent)
+    assert {:ok, true} = Chat.reply_work({:earlier?, work()})
+    assert {:ok, true} = Chat.reply_work({:open?, @room, @agent})
   end
 
   test "prepares a pending direct-chat Turn with the room context and prior Session" do
@@ -276,7 +276,7 @@ defmodule Jidoka.Chat.RepliesUnitTest do
     notice(:prepared)
 
     assert {:ok, %{status: :prepared, session_id: "new-session", context: %{"packet" => ^packet}}} =
-             Replies.prepare(@turn, "new-session", "old-session")
+             Chat.reply_work({:prepare, @turn, "new-session", "old-session"})
   end
 
   test "cancelling a pending Turn completes it and emits one cancellation" do
@@ -294,7 +294,7 @@ defmodule Jidoka.Chat.RepliesUnitTest do
     notice(:cancelled)
     room_notice()
 
-    assert {:ok, %{id: @turn, status: :cancelled}} = Replies.cancel(pending)
+    assert {:ok, %{id: @turn, status: :cancelled}} = Chat.reply_work({:cancel, pending})
 
     transact()
 
@@ -302,11 +302,11 @@ defmodule Jidoka.Chat.RepliesUnitTest do
       {:ok, work(status: :done, failure: "cancelled")}
     end)
 
-    assert {:ok, %{status: :cancelled}} = Replies.cancel(pending)
+    assert {:ok, %{status: :cancelled}} = Chat.reply_work({:cancel, pending})
 
     transact()
     expect(Ash, :get, fn ReplyWork, @turn, _opts -> {:ok, work(status: :done)} end)
-    assert {:error, :turn_not_cancelable} = Replies.cancel(pending)
+    assert {:error, :turn_not_cancelable} = Chat.reply_work({:cancel, pending})
   end
 
   test "records failed publication and clears the context only on completion" do
@@ -326,7 +326,7 @@ defmodule Jidoka.Chat.RepliesUnitTest do
     room_notice()
 
     assert {:ok, %{status: :published, failure: "provider_error", context: context} = published} =
-             Replies.publish(pending, {:error, :provider_error})
+             Chat.reply_work({:publish, pending, {:error, :provider_error}})
 
     assert context == pending.context
 
@@ -344,7 +344,7 @@ defmodule Jidoka.Chat.RepliesUnitTest do
 
     record_event("completed")
     notice(:completed)
-    assert {:ok, %{status: :done, context: nil}} = Replies.complete(published)
+    assert {:ok, %{status: :done, context: nil}} = Chat.reply_work({:complete, published})
   end
 
   test "deferral retains the prepared state and records the same retry time in the trace" do
@@ -375,7 +375,9 @@ defmodule Jidoka.Chat.RepliesUnitTest do
 
     notice(:retry_scheduled)
 
-    assert {:ok, %{status: :prepared, retry_after: retry_at}} = Replies.defer(pending, :timeout)
+    assert {:ok, %{status: :prepared, retry_after: retry_at}} =
+             Chat.reply_work({:defer, pending, :timeout})
+
     assert is_integer(retry_at)
   end
 
@@ -487,7 +489,7 @@ defmodule Jidoka.Chat.RepliesUnitTest do
     end)
 
     assert {:ok, %{id: @turn, status: :published, failure: nil}} =
-             Replies.publish(pending, {:ok, "Reviewed."})
+             Chat.reply_work({:publish, pending, {:ok, "Reviewed."}})
   end
 
   test "reads the timestamp and selected message of a Turn without exposing unrelated data" do
@@ -502,7 +504,7 @@ defmodule Jidoka.Chat.RepliesUnitTest do
     end)
 
     assert {:ok, %{id: @trigger, text: "Review this", sequence: 8}} =
-             Replies.trace_message(@turn, :submitted)
+             Chat.inspect_turn_message(@turn, :submitted)
 
     repo(
       one: fn query ->
@@ -512,7 +514,7 @@ defmodule Jidoka.Chat.RepliesUnitTest do
       end
     )
 
-    assert Replies.publication_time(@turn) == 10
+    assert Chat.reply_publication_time(@turn) == 10
   end
 
   test "counts orphaned references and selects successful recent Sessions for exactly one Agent" do
@@ -527,8 +529,8 @@ defmodule Jidoka.Chat.RepliesUnitTest do
       end
     )
 
-    assert {:ok, [%{id: @turn, trigger_missing?: true}]} = Replies.missing_references()
-    assert {:ok, [%{id: "session", room_id: @room, at: 10}]} = Replies.recent_sessions(@agent)
+    assert {:ok, [%{id: @turn, trigger_missing?: true}]} = Chat.reply_missing_references()
+    assert {:ok, [%{id: "session", room_id: @room, at: 10}]} = Chat.recent_agent_sessions(@agent)
   end
 
   test "counts open and completed work without exposing messages" do
@@ -540,7 +542,7 @@ defmodule Jidoka.Chat.RepliesUnitTest do
       end
     )
 
-    assert {:ok, [pending: 2, prepared: 0, published: 0, done: 4]} = Replies.reply_work_counts()
+    assert {:ok, [pending: 2, prepared: 0, published: 0, done: 4]} = Chat.reply_work_counts()
 
     repo(
       all: fn query ->
@@ -550,8 +552,8 @@ defmodule Jidoka.Chat.RepliesUnitTest do
       end
     )
 
-    assert {:ok, [%{id: @turn, status: "prepared"}]} = Replies.inspect_work(:failures)
-    assert {:ok, [%{id: @turn}]} = Replies.inspect_work({:room_id, @room})
+    assert {:ok, [%{id: @turn, status: "prepared"}]} = Chat.inspect_reply_work(:failures)
+    assert {:ok, [%{id: @turn}]} = Chat.inspect_reply_work({:room_id, @room})
   end
 
   defp notice(stage) do

@@ -321,6 +321,72 @@ defmodule Jidoka.Chat.ApiUnitTest do
     assert :ok = Chat.publish_reply_progress(@owner, @room, @turn, event)
   end
 
+  test "reports replies only for accessible thread roots" do
+    root = message("root", :human, @owner)
+    nested = %{message("nested", :human, @owner) | thread_id: root.id}
+    managed()
+
+    for post <- [root, nested] do
+      expect(Ash, :read_one, fn %Ash.Query{resource: RoomMessage}, @opts ->
+        {:ok, stored(post)}
+      end)
+    end
+
+    expect(Ash, :read, fn %Ash.Query{resource: ReplyWork, filter: filter}, @opts ->
+      assert inspect(filter) =~ "thread:root"
+
+      {:ok,
+       [
+         %ReplyWork{
+           id: @turn,
+           room_id: @room,
+           agent_id: @agent,
+           status: :pending,
+           trigger_id: root.id,
+           trigger: %RoomMessage{author_key: "human:owner"}
+         }
+       ]}
+    end)
+
+    assert {:ok, [%{id: @turn, status: :pending, owned?: true}]} =
+             Chat.thread_reply_status(@owner, @room, root.id)
+
+    assert {:error, :thread_not_found} = Chat.thread_reply_status(@owner, @room, nested.id)
+    assert {:error, :invalid_chat_principal} = Chat.thread_reply_status(nil, @room, root.id)
+  end
+
+  test "keeps the Operator status and Session private to the room owner" do
+    id = "msg_question"
+    digest = :crypto.hash(:sha256, Jason.encode!([@room, id, "operator"]))
+    work_id = "reply_" <> Base.url_encode64(digest, padding: false)
+    managed("operator", fn ReplyWork, ^work_id -> Process.get(:operator_work) end)
+
+    stub(Ash, :read, fn
+      %Ash.Query{resource: Membership}, @opts ->
+        {:ok, [member("agent:operator"), member("human:owner")]}
+
+      %Ash.Query{resource: ReplyWork, filter: filter}, @opts ->
+        assert inspect(filter) =~ "operator"
+        {:ok, []}
+    end)
+
+    assert {:ok, []} = Chat.operator_reply_status(@owner, @room)
+    assert {:ok, []} = Chat.private_reply_status(@owner, @room)
+    assert {:error, :room_not_found} = Chat.operator_reply_status("observer", @room)
+    assert {:error, :room_not_found} = Chat.private_reply_status("observer", @room)
+    assert {:error, :room_not_found} = Chat.operator_reply_session(@owner, @room, nil)
+
+    work = %ReplyWork{id: work_id, room_id: @room, agent_id: "operator", session_id: "session"}
+    Process.put(:operator_work, {:ok, work})
+    assert {:ok, {"session", ^work_id}} = Chat.operator_reply_session(@owner, @room, id)
+
+    Process.put(:operator_work, {:ok, nil})
+    assert {:ok, {nil, nil}} = Chat.operator_reply_session(@owner, @room, id)
+
+    Process.put(:operator_work, {:error, :connection_lost})
+    assert {:error, :chat_storage_error} = Chat.operator_reply_session(@owner, @room, id)
+  end
+
   test "makes summaries readable to members and writable only by the owner" do
     managed()
     expect(Ash, :read_one, fn %Ash.Query{resource: Summary}, @opts -> {:ok, nil} end)
@@ -392,7 +458,13 @@ defmodule Jidoka.Chat.ApiUnitTest do
   end
 
   defp stored(message) do
-    %RoomMessage{id: message.id, room_id: @room, payload: Message.to_map(message)}
+    %RoomMessage{
+      id: message.id,
+      room_id: @room,
+      thread_id: message.thread_id,
+      reply_to_id: message.reply_to_id,
+      payload: Message.to_map(message)
+    }
   end
 
   defp transaction(count) do

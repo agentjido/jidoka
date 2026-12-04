@@ -4,6 +4,8 @@ defmodule Jidoka.Chat.StorageTest do
 
   @moduletag :unit
 
+  Mimic.copy(Ash.DataLayer)
+
   alias Jido.Chat.Message
   alias Jidoka.Chat.{Domain, MessageMention, Room, RoomMessage, Storage}
 
@@ -196,6 +198,55 @@ defmodule Jidoka.Chat.StorageTest do
     commands = [{:put_room, room}, {:put_members, @room, []}, {:append_message, post}]
     assert {:ok, [^room, [], ^post]} = Storage.commit(Domain, commands)
     assert {:error, :invalid_storage_command} = Storage.commit(Domain, :put_room)
+  end
+
+  test "rolls back a rejected batch and distinguishes a later adapter failure" do
+    resources = [Room, RoomMessage, MessageMention]
+    post = message("never-read", "Should not run")
+    reject(&Ash.get/3)
+
+    expect(Ash, :transact, fn ^resources, body, [timeout: 15_000] ->
+      assert catch_throw(body.()) == {:rollback, :invalid_storage_command}
+      {:error, :adapter_wrapped_error}
+    end)
+
+    expect(Ash.DataLayer, :rollback, fn ^resources, :invalid_storage_command ->
+      throw({:rollback, :invalid_storage_command})
+    end)
+
+    assert {:error, :invalid_storage_command} =
+             Storage.commit(Domain, [{:not_supported, nil}, {:append_message, post}])
+
+    expect(Ash, :transact, fn ^resources, _body, [timeout: 15_000] ->
+      {:error, :connection_lost}
+    end)
+
+    assert {:error, :chat_storage_error} = Storage.commit(Domain, [{:append_message, post}])
+  end
+
+  test "maps rejected and raised adapter errors to a stable result" do
+    attrs = %{id: @room, owner_user_id: "owner"}
+
+    reads = [
+      fn -> Storage.put_room(Domain, attrs) end,
+      fn -> Storage.get_room(Domain, @room) end,
+      fn -> Storage.put_members(Domain, @room, ["owner"]) end,
+      fn -> Storage.get_members(Domain, @room) end,
+      fn -> Storage.append_message(Domain, message("post-1", "Review")) end
+    ]
+
+    for read <- reads do
+      expect(Ash, :get, fn _resource, _id, @opts -> {:error, :connection_lost} end)
+      assert {:error, :chat_storage_error} = read.()
+
+      expect(Ash, :get, fn _resource, _id, @opts -> raise "private adapter detail" end)
+      assert {:error, :chat_storage_error} = read.()
+    end
+
+    assert {:error, :invalid_room} = Storage.put_room(Domain, nil)
+    assert {:error, :invalid_room_id} = Storage.get_room(Domain, nil)
+    assert {:error, :invalid_room_id} = Storage.get_members(Domain, "")
+    assert {:error, :invalid_members} = Storage.put_members(Domain, @room, nil)
   end
 
   def insert_all("jidoka_chat_search", entries) do

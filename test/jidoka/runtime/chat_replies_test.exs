@@ -30,6 +30,47 @@ defmodule Jidoka.Runtime.ChatRepliesUnitTest do
     end
   end
 
+  test "a notification replaces the recovery timer and stale timer messages cannot drain work" do
+    expect(Chat, :reply_work, fn :next -> {:ok, nil} end)
+    expect(Chat, :reply_work, fn :next_retry_at -> {:ok, nil} end)
+
+    assert {:noreply, {recovery, stale, 60_000} = waiting} =
+             ChatReplies.handle_continue(:drain, nil)
+
+    assert {:noreply, {ready, current, 0} = scheduled} =
+             ChatReplies.handle_info(:chat_reply_work_available, waiting)
+
+    assert current != stale
+    assert false == Process.read_timer(recovery)
+    assert {:noreply, ^scheduled} = ChatReplies.handle_info(:chat_reply_work_available, scheduled)
+    assert {:noreply, ^scheduled} = ChatReplies.handle_info({:drain, stale}, scheduled)
+    assert_receive {:drain, ^current}
+    assert false == Process.read_timer(ready)
+
+    expect(Chat, :reply_work, fn :next -> {:ok, nil} end)
+
+    expect(Chat, :reply_work, fn :next_retry_at ->
+      {:ok, System.system_time(:millisecond) + 30_000}
+    end)
+
+    assert {:noreply, {timer, _token, delay}} =
+             ChatReplies.handle_info({:drain, current}, scheduled)
+
+    assert delay in 29_000..30_000
+    assert Process.cancel_timer(timer) in 1..30_000
+  end
+
+  test "backs off after a queue or recovery read fails" do
+    expect(Chat, :reply_work, fn :next -> {:error, :chat_storage_error} end)
+    expect(Chat, :reply_work, fn :next -> {:ok, nil} end)
+    expect(Chat, :reply_work, fn :next_retry_at -> {:error, :chat_storage_error} end)
+
+    for _ <- 1..2 do
+      assert {:noreply, {timer, _token, 5_000}} = ChatReplies.handle_continue(:drain, nil)
+      assert Process.cancel_timer(timer) in 1..5_000
+    end
+  end
+
   test "a published reply acknowledges its Turn before it completes the work" do
     work = work(:published)
     next(work)
