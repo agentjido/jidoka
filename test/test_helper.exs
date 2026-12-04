@@ -23,6 +23,7 @@ for dependency <- [
       Jidoka.Accounts,
       Jidoka.Agents,
       Jidoka.Agents.Catalog,
+      Jidoka.Authentication,
       Jidoka.Chat,
       Jidoka.Chat.Store,
       Jidoka.Inference,
