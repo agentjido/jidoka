@@ -4,6 +4,7 @@
   "blocks": [
     "jidoka-82f.6"
   ],
+  "closed_at": "2026-12-04T22:57:07Z",
   "created": "2026-12-04T22:17:07Z",
   "description": "Repo: jidoka_ui. Add editor mode/slot to UI.Chat.composer writing Markdown to the textarea, with inline suggestions and optional dictation. Move ChatEditor, ChatSuggestions, ChatDictation into chat.js with generic names. Accept: story and tests cover Enter to send, Shift+Enter, Markdown output, suggestions, keyboard selection, dictation stub. Plan: docs/plans/2026-12-04-jidoka-web-ui-conversion-plan.md (unit U5).",
   "id": "jidoka-82f.5",
@@ -20,7 +21,7 @@
     }
   ],
   "priority": 2,
-  "status": "in_progress",
+  "status": "closed",
   "title": "U5: Add rich composer surface to Jidoka UI (G1)",
   "type": "task",
   "updated_at": "2026-12-04T22:57:07Z"
