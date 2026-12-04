@@ -264,6 +264,141 @@ defmodule JidokaWeb.ChatUnitTest do
     refute exists?(render(socket), "#chat-reply-preview")
   end
 
+  test "posts a group mention and opens the reply thread at the stored message address" do
+    socket = open(:group)
+
+    expect(Link, :chat, fn
+      %{operation: "chat.post", target: @room},
+      {:post, @room, "@SCOUT, review @scout.example", "post-key",
+       %{"mention_agent_ids" => [@agent]}} ->
+        {:ok, %{"message_id" => "posted"}}
+    end)
+
+    posted =
+      event(socket, "post", %{
+        "post" => %{"text" => "@SCOUT, review @scout.example", "retry" => "post-key"}
+      })
+
+    assert {:live, :patch, %{to: "/tools/chat/operations?thread=posted"}} = posted.redirected
+
+    expect(Link, :chat, 3, fn
+      %{operation: "chat.rooms.get", target: @room}, {:get, @room} ->
+        {:ok, room(:group)}
+
+      %{operation: "chat.history", target: @room},
+      {:history, @room, %{"thread_id" => "posted"}} ->
+        {:ok,
+         %{
+           "messages" => [message("reply", "Current reply")],
+           "root" => message("posted", "Review"),
+           "next" => "older"
+         }}
+
+      %{operation: "chat.thread.reply_status"}, {:thread_reply_status, @room, "posted"} ->
+        {:ok, %{"replies" => []}}
+    end)
+
+    assert {:noreply, thread} =
+             ChatLive.handle_params(%{"room" => @room, "thread" => "posted"}, "/", %{
+               posted
+               | redirected: nil
+             })
+
+    document = render(thread)
+    assert text(document, "#chat-thread-root") =~ "Review"
+    assert text(document, "#messages-reply") =~ "Current reply"
+
+    expect(Link, :chat, fn
+      %{operation: "chat.history", target: @room},
+      {:history, @room, %{"thread_id" => "posted", "before" => "older"}} ->
+        {:ok, %{"messages" => [message("older", "Earlier reply")], "next" => nil}}
+    end)
+
+    document = render(event(thread, "older", %{}))
+    assert text(document, "#messages-older") =~ "Earlier reply"
+    assert text(document, "#messages-reply") =~ "Current reply"
+  end
+
+  test "refreshes an already answered card and shows the saved selection" do
+    card = %{
+      "kind" => "decision",
+      "title" => "Publish?",
+      "body" => "Review notes",
+      "rows" => [],
+      "options" => [%{"id" => "hold", "label" => "Hold"}],
+      "can_respond" => true
+    }
+
+    initial = Map.put(message("card", "Decide whether to publish"), "interaction", card)
+    socket = open(:group, [initial])
+    assert exists?(render(socket), "#chat-card-card button[phx-value-option=hold]")
+
+    expect(Link, :chat, 2, fn
+      %{operation: "chat.card.respond", target: @room},
+      {:respond_to_card, @room, "card", "hold"} ->
+        {:error, %{"code" => "interaction_already_answered"}}
+
+      %{operation: "chat.message.get", target: @room}, {:get_message, @room, "card"} ->
+        {:ok, Map.put(initial, "interaction", Map.put(card, "selected", "Hold"))}
+    end)
+
+    answered = event(socket, "respond-to-card", %{"message" => "card", "option" => "hold"})
+    document = render(answered)
+    assert text(document, "#chat-card-card .chat-interaction-selected strong") == "Hold"
+    refute exists?(document, "#chat-card-card button[phx-value-option=hold]")
+  end
+
+  test "follows Link room events while connected and closes the subscription when leaving" do
+    socket = open(:group)
+    context = %{operation: "subscriptions.subscribe", target: @room}
+    events = Map.put(context, :event_stream, "stream")
+    expect(Link, :open_events, fn ^context -> {:ok, events} end)
+
+    expect(Link, :subscriptions, fn ^events, {:subscribe_room, "chat.changed", @room} ->
+      {:ok, %{"subscription_id" => "sub"}}
+    end)
+
+    connected = %{socket | transport_pid: self()}
+    params = %{"room" => @room}
+    assert {:noreply, connected} = ChatLive.handle_params(params, "/", connected)
+
+    match = %{"room_id" => @room, "subscription_id" => "sub"}
+
+    wrong = %{
+      type: "jidoka.link.event.chat.changed",
+      data: %{match | "subscription_id" => "other"}
+    }
+
+    assert {:noreply, ^connected} =
+             ChatLive.handle_info({:jidoka_link_event, "stream", wrong}, connected)
+
+    expect(Link, :chat, 2, fn
+      %{operation: "chat.rooms.get", target: @room}, {:get, @room} ->
+        {:ok, room(:group)}
+
+      %{operation: "chat.history", target: @room}, {:history, @room, %{"timeline" => true}} ->
+        {:ok, %{"messages" => [message("latest", "Refreshed")], "next" => nil}}
+    end)
+
+    signal = %{type: "jidoka.link.event.chat.changed", data: match}
+
+    assert {:noreply, updated} =
+             ChatLive.handle_info({:jidoka_link_event, "stream", signal}, connected)
+
+    assert [["chat:updated", %{room_id: @room, last_message_id: "latest"}]] =
+             Utils.get_push_events(updated)
+
+    assert text(render(updated), "#messages-latest") =~ "Refreshed"
+
+    expect(Link, :subscriptions, fn ^events, {:unsubscribe, "sub"} -> {:ok, %{}} end)
+    expect(Link, :close_events, fn ^events -> :ok end)
+    expect(Link, :chat, fn {:unsubscribe_reply_progress, @owner, @room} -> :ok end)
+
+    assert {:noreply, left} = ChatLive.handle_params(%{}, "/", updated)
+    assert exists?(render(left), "#chat-empty")
+    refute exists?(render(left), "#chat-conversation")
+  end
+
   defp open(kind, messages \\ [], tests \\ %{tests: [], next: nil}, replies \\ []) do
     operator? = kind == :operator
     room = room(kind)

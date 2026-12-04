@@ -112,6 +112,73 @@ defmodule JidokaWeb.AgentWorkbenchUnitTest do
     assert text(document, "#flash-error") =~ "The definition could not be saved."
   end
 
+  test "shows the current revision on an edit conflict and keeps submitted fields" do
+    editor = open(2, %{"view" => "definition"})
+    fields = %{"name" => "Scout Reviewer", "prompt" => "Review notes"}
+
+    expect(Link, :agents, fn {:revise_fields, @owner, @agent, 2, ^fields} ->
+      {:error, {:agent_stream_conflict, 3}}
+    end)
+
+    assert {:noreply, conflict} =
+             Workbench.handle_event("save-agent-revision", %{"agent" => fields}, editor)
+
+    document = render(conflict)
+    assert text(document, "#agent-revision-conflict") =~ "The current revision is 3."
+    assert exists?(document, "#agent_name[value='Scout Reviewer']")
+    assert exists?(document, "#reload-agent-revision[href='/tools/agents/scout']")
+
+    expect(Link, :agents, fn {:revise_fields, @owner, @agent, 2, ^fields} ->
+      {:error, %{issues: [%{path: ["name"], message: "Name exceeds the field limit."}]}}
+    end)
+
+    assert {:noreply, invalid} =
+             Workbench.handle_event("save-agent-revision", %{"agent" => fields}, editor)
+
+    assert text(render(invalid), "#agent-revision-form .text-error") ==
+             "Name exceeds the field limit."
+
+    expect(Link, :agents, fn {:revise_fields, @owner, @agent, 2, ^fields} ->
+      {:ok, %{stream_version: 2, definition_version: 2}}
+    end)
+
+    assert {:noreply, unchanged} =
+             Workbench.handle_event("save-agent-revision", %{"agent" => fields}, editor)
+
+    assert {:live, :patch, %{to: "/tools/agents/scout"}} = unchanged.redirected
+    assert Phoenix.Flash.get(unchanged.assigns.flash, :info) == "No changes to save."
+  end
+
+  test "passes the selected definition version on JSON save and on history restore" do
+    editor = open(2, %{"view" => "history"})
+    original = %{"name" => "Scout Reviewer"}
+    params = %{"definition" => %{"document" => Jason.encode!(original), "base_version" => "2"}}
+
+    expect(Link, :agents, fn @context, {:revise, @agent, ^original, 2} ->
+      {:ok, %{stream_version: 3}}
+    end)
+
+    assert {:noreply, saved} = Workbench.handle_event("save-document", params, editor)
+    assert {:live, :patch, %{to: "/tools/agents/scout"}} = saved.redirected
+
+    expect(Link, :agents, fn @context, {:revise, @agent, ^original, 2} ->
+      {:error, %{"code" => "agent_stream_conflict", "current_stream_version" => 3}}
+    end)
+
+    assert {:noreply, conflict} = Workbench.handle_event("save-document", params, editor)
+    assert text(render(conflict), "#flash-error") =~ "This definition changed."
+
+    expect(Link, :agents, fn {:restore, @agent, 1, 2} -> {:ok, %{definition_version: 3}} end)
+
+    assert {:noreply, restored} =
+             Workbench.handle_event("restore", %{"version" => "1", "base-version" => "2"}, editor)
+
+    assert {:live, :patch, %{to: "/tools/agents/scout"}} = restored.redirected
+
+    assert Phoenix.Flash.get(restored.assigns.flash, :info) ==
+             "Definition restored as revision 3."
+  end
+
   defp open(revision, params, run_result \\ nil) do
     run_id = params["run"]
     agent = %{id: @agent, document: %{"name" => "Scout"}}

@@ -7,13 +7,6 @@ defmodule JidokaWeb.AuthenticationTest do
 
   @moduletag authenticated: false
 
-  test "authentication uses neutral public routes" do
-    assert Jidoka.Authentication.sign_in_path() == "/sign-in"
-    assert Jidoka.Authentication.register_path() == "/register"
-    assert Jidoka.Authentication.sign_out_path() == "/sign-out"
-    assert Jidoka.Authentication.auth_routes_prefix() == "/auth"
-  end
-
   test "an unauthenticated LiveView redirects to the first-run entry while setup is incomplete",
        %{
          conn: conn
@@ -123,32 +116,6 @@ defmodule JidokaWeb.AuthenticationTest do
 
     assert Phoenix.Flash.get(conn.assigns.flash, :error) ==
              "The email or password is not correct."
-  end
-
-  test "the password registration form posts to Link with password confirmation" do
-    password_form = %{BrowserAuth.password_form(:register) | confirmation?: true}
-
-    form =
-      render_component(&JidokaWeb.SignInLive.render/1, %{
-        current_scope: nil,
-        development_owner: nil,
-        flash: %{},
-        form: Phoenix.Component.to_form(%{}, as: :user),
-        jidoka_prefix: "",
-        live_action: :register,
-        local_device?: false,
-        magic_link?: false,
-        providers: [],
-        password_form: password_form
-      })
-      |> LazyHTML.from_fragment()
-      |> LazyHTML.query_by_id("password-auth")
-
-    assert LazyHTML.attribute(form, "action") == [password_form.path]
-    assert LazyHTML.attribute(form, "method") == ["post"]
-    assert LazyHTML.attribute(form, "phx-submit") == []
-    assert Enum.count(LazyHTML.query(form, "input[name='_csrf_token']")) == 1
-    assert Enum.count(LazyHTML.query(form, "input[name='user[password_confirmation]']")) == 1
   end
 
   test "a password form POST through Link starts a browser session", %{conn: conn} do

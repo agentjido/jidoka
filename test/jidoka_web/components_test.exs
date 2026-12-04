@@ -6,7 +6,8 @@ defmodule JidokaWeb.ComponentsTest do
   import Phoenix.LiveViewTest, only: [render_component: 2]
 
   alias JidokaWeb.AgentWorkbenchLive.Components
-  alias JidokaWeb.Chat.{LuaCalls, OperatorWork}
+  alias JidokaWeb.Chat.{Attachments, LuaCalls, OperatorWork, Request}
+  alias JidokaWeb.Upgrade
 
   @moduletag :unit
 
@@ -215,6 +216,85 @@ defmodule JidokaWeb.ComponentsTest do
     refute exists?(document, "#chat-lua-result-1 input")
     assert text(document, "#chat-lua-result-2 .chat-lua-duration") == "8 ms"
     assert text(document, "#chat-lua-result-3 .chat-lua-error") == "denied"
+  end
+
+  test "renders saved attachment sizes and prefixes open and download links" do
+    entries = [
+      %{id: "png", filename: "chart.png", size: 700, image?: true, inline?: true},
+      %{id: "text", filename: "notes.txt", size: 1_536, image?: false, inline?: true},
+      %{id: "html", filename: "report.html", size: 2_097_152, image?: false, inline?: false}
+    ]
+
+    document =
+      render_component(&Attachments.list/1,
+        id: "files",
+        room_id: "room",
+        message_id: "message",
+        items: entries,
+        jidoka_prefix: "/tools"
+      )
+      |> LazyHTML.from_fragment()
+
+    assert text(document, "#files-png summary") =~ "700 B"
+    assert text(document, "#files-text summary") =~ "1.5 KiB"
+    assert text(document, "#files-html summary") =~ "2.0 MiB"
+
+    prefix = "/tools/chat/room/messages/message/attachments"
+    assert exists?(document, "#files-png img[src='#{prefix}/png'][alt='chart.png']")
+    assert exists?(document, "#files-text a[href='#{prefix}/text'][target=_blank][rel=noopener]")
+    assert text(document, "#files-html a[href='#{prefix}/html']") =~ "Download report.html"
+    refute exists?(document, "#files-html a[target]")
+  end
+
+  test "offers decision options only while a reply is allowed and displays the chosen option" do
+    card = %{
+      "kind" => "decision",
+      "title" => "Publish?",
+      "body" => "Review the release notes.",
+      "rows" => [%{"label" => "Owner", "value" => "Scout"}],
+      "can_respond" => true,
+      "options" => [%{"id" => "hold", "label" => "Hold"}]
+    }
+
+    document = interaction(card)
+    assert text(document, ".chat-request-facts dd") == "Scout"
+
+    assert exists?(
+             document,
+             "button[phx-click=respond-to-card][phx-value-message=message][phx-value-option=hold]"
+           )
+
+    refute exists?(
+             interaction(%{card | "can_respond" => false}),
+             "button[phx-click=respond-to-card]"
+           )
+
+    document = interaction(Map.put(card, "selected", "Hold"))
+    assert text(document, ".chat-interaction-selected strong") == "Hold"
+    refute exists?(document, "button[phx-click=respond-to-card]")
+
+    document = interaction(%{card | "kind" => "summary", "options" => []})
+    assert text(document, "section#decision[aria-labelledby=decision-title] h3") == "Publish?"
+    refute exists?(document, "button[phx-click=respond-to-card]")
+  end
+
+  test "shows update notifications only when a release is available" do
+    absent = render_component(&Upgrade.notice/1, update: nil) |> LazyHTML.from_fragment()
+    refute exists?(absent, "#chat-upgrade-notice")
+
+    update = %{version: "2.1.0", url: "https://example.test/release"}
+    document = render_component(&Upgrade.notice/1, update: update) |> LazyHTML.from_fragment()
+    assert text(document, "#chat-upgrade-notice[role=status]") =~ "Jidoka 2.1.0 is available"
+
+    assert exists?(
+             document,
+             "#chat-upgrade-notice a[href='https://example.test/release'][rel='noopener noreferrer']"
+           )
+  end
+
+  defp interaction(card) do
+    render_component(&Request.interaction/1, id: "decision", message_id: "message", card: card)
+    |> LazyHTML.from_fragment()
   end
 
   defp editor(assigns) do
