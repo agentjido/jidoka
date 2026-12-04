@@ -9,7 +9,7 @@ defmodule JidokaWeb.AuthenticationUnitTest do
   alias JidokaLink, as: Link
   alias JidokaLink.BrowserAuth
   alias JidokaWeb.{AuthController, LiveUserAuth, LocalDeviceController, SignInLive}
-  alias JidokaWeb.Plugs.OnboardingGate
+  alias JidokaWeb.Plugs.{OnboardingGate, RegistrationGate}
   alias Phoenix.LiveView.Socket
 
   @moduletag :unit
@@ -36,6 +36,7 @@ defmodule JidokaWeb.AuthenticationUnitTest do
         local_device?: false,
         magic_link?: false,
         providers: [],
+        password_registration?: true,
         password_form: password_form
       })
       |> LazyHTML.from_fragment()
@@ -46,6 +47,36 @@ defmodule JidokaWeb.AuthenticationUnitTest do
     assert LazyHTML.attribute(form, "phx-submit") == []
     assert Enum.count(LazyHTML.query(form, "input[name='_csrf_token']")) == 1
     assert Enum.count(LazyHTML.query(form, "input[name='user[password_confirmation]']")) == 1
+  end
+
+  test "website sign-in offers only the configured providers and keeps its one-time link" do
+    expect(Link, :authentication, 2, fn
+      :local_device? -> false
+      {:password_form, :sign_in} -> %{path: "/auth/user/password/sign_in", confirmation?: false}
+    end)
+
+    expect(BrowserAuth, :magic_link_enabled?, fn -> true end)
+    expect(BrowserAuth, :owner_email_configured?, fn -> true end)
+    expect(BrowserAuth, :providers, fn -> ["github", "google"] end)
+
+    socket =
+      socket()
+      |> Phoenix.Component.assign(:jidoka_prefix, "")
+      |> Phoenix.LiveView.put_flash(:sign_in_link, "/auth/one-time")
+
+    assert {:ok, socket} = SignInLive.mount(%{}, %{}, socket)
+    assert {:noreply, ^socket} = SignInLive.handle_params(%{}, "/sign-in", socket)
+    document = render_component(&SignInLive.render/1, socket.assigns) |> LazyHTML.from_fragment()
+
+    assert LazyHTML.attribute(LazyHTML.query_by_id(document, "magic-link-auth"), "action") ==
+             ["/auth/user/magic_link/request"]
+
+    assert LazyHTML.attribute(LazyHTML.query_by_id(document, "local-sign-in-link"), "href") ==
+             ["/auth/one-time"]
+
+    assert LazyHTML.text(LazyHTML.query(document, "a[href='/auth/user/github']")) =~ "GitHub"
+    assert LazyHTML.text(LazyHTML.query(document, "a[href='/auth/user/google']")) =~ "Google"
+    assert Enum.empty?(LazyHTML.query(document, "a[href='/register']"))
   end
 
   test "the mounted sign-in form posts to the local device without workspace credentials" do
@@ -159,6 +190,93 @@ defmodule JidokaWeb.AuthenticationUnitTest do
     assert Phoenix.Flash.get(failed.assigns.flash, :error) =~ "Link the account in Settings"
   end
 
+  test "blocks GET and POST registration after the owner email is configured" do
+    opts = RegistrationGate.init([])
+    unrelated = request(:post, "/tools/auth/user/password/sign_in")
+    assert ^unrelated = RegistrationGate.call(unrelated, opts)
+
+    unsupported = request(:put, "/tools/register")
+    assert ^unsupported = RegistrationGate.call(unsupported, opts)
+
+    expect(BrowserAuth, :owner_email_configured?, 2, fn -> true end)
+
+    for request <- [
+          request(:get, "/tools/register"),
+          request(:post, "/tools/auth/user/password/register")
+        ] do
+      result = RegistrationGate.call(request, opts)
+      assert result.halted
+      assert get_resp_header(result, "location") == ["/tools/sign-in"]
+    end
+  end
+
+  test "sign-in and linking failures keep the browser in the appropriate flow" do
+    stub(Link, :authentication, fn
+      :sign_in_path -> "/sign-in"
+      :register_path -> "/register"
+    end)
+
+    for {activity, path, message} <- [
+          {{:password, :register}, "/tools/register", "Could not create the owner account"},
+          {{:password, :sign_in}, "/tools/sign-in", "The email or password is not correct"},
+          {{:google, :callback}, "/tools/sign-in", "Could not sign in with this provider"}
+        ] do
+      result = AuthController.failure(browser_conn(), activity, :failed)
+      assert get_resp_header(result, "location") == [path]
+      assert Phoenix.Flash.get(result.assigns.flash, :error) =~ message
+    end
+
+    result = AuthController.link_provider(browser_conn(), %{"provider" => "google"})
+    assert get_resp_header(result, "location") == ["/tools/settings"]
+    assert Phoenix.Flash.get(result.assigns.flash, :error) == "Could not start provider linking."
+
+    request = browser_conn() |> put_private(:jidoka_provider_link?, true)
+    linked = AuthController.success(request, {:github, :callback}, @owner, nil)
+    assert get_resp_header(linked, "location") == ["/tools/settings"]
+    assert Phoenix.Flash.get(linked.assigns.flash, :info) == "Sign-in provider linked."
+  end
+
+  test "sign-out clears temporary sign-in state and redirects to the mounted sign-in page" do
+    expect(Link, :authentication, fn :sign_in_path -> "/sign-in" end)
+
+    request =
+      browser_conn()
+      |> put_session(:jidoka_return_to, "/tools/settings")
+      |> put_session("jidoka_provider_link", %{provider: "github"})
+
+    result = AuthController.sign_out(request, %{})
+    assert get_resp_header(result, "location") == ["/tools/sign-in"]
+    assert get_session(result) == %{}
+  end
+
+  test "only an enabled entry point accepts a sign-in link request" do
+    request = browser_conn()
+    result = AuthController.request_magic_link(request, %{"user" => %{"email" => "owner@local"}})
+    assert {result.status, result.resp_body} == {404, ""}
+
+    expect(BrowserAuth, :magic_link?, 2, fn ^request -> true end)
+    expect(Link, :onboarding, fn {:access, :onboarding, nil} -> :allow end)
+
+    result = AuthController.request_magic_link(request, %{"user" => %{"email" => ""}})
+    assert get_resp_header(result, "location") == ["/tools"]
+    assert Phoenix.Flash.get(result.assigns.flash, :info) =~ "If this is the owner email"
+    assert Phoenix.Flash.get(result.assigns.flash, :sign_in_link) == nil
+
+    expect(Link, :onboarding, fn {:access, :onboarding, nil} -> {:deny, :already_complete} end)
+    expect(Link, :authentication, fn :sign_in_path -> "/sign-in" end)
+    expect(BrowserAuth, :request_magic_link, fn "owner@example.test" -> :ok end)
+
+    expect(BrowserAuth, :local_sign_in_link, fn ^request, "owner@example.test" ->
+      {:ok, "/auth/one-time"}
+    end)
+
+    result =
+      AuthController.request_magic_link(request, %{"user" => %{"email" => "owner@example.test"}})
+
+    assert get_resp_header(result, "location") == ["/tools/sign-in"]
+    assert Phoenix.Flash.get(result.assigns.flash, :sign_in_link) == "/auth/one-time"
+  end
+
   test "uses return paths only within the mounted application after sign-in" do
     user = Map.put(@owner, :__metadata__, %{token: "session-token"})
     stub(Link, :authentication, fn {:scope, ^user} -> %{user: user} end)
@@ -204,8 +322,10 @@ defmodule JidokaWeb.AuthenticationUnitTest do
     assert mounted.assigns.current_scope == %{user: @owner, binding_id: "host-binding"}
   end
 
-  defp browser_conn do
-    conn(:get, "/tools")
+  defp browser_conn, do: request(:get, "/tools")
+
+  defp request(method, path) do
+    conn(method, path)
     |> init_test_session(%{})
     |> put_private(:jidoka_mount, "/tools")
     |> Phoenix.Controller.fetch_flash([])
@@ -213,6 +333,7 @@ defmodule JidokaWeb.AuthenticationUnitTest do
 
   defp socket(user \\ nil, binding \\ nil) do
     %Socket{
+      private: %{live_temp: %{}},
       assigns: %{
         __changed__: %{},
         flash: %{},

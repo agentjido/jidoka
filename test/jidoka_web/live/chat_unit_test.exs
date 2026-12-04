@@ -208,6 +208,89 @@ defmodule JidokaWeb.ChatUnitTest do
     refute exists?(render(updated), "#agent-draft-draft")
   end
 
+  test "opens the Operator to start an Agent and sends the starter to the active composer" do
+    socket = open(:group)
+    started = event(socket, "start-agent", %{})
+    assert {:live, :patch, %{to: "/tools/chat/dm/operator"}} = started.redirected
+
+    socket = open(:operator)
+    started = event(socket, "start-agent", %{})
+
+    assert [["chat:starter", %{editor: "chat-editor-" <> _, text: text}]] =
+             Utils.get_push_events(started)
+
+    assert text == "Help me create a Jido Agent that "
+  end
+
+  test "reruns the failed input against the revision approved in Chat" do
+    socket = open(:operator)
+
+    proposal = %{
+      id: "draft",
+      approved: true,
+      approved_revision: 3,
+      version: 2,
+      document: %{"id" => @agent, "name" => "Scout"},
+      proposal: %{"base" => 2, "run_id" => "original", "rerun_id" => "retry"}
+    }
+
+    expect(Link, :agents, fn {:list_drafts, @owner, @room} -> {:ok, [proposal]} end)
+
+    expect(Link, :agents, fn {:editor, @owner, @agent} ->
+      {:ok, %{definition_version: 3, stream_version: 3, live_revision: 3}}
+    end)
+
+    assert {:noreply, socket} = ChatLive.handle_params(%{"room" => @room}, "/", socket)
+    missing = event(socket, "rerun-operator-test", %{"draft" => "not-saved"})
+    assert flash(missing) == "This Agent test is unavailable."
+
+    saved = run("retry", :running) |> Map.put(:rerun_of, "original")
+
+    expect(Link, :agents, fn
+      {:start_chat_test, @owner, @room, @agent, %{id: "retry", revision: 3, rerun_of: "original"}} ->
+        {:ok, saved}
+    end)
+
+    rerun = event(socket, "rerun-operator-test", %{"draft" => "draft"})
+    assert [["chat:test-focus", %{id: "operator-test-retry"}]] = Utils.get_push_events(rerun)
+    assert exists?(render(rerun), "#operator-test-retry[data-status=running]")
+  end
+
+  test "asks the Operator to fix only a failed test and keeps the original input for its rerun" do
+    socket = open(:operator)
+    params = %{"run" => "original"}
+
+    expect(Link, :agents, fn {:get_chat_test, @owner, @room, "original"} ->
+      {:ok, run("original", :running)}
+    end)
+
+    assert flash(event(socket, "ask-operator-for-test-fix", params)) ==
+             "This Agent test is unavailable."
+
+    expect(Link, :agents, fn {:get_chat_test, @owner, @room, "original"} ->
+      {:ok, run("original", :failed)}
+    end)
+
+    expect(Link, :chat, fn
+      %{operation: "chat.post", target: @room},
+      {:post, @room, text, "fix-test:original", %{"mention_agent_ids" => []}} ->
+        assert text =~ "failed test original of Agent scout"
+        assert text =~ "Keep the same input for the rerun"
+        {:ok, %{"message_id" => "fix-request"}}
+    end)
+
+    expect(Link, :chat, 2, fn
+      %{operation: "chat.rooms.get", target: @room}, {:get, @room} ->
+        {:ok, room(:operator)}
+
+      %{operation: "chat.history", target: @room}, {:history, @room, %{"timeline" => false}} ->
+        {:ok, %{"messages" => [message("fix-request", "Fix requested")], "next" => nil}}
+    end)
+
+    requested = event(socket, "ask-operator-for-test-fix", params)
+    assert text(render(requested), "#messages-fix-request") =~ "Fix requested"
+  end
+
   test "shows only Operator reply progress for the current turn and hides card fences" do
     pending = %{"turn_id" => "turn", "agent_id" => "operator", "status" => "pending"}
     socket = open(:operator, [], %{tests: [], next: nil}, [pending])

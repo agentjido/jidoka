@@ -31,6 +31,7 @@ for dependency <- [
       Jidoka.Storage.ObjectStore.Backend.VFS,
       Jidoka.System,
       JidokaLink,
+      JidokaLink.BrowserAuth,
       JidokaWeb.Endpoint,
       LLMDB,
       Phoenix.PubSub,
