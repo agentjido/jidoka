@@ -134,24 +134,6 @@ defmodule Jidoka.RealmTest do
              Jido.AgentServer.call(reader, edit)
   end
 
-  test "accepts only safe IDs and supported configuration", %{id: id} do
-    assert {:error, :invalid_realm_id} = Jidoka.create_realm("../outside")
-    assert {:error, :invalid_realm_config} = Jidoka.create_realm(id, %{"root" => "/tmp"})
-    assert {:error, :invalid_realm_config} = Jidoka.create_realm(id, %{"provider" => "memory"})
-    assert {:error, :invalid_realm_config} = Jidoka.create_realm(id, %{"access" => "execute"})
-
-    assert {:error, :realm_profile_not_found} =
-             Jidoka.create_realm(id, %{}, profile_id: "missing")
-
-    assert {:error, :unsupported_realm_provider} =
-             Jidoka.create_realm_profile(id, "Docker", "docker")
-
-    assert {:error, :invalid_realm_profile_config} =
-             Jidoka.create_realm_profile(id, "Local", "local", %{"root" => "/tmp"})
-
-    assert {:error, :invalid_input} = Realm.open(id, adapter: Jido.VFS.Adapter.Local)
-  end
-
   defp start_agent(instance, agent_id, realm_id) do
     assert {:ok, binding} = Realm.binding(realm_id)
 

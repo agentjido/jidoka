@@ -19,6 +19,7 @@ for dependency <- [
       Jido,
       Jido.AgentServer,
       Jido.Persistence.Store,
+      Jido.Realm.Host,
       Jidoka,
       Jidoka.Accounts,
       Jidoka.Agents,
