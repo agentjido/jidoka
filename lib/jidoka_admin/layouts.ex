@@ -42,7 +42,7 @@ defmodule JidokaAdmin.Layouts do
       )
 
     ~H"""
-    <UI.Theme.scope id="jidoka-admin" class="jidoka-admin">
+    <UI.Theme.scope id="jidoka-admin" class="jidoka-admin" palette="plum">
       <UI.Button.button
         id="admin-menu-toggle"
         class="jidoka-admin-menu-toggle"

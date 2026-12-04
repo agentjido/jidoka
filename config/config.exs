@@ -182,6 +182,15 @@ config :mdex_native, syntax_highlighter: :lumis
 # at the `config/runtime.exs`.
 config :jidoka, Jidoka.Mailer, adapter: Swoosh.Adapters.Local
 
+# Let a local Jidoka UI checkout, set with JIDOKA_UI_LOCAL_PATH, resolve
+# asset imports such as "jidoka_ui/priv/static/jidoka_ui.css".
+asset_node_paths =
+  [Path.expand("../deps", __DIR__), Mix.Project.build_path()] ++
+    case System.get_env("JIDOKA_UI_LOCAL_PATH") do
+      path when is_binary(path) and path != "" -> [Path.dirname(Path.expand(path))]
+      _ -> []
+    end
+
 # Configure esbuild (the version is required)
 config :esbuild,
   version: "0.25.4",
@@ -189,7 +198,7 @@ config :esbuild,
     args:
       ~w(js/app.js --bundle --target=es2022 --outdir=../priv/static/assets/js --external:/fonts/* --external:/images/* --alias:@=.),
     cd: Path.expand("../assets", __DIR__),
-    env: %{"NODE_PATH" => [Path.expand("../deps", __DIR__), Mix.Project.build_path()]}
+    env: %{"NODE_PATH" => asset_node_paths}
   ]
 
 # Configure tailwind (the version is required)
@@ -201,7 +210,7 @@ config :tailwind,
       --output=priv/static/assets/css/app.css
     ),
     cd: Path.expand("..", __DIR__),
-    env: %{"NODE_PATH" => [Path.expand("../deps", __DIR__), Mix.Project.build_path()]}
+    env: %{"NODE_PATH" => asset_node_paths}
   ]
 
 # Configure Elixir's Logger

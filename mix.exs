@@ -197,7 +197,7 @@ defmodule Jidoka.MixProject do
       {:jido_realm,
        github: "agentjido/jido_realm", ref: "6240931034ee4f68b72bd27f2007d14989e6aeb7"},
       {:jido_ui, github: "agentjido/jido_ui", ref: "6cce8e7f6c852e03366a8c7cd39dcdd346e3126b"},
-      {:jidoka_ui, github: "agentjido/jidoka_ui", tag: "v0.5.0"},
+      jidoka_ui_dependency(),
       {:jido_studio,
        github: "agentjido/jido_studio",
        ref: "31d3f5a57e80a204d5561987ac8643aaec033a3a",
@@ -299,6 +299,16 @@ defmodule Jidoka.MixProject do
       _ ->
         {:jido,
          github: "agentjido/jido", ref: "7c50b5511bbe96419c0db28f7d1b14a98070c391", override: true}
+    end
+  end
+
+  defp jidoka_ui_dependency do
+    case {Mix.env(), System.get_env("JIDOKA_UI_LOCAL_PATH")} do
+      {env, path} when env in [:dev, :test] and is_binary(path) and path != "" ->
+        {:jidoka_ui, path: path, override: true}
+
+      _ ->
+        {:jidoka_ui, github: "agentjido/jidoka_ui", tag: "v0.5.0"}
     end
   end
 

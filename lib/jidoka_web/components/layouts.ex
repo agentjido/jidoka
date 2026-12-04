@@ -201,18 +201,6 @@ defmodule JidokaWeb.Layouts do
           <span>Appearance</span>
           <.theme_toggle />
         </div>
-        <div class="jidoka-profile-option jidoka-accent-options">
-          <span>Accent</span>
-          <div>
-            <button
-              :for={accent <- ~w(plum blue amber)}
-              type="button"
-              phx-click={JS.dispatch("phx:set-jidoka-accent")}
-              data-jidoka-accent={accent}
-              aria-label={"Use #{accent} accent"}
-            ></button>
-          </div>
-        </div>
       </div>
     </details>
     """

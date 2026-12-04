@@ -1,68 +1,30 @@
 :root {
-  --jidoka-bg: #18191b;
-  --jidoka-panel: #17181a;
-  --jidoka-panel-raised: #202126;
-  --jidoka-panel-soft: #24252a;
-  --jidoka-hover: #242329;
-  --jidoka-line: #303137;
-  --jidoka-line-strong: #474850;
-  --jidoka-text: #f4f4f5;
-  --jidoka-text-soft: #d3d4d8;
-  --jidoka-muted: #9698a2;
-  --jidoka-accent: #b04fa6;
-  --jidoka-accent-strong: #c45bb8;
-  --jidoka-accent-soft: #352536;
-  --jidoka-accent-text: #fff7fe;
-  --jidoka-success: #38c875;
-  --jidoka-success-soft: #173e29;
-  --jidoka-info: #63a8df;
-  --jidoka-info-soft: #1d3548;
-  --jidoka-warning: #e1b34c;
-  --jidoka-warning-soft: #4a3916;
-  --jidoka-danger: #e27b82;
-  --jidoka-danger-soft: #45252a;
-  --jidoka-radius: 7px;
+  /*
+   * Transitional shim (jidoka-82f.3). Maps the old Jidoka token names to the
+   * Jidoka UI tokens from the plum palette on <html>. Remove in U8
+   * (jidoka-82f.9) after every rule uses the Jidoka UI token names.
+   */
+  --jidoka-bg: var(--jidoka-canvas);
+  --jidoka-panel: var(--jidoka-work-plane);
+  --jidoka-panel-raised: var(--jidoka-floating);
+  --jidoka-panel-soft: var(--jidoka-well);
+  --jidoka-hover: var(--jidoka-hover-surface);
+  --jidoka-line: var(--jidoka-border);
+  --jidoka-line-strong: var(--jidoka-control-border);
+  --jidoka-text-soft: var(--jidoka-text);
+  --jidoka-accent-strong: var(--jidoka-accent-hover);
+  --jidoka-accent-soft: var(--jidoka-selected-surface);
+  --jidoka-accent-text: var(--jidoka-on-accent);
+  --jidoka-success-soft: color-mix(in srgb, var(--jidoka-success) 14%, var(--jidoka-work-plane));
+  --jidoka-info-soft: color-mix(in srgb, var(--jidoka-info) 14%, var(--jidoka-work-plane));
+  --jidoka-warning-soft: color-mix(in srgb, var(--jidoka-warning) 14%, var(--jidoka-work-plane));
+  --jidoka-danger-soft: color-mix(in srgb, var(--jidoka-danger) 14%, var(--jidoka-work-plane));
+  --jidoka-radius: 0.125rem;
   color-scheme: dark;
 }
 
 :root[data-theme="light"] {
-  --jidoka-bg: #f7f5f2;
-  --jidoka-panel: #fbfaf8;
-  --jidoka-panel-raised: #ffffff;
-  --jidoka-panel-soft: #f0ede9;
-  --jidoka-hover: #eee9ed;
-  --jidoka-line: #d9d4d7;
-  --jidoka-line-strong: #b9b1b7;
-  --jidoka-text: #211f22;
-  --jidoka-text-soft: #4a464b;
-  --jidoka-muted: #777178;
-  --jidoka-accent-soft: #efe2ed;
-  --jidoka-accent-text: #ffffff;
-  --jidoka-success-soft: #dff1e6;
-  --jidoka-info-soft: #dfecf5;
-  --jidoka-warning-soft: #f5ecd3;
-  --jidoka-danger-soft: #f5dfe1;
   color-scheme: light;
-}
-
-:root[data-jidoka-accent="blue"] {
-  --jidoka-accent: #397fba;
-  --jidoka-accent-strong: #4b91c8;
-  --jidoka-accent-soft: #1d3347;
-}
-
-:root[data-theme="light"][data-jidoka-accent="blue"] {
-  --jidoka-accent-soft: #dfeaf3;
-}
-
-:root[data-jidoka-accent="amber"] {
-  --jidoka-accent: #a96e19;
-  --jidoka-accent-strong: #bd7d20;
-  --jidoka-accent-soft: #3f3019;
-}
-
-:root[data-theme="light"][data-jidoka-accent="amber"] {
-  --jidoka-accent-soft: #f1e7d3;
 }
 
 html,
