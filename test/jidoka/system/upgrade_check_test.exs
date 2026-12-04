@@ -190,6 +190,47 @@ defmodule Jidoka.System.UpgradeCheckTest do
     refute_received {:upgrade_request, _, _}
   end
 
+  test "preserves a manual request when automatic updates are disabled and handles its deadline",
+       context do
+    Agent.update(context.preference, fn _ -> false end)
+    checker = start_supervised!({UpgradeCheck, context.options})
+    assert %{automatic?: false, status: :disabled} = Jidoka.upgrade_status()
+
+    assert :ok = Jidoka.set_automatic_upgrade_checks(true)
+    {first, _conn} = request(checker)
+
+    assert %{status: :unavailable} =
+             respond(first, &Req.Test.json(&1, %{"tag_name" => nil}))
+
+    assert :ok = Jidoka.check_for_upgrade()
+    {task, _conn} = request(checker)
+    assert :ok = Jidoka.set_automatic_upgrade_checks(false)
+    flush_status()
+    ref = :sys.get_state(checker).request.task.ref
+    monitor = Process.monitor(task)
+
+    send(checker, {:request_timeout, ref})
+
+    assert_receive {:DOWN, ^monitor, :process, ^task, :killed}
+    assert_receive :upgrade_status_changed
+    assert %{automatic?: false, status: :unavailable} = Jidoka.upgrade_status()
+    assert {:error, :cooldown} = Jidoka.check_for_upgrade()
+  end
+
+  test "recovers from an update task crash and a 304 without a cached release", context do
+    checker = start_supervised!({UpgradeCheck, context.options})
+    {first, _conn} = request(checker)
+    Process.exit(first, :kill)
+    assert_receive :upgrade_status_changed
+    assert %{status: :unavailable, update: nil} = Jidoka.upgrade_status()
+
+    assert :ok = Jidoka.check_for_upgrade()
+    {task, _conn} = request(checker)
+
+    assert %{status: :unavailable, update: nil} =
+             respond(task, &Plug.Conn.send_resp(&1, 304, ""))
+  end
+
   defp request(checker) do
     assert_receive {:upgrade_request, task, conn}
     _state = :sys.get_state(checker)

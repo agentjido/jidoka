@@ -165,12 +165,7 @@ defmodule Jidoka.Realm.ContractsTest do
     previous = Application.fetch_env(:jidoka, :data_root)
     Application.put_env(:jidoka, :data_root, root)
 
-    on_exit(fn ->
-      case previous do
-        {:ok, value} -> Application.put_env(:jidoka, :data_root, value)
-        :error -> Application.delete_env(:jidoka, :data_root)
-      end
-    end)
+    on_exit(fn -> restore_root(previous) end)
 
     stub(Ash, :get, fn
       Profile, "local-files", _opts -> {:ok, @profile}
@@ -205,6 +200,51 @@ defmodule Jidoka.Realm.ContractsTest do
     assert Realm.inspection(@realm, %{@profile | id: "other"}) ==
              {:error, :realm_profile_unavailable}
   end
+
+  @tag :tmp_dir
+  test "default binding reuses a Realm created by a concurrent caller", %{tmp_dir: root} do
+    previous = Application.fetch_env(:jidoka, :data_root)
+    Application.put_env(:jidoka, :data_root, root)
+    on_exit(fn -> restore_root(previous) end)
+
+    realm = %{@realm | id: "default"}
+    expect(Ash, :get, fn Record, "default", _opts -> missing() end)
+    expect(Ash, :get, fn Profile, "local-files", _opts -> {:ok, @profile} end)
+    expect(Ash, :get, fn Record, "default", _opts -> {:ok, realm} end)
+    expect(Ash, :get, fn Record, "default", _opts -> {:ok, realm} end)
+    expect(Ash, :get, fn Profile, "local-files", _opts -> {:ok, @profile} end)
+
+    expect(Ash, :create, fn Record, %{id: "default"}, _opts ->
+      {:error, :duplicate}
+    end)
+
+    assert {:ok, [root: path, grants: [:read, :write]]} = Realm.default_binding()
+    assert path == Path.join([root, "realms", "default"])
+    assert File.dir?(path)
+  end
+
+  test "normalizes root and workspace paths at the host boundary" do
+    resource = %Jido.Realm.Host.Handle{id: @id, lifetime: self()}
+    host = Jido.Realm.Host
+    handle = %Handle{id: @id, resource: resource}
+
+    expect(host, :list, fn ^resource, "." -> {:ok, ["docs"]} end)
+    expect(host, :mkdir, fn ^resource, "docs" -> :ok end)
+    expect(host, :write, fn ^resource, "docs/page.txt", "draft" -> :ok end)
+    expect(host, :read, fn ^resource, "docs/page.txt" -> {:ok, "draft"} end)
+    expect(host, :delete, fn ^resource, "docs/page.txt" -> :ok end)
+    expect(host, :close, fn ^resource -> :ok end)
+
+    assert Realm.list(handle, "/") == {:ok, ["docs"]}
+    assert :ok = Realm.mkdir(handle, "/docs")
+    assert :ok = Realm.write(handle, "docs/page.txt", "draft")
+    assert Realm.read(handle, "/docs/page.txt") == {:ok, "draft"}
+    assert :ok = Realm.delete(handle, "/docs/page.txt")
+    assert :ok = Realm.close(handle)
+  end
+
+  defp restore_root({:ok, value}), do: Application.put_env(:jidoka, :data_root, value)
+  defp restore_root(:error), do: Application.delete_env(:jidoka, :data_root)
 
   defp missing do
     {:error, %Ash.Error.Invalid{errors: [%Ash.Error.Query.NotFound{}]}}
