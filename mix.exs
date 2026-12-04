@@ -16,7 +16,8 @@ defmodule Jidoka.MixProject do
       package: package(),
       docs: docs(),
       test_coverage: [tool: ExCoveralls],
-      test_ignore_filters: test_ignore_filters(),
+      test_load_filters: [&test_file?/1],
+      test_ignore_filters: [~r{^test/load/}],
       dialyzer: [plt_add_apps: [:mix]],
       elixir: "~> 1.19",
       elixirc_paths: elixirc_paths(Mix.env()),
@@ -138,12 +139,10 @@ defmodule Jidoka.MixProject do
   defp elixirc_paths(:test), do: ["lib", "test/support"]
   defp elixirc_paths(_), do: ["lib"]
 
-  defp test_ignore_filters do
-    if System.get_env("JIDOKA_LOAD") == "1" do
-      [~r{^test/load/support/}]
-    else
-      [~r{^test/load/}]
-    end
+  defp test_file?(file) do
+    String.ends_with?(file, "_test.exs") and
+      (System.get_env("JIDOKA_LOAD") == "1" or
+         not String.starts_with?(Path.relative_to_cwd(file), "test/load/"))
   end
 
   defp prepare_test_database(args) do
