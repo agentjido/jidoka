@@ -1,8 +1,97 @@
 defmodule Jidoka.Release.AuditTest do
-  use Jidoka.StorageCase, async: false
+  use ExUnit.Case, async: false
+  use Mimic
 
   alias Jido.Persistence.Store, as: PersistenceStore
-  alias Jidoka.Release.Audit
+  alias Ecto.Adapters.SQL
+  alias Jidoka.Agents
+  alias Jidoka.Release.{Audit, Schema}
+  alias Jidoka.Storage
+
+  setup tags do
+    unless tags[:unit], do: Jidoka.StorageCase.setup_sandbox(tags)
+    :ok
+  end
+
+  @tag :unit
+  test "returns stable fingerprints and reports a change without including private content" do
+    repo = Storage.repo()
+    target = Storage.target()
+    version = 14
+
+    catalog = %{
+      columns: %{"agents" => ["id", "document"]},
+      migration_versions: [version]
+    }
+
+    document = %{"prompt" => "private instructions", "id" => "reviewer"}
+
+    checkpoint = %{
+      key: "checkpoint-key",
+      value: "private bytes",
+      write_token: "private token"
+    }
+
+    stub(Agents, :list, fn -> {:ok, [%{document: document}]} end)
+
+    stub(SQL, :query, fn
+      ^repo, "SELECT count(*) FROM jidoka_agent_revision", [] -> {:ok, %{rows: [[3]]}}
+      ^repo, "SELECT version FROM schema_migrations" <> _, [] -> {:ok, %{rows: [[version]]}}
+    end)
+
+    stub(Schema, :catalog, fn ^repo, _query, ^target -> {:ok, catalog} end)
+    stub(Schema, :validate, fn ^catalog, ^target, :current -> :ok end)
+
+    expect(Storage, :checkpoint_records, 2, fn -> {:ok, [checkpoint]} end)
+    expect(Storage, :checkpoint_records, fn -> {:ok, [%{checkpoint | value: "new bytes"}]} end)
+
+    assert {:ok, first} = Audit.run()
+    assert {:ok, repeated} = Audit.run()
+    assert {:ok, changed} = Audit.run()
+
+    assert %{
+             compiled_target: ^target,
+             migration_versions: [^version],
+             agent_count: 1,
+             revision_count: 3,
+             checkpoint_count: 1
+           } = first
+
+    assert first.agent_digest == repeated.agent_digest
+    assert first.schema_fingerprint == changed.schema_fingerprint
+    assert first.checkpoint_digest == repeated.checkpoint_digest
+    assert first.checkpoint_digest != changed.checkpoint_digest
+
+    evidence = Jason.encode!(first)
+
+    for private <- [document["prompt"], checkpoint.value, checkpoint.write_token] do
+      refute evidence =~ private
+    end
+  end
+
+  @tag :unit
+  test "stops after a failed count or a missing migration ledger" do
+    repo = Storage.repo()
+
+    stub(Agents, :list, fn -> {:ok, []} end)
+
+    expect(SQL, :query, fn ^repo, "SELECT count(*) FROM jidoka_agent_revision", [] ->
+      {:error, "private driver error"}
+    end)
+
+    reject(Schema, :catalog, 3)
+    assert {:error, :audit_failed} = Audit.run()
+
+    expect(SQL, :query, fn ^repo, "SELECT count(*) FROM jidoka_agent_revision", [] ->
+      {:ok, %{rows: [[0]]}}
+    end)
+
+    expect(SQL, :query, fn ^repo, "SELECT version FROM schema_migrations" <> _, [] ->
+      {:error, "private driver error"}
+    end)
+
+    assert {:error, :migration_ledger_unavailable} = Audit.run()
+  end
 
   test "audit returns counts and digests without durable content" do
     secret = "private-audit-value"
