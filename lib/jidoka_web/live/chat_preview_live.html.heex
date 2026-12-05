@@ -74,7 +74,7 @@
               id="preview-analysis"
               title="Full analysis"
               detail="3 findings"
-              icon="hero-document-magnifying-glass"
+              kind="analysis"
               open
             >
               <RichText.markdown text={@analysis} />
@@ -121,8 +121,6 @@
             <Activity.disclosure
               id="preview-issues"
               title="2 checks did not finish"
-              icon="hero-exclamation-circle"
-              tone={:issue}
               open
             >
               <Activity.steps steps={[
@@ -132,7 +130,7 @@
             </Activity.disclosure>
           </Message.row>
 
-          <Room.event>Scout inspected 12 mailbox events and attached the evidence.</Room.event>
+          <Room.event label="Scout inspected 12 mailbox events and attached the evidence." />
 
           <Message.row
             id="preview-read-message"
@@ -195,7 +193,7 @@
               <Message.reaction label="acknowledgement" count={1} />
             </:footer>
           </Message.row>
-          <Room.event icon="hero-check-circle">Relay received two delivery receipts.</Room.event>
+          <Room.event label="Relay received two delivery receipts." />
 
           <Message.row
             id="preview-result-message"
@@ -246,7 +244,6 @@
                 id="preview-decision-activity"
                 title="Waiting for your decision"
                 detail="Relay"
-                icon="hero-clock"
                 open
               >
                 <Activity.steps steps={[{"Relay", "Compatibility window required", :blocked}]} />
@@ -258,7 +255,6 @@
               subject="Keep Relay paused"
               state="Resolved"
               actions={[]}
-              open={false}
             >
               <p>Maya recorded the decision at 10:53. Relay remains paused.</p>
             </Request.card>
@@ -276,11 +272,10 @@
           id="preview-composer"
           form={@composer}
           label="Message Operations room"
-          operator="Jido"
           preview
         >
           <:context>
-            <Room.event icon="hero-ellipsis-horizontal">Maya is typing</Room.event>
+            <Message.typing name="Maya" />
             <div id="preview-compose-reply" class="chat-reply-context">
               <.icon name="hero-arrow-uturn-left" class="size-4" /> Replying to Jido
               <button type="button" aria-label="Cancel reply" disabled><.icon
@@ -290,7 +285,7 @@
             </div>
             <div id="preview-attachment-chips" class="chat-attachment-chips">
               <Composer.chip label="schema-diff.md" />
-              <Composer.chip label="mailbox-snapshot.png" icon="hero-photo" />
+              <Composer.chip label="mailbox-snapshot.png" />
             </div>
           </:context>
           <:add>
@@ -399,7 +394,7 @@
           >
             <:footer><Composer.chip label="retry-trace.log" /></:footer>
           </Message.row>
-          <Room.event icon="hero-arrow-path">Retrying response</Room.event>
+          <Room.event label="Retrying response" />
         </section>
       </div>
     </div>

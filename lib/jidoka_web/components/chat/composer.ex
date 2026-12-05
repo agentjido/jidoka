@@ -2,19 +2,21 @@ defmodule JidokaWeb.Chat.Composer do
   @moduledoc false
   use JidokaWeb, :html
 
-  alias JidokaWeb.Chat.Editor
+  alias Jidoka.UI
+
+  @doc "Returns the DOM ID of the composer for a draft."
+  def composer_id(form_id, retry), do: "#{form_id}-composer-#{retry}"
 
   attr :id, :string, required: true
   attr :form, :any, required: true
   attr :label, :string, required: true
   attr :submit, :string, default: nil
   attr :change, :string, default: nil
-  attr :text_required, :boolean, default: true
   attr :mention_options, :list, default: []
   attr :operator_skills, :list, default: []
   attr :operator, :string, default: nil
-  attr :keyboard_hint, :boolean, default: false
   attr :hint_id, :string, default: "chat-operator-mention-hint"
+  attr :keyboard_hint, :boolean, default: false
   attr :dictation, :map, default: nil
   attr :dictation_settings, :string, default: nil
   attr :dictation_limits, :map, default: %{}
@@ -24,177 +26,169 @@ defmodule JidokaWeb.Chat.Composer do
   slot :add
 
   def editor(assigns) do
-    assigns = assign(assigns, :draft_key, "#{assigns.id}-#{assigns.form[:retry].value}")
+    retry = assigns.form[:retry].value
+
+    assigns =
+      assigns
+      |> assign(:composer_id, composer_id(assigns.id, retry))
+      |> assign(:suggestions, suggestions(assigns))
+      |> assign(:dictation_options, dictation_options(assigns, retry))
 
     ~H"""
-    <.form for={@form} id={@id} phx-change={@change} phx-submit={@submit} class="chat-composer">
-      {render_slot(@context)}
+    <.form for={@form} id={@id} phx-change={@change} phx-submit={@submit} class="chat-post-form">
       <input type="hidden" name={@form[:retry].name} value={@form[:retry].value} />
-      <Editor.surface
-        id={"chat-editor-#{@form[:retry].value}"}
+      <span :if={@operator} id={@hint_id} class="jidoka-visually-hidden">
+        Type @op to mention {@operator}. Type @ and an Agent ID to mention another Agent.
+      </span>
+      <UI.Chat.composer
+        id={@composer_id}
         field={@form[:text]}
         label={@label}
-        hint_id={@operator && @hint_id}
-        text_required={@text_required}
-        preview={@preview}
-      />
-      <div :if={@operator || @mention_options != []} class="chat-composer-options">
-        <span :if={@operator} id={@hint_id} class="sr-only">
-          Type @op to mention {@operator}. Type @ and an Agent ID to mention another Agent.
-        </span>
-        <select
-          id={"chat-mention-#{@form[:retry].value}"}
-          name={@form[:mention].name}
-          aria-label="Mention an Agent"
-          data-mention-select
-          disabled={@preview}
-        >
-          <option value="">No mention</option>
-          <option
-            :for={{name, id} <- @mention_options}
-            value={id}
-            selected={@form[:mention].value == id}
-          >
-            {name}
-          </option>
-        </select>
-      </div>
-      <div class="chat-composer-actions">
-        <div class="chat-composer-tools" data-dictation-idle>
-          {render_slot(@add)}
-          <div
+        rich={!@preview}
+        disabled={@preview}
+        suggestions={@suggestions}
+        dictation={@dictation_options}
+        describedby={@operator && @hint_id}
+      >
+        <:context :if={@context != []}>{render_slot(@context)}</:context>
+        <:tools :if={@add != []}>{render_slot(@add)}</:tools>
+        <:actions>
+          <select
             :if={@mention_options != []}
-            id={"#{@draft_key}-mention-actions"}
-            class="chat-mention-actions"
-            phx-update="ignore"
+            id={"chat-mention-#{@form[:retry].value}"}
+            name={@form[:mention].name}
+            class="jidoka-input chat-mention-select"
+            aria-label="Mention an Agent"
+            data-mention-select
+            disabled={@preview}
           >
-            <button type="button" class="chat-mention-chip" data-mention-chip hidden>
-              <span data-mention-name></span>
-              <.icon name="hero-x-mark" class="size-4" />
-            </button>
-          </div>
-        </div>
-        <div
-          id={"#{@draft_key}-dictation-controls"}
-          class="chat-dictation-controls"
-          phx-update="ignore"
-          data-dictation-controls
-          hidden
-        >
-          <button
-            type="button"
-            class="chat-composer-tool"
-            data-dictation-cancel
-            aria-label="Cancel recording"
-            title="Cancel"
+            <option value="">No mention</option>
+            <option
+              :for={{name, id} <- @mention_options}
+              value={id}
+              selected={@form[:mention].value == id}
+            >
+              {name}
+            </option>
+          </select>
+          <UI.Navigation.link
+            :if={@dictation_settings && !@dictation && !@preview}
+            navigate={@dictation_settings}
+            variant="quiet"
+            class="jidoka-chat-trigger"
+            aria-label="Set up dictation"
+            title="Set up dictation"
+            data-dictation-setup
           >
-            <.icon name="hero-x-mark" class="size-5" />
-          </button>
-          <canvas
-            class="chat-dictation-meter"
-            data-dictation-meter
-            width="480"
-            height="28"
-            aria-hidden="true"
-            hidden
-          ></canvas>
-          <span class="chat-dictation-time" data-dictation-time aria-hidden="true" hidden>0:00</span>
-          <span class="chat-dictation-status" data-dictation-status role="status"></span>
-          <button
-            type="button"
-            class="chat-composer-tool chat-dictation-stop"
-            data-dictation-stop
-            aria-label="Stop recording"
-            title="Stop recording"
-            hidden
+            <.icon name="hero-microphone" class="size-5" />
+          </UI.Navigation.link>
+          <UI.Button.button
+            :if={!@responding}
+            id={"#{@composer_id}-send"}
+            type="submit"
+            variant="primary"
+            disabled={@preview}
+            aria-label="Send message"
+            title="Send message"
+            aria-keyshortcuts={if(!@preview, do: "Meta+Enter Control+Enter")}
+            data-chat-send
           >
-            <.icon name="hero-stop-solid" class="size-4" />
-          </button>
-        </div>
-        <.link
-          :if={@dictation_settings && !@dictation && !@preview}
-          navigate={@dictation_settings}
-          class="chat-composer-tool chat-dictation-mic"
-          aria-label="Set up dictation"
-          title="Set up dictation"
-          data-dictation-setup
-        >
-          <.icon name="hero-microphone" class="size-5" />
-        </.link>
-        <button
-          :if={@dictation && !@preview}
-          id={"#{@id}-microphone"}
-          phx-update="ignore"
-          type="button"
-          class="chat-composer-tool chat-dictation-mic"
-          data-dictation-mic
-          data-model={@dictation.model}
-          data-provider={@dictation.provider}
-          data-duration-ms={@dictation_limits.duration_ms}
-          data-max-bytes={@dictation_limits.bytes}
-          aria-label="Start dictation"
-          title="Start dictation"
-        >
-          <.icon name="hero-microphone" class="size-5" />
-        </button>
-        <button
-          :if={!@responding}
-          id={"#{@draft_key}-send"}
-          phx-update="ignore"
-          type="submit"
-          disabled={@preview}
-          class="chat-send"
-          aria-label="Send message"
-          title="Send message"
-          aria-keyshortcuts={if(!@preview, do: "Meta+Enter Control+Enter")}
-          data-composer-send
-        >
-          <.icon name="hero-paper-airplane" class="size-5" />
-        </button>
-        <button
-          :if={@responding}
-          type="button"
-          disabled
-          class="chat-send chat-stop"
-          aria-label="Stop response"
-        >
-          <.icon name="hero-stop" class="size-5" />
-        </button>
-      </div>
-      <div
-        :if={!@preview}
-        id={"#{@draft_key}-suggestions"}
-        class="chat-composer-suggestions"
-        phx-update="ignore"
-        data-composer-suggestions
-        data-skills={Jason.encode!(@operator_skills)}
-        hidden
-      >
-        <p id={"#{@draft_key}-suggestions-title"} data-suggestions-title></p>
-        <div
-          id={"#{@draft_key}-suggestions-list"}
-          role="listbox"
-          aria-labelledby={"#{@draft_key}-suggestions-title"}
-        >
-        </div>
-      </div>
-      <div
-        id={"#{@draft_key}-dictation-notice"}
-        class="chat-dictation-notice"
-        phx-update="ignore"
-        data-dictation-notice
-        hidden
-      >
-        <p data-dictation-message role="status"></p>
-        <button type="button" data-dictation-confirm hidden>Record</button>
-        <button type="button" data-dictation-retry hidden>Retry</button>
-        <button type="button" data-dictation-discard>Dismiss</button>
-      </div>
+            <.icon name="hero-paper-airplane" class="size-5" />
+          </UI.Button.button>
+          <UI.Button.button
+            :if={@responding}
+            disabled
+            variant="secondary"
+            aria-label="Stop response"
+          >
+            <.icon name="hero-stop" class="size-5" />
+          </UI.Button.button>
+        </:actions>
+      </UI.Chat.composer>
       <p :if={@keyboard_hint} class="chat-keyboard-hint">
-        <kbd>⌘</kbd> or <kbd>Ctrl</kbd> + <kbd>Enter</kbd> to send
+        <UI.Content.kbd>⌘</UI.Content.kbd>
+        or
+        <UI.Content.kbd>Ctrl</UI.Content.kbd>
+        +
+        <UI.Content.kbd>Enter</UI.Content.kbd>
+        to send
       </p>
     </.form>
     """
+  end
+
+  defp suggestions(%{preview: true}), do: []
+
+  defp suggestions(assigns) do
+    [
+      %{
+        trigger: "/",
+        title: "Chat commands",
+        items: [
+          %{
+            label: "/attach",
+            description: "Attach files or images",
+            aliases: ["attach"],
+            control: "#chat-attach-files input"
+          },
+          %{
+            label: "/dictate",
+            description: "Start dictation",
+            aliases: ["dictate"],
+            control: "[data-dictation-mic]"
+          }
+        ]
+      },
+      skill_group(assigns.operator_skills),
+      mention_group(assigns.mention_options, assigns.form[:mention].name)
+    ]
+    |> Enum.reject(&is_nil/1)
+  end
+
+  defp skill_group([]), do: nil
+
+  defp skill_group(skills) do
+    %{
+      trigger: "$",
+      title: "Operator skills",
+      items:
+        Enum.map(skills, fn skill ->
+          %{
+            label: "$" <> skill.name,
+            description: skill.description,
+            aliases: [skill.name],
+            insert: "$" <> skill.name <> " "
+          }
+        end)
+    }
+  end
+
+  defp mention_group([], _field), do: nil
+
+  defp mention_group(options, field) do
+    %{
+      trigger: "@",
+      title: "Room Agents",
+      field: field,
+      items:
+        Enum.map(options, fn {name, id} ->
+          %{label: name, value: id, aliases: [id | if(id == "operator", do: ["op"], else: [])]}
+        end)
+    }
+  end
+
+  defp dictation_options(%{dictation: nil}, _retry), do: nil
+  defp dictation_options(%{preview: true}, _retry), do: nil
+
+  defp dictation_options(%{dictation: dictation, dictation_limits: limits}, retry) do
+    %{
+      provider: dictation.provider,
+      model: dictation.model,
+      duration_ms: limits.duration_ms,
+      max_bytes: limits.bytes,
+      upload: "dictation",
+      draft: retry
+    }
   end
 
   attr :id, :string, required: true
@@ -202,21 +196,15 @@ defmodule JidokaWeb.Chat.Composer do
 
   def add_menu(assigns) do
     ~H"""
-    <details id={@id} class="chat-add-menu">
-      <summary aria-label="Add to message" title="Add to message">
-        <.icon name="hero-plus" class="size-5" />
-      </summary>
-      <div class="chat-add-options">
-        <button type="button" disabled><.icon name="hero-paper-clip" class="size-4" /> Attach file</button>
-        <button type="button" disabled><.icon name="hero-photo" class="size-4" /> Attach image</button>
-        <details id={"#{@id}-agents"}>
-          <summary><.icon name="hero-sparkles" class="size-4" /> Mention an Agent</summary>
-          <ul>
-            <li :for={name <- @agents}><button type="button" disabled>{name}</button></li>
-          </ul>
-        </details>
-      </div>
-    </details>
+    <UI.Chat.action_menu id={@id} label="Add to message" side="top" align="start">
+      <:icon><.icon name="hero-plus" class="size-5" /></:icon>
+      <:item label="Attach file" click="noop" disabled />
+      <:item label="Attach image" click="noop" disabled />
+      <:submenu
+        label="Mention an Agent"
+        items={Enum.map(@agents, &%{label: &1, click: "noop", disabled: true})}
+      />
+    </UI.Chat.action_menu>
     """
   end
 
@@ -225,32 +213,25 @@ defmodule JidokaWeb.Chat.Composer do
 
   def queued(assigns) do
     ~H"""
-    <div id={@id} class="chat-queue">
-      <.icon name="hero-clock" class="size-4" />
-      <div><small>Queued after the current response</small><strong>{@text}</strong></div>
-      <div class="chat-preview-actions">
-        <button type="button" disabled>Edit</button>
-        <button type="button" disabled>Send now</button>
-        <button type="button" disabled aria-label="Remove queued message">
+    <UI.Chat.queue id={@id} message={@text}>
+      <:actions>
+        <UI.Button.button variant="quiet" disabled>Edit</UI.Button.button>
+        <UI.Button.button variant="quiet" disabled>Send now</UI.Button.button>
+        <UI.Button.button variant="quiet" disabled aria-label="Remove queued message">
           <.icon name="hero-x-mark" class="size-4" />
-        </button>
-      </div>
-    </div>
+        </UI.Button.button>
+      </:actions>
+    </UI.Chat.queue>
     """
   end
 
   attr :label, :string, required: true
-  attr :icon, :string, default: "hero-paper-clip"
 
   def chip(assigns) do
     ~H"""
-    <span class="chat-attachment-chip">
-      <.icon name={@icon} class="size-4" /> {@label}
-      <button type="button" disabled aria-label={"Remove #{@label}"}><.icon
-        name="hero-x-mark"
-        class="size-4"
-      /></button>
-    </span>
+    <UI.Chat.draft_items label="Preview attachments">
+      <:item label={@label} disabled />
+    </UI.Chat.draft_items>
     """
   end
 end

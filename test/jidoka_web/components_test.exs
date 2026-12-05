@@ -168,7 +168,7 @@ defmodule JidokaWeb.ComponentsTest do
     document = draft_card(draft, revision, false)
     assert exists?(document, "#review-latest-agent-revision-draft[phx-value-version='2']")
     assert text(document, "#operator-live-revision-draft") == "Agent is inactive"
-    assert text(document, "#agent-draft-draft h3") =~ "Instructions"
+    assert text(document, "#agent-draft-draft h4") =~ "Instructions"
     assert text(document, "#agent-draft-draft dd") =~ "daily"
 
     approved = %{draft | approved: true, approved_revision: 3}
@@ -191,13 +191,13 @@ defmodule JidokaWeb.ComponentsTest do
     empty =
       render_component(&LuaCalls.panel/1, inspection: %{calls: []}) |> LazyHTML.from_fragment()
 
-    assert text(empty, ".chat-lua-empty") == "No Lua calls saved for this message."
+    assert text(empty, "#chat-lua-empty") == "No Lua calls saved for this message."
 
     denied =
       render_component(&LuaCalls.panel/1, inspection: %{calls: [], unavailable?: true})
       |> LazyHTML.from_fragment()
 
-    assert text(denied, ".chat-lua-empty") == "Could not load Lua calls."
+    assert text(denied, "#chat-lua-unavailable") == "Could not load Lua calls."
 
     calls = [
       %{status: :running, script: "return <input>"},
@@ -210,13 +210,16 @@ defmodule JidokaWeb.ComponentsTest do
       render_component(&LuaCalls.panel/1, inspection: %{calls: calls, message_id: "result"})
       |> LazyHTML.from_fragment()
 
-    assert Enum.map(LazyHTML.query(document, "summary [role=status]"), &LazyHTML.text/1) ==
+    assert Enum.map(
+             LazyHTML.query(document, "summary [role=status]"),
+             &String.trim(LazyHTML.text(&1))
+           ) ==
              ["Running", "Completed", "Failed", "Interrupted"]
 
-    assert text(document, "#chat-lua-result-1 .chat-lua-script") == "return <input>"
+    assert text(document, "#chat-lua-result-1 [data-lua=script]") == "return <input>"
     refute exists?(document, "#chat-lua-result-1 input")
-    assert text(document, "#chat-lua-result-2 .chat-lua-duration") == "8 ms"
-    assert text(document, "#chat-lua-result-3 .chat-lua-error") == "denied"
+    assert text(document, "#chat-lua-result-2 [data-lua-duration]") == "8 ms"
+    assert text(document, "#chat-lua-result-3 [data-lua=error]") == "denied"
   end
 
   test "shows pending file actions and puts upload errors beside the affected file" do
@@ -240,16 +243,15 @@ defmodule JidokaWeb.ComponentsTest do
 
     assert exists?(
              document,
-             "#chat-upload-large button[phx-value-ref=large][aria-label='Remove large.pdf']"
+             "#chat-pending-attachments button[phx-click*=remove-attachment][phx-click*=large]" <>
+               "[aria-label='Remove large.pdf']"
            )
 
-    assert text(document, "#chat-upload-large [role=alert]") ==
-             "Each file must be 1.0 KiB or smaller."
-
-    assert text(document, "#chat-upload-failed [role=alert]") == "The file could not be uploaded."
-
-    assert text(document, "#chat-pending-attachments + [role=alert]") ==
+    assert Enum.map(LazyHTML.query(document, "[role=alert] li"), &LazyHTML.text/1) == [
+             "large.pdf: Each file must be 1.0 KiB or smaller.",
+             "notes.pdf: The file could not be uploaded.",
              "Attach up to 2 files."
+           ]
   end
 
   test "renders saved attachment sizes and prefixes open and download links" do
@@ -291,7 +293,7 @@ defmodule JidokaWeb.ComponentsTest do
     }
 
     document = interaction(card)
-    assert text(document, ".chat-request-facts dd") == "Scout"
+    assert text(document, "[data-request-facts] dd") == "Scout"
 
     assert exists?(
              document,
@@ -304,11 +306,11 @@ defmodule JidokaWeb.ComponentsTest do
            )
 
     document = interaction(Map.put(card, "selected", "Hold"))
-    assert text(document, ".chat-interaction-selected strong") == "Hold"
+    assert text(document, "#decision-selected strong") == "Hold"
     refute exists?(document, "button[phx-click=respond-to-card]")
 
     document = interaction(%{card | "kind" => "summary", "options" => []})
-    assert text(document, "section#decision[aria-labelledby=decision-title] h3") == "Publish?"
+    assert text(document, "#decision[data-kind=result] strong") == "Publish?"
     refute exists?(document, "button[phx-click=respond-to-card]")
   end
 

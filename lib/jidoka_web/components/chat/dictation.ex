@@ -113,7 +113,7 @@ defmodule JidokaWeb.Chat.Dictation do
   end
 
   defp deliver(socket, job, {:ok, {:ok, text}}),
-    do: push_event(socket, "dictation:result", %{id: job.id, draft: job.draft, text: text})
+    do: push_event(socket, "jidoka:chat:dictation", %{id: job.id, draft: job.draft, text: text})
 
   defp deliver(socket, job, result) do
     message =
@@ -131,7 +131,7 @@ defmodule JidokaWeb.Chat.Dictation do
           "Jidoka could not transcribe the recording."
       end
 
-    push_event(socket, "dictation:result", %{id: job.id, draft: job.draft, error: message})
+    push_event(socket, "jidoka:chat:dictation", %{id: job.id, draft: job.draft, error: message})
   end
 
   defp current_draft?(socket, job) do

@@ -2,6 +2,7 @@ defmodule JidokaWeb.Chat.RichText do
   @moduledoc false
   use JidokaWeb, :html
 
+  alias Jidoka.UI
   alias JidokaWeb.Markdown
   alias Phoenix.LiveView.JS
 
@@ -26,16 +27,16 @@ defmodule JidokaWeb.Chat.RichText do
     assigns = assign(assigns, :fragments, fragments(assigns.text))
 
     ~H"""
-    <div class="chat-markdown">
+    <UI.Chat.rich_content class="chat-markdown">
       <%= for fragment <- @fragments do %>
         <%= case fragment do %>
           <% {:code, html} -> %>
-            <div class="chat-code" data-chat-code>
-              <div class="chat-code-toolbar">
-                <button type="button" phx-click={JS.dispatch("jidoka:copy-code")}>
-                  <.icon name="hero-clipboard" class="size-4" /> Copy code
-                </button>
+            <div class="jidoka-chat-code" data-chat-code>
+              <div class="jidoka-chat-code__header">
                 <span role="status"></span>
+                <UI.Button.button variant="quiet" phx-click={JS.dispatch("jidoka:copy-code")}>
+                  Copy code
+                </UI.Button.button>
               </div>
               {html}
             </div>
@@ -43,7 +44,7 @@ defmodule JidokaWeb.Chat.RichText do
             {html}
         <% end %>
       <% end %>
-    </div>
+    </UI.Chat.rich_content>
     """
   end
 

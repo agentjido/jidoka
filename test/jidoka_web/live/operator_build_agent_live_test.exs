@@ -35,14 +35,14 @@ defmodule JidokaWeb.OperatorBuildAgentLiveTest do
 
     view |> element("#chat-empty-create-agent") |> render_click()
     assert "/chat/room_dm_" <> _ = assert_patch(view)
-    assert has_element?(view, "#operator-welcome-title")
+    assert has_element?(view, "#operator-welcome")
     refute has_element?(view, "#chat-agent-operator")
-    assert_push_event(view, "chat:starter", %{text: "Help me create a Jido Agent that "})
+    assert_push_event(view, "jidoka:chat:draft", %{text: "Help me create a Jido Agent that "})
 
     view |> element("#operator-starter-release-notes") |> render_click()
-    assert_push_event(view, "chat:starter", %{text: prompt})
+    assert_push_event(view, "jidoka:chat:draft", %{text: prompt})
     assert prompt =~ "Create a Release Notes Reviewer Agent"
-    refute has_element?(view, "#chat-transcript .chat-message")
+    refute has_element?(view, "#chat-transcript [data-chat-message]")
   end
 
   test "edits a saved draft, then corrects and retries the failed Workbench test", %{
@@ -484,7 +484,7 @@ defmodule JidokaWeb.OperatorBuildAgentLiveTest do
     assert_receive {"new-agent", draft}, 5_000
     assert is_binary(draft)
     {:ok, view, _html} = live_dm(conn)
-    assert has_element?(view, "#operator-work-toggle-wide .chat-work-count", "1")
+    assert has_element?(view, "#operator-work-toggle-wide [data-work-count]", "1")
     assert has_element?(view, "#operator-work #agent-draft-#{draft}")
     refute has_element?(view, "#chat-transcript #agent-draft-#{draft}")
     view |> element("#operator-work-toggle-narrow") |> render_click()

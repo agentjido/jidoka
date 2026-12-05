@@ -96,7 +96,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
     refute has_element?(chat, "#chat-create-room")
 
     chat |> form("#chat-post", post: %{text: "First prompt"}) |> render_submit()
-    assert has_element?(chat, "#chat-transcript .chat-message", "First prompt")
+    assert has_element?(chat, "#chat-transcript [data-chat-message]", "First prompt")
     refute has_element?(chat, "#chat-thread-root")
     assert has_element?(chat, "#chat-sidebar #chat-operator[aria-current=page]")
     chat |> element("#chat-operator") |> render_click()

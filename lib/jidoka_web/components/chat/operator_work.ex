@@ -2,6 +2,8 @@ defmodule JidokaWeb.Chat.OperatorWork do
   @moduledoc false
   use JidokaWeb, :html
 
+  alias Jidoka.UI
+
   @starters [
     %{
       id: "release-notes",
@@ -40,26 +42,27 @@ defmodule JidokaWeb.Chat.OperatorWork do
     assigns = assign(assigns, :starters, @starters)
 
     ~H"""
-    <section class="chat-operator-welcome" aria-labelledby="operator-welcome-title">
-      <span class="chat-operator-welcome-mark">
-        <.icon name="hero-sparkles" class="size-6" />
-      </span>
-      <h2 id="operator-welcome-title">What should your Agent do?</h2>
-      <p>Describe a task or use an example. The Operator prepares a draft for your review.</p>
-      <div class="chat-operator-starters">
-        <button
-          :for={starter <- @starters}
-          id={"operator-starter-#{starter.id}"}
-          type="button"
-          phx-click="operator-starter"
-          phx-value-starter={starter.id}
-        >
-          <.icon name={starter.icon} class="size-5" />
-          <span><strong>{starter.title}</strong><small>{starter.detail}</small></span>
-          <.icon name="hero-arrow-up-right" class="size-4 chat-starter-arrow" />
-        </button>
-      </div>
-    </section>
+    <UI.Feedback.empty_state
+      id="operator-welcome"
+      title="What should your Agent do?"
+      description="Describe a task or use an example. The Operator prepares a draft for your review."
+      class="chat-operator-welcome"
+    >
+      <:actions>
+        <div class="chat-operator-starters">
+          <UI.Button.button
+            :for={starter <- @starters}
+            id={"operator-starter-#{starter.id}"}
+            variant="secondary"
+            phx-click="operator-starter"
+            phx-value-starter={starter.id}
+          >
+            <:start_icon><.icon name={starter.icon} class="size-5" /></:start_icon>
+            <span><strong>{starter.title}</strong><small>{starter.detail}</small></span>
+          </UI.Button.button>
+        </div>
+      </:actions>
+    </UI.Feedback.empty_state>
     """
   end
 
@@ -69,7 +72,7 @@ defmodule JidokaWeb.Chat.OperatorWork do
 
   def panel_control(assigns) do
     ~H"""
-    <button
+    <UI.Button.button
       :for={
         {screen, open} <- [
           {"wide", @mode == :open || (@mode == :auto && @has_work)},
@@ -77,7 +80,7 @@ defmodule JidokaWeb.Chat.OperatorWork do
         ]
       }
       id={"operator-work-toggle-#{screen}"}
-      type="button"
+      variant="secondary"
       class={["chat-work-toggle", "chat-work-toggle-#{screen}"]}
       aria-controls="operator-work"
       aria-expanded={to_string(open)}
@@ -89,10 +92,14 @@ defmodule JidokaWeb.Chat.OperatorWork do
         class="size-4"
       />
       <span>{if(open && screen == "narrow", do: "Back to Chat", else: "Agent work")}</span>
-      <span :if={@pending > 0 && !(open && screen == "narrow")} class="chat-work-count">
-        {@pending}<span class="sr-only"> awaiting approval</span>
-      </span>
-    </button>
+      <UI.Badge.badge
+        :if={@pending > 0 && !(open && screen == "narrow")}
+        tone="info"
+        data-work-count
+      >
+        {@pending}<span class="jidoka-visually-hidden"> awaiting approval</span>
+      </UI.Badge.badge>
+    </UI.Button.button>
     """
   end
 
@@ -105,7 +112,7 @@ defmodule JidokaWeb.Chat.OperatorWork do
       for={to_form(%{"agent" => ""})}
       id="operator-test-picker"
       phx-submit="open-operator-test"
-      class="chat-work-test-picker"
+      class="jidoka-stack chat-work-test-picker"
     >
       <.input
         field={form[:agent]}
@@ -127,21 +134,21 @@ defmodule JidokaWeb.Chat.OperatorWork do
 
   def draft_card(assigns) do
     ~H"""
-    <section
+    <UI.Layout.panel
       id={"agent-draft-#{@draft.id}"}
-      class="chat-work-card space-y-3"
+      surface="well"
+      title={@draft.document["name"]}
+      title_level="h3"
+      class="jidoka-stack chat-work-card"
       data-approved={to_string(@draft.approved)}
     >
-      <div class="chat-work-card-heading">
-        <h3>{@draft.document["name"]}</h3>
-        <span :if={!@draft.approved} class="chat-work-card-state">Awaiting approval</span>
-      </div>
-      <p :if={@draft.proposal} class="break-words text-sm">
+      <UI.Badge.badge :if={!@draft.approved} tone="warning">Awaiting approval</UI.Badge.badge>
+      <p :if={@draft.proposal} class="break-words">
         Agent ID {@draft.document["id"]}
       </p>
-      <p :if={revision = @revision} class="text-sm">
+      <p :if={revision = @revision}>
         <span id={"operator-saved-revision-#{@draft.id}"}>Saved revision {revision.definition_version}</span>
-        <span class="mx-1">·</span>
+        <span aria-hidden="true"> · </span>
         <span id={"operator-live-revision-#{@draft.id}"}>
           {if(revision.live_revision,
             do: "Live revision #{revision.live_revision}",
@@ -151,7 +158,7 @@ defmodule JidokaWeb.Chat.OperatorWork do
       </p>
       <%= if @draft.approved do %>
         <p>Approved as revision {@draft.approved_revision}.</p>
-        <div class="flex flex-wrap items-center gap-3">
+        <div class="jidoka-chat-actions">
           <.button
             :if={@draft.proposal && @draft.proposal["run_id"]}
             id={"operator-rerun-#{@draft.id}"}
@@ -160,7 +167,7 @@ defmodule JidokaWeb.Chat.OperatorWork do
             }
             phx-value-draft={@draft.id}
             phx-value-id={@draft.proposal["rerun_id"]}
-            class="btn btn-primary chat-work-primary"
+            variant="primary"
             phx-disable-with={if(@rerun_recorded, do: "Opening result…", else: "Starting test…")}
           >
             {if(@rerun_recorded,
@@ -183,59 +190,48 @@ defmodule JidokaWeb.Chat.OperatorWork do
           >
             Open chat
           </.button>
-          <.link
+          <UI.Navigation.link
             id={"approved-agent-test-#{@draft.id}"}
             navigate={JidokaWeb.path(assigns, ~p"/agents/#{@draft.document["id"]}?view=tests")}
-            class="underline"
           >
             Open in workbench
-          </.link>
+          </UI.Navigation.link>
         </div>
       <% else %>
         <.revision_diff :if={@draft.proposal} proposal={@draft.proposal} />
-        <button
+        <UI.Button.button
           :if={
             @draft.proposal && @revision &&
               @revision.stream_version !=
                 @draft.proposal["base"]
           }
           id={"review-latest-agent-revision-#{@draft.id}"}
-          type="button"
+          variant="quiet"
           phx-click="review-latest-agent-revision"
           phx-value-draft={@draft.id}
           phx-value-version={@draft.version}
-          class="text-sm underline"
-        >Review against latest revision</button>
-        <dl :if={!@draft.proposal} class="grid gap-2 text-sm sm:grid-cols-2">
-          <div>
-            <dt class="font-medium">Agent ID</dt><dd>{@draft.document["id"]}</dd>
-          </div>
-          <div>
-            <dt class="font-medium">Model</dt><dd class="break-all">{@draft.model}</dd>
-          </div>
-          <div class="sm:col-span-2">
-            <dt class="font-medium">Instructions</dt><dd>
-              <span class="whitespace-pre-wrap break-words">{@draft.prompt}</span>
-            </dd>
-          </div>
-          <div>
-            <dt class="font-medium">Tools</dt><dd>None</dd>
-          </div>
-          <div :if={@draft.document["schedules"] not in [nil, []]} class="sm:col-span-2">
-            <dt class="font-medium">Schedules</dt>
-            <dd class="whitespace-pre-wrap break-words">
-              {field_value(@draft.document["schedules"])}
-            </dd>
-          </div>
-        </dl>
-        <details :if={!@draft.proposal} class="text-sm">
-          <summary class="cursor-pointer font-medium">Edit draft</summary>
+        >
+          Review against latest revision
+        </UI.Button.button>
+        <UI.Data.facts :if={!@draft.proposal}>
+          <:item label="Agent ID">{@draft.document["id"]}</:item>
+          <:item label="Model"><span class="break-all">{@draft.model}</span></:item>
+          <:item label="Instructions">
+            <span class="chat-work-text">{@draft.prompt}</span>
+          </:item>
+          <:item label="Tools">None</:item>
+          <:item :if={@draft.document["schedules"] not in [nil, []]} label="Schedules">
+            <span class="chat-work-text">{field_value(@draft.document["schedules"])}</span>
+          </:item>
+        </UI.Data.facts>
+        <UI.Navigation.disclosure :if={!@draft.proposal}>
+          <:summary>Edit draft</:summary>
           <.form
             :let={form}
             for={draft_form(@draft)}
             id={"edit-agent-draft-#{@draft.id}"}
             phx-submit="edit-agent-draft"
-            class="mt-3"
+            class="jidoka-stack"
           >
             <input
               type="hidden"
@@ -249,19 +245,18 @@ defmodule JidokaWeb.Chat.OperatorWork do
             <.input field={form[:model]} label="Model" required />
             <.button>Save draft edits</.button>
           </.form>
-        </details>
-        <button
-          type="button"
-          class="btn btn-primary chat-work-primary"
+        </UI.Navigation.disclosure>
+        <UI.Button.button
           id={"approve-agent-draft-#{@draft.id}"}
+          variant="primary"
           phx-click="approve-agent-draft"
           phx-value-draft={@draft.id}
           phx-value-version={@draft.version}
         >
           {if(@draft.proposal, do: "Approve revision", else: "Approve Agent")}
-        </button>
+        </UI.Button.button>
       <% end %>
-    </section>
+    </UI.Layout.panel>
     """
   end
 
@@ -269,28 +264,31 @@ defmodule JidokaWeb.Chat.OperatorWork do
 
   def revision_diff(assigns) do
     ~H"""
-    <div class="space-y-3">
-      <p class="text-sm">Based on revision {@proposal["base"]}.</p>
-      <a
+    <div class="jidoka-stack">
+      <p>Based on revision {@proposal["base"]}.</p>
+      <UI.Navigation.link
         :if={@proposal["run_id"]}
         href={"#operator-test-#{@proposal["run_id"]}"}
         phx-click="open-operator-test-result"
         phx-value-id={@proposal["run_id"]}
-        class="text-sm underline"
-      >Open the failed test</a>
-      <div :for={{field, change} <- Enum.sort(@proposal["changes"])} class="space-y-1">
-        <h3 class="text-sm font-semibold">{field_label(field)}</h3>
-        <dl class="grid gap-2 text-sm sm:grid-cols-2">
-          <div class="rounded border border-base-300 p-2">
-            <dt class="font-medium">Before</dt>
-            <dd class="whitespace-pre-wrap break-words">{field_value(change["before"])}</dd>
-          </div>
-          <div class="rounded border border-base-300 p-2">
-            <dt class="font-medium">Proposed</dt>
-            <dd class="whitespace-pre-wrap break-words">{field_value(change["after"])}</dd>
-          </div>
-        </dl>
-      </div>
+      >
+        Open the failed test
+      </UI.Navigation.link>
+      <section
+        :for={{field, change} <- Enum.sort(@proposal["changes"])}
+        class="jidoka-stack"
+        aria-label={field_label(field)}
+      >
+        <h4>{field_label(field)}</h4>
+        <UI.Data.facts class="chat-work-change">
+          <:item label="Before">
+            <span class="chat-work-text">{field_value(change["before"])}</span>
+          </:item>
+          <:item label="Proposed">
+            <span class="chat-work-text">{field_value(change["after"])}</span>
+          </:item>
+        </UI.Data.facts>
+      </section>
     </div>
     """
   end
@@ -303,10 +301,11 @@ defmodule JidokaWeb.Chat.OperatorWork do
       for={@test.form}
       id="operator-test-form"
       phx-submit="start-operator-test"
-      class="chat-work-card space-y-3"
+      class="jidoka-panel jidoka-stack chat-work-card"
+      data-surface="well"
     >
-      <h3 class="font-semibold">Test {@test.name}</h3>
-      <p class="chat-work-detail">Saved revision {@test.revision} · Isolated Session</p>
+      <h3>Test {@test.name}</h3>
+      <p>Saved revision {@test.revision} · Isolated Session</p>
       <.input
         id="operator-test-input"
         field={@test.form[:input]}
@@ -322,16 +321,14 @@ defmodule JidokaWeb.Chat.OperatorWork do
         maxlength="1000"
         aria-describedby="operator-test-expectation-hint"
       />
-      <p id="operator-test-expectation-hint" class="text-sm text-base-content/70">
+      <p id="operator-test-expectation-hint" class="jidoka-field__help">
         If you enter text, the reply must contain that exact text.
       </p>
-      <div class="flex flex-wrap gap-3">
-        <.button variant="primary" class="chat-work-primary" phx-disable-with="Starting test…">
+      <div class="jidoka-chat-actions">
+        <.button variant="primary" phx-disable-with="Starting test…">
           Run isolated test
         </.button>
-        <button type="button" phx-click="cancel-operator-test" class="text-sm underline">
-          Cancel
-        </button>
+        <UI.Button.button variant="quiet" phx-click="cancel-operator-test">Cancel</UI.Button.button>
       </div>
     </.form>
     """
@@ -347,48 +344,46 @@ defmodule JidokaWeb.Chat.OperatorWork do
       data-status={@run.status}
       tabindex="-1"
       aria-live="polite"
-      class="chat-work-card chat-work-result space-y-3"
+      class="jidoka-panel jidoka-stack chat-work-card chat-work-result"
+      data-surface="well"
     >
-      <header class="space-y-1">
-        <h3 class="chat-work-result-heading font-semibold">
-          <.icon name={status_icon(@run.status)} class="size-4 shrink-0" />
-          {status(@run.status)}
+      <header>
+        <h3>
+          <UI.Feedback.status_indicator
+            state={status_state(@run.status)}
+            label={status(@run.status)}
+          />
         </h3>
-        <p class="break-words text-sm">{@run.agent_id} · Revision {@run.revision} · {@run.model}</p>
+        <p class="break-words">{@run.agent_id} · Revision {@run.revision} · {@run.model}</p>
       </header>
-      <dl class="space-y-2 text-sm">
-        <div :if={Map.get(@run, :stage)}>
-          <dt class="font-medium">{stage(@run.stage)}</dt>
-          <dd>{@run.reason} {next_action(@run.stage)}</dd>
-        </div>
-        <div>
-          <dt class="font-medium">Input</dt>
-          <dd data-test-field="input" class="whitespace-pre-wrap break-words">{@run.input}</dd>
-        </div>
-        <div :if={Map.get(@run, :expectation)}>
-          <dt class="font-medium">Expected text</dt>
-          <dd class="whitespace-pre-wrap break-words">{@run.expectation}</dd>
-        </div>
-        <div :if={Map.get(@run, :output)}>
-          <dt class="font-medium">Reply</dt>
-          <dd data-test-field="output" class="whitespace-pre-wrap break-words">{@run.output}</dd>
-        </div>
-      </dl>
-      <a
+      <UI.Data.facts>
+        <:item :if={Map.get(@run, :stage)} label={stage(@run.stage)}>
+          {@run.reason} {next_action(@run.stage)}
+        </:item>
+        <:item label="Input">
+          <span data-test-field="input" class="chat-work-text">{@run.input}</span>
+        </:item>
+        <:item :if={Map.get(@run, :expectation)} label="Expected text">
+          <span class="chat-work-text">{@run.expectation}</span>
+        </:item>
+        <:item :if={Map.get(@run, :output)} label="Reply">
+          <span data-test-field="output" class="chat-work-text">{@run.output}</span>
+        </:item>
+      </UI.Data.facts>
+      <UI.Navigation.link
         :if={@run.rerun_of}
         href={"#operator-test-#{@run.rerun_of}"}
         phx-click="open-operator-test-result"
         phx-value-id={@run.rerun_of}
-        class="text-sm underline"
       >
         Open original test
-      </a>
+      </UI.Navigation.link>
       <.button
         :if={@run.status == :failed}
         id={"ask-operator-fix-#{@run.id}"}
         phx-click="ask-operator-for-test-fix"
         phx-value-run={@run.id}
-        class="btn btn-primary chat-work-primary"
+        variant="primary"
         phx-disable-with="Sending request…"
       >
         Ask Operator for a fix
@@ -423,10 +418,10 @@ defmodule JidokaWeb.Chat.OperatorWork do
   defp status(:failed), do: "Test failed"
   defp status(:unknown), do: "Test outcome unknown"
 
-  defp status_icon(:running), do: "hero-clock"
-  defp status_icon(:succeeded), do: "hero-check-circle"
-  defp status_icon(:failed), do: "hero-exclamation-circle"
-  defp status_icon(:unknown), do: "hero-question-mark-circle"
+  defp status_state(:running), do: "running"
+  defp status_state(:succeeded), do: "complete"
+  defp status_state(:failed), do: "failed"
+  defp status_state(:unknown), do: "unknown"
 
   defp stage(:inference), do: "Model request"
   defp stage(:expectation), do: "Reply check"

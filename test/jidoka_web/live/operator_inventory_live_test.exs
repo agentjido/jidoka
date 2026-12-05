@@ -254,9 +254,9 @@ defmodule JidokaWeb.OperatorInventoryLiveTest do
     view |> element("#chat-show-lua-#{message_id}") |> render_click()
     assert has_element?(view, "#chat-lua-calls summary [role=status]", "Completed")
     assert has_element?(view, "#chat-lua-calls summary [role=status]", "Failed")
-    assert has_element?(view, "#chat-lua-calls .chat-lua-script", "local agents = assert")
-    assert has_element?(view, "#chat-lua-calls .chat-lua-output", json)
-    assert has_element?(view, "#chat-lua-calls .chat-lua-error", "invalid_lua_script")
+    assert has_element?(view, "#chat-lua-calls [data-lua=script]", "local agents = assert")
+    assert has_element?(view, "#chat-lua-calls [data-lua=output]", json)
+    assert has_element?(view, "#chat-lua-calls [data-lua=error]", "invalid_lua_script")
     send(inference, :finish_lua_reply)
     assert_receive {:chat_changed, ^dm_id}, 5_000
 
@@ -271,9 +271,9 @@ defmodule JidokaWeb.OperatorInventoryLiveTest do
     {:ok, reloaded, _html} = live_dm(conn)
     refute has_element?(reloaded, "#chat-lua-calls")
     reloaded |> element("#chat-show-lua-#{message_id}") |> render_click()
-    assert has_element?(reloaded, "#chat-lua-calls .chat-lua-script", "local agents = assert")
-    assert has_element?(reloaded, "#chat-lua-calls .chat-lua-output", json)
-    assert has_element?(reloaded, "#chat-lua-calls .chat-lua-error", "invalid_lua_script")
+    assert has_element?(reloaded, "#chat-lua-calls [data-lua=script]", "local agents = assert")
+    assert has_element?(reloaded, "#chat-lua-calls [data-lua=output]", json)
+    assert has_element?(reloaded, "#chat-lua-calls [data-lua=error]", "invalid_lua_script")
 
     assert {:error, :room_not_found} =
              Link.chat({:operator_lua_calls, {:agent, "operator"}, dm_id, message_id})

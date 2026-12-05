@@ -1411,3 +1411,29 @@ body {
     transition: none;
   }
 }
+
+/* Chat composer host form */
+.chat-post-form { display: grid; gap: 0.35rem; }
+.chat-post-form .chat-attach-control { position: relative; overflow: hidden; }
+.chat-post-form .chat-mention-select {
+  inline-size: auto;
+  max-inline-size: 11rem;
+  min-block-size: 2rem;
+  padding-block: 0.2rem;
+}
+.chat-post-form .chat-keyboard-hint { margin: 0; text-align: end; }
+
+/* Operator work */
+.chat-work-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Chat attachments */
+.chat-message-attachments { display: grid; gap: 0.4rem; justify-items: start; }
+.jidoka-chat-attachment > summary { display: flex; align-items: center; gap: 0.4rem; }
+.jidoka-chat-attachment .jidoka-chat-preview__item > span:last-child { display: grid; }
+.jidoka-chat-attachment [data-attachment-preview] { display: grid; gap: 0.5rem; }
+.jidoka-chat-attachment [data-attachment-preview] img {
+  max-inline-size: 100%;
+  max-block-size: 20rem;
+  object-fit: contain;
+  border-radius: var(--jidoka-radius);
+}

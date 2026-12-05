@@ -2,6 +2,7 @@ defmodule JidokaWeb.Chat.Message do
   @moduledoc false
   use JidokaWeb, :html
 
+  alias Jidoka.UI
   alias JidokaWeb.Chat.{RichText, Room}
 
   attr :id, :string, required: true
@@ -21,54 +22,54 @@ defmodule JidokaWeb.Chat.Message do
 
   def row(assigns) do
     ~H"""
-    <article id={@id} class={["chat-message", @state && "chat-message-#{@state}"]}>
-      <Room.avatar name={@author} kind={@kind} />
-      <div class="chat-message-body">
-        <header class="chat-message-meta">
-          <strong>{@author}</strong>
-          <span :if={@role} class="chat-message-role">{@role}</span>
-          <time :if={@timestamp} datetime={@timestamp} title={@timestamp}>
-            {timestamp_label(@timestamp)}
-          </time>
-          <span :if={@time}>{@time}</span>
-          <span
-            :if={@state in [:edited, :stopped]}
-            class={"chat-message-status chat-status-#{@state}"}
-          >
-            {String.capitalize(to_string(@state))}
-          </span>
-          <span :if={@receipt} class="chat-message-receipt">
-            <.icon
-              name={if(@state == :failed, do: "hero-exclamation-circle", else: "hero-check")}
-              class="size-3.5"
-            />
-            {@receipt}
-          </span>
-          {render_slot(@actions)}
-        </header>
-        <div :if={@reply_context != []} class="chat-reply-context">
-          <.icon name="hero-arrow-uturn-left" class="size-4" /> {render_slot(@reply_context)}
-        </div>
-        <div
-          :if={@text != ""}
-          class={["chat-message-content", @state == :streaming && "chat-message-streaming"]}
+    <UI.Chat.message
+      id={@id}
+      author={@author}
+      role={Room.role(@kind)}
+      initials={Room.initials(@author, @kind)}
+      description={@role}
+      time={(@timestamp && timestamp_label(@timestamp)) || @time}
+      datetime={@timestamp}
+      text={plain_text(@text, @state, @truncated)}
+      state={ui_state(@state)}
+      data-message-state={@state}
+    >
+      <:receipt :if={@state == :stopped}><small>Stopped</small></:receipt>
+      <:receipt :if={@receipt}>
+        <span
+          class="jidoka-chat-receipt"
+          data-state={if(@state == :failed, do: "failed", else: "delivered")}
+          data-receipt
         >
-          <%= cond do %>
-            <% @state == :streaming -> %>
-              <p class="whitespace-pre-wrap">{@text}</p>
-            <% @truncated -> %>
-              <p class="whitespace-pre-wrap">{@text}…</p>
-            <% true -> %>
-              <RichText.markdown text={@text} />
-          <% end %>
-          <span :if={@state == :streaming} class="chat-streaming-caret" aria-hidden="true"></span>
+          {@receipt}
+        </span>
+      </:receipt>
+      <:actions :if={@actions != []}>{render_slot(@actions)}</:actions>
+      <:quote :if={@reply_context != []}>
+        <div class="jidoka-chat-context" data-reply-context>
+          <div class="jidoka-chat-context__text">{render_slot(@reply_context)}</div>
         </div>
-        {render_slot(@inner_block)}
-        <div :if={@footer != []} class="chat-message-footer">{render_slot(@footer)}</div>
-      </div>
-    </article>
+      </:quote>
+      <RichText.markdown
+        :if={@text != "" && is_nil(plain_text(@text, @state, @truncated))}
+        text={@text}
+      />
+      {render_slot(@inner_block)}
+      <:details :if={@footer != []}>
+        <div class="jidoka-chat-actions chat-message-footer">{render_slot(@footer)}</div>
+      </:details>
+    </UI.Chat.message>
     """
   end
+
+  # Streaming and truncated text stays plain. Complete text renders as Markdown.
+  defp plain_text("", _state, _truncated), do: nil
+  defp plain_text(text, :streaming, _truncated), do: text
+  defp plain_text(text, _state, true), do: text <> "…"
+  defp plain_text(_text, _state, _truncated), do: nil
+
+  defp ui_state(state) when state in [:streaming, :edited, :failed], do: Atom.to_string(state)
+  defp ui_state(_state), do: "ready"
 
   defp timestamp_label(value) do
     case DateTime.from_iso8601(value) do
@@ -82,16 +83,10 @@ defmodule JidokaWeb.Chat.Message do
 
   def action_menu(assigns) do
     ~H"""
-    <details id={@id} class="chat-message-menu">
-      <summary aria-label="Message actions" title="Message actions">
-        <.icon name="hero-ellipsis-horizontal" class="size-5" />
-      </summary>
-      <ul aria-label="Example message actions">
-        <li :for={action <- @actions}>
-          <button type="button" disabled>{action}</button>
-        </li>
-      </ul>
-    </details>
+    <UI.Chat.action_menu id={@id} label="Message actions">
+      <:icon><.icon name="hero-ellipsis-horizontal" class="size-5" /></:icon>
+      <:item :for={action <- @actions} label={action} click="noop" disabled />
+    </UI.Chat.action_menu>
     """
   end
 
@@ -100,9 +95,9 @@ defmodule JidokaWeb.Chat.Message do
 
   def reaction(assigns) do
     ~H"""
-    <span class="chat-reaction" aria-label={"#{@count} #{@label} reactions"}>
-      <.icon name="hero-hand-thumb-up" class="size-3.5" /> {@count}
-    </span>
+    <UI.Chat.reactions>
+      <:item emoji="👍" label={@label} count={@count} />
+    </UI.Chat.reactions>
     """
   end
 
@@ -113,11 +108,18 @@ defmodule JidokaWeb.Chat.Message do
 
   def thread_link(assigns) do
     ~H"""
-    <.link :if={@patch || @href} id={@id} patch={@patch} href={@href} class="chat-thread-link">
-      <.icon name="hero-chat-bubble-bottom-center-text" class="size-4" /> {thread_label(@count)}
-    </.link>
-    <span :if={!@patch && !@href} id={@id} class="chat-thread-link">
-      <.icon name="hero-chat-bubble-bottom-center-text" class="size-4" /> {thread_label(@count)}
+    <UI.Navigation.link
+      :if={@patch || @href}
+      id={@id}
+      patch={@patch}
+      href={@href}
+      variant="quiet"
+      class="jidoka-chat-thread-link"
+    >
+      {thread_label(@count)}
+    </UI.Navigation.link>
+    <span :if={!@patch && !@href} id={@id} class="jidoka-chat-thread-link">
+      {thread_label(@count)}
     </span>
     """
   end
@@ -127,14 +129,11 @@ defmodule JidokaWeb.Chat.Message do
   defp thread_label(count), do: "#{count} replies"
 
   attr :name, :string, required: true
+  attr :id, :string, default: nil
 
   def typing(assigns) do
     ~H"""
-    <div class="chat-typing" role="status">
-      <Room.avatar name={@name} kind={:agent} />
-      <span class="chat-typing-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-      <span>{@name} is typing</span>
-    </div>
+    <UI.Chat.activity_status id={@id}>{@name} is typing</UI.Chat.activity_status>
     """
   end
 end

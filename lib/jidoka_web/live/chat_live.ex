@@ -3,6 +3,7 @@ defmodule JidokaWeb.ChatLive do
 
   use JidokaWeb, :live_view
 
+  alias Jidoka.UI
   alias JidokaLink.BrowserAuth
 
   alias JidokaWeb.Chat.{
@@ -362,7 +363,10 @@ defmodule JidokaWeb.ChatLive do
        socket
        |> Dictation.cancel()
        |> cancel_attachments()
-       |> show_post(room_id, message_id, mentions)}
+       |> show_post(room_id, message_id, mentions)
+       |> push_event("jidoka:chat:follow", %{
+         id: transcript_id(socket.assigns.room, socket.assigns.thread_id)
+       })}
     else
       {:error, reason} when reason in [:room_not_found, %{"code" => "room_not_found"}] ->
         {:noreply, missing_room(socket)}
@@ -866,8 +870,8 @@ defmodule JidokaWeb.ChatLive do
         socket
 
       text ->
-        editor = "chat-editor-#{socket.assigns.post_form[:retry].value}"
-        push_event(socket, "chat:starter", %{editor: editor, text: text})
+        id = Composer.composer_id("chat-post", socket.assigns.post_form[:retry].value)
+        push_event(socket, "jidoka:chat:draft", %{id: id, text: text})
     end
   end
 
@@ -1398,4 +1402,6 @@ defmodule JidokaWeb.ChatLive do
   defp mention_options(_room, _names), do: []
 
   defp search_form(terms \\ ""), do: to_form(%{"terms" => terms}, as: :search)
+
+  defp transcript_id(room, thread_id), do: "chat-scroll-#{thread_id || room.id}"
 end

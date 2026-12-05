@@ -45,7 +45,7 @@ defmodule JidokaWeb.ChatDictationTest do
     {:ok, room} = JidokaLink.chat({:create_group, owner, "Dictation"})
     {:ok, view, _html} = live(conn, ~p"/chat/#{room.id}")
 
-    assert has_element?(view, "#chat-post-microphone")
+    assert has_element?(view, "#chat-post [data-dictation-mic][data-upload=dictation]")
     assert has_element?(view, "#chat-post [data-dictation-meter]")
     assert has_element?(view, "#chat-dictation-upload input[type=file]")
 
@@ -66,7 +66,7 @@ defmodule JidokaWeb.ChatDictationTest do
       assert render_upload(files, filename)
       assert_receive {:transcribe, ^bytes, ^type}
 
-      assert_push_event view, "dictation:result", %{
+      assert_push_event view, "jidoka:chat:dictation", %{
         id: ^id,
         draft: ^draft,
         text: "Dictated words"
@@ -108,7 +108,7 @@ defmodule JidokaWeb.ChatDictationTest do
     monitor = Process.monitor(pid)
     render_patch(view, ~p"/chat/#{other.id}")
     assert_receive {:DOWN, ^monitor, :process, ^pid, {:shutdown, :cancel}}
-    refute_push_event view, "dictation:result", %{}
+    refute_push_event view, "jidoka:chat:dictation", %{}
     refute draft_id(view) == draft
     assert_reply_for_stale_draft(view, draft)
   end

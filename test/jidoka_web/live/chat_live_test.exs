@@ -125,7 +125,6 @@ defmodule JidokaWeb.ChatLiveTest do
 
     view |> form("#chat-link-catalog-form", catalog: %{terms: "chat.history"}) |> render_submit()
     assert has_element?(view, "#chat-link-operations li", "chat.history")
-    assert has_element?(view, "#chat-link-catalog[open]")
 
     view |> form("#chat-link-catalog-form", catalog: %{terms: "chat.start"}) |> render_submit()
     assert has_element?(view, "#chat-link-operations li", "No matching operations.")
@@ -269,7 +268,7 @@ defmodule JidokaWeb.ChatLiveTest do
     {:ok, view, _html} = live_dm(conn)
     view |> form("#chat-post", post: %{text: "Reply in two parts."}) |> render_submit()
     refute_patched(view)
-    assert has_element?(view, "#chat-transcript .chat-message", "Reply in two parts.")
+    assert has_element?(view, "#chat-transcript [data-chat-message]", "Reply in two parts.")
     refute has_element?(view, "#chat-thread-root")
     assert :ok = JidokaLink.chat({:subscribe, owner, room})
     Jidoka.StorageCase.start_chat_runtime!()
@@ -332,7 +331,7 @@ defmodule JidokaWeb.ChatLiveTest do
                Jidoka.respond_to_chat_card(owner, room, card.id, "3")
 
       selector = "#chat-card-#{card.id}"
-      assert has_element?(view, "#{selector} summary", "Weekly review")
+      assert has_element?(view, "#{selector} strong", "Weekly review")
       assert has_element?(view, "#{selector} button", "Detailed list")
       refute has_element?(view, "#messages-#{card.id}", "```jidoka-card")
 
@@ -357,7 +356,7 @@ defmodule JidokaWeb.ChatLiveTest do
 
       {:ok, reopened, _html} = live_dm(conn)
       assert has_element?(reopened, "#{selector} [role=status]", "Short summary")
-      assert has_element?(reopened, "#chat-card-#{summary.id} h3", "Review ready")
+      assert has_element?(reopened, "#chat-card-#{summary.id} strong", "Review ready")
       assert has_element?(reopened, "#chat-card-#{summary.id} dd", "Short summary")
     end
 
@@ -384,17 +383,14 @@ defmodule JidokaWeb.ChatLiveTest do
       assert_patch(view, ~p"/chat/#{dm_id}")
       assert has_element?(view, "#chat #chat-post")
 
-      assert has_element?(
-               view,
-               "#chat-post [data-composer-suggestions][data-skills*='build-agent'][data-skills*='improve-agent']"
-             )
-
-      assert has_element?(view, "#chat #chat-scroll[data-room-id='#{dm_id}']")
+      assert has_element?(view, "#chat-post [data-suggestion-group='$']", "$build-agent")
+      assert has_element?(view, "#chat-post [data-suggestion-group='$']", "$improve-agent")
+      assert has_element?(view, "#chat #chat-scroll-#{dm_id}[data-room-id='#{dm_id}']")
       refute has_element?(view, "#chat-start-private")
       room_id = dm_id
       view |> form("#chat-post", post: %{text: @private_prompt}) |> render_submit()
       refute_patched(view)
-      assert has_element?(view, "#chat-transcript .chat-message", @private_prompt)
+      assert has_element?(view, "#chat-transcript [data-chat-message]", @private_prompt)
       refute has_element?(view, "#chat-transcript a[href*='thread=']")
       assert has_element?(view, "#chat-reply-statuses li", "Private Operator is working")
       assert :ok = JidokaLink.chat({:subscribe, owner, room_id})
@@ -453,12 +449,17 @@ defmodule JidokaWeb.ChatLiveTest do
 
       assert has_element?(
                view,
-               "#chat-post [data-hint-id='chat-operator-mention-hint'] [data-editor-surface]"
+               "#chat-post [data-chat-editor-root][data-describedby='chat-operator-mention-hint']"
              )
 
-      assert has_element?(view, "#chat-post [data-composer-suggestions][data-skills='[]']")
+      refute has_element?(view, "#chat-post [data-suggestion-group='$']")
+
+      assert has_element?(
+               view,
+               "#chat-post [data-suggestion-group='@'] [data-suggestion-value=operator]"
+             )
+
       assert has_element?(view, "#chat-post [data-mention-select] option[value='operator']")
-      refute has_element?(view, "#chat-post [data-mention-open]")
 
       view |> form("#chat-post", post: %{text: "Try user@op.example or @ops."}) |> render_submit()
       refute has_element?(view, "#chat-thread-root")

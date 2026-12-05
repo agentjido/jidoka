@@ -2,6 +2,8 @@ defmodule JidokaWeb.Chat.Thread do
   @moduledoc false
   use JidokaWeb, :html
 
+  alias Jidoka.UI
+
   attr :id, :string, required: true
   attr :title, :string, default: "Thread"
   attr :label, :string, default: "Room thread"
@@ -11,25 +13,25 @@ defmodule JidokaWeb.Chat.Thread do
 
   def panel(assigns) do
     ~H"""
-    <aside id={@id} class="chat-thread-panel" aria-labelledby={"#{@id}-title"}>
-      <header class="chat-panel-header">
-        <div>
-          <p>{@label}</p><h2 id={"#{@id}-title"}>{@title}</h2>
-        </div>
-        <span :if={!is_nil(@reply_count)} class="chat-panel-count">
-          {@reply_count} {if(@reply_count == 1, do: "reply", else: "replies")}
-        </span>
-        <.link
-          :if={@return_to}
-          id="chat-back-to-room"
-          patch={@return_to}
-          class="chat-panel-close"
-          aria-label="Back to conversation"
-          title="Back to conversation"
-        >
-          <.icon name="hero-x-mark" class="size-5" />
-        </.link>
-      </header>
+    <aside id={@id} class="chat-thread-panel" aria-label={@title}>
+      <UI.Chat.room_header title={@title} description={@label}>
+        <:actions>
+          <UI.Badge.badge :if={!is_nil(@reply_count)}>
+            {@reply_count} {if(@reply_count == 1, do: "reply", else: "replies")}
+          </UI.Badge.badge>
+          <UI.Navigation.link
+            :if={@return_to}
+            id="chat-back-to-room"
+            patch={@return_to}
+            variant="quiet"
+            class="jidoka-chat-trigger"
+            aria-label="Back to conversation"
+            title="Back to conversation"
+          >
+            <.icon name="hero-x-mark" class="size-5" />
+          </UI.Navigation.link>
+        </:actions>
+      </UI.Chat.room_header>
       {render_slot(@inner_block)}
     </aside>
     """
@@ -40,9 +42,9 @@ defmodule JidokaWeb.Chat.Thread do
 
   def outcome(assigns) do
     ~H"""
-    <div id={@id} class="chat-preview-actions chat-thread-outcome">
-      <button type="button" disabled>Post summary to room</button>
-      <button type="button" disabled>Resolve thread</button>
+    <div id={@id} class="jidoka-chat-actions chat-thread-outcome">
+      <UI.Button.button variant="secondary" disabled>Post summary to room</UI.Button.button>
+      <UI.Button.button variant="quiet" disabled>Resolve thread</UI.Button.button>
       <p :if={@status} role="status">{@status}</p>
     </div>
     """

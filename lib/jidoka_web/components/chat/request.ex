@@ -2,7 +2,7 @@ defmodule JidokaWeb.Chat.Request do
   @moduledoc false
   use JidokaWeb, :html
 
-  alias JidokaWeb.Chat.Activity
+  alias Jidoka.UI
 
   attr :id, :string, required: true
   attr :message_id, :string, required: true
@@ -10,85 +10,70 @@ defmodule JidokaWeb.Chat.Request do
 
   def interaction(assigns) do
     ~H"""
-    <Activity.disclosure
-      :if={@card["kind"] == "decision"}
+    <UI.Chat.request_card
+      :if={@card["kind"] in ["decision", "summary"]}
       id={@id}
       title={@card["title"]}
-      detail={if(@card["selected"], do: "Answered", else: "Decision")}
-      icon="hero-chat-bubble-left-right"
-      tone={:request}
-      open
+      kind={if(@card["kind"] == "decision", do: "decision", else: "result")}
+      status={status(@card)}
+      tone={if(@card["kind"] == "decision" && !@card["selected"], do: "info", else: "neutral")}
     >
-      <.interaction_content message_id={@message_id} card={@card} />
-    </Activity.disclosure>
-    <section
-      :if={@card["kind"] == "summary"}
-      id={@id}
-      class="chat-result chat-interaction-summary"
-      aria-labelledby={@id <> "-title"}
-    >
-      <div class="chat-result-header">
-        <h3 id={@id <> "-title"}>{@card["title"]}</h3>
-      </div>
-      <.interaction_content message_id={@message_id} card={@card} />
-    </section>
+      <p>{@card["body"]}</p>
+      <.facts
+        :if={@card["rows"] != []}
+        entries={Enum.map(@card["rows"], &{&1["label"], &1["value"]})}
+      />
+      <:actions :if={@card["can_respond"] && !@card["selected"] && @card["options"] != []}>
+        <div role="group" aria-label="Reply options" class="jidoka-chat-actions">
+          <UI.Button.button
+            :for={option <- @card["options"]}
+            variant="secondary"
+            phx-click="respond-to-card"
+            phx-value-message={@message_id}
+            phx-value-option={option["id"]}
+          >
+            {option["label"]}
+          </UI.Button.button>
+        </div>
+      </:actions>
+      <:feedback :if={@card["selected"]}>
+        <span id={@id <> "-selected"} class="jidoka-chat-selected">
+          <UI.Feedback.status_indicator state="complete" label="Selected" />
+          <strong>{@card["selected"]}</strong>
+        </span>
+      </:feedback>
+    </UI.Chat.request_card>
     """
   end
 
-  attr :message_id, :string, required: true
-  attr :card, :map, required: true
+  defp status(%{"kind" => "decision", "selected" => selected}) when not is_nil(selected),
+    do: "Answered"
 
-  defp interaction_content(assigns) do
-    ~H"""
-    <p>{@card["body"]}</p>
-    <.facts :if={@card["rows"] != []} entries={Enum.map(@card["rows"], &{&1["label"], &1["value"]})} />
-    <p :if={@card["selected"]} class="chat-interaction-selected" role="status">
-      <.icon name="hero-check-circle" class="size-4" />
-      <span>Selected <strong>{@card["selected"]}</strong></span>
-    </p>
-    <div
-      :if={@card["can_respond"] && !@card["selected"] && @card["options"] != []}
-      class="chat-interaction-actions"
-      role="group"
-      aria-label="Reply options"
-    >
-      <button
-        :for={option <- @card["options"]}
-        type="button"
-        phx-click="respond-to-card"
-        phx-value-message={@message_id}
-        phx-value-option={option["id"]}
-      >
-        {option["label"]}
-      </button>
-    </div>
-    """
-  end
+  defp status(%{"kind" => "decision"}), do: "Decision"
+  defp status(_card), do: nil
 
   attr :id, :string, required: true
   attr :title, :string, required: true
   attr :subject, :string, required: true
   attr :state, :string, required: true
   attr :actions, :list, required: true
-  attr :open, :boolean, default: true
   slot :inner_block, required: true
 
   def card(assigns) do
     ~H"""
-    <Activity.disclosure
-      id={@id}
-      title={@title}
-      detail={@state}
-      icon="hero-shield-check"
-      tone={:request}
-      open={@open}
-    >
-      <h3 class="chat-card-title">{@subject}</h3>
+    <UI.Chat.request_card id={@id} title={@title} kind="permission" status={@state} tone="warning">
+      <p><strong>{@subject}</strong></p>
       {render_slot(@inner_block)}
-      <div class="chat-preview-actions">
-        <button :for={action <- @actions} type="button" disabled>{action}</button>
-      </div>
-    </Activity.disclosure>
+      <:actions>
+        <UI.Button.button
+          :for={{action, index} <- Enum.with_index(@actions)}
+          variant={if(index == 0, do: "primary", else: "secondary")}
+          disabled
+        >
+          {action}
+        </UI.Button.button>
+      </:actions>
+    </UI.Chat.request_card>
     """
   end
 
@@ -96,11 +81,9 @@ defmodule JidokaWeb.Chat.Request do
 
   def facts(assigns) do
     ~H"""
-    <dl class="chat-request-facts">
-      <div :for={{label, value} <- @entries}>
-        <dt>{label}</dt><dd>{value}</dd>
-      </div>
-    </dl>
+    <UI.Data.facts data-request-facts>
+      <:item :for={{label, value} <- @entries} label={label}>{value}</:item>
+    </UI.Data.facts>
     """
   end
 
@@ -112,16 +95,16 @@ defmodule JidokaWeb.Chat.Request do
 
   def result(assigns) do
     ~H"""
-    <div id={@id} class="chat-result">
-      <div class="chat-result-header"><strong>{@title}</strong><span>{@state}</span></div>
-      <ul class="chat-steps">
-        <li :for={{label, note, total} <- @rows}>
-          <div><strong>{label}</strong><small>{note}</small></div>
-          <span class="chat-result-count">{total}</span>
-        </li>
-      </ul>
-      <div class="chat-preview-actions"><button type="button" disabled>{@action}</button></div>
-    </div>
+    <UI.Chat.request_card id={@id} title={@title} status={@state} tone="success">
+      <UI.Chat.steps label={@title}>
+        <:step :for={{label, note, total} <- @rows} title={label} detail={note}>
+          <strong data-result-count>{total}</strong>
+        </:step>
+      </UI.Chat.steps>
+      <:actions>
+        <UI.Button.button variant="secondary" disabled>{@action}</UI.Button.button>
+      </:actions>
+    </UI.Chat.request_card>
     """
   end
 end

@@ -83,7 +83,7 @@ defmodule JidokaWeb.ChatUnitTest do
     post = %{"text" => "Ask @scout, skip @other", "retry" => "retry"}
     failed = event(socket, "post", %{"post" => post})
     assert flash(failed) =~ "The message could not be sent."
-    assert text(render(failed), "#chat-editor-retry-text") == post["text"]
+    assert text(render(failed), "#chat-post textarea[name='post[text]']") == post["text"]
 
     expect(Link, :chat, fn %{operation: "chat.rooms.get"}, {:get, "gone"} ->
       {:error, :room_not_found}
@@ -293,13 +293,13 @@ defmodule JidokaWeb.ChatUnitTest do
     socket = open(:operator)
     started = event(socket, "start-agent", %{})
 
-    assert [["chat:starter", %{editor: "chat-editor-" <> _, text: text}]] =
+    assert [["jidoka:chat:draft", %{id: "chat-post-composer-" <> _, text: text}]] =
              Utils.get_push_events(started)
 
     assert text == "Help me create a Jido Agent that "
 
     starter = event(socket, "operator-starter", %{"starter" => "triage"})
-    assert [["chat:starter", %{text: text}]] = Utils.get_push_events(starter)
+    assert [["jidoka:chat:draft", %{text: text}]] = Utils.get_push_events(starter)
     assert text =~ "sorts incoming requests by urgency"
     assert ^socket = event(socket, "operator-starter", %{"starter" => "removed"})
 
@@ -422,7 +422,7 @@ defmodule JidokaWeb.ChatUnitTest do
              )
 
     document = render(event(socket, "show-lua-calls", %{"id" => "message"}))
-    assert text(document, "#chat-lua-message-1 .chat-lua-status") == "Completed"
+    assert text(document, "#chat-lua-message-1 [data-lua-status]") == "Completed"
     refute exists?(document, "#chat-lua-message-2")
 
     assert {:noreply, socket} =
@@ -553,7 +553,7 @@ defmodule JidokaWeb.ChatUnitTest do
       |> reply_progress("turn", {:lua_call, "message", finished})
       |> event("show-lua-calls", %{"id" => "message"})
 
-    assert text(render(socket), "#chat-lua-message-2 .chat-lua-status") == "Completed"
+    assert text(render(socket), "#chat-lua-message-2 [data-lua-status]") == "Completed"
 
     expect(Link, :chat, fn
       %{operation: "chat.cancel", target: "operator"}, {:cancel, "operator", @room, "turn"} ->
@@ -566,8 +566,8 @@ defmodule JidokaWeb.ChatUnitTest do
 
     stopped = event(socket, "stop-reply", %{"agent" => "operator", "turn" => "turn"})
     document = render(stopped)
-    assert text(document, "#chat-lua-message-1 .chat-lua-status") == "Interrupted"
-    assert text(document, "#chat-lua-message-2 .chat-lua-status") == "Completed"
+    assert text(document, "#chat-lua-message-1 [data-lua-status]") == "Interrupted"
+    assert text(document, "#chat-lua-message-2 [data-lua-status]") == "Completed"
 
     closed = event(stopped, "close-lua-calls", %{})
     refute exists?(render(closed), "#chat-lua-message-1")
@@ -577,7 +577,7 @@ defmodule JidokaWeb.ChatUnitTest do
     end)
 
     document = render(event(closed, "show-lua-calls", %{"id" => "saved"}))
-    assert text(document, "#chat-lua-saved-1 .chat-lua-status") == "Completed"
+    assert text(document, "#chat-lua-saved-1 [data-lua-status]") == "Completed"
 
     expect(Link, :chat, fn {:operator_lua_calls, @owner, @room, "missing"} ->
       {:error, :unavailable}
@@ -604,7 +604,6 @@ defmodule JidokaWeb.ChatUnitTest do
     socket = assign(socket, room_subscription: {%{event_stream: "room-events"}, "sub", @room})
     params = %{"catalog" => %{"terms" => "history"}}
     found = event(socket, "search-link-operations", params)
-    assert exists?(render(found), "#chat-link-catalog[open]")
     assert text(render(found), "li[id='chat-link-chat.history'] p") == "Read messages"
 
     expect(Link, :catalog, fn ^context, {:search, "starts"} -> {:ok, %{"items" => []}} end)
@@ -732,7 +731,7 @@ defmodule JidokaWeb.ChatUnitTest do
 
     answered = event(socket, "respond-to-card", %{"message" => "card", "option" => "hold"})
     document = render(answered)
-    assert text(document, "#chat-card-card .chat-interaction-selected strong") == "Hold"
+    assert text(document, "#chat-card-card-selected strong") == "Hold"
     refute exists?(document, "#chat-card-card button[phx-value-option=hold]")
   end
 

@@ -2,7 +2,7 @@ defmodule JidokaWeb.Chat.Evidence do
   @moduledoc false
   use JidokaWeb, :html
 
-  alias JidokaWeb.Chat.Activity
+  alias Jidoka.UI
 
   attr :id, :string, required: true
   attr :src, :string, required: true
@@ -11,7 +11,7 @@ defmodule JidokaWeb.Chat.Evidence do
 
   def image(assigns) do
     ~H"""
-    <figure id={@id} class="chat-inline-image">
+    <figure id={@id} class="jidoka-chat-figure">
       <img src={@src} alt={@alt} width="640" height="280" />
       <figcaption>{@caption}</figcaption>
     </figure>
@@ -26,16 +26,18 @@ defmodule JidokaWeb.Chat.Evidence do
 
   def attachment(assigns) do
     ~H"""
-    <details id={@id} class="chat-attachment">
-      <summary>
-        <img :if={@image_src} src={@image_src} alt="" />
-        <span :if={!@image_src} class="chat-evidence-icon" aria-hidden="true">
-          <.icon name="hero-document-text" class="size-5" />
+    <UI.Navigation.disclosure id={@id} class="jidoka-chat-attachment">
+      <:summary>
+        <span class="jidoka-chat-preview" data-kind={if(@image_src, do: "image", else: "file")}>
+          <span class="jidoka-chat-preview__item">
+            <img :if={@image_src} src={@image_src} alt="" />
+            <span :if={!@image_src} class="jidoka-chat-preview__mark" aria-hidden="true">▤</span>
+            <span><strong>{@name}</strong><small>{@description}</small></span>
+          </span>
         </span>
-        <span><strong>{@name}</strong><small>{@description}</small></span>
-      </summary>
-      <div class="chat-attachment-preview">{render_slot(@inner_block)}</div>
-    </details>
+      </:summary>
+      <div data-attachment-preview>{render_slot(@inner_block)}</div>
+    </UI.Navigation.disclosure>
     """
   end
 
@@ -47,10 +49,13 @@ defmodule JidokaWeb.Chat.Evidence do
 
   def unfurl(assigns) do
     ~H"""
-    <.link id={@id} href={@url} class="chat-unfurl" rel="noreferrer">
-      <span><small>{@domain}</small><strong>{@title}</strong><span>{@description}</span></span>
-      <.icon name="hero-arrow-up-right" class="size-5" />
-    </.link>
+    <UI.Chat.preview_card
+      id={@id}
+      kind="link"
+      href={@url}
+      title={@title}
+      detail={"#{@domain} · #{@description}"}
+    />
     """
   end
 
@@ -59,16 +64,14 @@ defmodule JidokaWeb.Chat.Evidence do
 
   def sources(assigns) do
     ~H"""
-    <Activity.disclosure id={@id} icon="hero-link" title={"#{length(@sources)} sources"} open>
-      <ol class="chat-sources">
+    <UI.Chat.disclosure id={@id} kind="sources" title={"#{length(@sources)} sources"} open>
+      <ol class="jidoka-chat-sources">
         <li :for={source <- @sources}>
-          <.link href={source.href}>
-            <span><strong>{source.title}</strong><small>{source.label}</small></span>
-            <span>{source.kind}</span>
-          </.link>
+          <UI.Content.citation href={source.href}>{source.title}</UI.Content.citation>
+          <small>{source.label} · {source.kind}</small>
         </li>
       </ol>
-    </Activity.disclosure>
+    </UI.Chat.disclosure>
     """
   end
 end

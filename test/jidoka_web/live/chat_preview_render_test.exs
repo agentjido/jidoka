@@ -26,27 +26,29 @@ defmodule JidokaWeb.ChatPreviewRenderTest do
           "#preview-room-details summary",
           "#preview-search-form input[type=search]",
           "#preview-load-history",
-          ".chat-date-divider",
-          ".chat-room-event",
-          "#preview-agent-message .chat-message-role",
-          "#preview-agent-actions ul",
+          ".jidoka-chat-divider",
+          "[data-room-event]",
+          "#preview-agent-message .jidoka-chat-message__role",
+          "#preview-agent-actions [role=menu] [role=menuitem]",
           "#preview-person-actions button",
-          "#preview-read-message .chat-message-receipt",
+          "#preview-read-message [data-receipt]",
           "#preview-failed-message button",
           "#preview-unread[role=separator]",
-          "#preview-reply-context .chat-reply-context",
+          "#preview-reply-context [data-reply-context]",
           "#preview-thread-link",
-          "#preview-thread-message .chat-reaction",
-          "#preview-latest .chat-typing",
+          "#preview-thread-message .jidoka-chat-reactions",
+          "#preview-latest .jidoka-chat-activity",
           "#preview-new-messages"
         ] do
-      assert has_element?(preview, selector), "missing preview element #{selector}"
+      selector
     end
+    |> Enum.reject(&has_element?(preview, &1))
+    |> then(&assert(&1 == [], "missing preview elements #{inspect(&1)}"))
   end
 
   test "renders the rich message, evidence, activity, and request components", %{preview: preview} do
     for selector <- [
-          "#preview-activity .chat-step-done",
+          "#preview-activity [data-state=complete]",
           "#preview-analysis h2",
           "#preview-analysis table td",
           "#preview-analysis [data-chat-code] button",
@@ -54,20 +56,22 @@ defmodule JidokaWeb.ChatPreviewRenderTest do
           "#preview-inline-image img",
           "#preview-link-unfurl",
           "#preview-file summary",
-          "#preview-file .chat-attachment-preview",
+          "#preview-file [data-attachment-preview]",
           "#preview-image-attachment summary img",
           "#preview-attachment-image img",
           "#preview-workspace-link",
           "#preview-sources li",
-          "#preview-issues .chat-step-failed",
-          "#preview-issues .chat-step-canceled",
-          "#preview-action-card .chat-result-count",
-          "#preview-permission .chat-request-facts",
-          "#preview-decision-activity .chat-step-blocked",
+          "#preview-issues [data-state=failed]",
+          "#preview-issues [data-state=incomplete]",
+          "#preview-action-card [data-result-count]",
+          "#preview-permission [data-request-facts]",
+          "#preview-decision-activity [data-state=warning]",
           "#preview-decision-outcome"
         ] do
-      assert has_element?(preview, selector), "missing preview element #{selector}"
+      selector
     end
+    |> Enum.reject(&has_element?(preview, &1))
+    |> then(&assert(&1 == [], "missing preview elements #{inspect(&1)}"))
   end
 
   test "renders the seeded composer, thread, and workspace states", %{preview: preview} do
@@ -75,14 +79,14 @@ defmodule JidokaWeb.ChatPreviewRenderTest do
           "#preview-composer textarea",
           "#preview-compose-reply button",
           "#preview-add-menu button",
-          "#preview-add-menu-agents li",
-          "#preview-attachment-chips .chat-attachment-chip",
+          "#preview-add-menu [role=menu] [role=menu]",
+          "#preview-attachment-chips .jidoka-chat-draft li",
           "#preview-responding [aria-label='Stop response']",
-          "#preview-streaming-message .chat-streaming-caret",
+          "#preview-streaming-message[data-state=streaming]",
           "#preview-queue button",
-          "#preview-stopped-message .chat-status-stopped",
-          "#preview-edit-message .chat-status-edited",
-          "#preview-sending-message .chat-message-receipt",
+          "#preview-stopped-message[data-message-state=stopped]",
+          "#preview-edit-message[data-state=edited]",
+          "#preview-sending-message [data-receipt]",
           "#preview-thread #preview-thread-root",
           "#preview-thread #preview-thread-reply",
           "#preview-thread #preview-thread-agent-reply",
@@ -90,8 +94,10 @@ defmodule JidokaWeb.ChatPreviewRenderTest do
           "#preview-thread-composer textarea",
           "#preview-workspace .chat-workspace-icon"
         ] do
-      assert has_element?(preview, selector), "missing preview element #{selector}"
+      selector
     end
+    |> Enum.reject(&has_element?(preview, &1))
+    |> then(&assert(&1 == [], "missing preview elements #{inspect(&1)}"))
 
     refute has_element?(preview, "form[phx-submit]")
   end

@@ -2,13 +2,19 @@ defmodule JidokaWeb.Chat.Attachments do
   @moduledoc false
   use JidokaWeb, :html
 
+  alias Jidoka.UI
   alias JidokaWeb.Chat.Evidence
 
   attr :upload, :any, required: true
 
   def picker(assigns) do
     ~H"""
-    <label id="chat-attach-files" class="chat-attach-control" title="Attach files or images">
+    <label
+      id="chat-attach-files"
+      class="jidoka-button jidoka-chat-trigger chat-attach-control"
+      data-variant="quiet"
+      title="Attach files or images"
+    >
       <.icon name="hero-paper-clip" class="size-5" />
       <.live_file_input
         upload={@upload}
@@ -23,31 +29,33 @@ defmodule JidokaWeb.Chat.Attachments do
 
   def pending(assigns) do
     ~H"""
-    <div :if={@upload.entries != []} id="chat-pending-attachments" class="chat-attachment-chips">
-      <div
+    <UI.Chat.draft_items
+      :if={@upload.entries != []}
+      id="chat-pending-attachments"
+      label="Attachments for this message"
+    >
+      <:item
         :for={entry <- @upload.entries}
-        id={"chat-upload-#{entry.ref}"}
-        class="chat-attachment-chip"
-      >
-        <.icon name="hero-paper-clip" class="size-4" />
-        <span class="truncate" title={entry.client_name}>{entry.client_name}</span>
-        <button
-          type="button"
-          phx-click="remove-attachment"
-          phx-value-ref={entry.ref}
-          aria-label={"Remove #{entry.client_name}"}
-        >
-          <.icon name="hero-x-mark" class="size-4" />
-        </button>
-        <p :for={error <- upload_errors(@upload, entry)} class="chat-upload-error" role="alert">
-          {error_message(error, @upload)}
-        </p>
-      </div>
-    </div>
-    <p :for={error <- upload_errors(@upload)} class="chat-upload-error" role="alert">
-      {error_message(error, @upload)}
-    </p>
+        label={entry.client_name}
+        on_remove={JS.push("remove-attachment", value: %{ref: entry.ref})}
+      />
+    </UI.Chat.draft_items>
+    <ul :if={upload_messages(@upload) != []} class="jidoka-field__errors" role="alert">
+      <li :for={message <- upload_messages(@upload)}>{message}</li>
+    </ul>
     """
+  end
+
+  defp upload_messages(upload) do
+    entry_errors =
+      Enum.flat_map(upload.entries, fn entry ->
+        Enum.map(
+          upload_errors(upload, entry),
+          &"#{entry.client_name}: #{error_message(&1, upload)}"
+        )
+      end)
+
+    entry_errors ++ Enum.map(upload_errors(upload), &error_message(&1, upload))
   end
 
   attr :id, :string, required: true
@@ -73,18 +81,13 @@ defmodule JidokaWeb.Chat.Attachments do
           image_src={if(item.image?, do: url)}
         >
           <img :if={item.image?} src={url} alt={item.filename} loading="lazy" />
-          <.link
+          <UI.Navigation.link
             href={url}
             target={if(item.inline?, do: "_blank")}
             rel={if(item.inline?, do: "noopener")}
-            class="chat-thread-link"
           >
-            <%= if item.inline? do %>
-              <.icon name="hero-arrow-top-right-on-square" class="size-4" /> Open {item.filename}
-            <% else %>
-              <.icon name="hero-arrow-down-tray" class="size-4" /> Download {item.filename}
-            <% end %>
-          </.link>
+            {if(item.inline?, do: "Open #{item.filename}", else: "Download #{item.filename}")}
+          </UI.Navigation.link>
         </Evidence.attachment>
       <% end %>
     </div>

@@ -182,16 +182,16 @@
         members={room_members(@room, @current_scope.user, @agent_names)}
       >
         <:actions>
-          <.link
+          <UI.Navigation.link
             :if={listed_agent_dm?(@room, @agent_names) && !operator_conversation?(@room)}
             id="chat-edit-agent"
             navigate={JidokaWeb.path(assigns, ~p"/agents/#{@room.direct_agent_id}")}
-            class="chat-room-icon-button w-auto px-2 text-sm"
+            variant="secondary"
           >
             Edit Agent
-          </.link>
+          </UI.Navigation.link>
           <Room.search id="chat-search" form={@search_form} searched={not is_nil(@search_results)}>
-            <p :if={@search_results == false} class="chat-transcript-empty">
+            <p :if={@search_results == false} id="chat-search-empty" role="status">
               No matching messages.
             </p>
             <ul
@@ -201,31 +201,35 @@
               class="chat-search-results"
             >
               <li :for={{dom_id, message} <- @streams.search_hits} id={dom_id}>
-                <button
-                  type="button"
+                <UI.Button.button
+                  variant="quiet"
                   phx-click="show-full-message"
                   phx-value-id={message["message_id"]}
                 >
                   <strong>{search_author(message["author"], @current_scope.user, @agent_names)}</strong>
                   <span>{message["text"]}</span>
-                </button>
+                </UI.Button.button>
               </li>
             </ul>
-            <button
+            <UI.Button.button
               :if={@search_cursor}
               id="chat-more-search-results"
-              type="button"
-              class="chat-thread-link"
+              variant="quiet"
               phx-click="more-search-results"
             >
               More results
-            </button>
+            </UI.Button.button>
           </Room.search>
-          <details id="chat-link-catalog" class="chat-room-catalog" open={@catalog_searched?}>
-            <summary aria-label="Find Link operations" title="Find Link operations">
-              <.icon name="hero-code-bracket" class="size-5" />
-            </summary>
-            <div class="chat-room-popover">
+          <UI.Navigation.popover
+            id="chat-link-catalog"
+            title="Find Link operations"
+            trigger_class="jidoka-chat-trigger"
+            trigger_attrs={
+              %{"aria-label" => "Find Link operations", "title" => "Find Link operations"}
+            }
+          >
+            <:trigger><.icon name="hero-code-bracket" class="size-5" /></:trigger>
+            <div class="jidoka-stack">
               <.form
                 for={@catalog_form}
                 id="chat-link-catalog-form"
@@ -245,10 +249,7 @@
                 phx-update="stream"
                 class="chat-search-results"
               >
-                <li
-                  id="chat-link-operations-empty"
-                  class="chat-transcript-empty hidden only:block"
-                >
+                <li id="chat-link-operations-empty" class="hidden only:block">
                   No matching operations.
                 </li>
                 <li :for={{id, entry} <- @streams.link_operations} id={id}>
@@ -257,7 +258,7 @@
                 </li>
               </ul>
             </div>
-          </details>
+          </UI.Navigation.popover>
         </:actions>
         <:member_form :if={@available_agents != []}>
           <.form
@@ -285,14 +286,14 @@
         class="chat-full-message"
         aria-label="Full message"
       >
-        <button
-          type="button"
+        <UI.Button.button
+          variant="quiet"
+          class="jidoka-chat-trigger chat-panel-close"
           phx-click="close-full-message"
-          class="chat-panel-close"
           aria-label="Close full message"
         >
           <.icon name="hero-x-mark" class="size-5" />
-        </button>
+        </UI.Button.button>
         <Message.row
           id="chat-full-message-content"
           author={author(@full_message.author, @current_scope.user, @agent_names)}
@@ -338,16 +339,18 @@
           return_to={conversation_path(assigns, @room.id)}
           reply_count={@root && @root.reply_count}
         >
-          <div
-            id="chat-scroll"
+          <UI.Chat.transcript
+            id={transcript_id(@room, @thread_id)}
             class="chat-scroll"
-            phx-hook="ChatScroll"
+            label={if(@thread_id, do: "Thread messages", else: "Conversation messages")}
             data-room-id={@room.id}
             data-chat-scope={@thread_id || @room.id}
           >
-            <.button :if={@older} id="chat-older" phx-click="older" class="chat-load-history">
-              <.icon name="hero-arrow-up" class="size-4" /> Load earlier messages
-            </.button>
+            <:history :if={@older}>
+              <UI.Button.button id="chat-older" variant="quiet" phx-click="older">
+                <.icon name="hero-arrow-up" class="size-4" /> Load earlier messages
+              </UI.Button.button>
+            </:history>
 
             <Message.row
               :if={@root}
@@ -359,14 +362,13 @@
               truncated={@root.truncated?}
             >
               <:footer :if={@root.truncated?}>
-                <button
-                  type="button"
-                  class="chat-thread-link"
+                <UI.Button.button
+                  variant="quiet"
                   phx-click="show-full-message"
                   phx-value-id={@root.id}
                 >
                   Read full message
-                </button>
+                </UI.Button.button>
               </:footer>
               <Request.interaction
                 :if={@root.interaction}
@@ -389,9 +391,12 @@
                   <% operator_conversation?(@room) -> %>
                     <OperatorWork.welcome />
                   <% @room.kind == :dm && !@thread_id -> %>
-                    <p class="chat-transcript-empty">Send a message to start the conversation.</p>
+                    <UI.Feedback.empty_state
+                      title="Send a message to start the conversation."
+                      variant="inline"
+                    />
                   <% @reply_statuses == [] -> %>
-                    <p class="chat-transcript-empty">No messages yet.</p>
+                    <UI.Feedback.empty_state title="No messages yet." variant="inline" />
                   <% true -> %>
                 <% end %>
               </div>
@@ -414,26 +419,25 @@
                     patch={conversation_path(assigns, @room.id, %{thread: message.id})}
                     count={Map.get(message, :reply_count, 0)}
                   />
-                  <button
+                  <UI.Button.button
                     :if={operator_lua_message?(@room, message, @current_scope.user)}
                     id={"chat-show-lua-#{message.id}"}
-                    type="button"
-                    class="chat-thread-link"
+                    variant="quiet"
                     phx-click="show-lua-calls"
                     phx-value-id={message.id}
                     aria-controls="chat-lua-calls"
                   >
-                    <.icon name="hero-code-bracket" class="size-4" /> Lua calls
-                  </button>
-                  <button
+                    <:start_icon><.icon name="hero-code-bracket" class="size-4" /></:start_icon>
+                    Lua calls
+                  </UI.Button.button>
+                  <UI.Button.button
                     :if={message.truncated?}
-                    type="button"
-                    class="chat-thread-link"
+                    variant="quiet"
                     phx-click="show-full-message"
                     phx-value-id={message.id}
                   >
                     Read full message
-                  </button>
+                  </UI.Button.button>
                 </:footer>
                 <Request.interaction
                   :if={message.interaction}
@@ -459,7 +463,7 @@
               state={:streaming}
               text={@reply_preview.visible_text}
             />
-          </div>
+          </UI.Chat.transcript>
 
           <ul
             :if={@reply_statuses != []}
@@ -481,22 +485,23 @@
                 {Map.get(@agent_names, reply["agent_id"], reply["agent_id"])}
                 {reply_status_label(reply["status"])}
               </span>
-              <button
+              <UI.Button.button
                 :if={reply["status"] == "pending" && reply["owned"]}
                 id={"chat-stop-#{reply["turn_id"]}"}
-                type="button"
-                class="chat-thread-link"
+                variant="quiet"
                 phx-click="stop-reply"
                 phx-value-turn={reply["turn_id"]}
                 phx-value-agent={reply["agent_id"]}
               >
                 Stop reply
-              </button>
+              </UI.Button.button>
             </li>
           </ul>
 
           <LuaCalls.panel :if={@lua_calls_open? && @lua_calls} inspection={@lua_calls} />
-          <p :if={@room.status == :closed} class="chat-transcript-empty">This room is closed.</p>
+          <p :if={@room.status == :closed} id="chat-room-closed" role="status">
+            This room is closed.
+          </p>
           <.form
             :if={@room.status == :open && @dictation_model}
             for={%{}}
@@ -516,7 +521,6 @@
             dictation={@dictation_model}
             dictation_settings={JidokaWeb.path(assigns, ~p"/settings") <> "#dictation"}
             dictation_limits={@dictation_limits}
-            text_required={@uploads.attachments.entries == []}
             mention_options={mention_options(@room, @agent_names)}
             operator_skills={if(operator_conversation?(@room), do: @operator_skills, else: [])}
             operator={if(operator_member?(@room, @operator), do: @operator.name)}

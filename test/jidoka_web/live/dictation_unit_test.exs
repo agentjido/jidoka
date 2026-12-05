@@ -45,7 +45,7 @@ defmodule JidokaWeb.DictationUnitTest do
 
     success = Dictation.finish(active, @id, {:ok, {:ok, "Ready for review"}})
 
-    assert [["dictation:result", %{id: @id, draft: @draft, text: "Ready for review"}]] =
+    assert [["jidoka:chat:dictation", %{id: @id, draft: @draft, text: "Ready for review"}]] =
              Utils.get_push_events(success)
 
     for {result, message} <- [
@@ -56,7 +56,7 @@ defmodule JidokaWeb.DictationUnitTest do
         ] do
       finished = Dictation.finish(active, @id, result)
 
-      assert [["dictation:result", %{id: @id, draft: @draft, error: error}]] =
+      assert [["jidoka:chat:dictation", %{id: @id, draft: @draft, error: error}]] =
                Utils.get_push_events(finished)
 
       assert error =~ message

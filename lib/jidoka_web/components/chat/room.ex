@@ -2,64 +2,67 @@ defmodule JidokaWeb.Chat.Room do
   @moduledoc false
   use JidokaWeb, :html
 
+  alias Jidoka.UI
+
+  @doc "Returns the Jidoka UI message role for a chat author kind."
+  def role(:agent), do: "agent"
+  def role(_kind), do: "person"
+
+  @doc "Returns avatar initials for a chat author."
+  def initials(_name, :agent), do: "✦"
+  def initials(name, _kind), do: String.first(name || "") || "?"
+
   attr :title, :string, required: true
   attr :kind, :atom, default: :group
+  attr :title_level, :string, default: "h1"
   attr :members, :list, default: []
   slot :member_form
   slot :actions
 
   def header(assigns) do
     ~H"""
-    <header class="chat-room-header">
-      <div class="chat-room-identity">
-        <span class="chat-room-mark" aria-hidden="true">
+    <UI.Chat.room_header
+      title={@title}
+      title_level={@title_level}
+      description={if(@members != [], do: member_summary(@members))}
+      class="chat-room-header"
+    >
+      <:identity>
+        <span class="jidoka-chat-room-mark" aria-hidden="true">
           <.icon name={if(@kind == :dm, do: "hero-sparkles", else: "hero-hashtag")} class="size-5" />
         </span>
-        <div class="min-w-0">
-          <h1>{@title}</h1>
-          <p :if={@members != []}>
-            {member_count(@members, :agent, "Agent", "Agents")} · {member_count(
-              @members,
-              :human,
-              "person",
-              "people"
-            )}
-          </p>
-        </div>
-      </div>
-      <div class="chat-room-actions">
+      </:identity>
+      <:actions>
         {render_slot(@actions)}
-        <details
+        <UI.Chat.participants
           :if={@members != [] || @member_form != []}
           id="chat-room-members"
-          class="chat-room-members"
         >
-          <summary aria-label="Room members" title="Room members">
-            <span class="chat-avatar-stack" aria-hidden="true">
+          <:trigger>
+            <span class="jidoka-chat-room-avatars" aria-hidden="true">
               <.avatar :for={member <- Enum.take(@members, 3)} name={member.name} kind={member.kind} />
-              <span :if={length(@members) > 3} class="chat-avatar">+{length(@members) - 3}</span>
+              <UI.Data.avatar :if={length(@members) > 3} initials={"+#{length(@members) - 3}"} />
             </span>
-            <.icon name="hero-users" class="hidden size-5 sm:block" />
-            <.icon name="hero-ellipsis-horizontal" class="size-5 sm:hidden" />
-          </summary>
-          <div class="chat-room-popover">
-            <h2>In this room</h2>
-            <ul class="chat-member-list">
-              <li :for={member <- @members}>
-                <.avatar name={member.name} kind={member.kind} />
-                <span>
-                  <strong>{member.name}</strong>
-                  <small :if={Map.get(member, :role)}>{member.role}</small>
-                </span>
-                <span :if={Map.get(member, :present?)} class="chat-presence" aria-label="Available"></span>
-              </li>
-            </ul>
-            {render_slot(@member_form)}
-          </div>
-        </details>
-      </div>
-    </header>
+            <span class="jidoka-visually-hidden">Room members</span>
+          </:trigger>
+          <:actions :if={@member_form != []}>{render_slot(@member_form)}</:actions>
+          <:person
+            :for={member <- @members}
+            name={member.name}
+            initials={initials(member.name, member.kind)}
+            kind={role(member.kind)}
+            description={Map.get(member, :role)}
+            presence={if(Map.get(member, :present?), do: "Available")}
+          />
+        </UI.Chat.participants>
+      </:actions>
+    </UI.Chat.room_header>
     """
+  end
+
+  defp member_summary(members) do
+    member_count(members, :agent, "Agent", "Agents") <>
+      " · " <> member_count(members, :human, "person", "people")
   end
 
   defp member_count(members, kind, singular, plural) do
@@ -72,13 +75,7 @@ defmodule JidokaWeb.Chat.Room do
 
   def avatar(assigns) do
     ~H"""
-    <span class={["chat-avatar", @kind == :agent && "chat-avatar-agent"]} aria-hidden="true">
-      <%= if @kind == :agent do %>
-        <.icon name="hero-sparkles" class="size-4" />
-      <% else %>
-        {String.first(@name) || "?"}
-      <% end %>
-    </span>
+    <UI.Data.avatar initials={initials(@name, @kind)} data-object={role(@kind)} />
     """
   end
 
@@ -86,18 +83,15 @@ defmodule JidokaWeb.Chat.Room do
 
   def divider(assigns) do
     ~H"""
-    <div class="chat-date-divider"><span>{@label}</span></div>
+    <UI.Chat.divider label={@label} />
     """
   end
 
-  attr :icon, :string, default: "hero-clipboard-document-check"
-  slot :inner_block, required: true
+  attr :label, :string, required: true
 
   def event(assigns) do
     ~H"""
-    <div class="chat-room-event" role="status">
-      <.icon name={@icon} class="size-4" /> {render_slot(@inner_block)}
-    </div>
+    <UI.Chat.divider label={@label} data-room-event />
     """
   end
 
@@ -109,25 +103,27 @@ defmodule JidokaWeb.Chat.Room do
 
   def search(assigns) do
     ~H"""
-    <details id={@id} class="chat-room-search" open={@searched}>
-      <summary aria-label="Search this room" title="Search this room">
-        <.icon name="hero-magnifying-glass" class="size-5" />
-      </summary>
-      <div class="chat-room-popover">
-        <.form for={@form} id={"#{@id}-form"} phx-submit={unless(@preview, do: "search-room")}>
-          <.input
-            field={@form[:terms]}
-            type="search"
-            label="Search messages"
-            maxlength="160"
-            required
-            readonly={@preview}
-          />
-          <button type="submit" class="chat-thread-link" disabled={@preview}>Search</button>
-        </.form>
-        {render_slot(@inner_block)}
-      </div>
-    </details>
+    <UI.Navigation.popover
+      id={@id}
+      title="Search this room"
+      trigger_class="jidoka-chat-trigger"
+      trigger_attrs={%{"aria-label" => "Search this room", "title" => "Search this room"}}
+      data-searched={@searched && "true"}
+    >
+      <:trigger><.icon name="hero-magnifying-glass" class="size-5" /></:trigger>
+      <.form for={@form} id={"#{@id}-form"} phx-submit={unless(@preview, do: "search-room")}>
+        <.input
+          field={@form[:terms]}
+          type="search"
+          label="Search messages"
+          maxlength="160"
+          required
+          readonly={@preview}
+        />
+        <.button disabled={@preview}>Search</.button>
+      </.form>
+      {render_slot(@inner_block)}
+    </UI.Navigation.popover>
     """
   end
 end

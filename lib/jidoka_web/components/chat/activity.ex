@@ -2,25 +2,20 @@ defmodule JidokaWeb.Chat.Activity do
   @moduledoc false
   use JidokaWeb, :html
 
+  alias Jidoka.UI
+
   attr :id, :string, required: true
   attr :title, :string, required: true
   attr :detail, :string, default: nil
-  attr :icon, :string, default: "hero-clock"
-  attr :tone, :atom, default: :normal
+  attr :kind, :string, values: ~w(analysis sources activity), default: "activity"
   attr :open, :boolean, default: false
   slot :inner_block, required: true
 
   def disclosure(assigns) do
     ~H"""
-    <details id={@id} class={["chat-disclosure", "chat-disclosure-#{@tone}"]} open={@open}>
-      <summary>
-        <.icon name={@icon} class="size-4" />
-        <strong>{@title}</strong>
-        <small :if={@detail}>{@detail}</small>
-        <.icon name="hero-chevron-down" class="chat-disclosure-chevron size-4" />
-      </summary>
-      <div class="chat-disclosure-content">{render_slot(@inner_block)}</div>
-    </details>
+    <UI.Chat.disclosure id={@id} title={@title} summary={@detail} kind={@kind} open={@open}>
+      {render_slot(@inner_block)}
+    </UI.Chat.disclosure>
     """
   end
 
@@ -28,19 +23,20 @@ defmodule JidokaWeb.Chat.Activity do
 
   def steps(assigns) do
     ~H"""
-    <ul class="chat-steps" aria-label="Agent work">
-      <li :for={{name, description, state} <- @steps}>
-        <div><strong>{name}</strong><small>{description}</small></div>
-        <span class={"chat-step-state chat-step-#{state}"}>
-          <.icon name={state_icon(state)} class="size-4" /> {String.capitalize(to_string(state))}
-        </span>
-      </li>
-    </ul>
+    <UI.Chat.steps label="Agent work">
+      <:step
+        :for={{name, description, state} <- @steps}
+        title={name}
+        detail={description}
+        state={ui_state(state)}
+        status={String.capitalize(to_string(state))}
+      />
+    </UI.Chat.steps>
     """
   end
 
-  defp state_icon(:done), do: "hero-check-circle"
-  defp state_icon(:failed), do: "hero-x-circle"
-  defp state_icon(:canceled), do: "hero-minus-circle"
-  defp state_icon(:blocked), do: "hero-exclamation-circle"
+  defp ui_state(:done), do: "complete"
+  defp ui_state(:failed), do: "failed"
+  defp ui_state(:canceled), do: "incomplete"
+  defp ui_state(:blocked), do: "warning"
 end
