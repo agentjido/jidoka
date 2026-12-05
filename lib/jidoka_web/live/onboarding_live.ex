@@ -3,6 +3,8 @@ defmodule JidokaWeb.OnboardingLive do
 
   use JidokaWeb, :live_view
 
+  alias Jidoka.UI
+
   alias JidokaLink.BrowserAuth
   alias JidokaWeb.Plugs.OnboardingGate
 
@@ -287,7 +289,7 @@ defmodule JidokaWeb.OnboardingLive do
         "complete"
 
       true ->
-        nil
+        "incomplete"
     end
   end
 

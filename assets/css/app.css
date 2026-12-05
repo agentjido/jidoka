@@ -7,95 +7,16 @@
 @import "./jidoka_ui.css";
 @import "./admin.css";
 @import "./chat.css";
-@import "./agent_workbench.css";
 @source "../css";
 @source "../js";
 @source "../../lib/jidoka_web";
 @source "../../lib/jidoka_admin";
-@source "../../deps/ash_authentication_phoenix";
 /* Required for Tailwind to automatically pick up changes in colocated CSS files in dev */
 @source "../../_build/dev/phoenix-colocated/jidoka/*/";
 
 /* A Tailwind plugin that makes "hero-#{ICON}" classes available.
    The heroicons installation itself is managed by your mix.exs */
 @plugin "../vendor/heroicons";
-
-/* daisyUI Tailwind Plugin. */
-@plugin "daisyui/packages/bundle/daisyui" {
-  themes: false;
-}
-
-/* daisyUI theme plugin. Both themes use the Jidoka UI tokens (plum palette)
-  until U8 (jidoka-82f.9) removes daisyUI. The tokens follow color-scheme. */
-@plugin "daisyui/packages/bundle/daisyui-theme" {
-  name: "dark";
-  default: false;
-  prefersdark: true;
-  color-scheme: "dark";
-  --color-base-100: var(--jidoka-work-plane);
-  --color-base-200: var(--jidoka-well);
-  --color-base-300: var(--jidoka-border);
-  --color-base-content: var(--jidoka-text);
-  --color-primary: var(--jidoka-accent);
-  --color-primary-content: var(--jidoka-on-accent);
-  --color-secondary: var(--jidoka-accent);
-  --color-secondary-content: var(--jidoka-on-accent);
-  --color-accent: var(--jidoka-accent);
-  --color-accent-content: var(--jidoka-on-accent);
-  --color-neutral: var(--jidoka-control-border);
-  --color-neutral-content: var(--jidoka-text);
-  --color-info: var(--jidoka-info);
-  --color-info-content: var(--jidoka-work-plane);
-  --color-success: var(--jidoka-success);
-  --color-success-content: var(--jidoka-work-plane);
-  --color-warning: var(--jidoka-warning);
-  --color-warning-content: var(--jidoka-work-plane);
-  --color-error: var(--jidoka-danger);
-  --color-error-content: var(--jidoka-work-plane);
-  --radius-selector: 0.125rem;
-  --radius-field: 0.125rem;
-  --radius-box: 0.125rem;
-  --size-selector: 0.21875rem;
-  --size-field: 0.21875rem;
-  --border: 1.5px;
-  --depth: 1;
-  --noise: 0;
-}
-
-@plugin "daisyui/packages/bundle/daisyui-theme" {
-  name: "light";
-  default: true;
-  prefersdark: false;
-  color-scheme: "light";
-  --color-base-100: var(--jidoka-work-plane);
-  --color-base-200: var(--jidoka-well);
-  --color-base-300: var(--jidoka-border);
-  --color-base-content: var(--jidoka-text);
-  --color-primary: var(--jidoka-accent);
-  --color-primary-content: var(--jidoka-on-accent);
-  --color-secondary: var(--jidoka-accent);
-  --color-secondary-content: var(--jidoka-on-accent);
-  --color-accent: var(--jidoka-accent);
-  --color-accent-content: var(--jidoka-on-accent);
-  --color-neutral: var(--jidoka-control-border);
-  --color-neutral-content: var(--jidoka-text);
-  --color-info: var(--jidoka-info);
-  --color-info-content: var(--jidoka-work-plane);
-  --color-success: var(--jidoka-success);
-  --color-success-content: var(--jidoka-work-plane);
-  --color-warning: var(--jidoka-warning);
-  --color-warning-content: var(--jidoka-work-plane);
-  --color-error: var(--jidoka-danger);
-  --color-error-content: var(--jidoka-work-plane);
-  --radius-selector: 0.125rem;
-  --radius-field: 0.125rem;
-  --radius-box: 0.125rem;
-  --size-selector: 0.21875rem;
-  --size-field: 0.21875rem;
-  --border: 1.5px;
-  --depth: 1;
-  --noise: 0;
-}
 
 /* Add variants based on LiveView classes */
 @custom-variant phx-click-loading (.phx-click-loading&, .phx-click-loading &);

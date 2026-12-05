@@ -5,6 +5,8 @@ defmodule JidokaWeb.ActionWorkbenchLive do
 
   import JidokaWeb.AgentWorkbenchLive.Components
 
+  alias Jidoka.UI
+
   @impl true
   def mount(_params, _session, socket) do
     actions = Enum.filter(Link.agents(:actions), & &1["workbench_testable"])

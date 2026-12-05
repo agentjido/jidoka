@@ -2,26 +2,26 @@ defmodule JidokaWeb.Upgrade do
   @moduledoc false
   use JidokaWeb, :html
 
+  alias Jidoka.UI
+
   attr :update, :map, default: nil
 
   def notice(assigns) do
     ~H"""
-    <div
+    <UI.Feedback.alert
       :if={@update}
       id="chat-upgrade-notice"
-      role="status"
-      class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-current/10 px-4 py-2 text-sm"
+      tone="info"
+      urgency="polite"
+      class="jidoka-upgrade-notice"
     >
-      <span class="font-medium">Jidoka {@update.version} is available</span>
-      <.link
-        href={@update.url}
-        target="_blank"
-        rel="noopener noreferrer"
-        class="underline underline-offset-2"
-      >
-        View release
-      </.link>
-    </div>
+      Jidoka {@update.version} is available
+      <:actions>
+        <UI.Navigation.link href={@update.url} target="_blank" rel="noopener noreferrer">
+          View release
+        </UI.Navigation.link>
+      </:actions>
+    </UI.Feedback.alert>
     """
   end
 end

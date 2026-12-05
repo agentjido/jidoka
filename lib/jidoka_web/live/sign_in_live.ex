@@ -3,6 +3,7 @@ defmodule JidokaWeb.SignInLive do
 
   use JidokaWeb, :live_view
 
+  alias Jidoka.UI
   alias JidokaLink.BrowserAuth
 
   @impl true
@@ -35,128 +36,86 @@ defmodule JidokaWeb.SignInLive do
         <Layouts.theme_toggle />
       </div>
 
-      <header class="jidoka-auth-intro" aria-labelledby="auth-title">
-        <Layouts.brand_mark />
-        <div>
+      <UI.Auth.screen
+        id="auth"
+        title={if(@live_action == :register, do: "Create the owner account", else: "Sign in")}
+      >
+        <:brand>
+          <Layouts.brand_mark />
           <strong>Jidoka</strong>
-          <h1 id="auth-title" class="jidoka-auth-title">
-            {if(@live_action == :register, do: "Create the owner account", else: "Sign in")}
-          </h1>
-        </div>
-      </header>
+        </:brand>
 
-      <form
-        :if={@local_device?}
-        id="local-device-sign-in"
-        action={JidokaWeb.path(assigns, ~p"/auth/local-device/sign-in")}
-        method="post"
-        class="jidoka-auth-panel jidoka-auth-form"
-      >
-        <input type="hidden" name="_csrf_token" value={Plug.CSRFProtection.get_csrf_token()} />
-        <p>This Jidoka trusts access from this local device.</p>
-        <button type="submit" class="jidoka-auth-submit">Continue on this device</button>
-      </form>
+        <UI.Auth.action_form
+          :if={@local_device?}
+          id="local-device-sign-in"
+          action={JidokaWeb.path(assigns, ~p"/auth/local-device/sign-in")}
+          submit="Continue on this device"
+        >
+          <p>This Jidoka trusts access from this local device.</p>
+        </UI.Auth.action_form>
 
-      <.form
-        :if={@magic_link? && @live_action == :sign_in}
-        for={@form}
-        id="magic-link-auth"
-        action={JidokaWeb.path(assigns, "/auth/user/magic_link/request")}
-        method="post"
-        class="jidoka-auth-panel jidoka-auth-form"
-      >
-        <.input field={@form[:email]} type="email" label="Email" autocomplete="email" required />
-        <button type="submit" class="jidoka-auth-submit">Send a sign-in link</button>
-      </.form>
+        <UI.Auth.request_form
+          :if={@magic_link? && @live_action == :sign_in}
+          id="magic-link-auth"
+          form={@form}
+          action={JidokaWeb.path(assigns, "/auth/user/magic_link/request")}
+          identity_label="Email"
+          submit="Send a sign-in link"
+        />
 
-      <a
-        :if={Phoenix.Flash.get(@flash, :sign_in_link)}
-        id="local-sign-in-link"
-        href={Phoenix.Flash.get(@flash, :sign_in_link)}
-        class="jidoka-auth-submit"
-      >
-        Open sign-in link
-      </a>
+        <UI.Navigation.link
+          :if={Phoenix.Flash.get(@flash, :sign_in_link)}
+          id="local-sign-in-link"
+          href={Phoenix.Flash.get(@flash, :sign_in_link)}
+          variant="primary"
+        >
+          Open sign-in link
+        </UI.Navigation.link>
 
-      <nav :if={@live_action == :sign_in && @providers != []} class="jidoka-auth-links">
-        <.link :for={provider <- @providers} href={"/auth/user/" <> provider} class="jidoka-auth-link">
-          Sign in with {provider_name(provider)}
-        </.link>
-      </nav>
+        <UI.Auth.providers :if={@live_action == :sign_in && @providers != []}>
+          <:provider :for={provider <- @providers} href={"/auth/user/" <> provider}>
+            Sign in with {provider_name(provider)}
+          </:provider>
+        </UI.Auth.providers>
 
-      <div :if={!@local_device?} class="jidoka-auth-shell">
-        <div class="jidoka-auth-panel">
-          <.form
-            for={@form}
-            id="password-auth"
-            action={JidokaWeb.path(assigns, @password_form.path)}
-            method="post"
-            class="jidoka-auth-form"
+        <UI.Auth.password_form
+          :if={!@local_device?}
+          id="password-auth"
+          form={@form}
+          mode={if(@live_action == :register, do: :register, else: :sign_in)}
+          action={JidokaWeb.path(assigns, @password_form.path)}
+          identity_label="Email"
+          confirmation?={@password_form.confirmation?}
+          submit={if(@live_action == :register, do: "Continue", else: "Sign in")}
+        />
+
+        <:footer :if={!@local_device?}>
+          <UI.Navigation.link
+            :if={@live_action == :register}
+            href={JidokaWeb.path(assigns, Link.authentication(:sign_in_path))}
+            variant="quiet"
           >
-            <.input
-              field={@form[:email]}
-              type="email"
-              label="Email"
-              autocomplete="username"
-              class="jidoka-auth-input"
-              required
-            />
-            <.input
-              field={@form[:password]}
-              type="password"
-              label="Password"
-              autocomplete={
-                if(@live_action == :register, do: "new-password", else: "current-password")
-              }
-              class="jidoka-auth-input"
-              required
-            />
-            <.input
-              :if={@password_form.confirmation?}
-              field={@form[:password_confirmation]}
-              type="password"
-              label="Confirm password"
-              autocomplete="new-password"
-              class="jidoka-auth-input"
-              required
-            />
-            <button type="submit" class="jidoka-auth-submit">
-              {if(@live_action == :register, do: "Continue", else: "Sign in")}
-            </button>
-          </.form>
-          <nav class="jidoka-auth-links">
-            <.link
-              :if={@live_action == :register}
-              href={JidokaWeb.path(assigns, Link.authentication(:sign_in_path))}
-              class="jidoka-auth-link"
-            >
-              Sign in instead
-            </.link>
-            <.link
-              :if={@live_action == :sign_in && @password_registration?}
-              href={JidokaWeb.path(assigns, Link.authentication(:register_path))}
-              class="jidoka-auth-link"
-            >
-              Create an account
-            </.link>
-          </nav>
-        </div>
-      </div>
+            Sign in instead
+          </UI.Navigation.link>
+          <UI.Navigation.link
+            :if={@live_action == :sign_in && @password_registration?}
+            href={JidokaWeb.path(assigns, Link.authentication(:register_path))}
+            variant="quiet"
+          >
+            Create an account
+          </UI.Navigation.link>
+        </:footer>
 
-      <aside
-        :if={!@local_device? && @live_action == :sign_in && @development_owner}
-        id="development-sign-in"
-        class="jidoka-auth-development"
-        aria-label="Local development sign-in"
-      >
-        <p>Local development account</p>
-        <dl>
-          <dt>Email</dt>
-          <dd>{@development_owner.email}</dd>
-          <dt>Password</dt>
-          <dd>{@development_owner.password}</dd>
-        </dl>
-      </aside>
+        <:aside :if={!@local_device? && @live_action == :sign_in && @development_owner}>
+          <section id="development-sign-in" aria-label="Local development sign-in">
+            <p>Local development account</p>
+            <UI.Data.facts>
+              <:item label="Email">{@development_owner.email}</:item>
+              <:item label="Password">{@development_owner.password}</:item>
+            </UI.Data.facts>
+          </section>
+        </:aside>
+      </UI.Auth.screen>
     </Layouts.app>
     """
   end

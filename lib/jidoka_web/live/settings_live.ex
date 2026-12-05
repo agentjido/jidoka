@@ -3,6 +3,7 @@ defmodule JidokaWeb.SettingsLive do
 
   use JidokaWeb, :live_view
 
+  alias Jidoka.UI
   alias JidokaLink.BrowserAuth
   alias JidokaWeb.HostAuth
 
@@ -33,57 +34,92 @@ defmodule JidokaWeb.SettingsLive do
     {:ok, socket}
   end
 
+  attr :id, :string, required: true
+  attr :title, :string, required: true
+  attr :description, :string, default: nil
+  attr :rest, :global
+  slot :actions
+  slot :inner_block, required: true
+
+  def settings_section(assigns) do
+    ~H"""
+    <UI.Layout.panel
+      id={@id}
+      class="jidoka-settings-section"
+      aria-labelledby={@id <> "-title"}
+      {@rest}
+    >
+      <div class="jidoka-stack">
+        <header class="jidoka-settings-section__header">
+          <div>
+            <h2 id={@id <> "-title"}>{@title}</h2>
+            <p :if={@description}>{@description}</p>
+          </div>
+          <div :if={@actions != []} class="jidoka-actions">{render_slot(@actions)}</div>
+        </header>
+        {render_slot(@inner_block)}
+      </div>
+    </UI.Layout.panel>
+    """
+  end
+
   attr :provider, :map, required: true
 
   def provider_card(assigns) do
     ~H"""
-    <section id={"provider-#{@provider.id}"} class="jidoka-provider-card">
-      <header>
-        <div>
-          <h2>{@provider.name}</h2>
-          <p :if={@provider.env_var} class="font-mono">{@provider.env_var}</p>
-        </div>
-        <span class={["jidoka-settings-status", status_class(@provider.source)]}>
-          {status_label(@provider.source)}
-        </span>
-      </header>
+    <UI.Layout.panel
+      id={"provider-#{@provider.id}"}
+      surface="well"
+      class="jidoka-settings-provider"
+      aria-labelledby={"provider-#{@provider.id}-title"}
+    >
+      <div class="jidoka-stack">
+        <header class="jidoka-settings-section__header">
+          <div>
+            <h3 id={"provider-#{@provider.id}-title"}>{@provider.name}</h3>
+            <code :if={@provider.env_var}>{@provider.env_var}</code>
+          </div>
+          <UI.Badge.badge tone={status_class(@provider.source)}>
+            {status_label(@provider.source)}
+          </UI.Badge.badge>
+        </header>
 
-      <form
-        :if={@provider.source != :environment}
-        id={"provider-#{@provider.id}-form"}
-        phx-submit="save-credential"
-        autocomplete="off"
-      >
-        <input type="hidden" name="provider" value={@provider.id} />
-        <label>
-          <span>{if @provider.source == :stored, do: "Replacement key", else: "API key or token"}</span>
-          <input
+        <form
+          :if={@provider.source != :environment}
+          id={"provider-#{@provider.id}-form"}
+          class="jidoka-stack"
+          phx-submit="save-credential"
+          autocomplete="off"
+        >
+          <input type="hidden" name="provider" value={@provider.id} />
+          <.input
+            id={"provider-#{@provider.id}-key"}
             type="password"
             name="api_key"
             value=""
+            label={if @provider.source == :stored, do: "Replacement key", else: "API key or token"}
             required
             autocomplete="new-password"
             spellcheck="false"
             placeholder="Enter key"
           />
-        </label>
-        <div class="jidoka-settings-actions">
-          <button type="submit" class="jidoka-settings-button primary">
-            {if @provider.source == :stored, do: "Replace key", else: "Save key"}
-          </button>
-          <button
-            :if={@provider.source == :stored}
-            type="button"
-            phx-click="remove-credential"
-            phx-value-provider={@provider.id}
-            data-confirm={"Remove the saved #{@provider.name} key?"}
-            class="jidoka-settings-button danger"
-          >
-            Remove
-          </button>
-        </div>
-      </form>
-    </section>
+          <div class="jidoka-actions">
+            <UI.Button.button type="submit">
+              {if @provider.source == :stored, do: "Replace key", else: "Save key"}
+            </UI.Button.button>
+            <UI.Button.button
+              :if={@provider.source == :stored}
+              variant="danger-outline"
+              phx-click="remove-credential"
+              phx-value-provider={@provider.id}
+              data-confirm={"Remove the saved #{@provider.name} key?"}
+            >
+              Remove
+            </UI.Button.button>
+          </div>
+        </form>
+      </div>
+    </UI.Layout.panel>
     """
   end
 

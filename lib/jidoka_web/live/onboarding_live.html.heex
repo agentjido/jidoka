@@ -4,41 +4,42 @@
   current_scope={@current_scope}
   onboarding
 >
-  <section
-    id="onboarding"
-    class="mx-auto w-full max-w-lg pt-6 sm:pt-16"
-    aria-labelledby="onboarding-title"
-  >
-    <div :if={is_nil(@setup)} id="onboarding-unavailable" class="space-y-3" role="alert">
-      <h1 id="onboarding-title" class="text-2xl font-semibold">Set up Jidoka</h1>
-      <p>Jidoka could not load setup.</p>
-      <.link href={JidokaWeb.path(assigns, ~p"/")} class="underline underline-offset-4">Try again</.link>
-    </div>
+  <section id="onboarding" class="jidoka-setup jidoka-stack" aria-labelledby="onboarding-title">
+    <UI.Feedback.alert
+      :if={is_nil(@setup)}
+      id="onboarding-unavailable"
+      tone="danger"
+      title="Set up Jidoka"
+      role="alert"
+    >
+      <h1 id="onboarding-title" class="sr-only">Set up Jidoka</h1>
+      Jidoka could not load setup.
+      <:actions>
+        <UI.Navigation.link href={JidokaWeb.path(assigns, ~p"/")} variant="secondary">
+          Try again
+        </UI.Navigation.link>
+      </:actions>
+    </UI.Feedback.alert>
 
-    <div :if={@setup}>
-      <header class="mb-8 space-y-6">
-        <div class="flex items-center justify-between gap-4">
-          <div class="flex items-center gap-2 text-sm font-semibold">
-            <Layouts.brand_mark /> Jidoka
-          </div>
-          <ol
-            id="onboarding-steps"
-            class="jidoka-onboarding-progress"
-            aria-label={"Step #{step_number(@step)} of #{length(@steps)}"}
-          >
-            <li
-              :for={{step, label} <- @steps}
-              id={"onboarding-step-#{step}"}
-              class="flex items-center gap-1.5"
-              aria-current={if(step == @step, do: "step")}
-            >
-              <i class={step_state(step, @step)}></i>
-              <span class={if(step == @step, do: "font-semibold text-base-content")}>{label}</span>
-            </li>
-          </ol>
+    <div :if={@setup} class="jidoka-stack">
+      <header class="jidoka-setup__header">
+        <div class="jidoka-setup__brand">
+          <Layouts.brand_mark /> <strong>Jidoka</strong>
         </div>
-        <div class="space-y-2">
-          <h1 id="onboarding-title" class="text-3xl font-semibold tracking-tight sm:text-4xl">
+        <UI.Activity.stage_progress
+          id="onboarding-steps"
+          class="jidoka-setup__steps"
+          label={"Step #{step_number(@step)} of #{length(@steps)}"}
+        >
+          <:stage
+            :for={{step, label} <- @steps}
+            label={label}
+            state={step_state(step, @step)}
+            current={step == @step}
+          />
+        </UI.Activity.stage_progress>
+        <div class="jidoka-setup__title">
+          <h1 id="onboarding-title">
             <%= case @step do %>
               <% :owner -> %>
                 Sign in as the owner
@@ -48,7 +49,7 @@
                 Choose an inference source
             <% end %>
           </h1>
-          <p class="text-sm leading-relaxed text-base-content/70">
+          <p>
             <%= case @step do %>
               <% :owner -> %>
                 One owner runs this Jidoka. Sign in to set it up.
@@ -61,20 +62,21 @@
         </div>
       </header>
 
-      <div class="rounded-2xl border border-base-300 bg-base-100 p-5 shadow-sm sm:p-7">
-        <div :if={@step == :owner} id="onboarding-owner" class="space-y-4">
-          <.link
+      <UI.Layout.panel class="jidoka-setup__panel">
+        <div :if={@step == :owner} id="onboarding-owner" class="jidoka-stack">
+          <UI.Navigation.link
             :if={Phoenix.Flash.get(@flash, :sign_in_link)}
             id="local-sign-in-link"
             href={Phoenix.Flash.get(@flash, :sign_in_link)}
-            class="btn btn-primary w-full"
+            variant="primary"
           >
             Open sign-in link
-          </.link>
+          </UI.Navigation.link>
           <.form
             :if={@owner_entry == :claim}
             for={@owner_form}
             id="owner-registration-form"
+            class="jidoka-stack"
             action={JidokaWeb.path(assigns, ~p"/auth/local-device/claim")}
             method="post"
           >
@@ -93,26 +95,29 @@
               autocomplete="email"
               required
             />
-            <.button id="claim-local-owner" variant="primary">Continue</.button>
+            <UI.Button.button id="claim-local-owner" type="submit">Continue</UI.Button.button>
           </.form>
 
           <.form
             :if={@owner_entry == :local_device}
             for={@owner_form}
             id="owner-local-device-form"
+            class="jidoka-stack"
             action={JidokaWeb.path(assigns, ~p"/auth/local-device/sign-in")}
             method="post"
-            class="space-y-3"
           >
-            <p class="text-sm">This Jidoka trusts access from this local device.</p>
-            <.button id="owner-sign-in" variant="primary">Continue on this device</.button>
+            <p>This Jidoka trusts access from this local device.</p>
+            <UI.Button.button id="owner-sign-in" type="submit">
+              Continue on this device
+            </UI.Button.button>
           </.form>
 
-          <div :if={@owner_entry == :magic_link} class="space-y-4">
+          <div :if={@owner_entry == :magic_link} class="jidoka-stack">
             <.form
               :if={!Phoenix.Flash.get(@flash, :sign_in_link)}
               for={@user_form}
               id="owner-magic-link-form"
+              class="jidoka-stack"
               action={JidokaWeb.path(assigns, "/auth/user/magic_link/request")}
               method="post"
             >
@@ -124,11 +129,11 @@
                 autocomplete="email"
                 required
               />
-              <.button id="owner-request-link" variant="primary">
+              <UI.Button.button id="owner-request-link" type="submit">
                 {if(@local_mail?, do: "Get a sign-in link", else: "Send a sign-in link")}
-              </.button>
+              </UI.Button.button>
             </.form>
-            <p :if={@local_mail?} id="owner-local-mail" class="text-sm text-base-content/70">
+            <p :if={@local_mail?} id="owner-local-mail" class="jidoka-setup__note">
               Mail delivery is off on this computer. Jidoka shows the sign-in link here.
             </p>
           </div>
@@ -137,6 +142,7 @@
             :if={@owner_entry in [:password_register, :password_sign_in]}
             for={@user_form}
             id="owner-password-form"
+            class="jidoka-stack"
             action={JidokaWeb.path(assigns, @password_form.path)}
             method="post"
           >
@@ -167,35 +173,31 @@
               autocomplete="new-password"
               required
             />
-            <.button id="owner-password-submit" variant="primary">
+            <UI.Button.button id="owner-password-submit" type="submit">
               {if(@owner_entry == :password_register,
                 do: "Create the owner account",
                 else: "Sign in"
               )}
-            </.button>
+            </UI.Button.button>
           </.form>
 
-          <p
+          <footer
             :if={@owner_entry in [:magic_link, :password_sign_in]}
-            class="border-t border-base-300 pt-4 text-sm"
+            class="jidoka-setup__footer"
           >
-            <.link
-              id="owner-other-sign-in"
-              href={@sign_in_path}
-              class="underline decoration-base-300 underline-offset-4 transition-colors hover:text-primary"
-            >
+            <UI.Navigation.link id="owner-other-sign-in" href={@sign_in_path}>
               Other sign-in options
-            </.link>
-          </p>
+            </UI.Navigation.link>
+          </footer>
         </div>
 
         <.form
           :if={@step == :operator}
           for={@name_form}
           id="operator-name-form"
+          class="jidoka-stack"
           phx-change="change-name"
           phx-submit="save-name"
-          class="space-y-3"
         >
           <.input
             field={@name_form[:name]}
@@ -205,21 +207,21 @@
             autocomplete="off"
             phx-mounted={JS.focus()}
           />
-          <.button id="save-operator-name" variant="primary">Continue</.button>
+          <UI.Button.button id="save-operator-name" type="submit">Continue</UI.Button.button>
         </.form>
 
-        <div :if={@step == :inference} id="onboarding-inference" class="space-y-5">
-          <div
-            aria-live="polite"
-            aria-busy={@scan_state == :running || @finishing?}
-            class="text-sm"
-          >
-            <p :if={@scan_state in [:idle, :running]} id="operator-scan-pending" role="status">
-              Finding local model servers and provider keys…
-            </p>
-            <p :if={@finishing?} id="operator-verify-pending" role="status">
-              Checking the model connection…
-            </p>
+        <div :if={@step == :inference} id="onboarding-inference" class="jidoka-stack">
+          <div aria-live="polite" aria-busy={@scan_state == :running || @finishing?}>
+            <UI.Feedback.inline_loading
+              :if={@scan_state in [:idle, :running]}
+              id="operator-scan-pending"
+              label="Finding local model servers and provider keys…"
+            />
+            <UI.Feedback.inline_loading
+              :if={@finishing?}
+              id="operator-verify-pending"
+              label="Checking the model connection…"
+            />
             <p :if={@scan_state == :failed} id="operator-scan-error" role="alert">
               Jidoka could not find models. Try again.
             </p>
@@ -232,9 +234,9 @@
             :if={@models != []}
             for={@inference_form}
             id="operator-setup-form"
+            class="jidoka-stack"
             phx-change="change-inference"
             phx-submit="finish"
-            class="space-y-4"
           >
             <.input
               field={@inference_form[:source]}
@@ -254,21 +256,22 @@
               disabled={@scan_state != :ready || @finishing?}
               required
             />
-            <.button
+            <UI.Button.button
               id="finish-operator-setup"
-              variant="primary"
+              type="submit"
               disabled={@scan_state != :ready || @finishing?}
+              loading={@finishing?}
             >
               {if(@finishing?, do: "Checking model…", else: "Check model and finish")}
-            </.button>
+            </UI.Button.button>
           </.form>
 
           <.form
             :if={@show_credential?}
             for={@credential_form}
             id="operator-provider-form"
+            class="jidoka-stack jidoka-setup__section"
             phx-submit="save-credential"
-            class="space-y-3 border-t border-base-300 pt-4"
           >
             <.input
               field={@credential_form[:provider]}
@@ -287,47 +290,48 @@
               disabled={@finishing?}
               required
             />
-            <div class="flex flex-wrap items-center gap-4">
-              <.button id="save-provider-key" disabled={@finishing?}>Save key</.button>
-              <button
+            <div class="jidoka-actions">
+              <UI.Button.button id="save-provider-key" type="submit" disabled={@finishing?}>
+                Save key
+              </UI.Button.button>
+              <UI.Button.button
                 id="cancel-provider-key"
-                type="button"
+                variant="quiet"
                 phx-click="cancel-credential"
-                class="cursor-pointer text-sm underline underline-offset-4"
-              >Cancel</button>
+              >
+                Cancel
+              </UI.Button.button>
             </div>
           </.form>
 
-          <div class="flex flex-wrap gap-x-5 gap-y-2 border-t border-base-300 pt-4 text-sm">
-            <.link
+          <footer class="jidoka-actions jidoka-setup__footer">
+            <UI.Navigation.link
               id="onboarding-back"
               patch={JidokaWeb.path(assigns, ~p"/?step=operator")}
-              class="font-medium underline decoration-base-300 underline-offset-4 transition-colors hover:text-primary"
+              variant="quiet"
             >
               Back
-            </.link>
-            <button
-              type="button"
+            </UI.Navigation.link>
+            <UI.Button.button
               id="scan-models"
+              variant="quiet"
               phx-click="scan"
               disabled={@scan_state == :running || @finishing?}
-              class="cursor-pointer font-medium underline decoration-base-300 underline-offset-4 transition-colors hover:text-primary disabled:cursor-default disabled:opacity-50"
             >
               Refresh sources
-            </button>
-            <button
+            </UI.Button.button>
+            <UI.Button.button
               :if={@providers != [] && !@show_credential?}
-              type="button"
               id="add-provider-key"
+              variant="quiet"
               phx-click="add-credential"
               disabled={@finishing?}
-              class="cursor-pointer font-medium underline decoration-base-300 underline-offset-4 transition-colors hover:text-primary disabled:cursor-default disabled:opacity-50"
             >
               Add a provider key
-            </button>
-          </div>
+            </UI.Button.button>
+          </footer>
         </div>
-      </div>
+      </UI.Layout.panel>
     </div>
   </section>
 </Layouts.app>

@@ -170,15 +170,15 @@ defmodule JidokaWeb.WorkbenchUnitTest do
            ]
 
     for {status, label, color} <- [
-          {"pending", "pending", "text-warning"},
-          {:storage_error, "storage error", "text-error"},
-          {nil, "nil", "text-error"},
-          {10, "unknown", "text-error"}
+          {"pending", "pending", "warning"},
+          {:storage_error, "storage error", "failed"},
+          {nil, "nil", "failed"},
+          {10, "unknown", "failed"}
         ] do
       expect(Link, :system_health, fn -> %{status: status} end)
       {:noreply, refreshed} = SystemWorkbenchLive.handle_event("refresh-health", %{}, socket)
       document = render(SystemWorkbenchLive, refreshed)
-      assert text(document, "#definition-storage-status.#{color}") == label
+      assert text(document, "#definition-storage-status[data-state=#{color}]") == label
       assert text(document, "#flash-info") =~ "System health refreshed."
       assert [] = elements(document, "dt + dd")
     end

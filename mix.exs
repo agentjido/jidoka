@@ -257,14 +257,6 @@ defmodule Jidoka.MixProject do
        app: false,
        compile: false,
        depth: 1},
-      {:daisyui,
-       github: "saadeghi/daisyui",
-       tag: "v5.5.20",
-       sparse: "packages/bundle",
-       only: asset_envs,
-       app: false,
-       compile: false,
-       depth: 1},
 
       # Application services
       {:swoosh, "~> 1.30"},

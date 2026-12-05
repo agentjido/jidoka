@@ -4,196 +4,172 @@
   current_scope={@current_scope}
   section={:actions}
 >
-  <div id="action-workbench" class="space-y-4">
-    <header class="rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm">
-      <p class="mb-2 text-xs font-semibold uppercase tracking-[0.18em] text-primary">
-        Action workbench
-      </p>
-      <h1 class="text-2xl font-semibold tracking-tight">Inspect and test Actions</h1>
-      <p class="mt-1 max-w-2xl text-sm text-base-content/60">
-        Actions are trusted, in-memory behavior units. Agent definitions select them by stable ID.
-      </p>
-    </header>
+  <div id="action-workbench" class="jidoka-stack jidoka-workbench">
+    <UI.Layout.page_header
+      title="Inspect and test Actions"
+      description="Actions are trusted, in-memory behavior units. Agent definitions select them by stable ID."
+    />
 
-    <div class="grid min-h-[42rem] gap-4 xl:grid-cols-[17rem_minmax(0,1fr)_23rem]">
-      <aside id="action-library" class="rounded-xl border border-base-300 bg-base-100 shadow-sm">
-        <div class="border-b border-base-300 p-4">
-          <h2 class="font-semibold">Actions</h2>
-          <p class="text-xs text-base-content/60">{length(@actions)} registered contracts</p>
-        </div>
-        <nav
-          id="actions"
-          phx-update="stream"
-          aria-label="Registered Actions"
-          class="space-y-1 p-2"
-        >
-          <.link
-            :for={{dom_id, action} <- @streams.actions}
-            id={dom_id}
-            patch={action_path(assigns, action)}
-            class={[
-              "block rounded-lg px-3 py-2.5 transition hover:bg-base-200",
-              @selected_action && @selected_action["id"] == action["id"] &&
-                @selected_action["vsn"] == action["vsn"] &&
-                "bg-base-200 ring-1 ring-base-300"
-            ]}
+    <div class="jidoka-workbench__grid">
+      <UI.Layout.panel id="action-library" class="jidoka-workbench__library">
+        <div class="jidoka-stack">
+          <header class="jidoka-settings-section__header">
+            <div>
+              <h2>Actions</h2>
+              <p>{length(@actions)} registered contracts</p>
+            </div>
+          </header>
+          <nav
+            id="actions"
+            phx-update="stream"
+            aria-label="Registered Actions"
+            class="jidoka-workbench__nav"
           >
-            <span class="block text-sm font-semibold">{action["name"]}</span>
-            <span class="block break-all font-mono text-[0.68rem] opacity-55">{action["id"]}</span>
-          </.link>
-        </nav>
-      </aside>
+            <.link
+              :for={{dom_id, action} <- @streams.actions}
+              id={dom_id}
+              patch={action_path(assigns, action)}
+              aria-current={
+                @selected_action && @selected_action["id"] == action["id"] &&
+                  @selected_action["vsn"] == action["vsn"] && "page"
+              }
+            >
+              <strong>{action["name"]}</strong>
+              <code>{action["id"]}</code>
+            </.link>
+          </nav>
+        </div>
+      </UI.Layout.panel>
 
-      <main
+      <UI.Layout.panel
         :if={@selected_action}
         id="action-inspector"
-        class="min-w-0 space-y-5 rounded-xl border border-base-300 bg-base-100 p-5 shadow-sm"
+        class="jidoka-workbench__main"
+        aria-labelledby="action-inspector-title"
       >
-        <header class="border-b border-base-300 pb-4">
-          <div class="flex flex-wrap items-center gap-2">
-            <span class="badge badge-info badge-sm">Action</span>
-            <h2 class="text-xl font-semibold">{@selected_action["name"]}</h2>
-          </div>
-          <p class="mt-1 break-all font-mono text-xs text-base-content/50">
-            {@selected_action["id"]}
-          </p>
-          <p class="mt-3 text-sm text-base-content/65">{@selected_action["description"]}</p>
-        </header>
-
-        <section id="action-contract" class="space-y-3">
-          <div>
-            <h3 class="font-semibold">Input contract</h3>
-            <p class="text-sm text-base-content/55">
-              Validated parameters accepted by this Action.
-            </p>
-          </div>
-          <div class="grid gap-3 sm:grid-cols-2">
-            <article
-              :for={{field, schema} <- schema_properties(@selected_action)}
-              id={"action-input-#{field}"}
-              class="rounded-lg border border-base-300 bg-base-200/40 p-3"
-            >
-              <div class="flex items-center justify-between gap-2">
-                <h4 class="font-mono text-sm font-semibold">{field}</h4>
-                <span class="badge badge-ghost badge-sm">{schema["type"]}</span>
-              </div>
-              <p :if={Map.has_key?(schema, "default")} class="mt-2 text-xs text-base-content/55">
-                Default: <span class="font-mono">{inspect(schema["default"])}</span>
-              </p>
-            </article>
-            <.empty_state :if={schema_properties(@selected_action) == []}>
-              This Action has no input fields.
-            </.empty_state>
-          </div>
-          <div
-            id="action-output-schema"
-            class="rounded-lg border border-base-300 bg-base-200/40 p-3"
-          >
-            <p class="text-xs font-semibold uppercase tracking-wide text-base-content/55">
-              Output schema
-            </p>
-            <p class="mt-1 font-mono text-xs">
-              {if(@selected_action["output_schema"],
-                do: encode_json(@selected_action["output_schema"]),
-                else: "No declared output schema"
-              )}
-            </p>
-          </div>
-        </section>
-
-        <section id="action-state-contract" class="space-y-3">
-          <div>
-            <h3 class="font-semibold">State contract</h3>
-            <p class="text-sm text-base-content/55">
-              Required reads, writes, and write refinements.
-            </p>
-          </div>
-          <div class="grid gap-3 lg:grid-cols-3">
-            <div class="rounded-xl border border-base-300 p-4">
-              <p class="text-xs font-semibold uppercase tracking-wide text-base-content/55">
-                Reads
-              </p>
-              <ul id="action-state-reads" class="mt-3 space-y-2">
-                <li
-                  :for={{field, types} <- requirements(@selected_action, "reads")}
-                  class="flex items-center justify-between gap-2 text-sm"
-                >
-                  <span class="font-mono">{field}</span>
-                  <span class="text-xs text-base-content/55">{Enum.join(types, " | ")}</span>
-                </li>
-              </ul>
-            </div>
-            <div class="rounded-xl border border-base-300 p-4">
-              <p class="text-xs font-semibold uppercase tracking-wide text-base-content/55">
-                Writes
-              </p>
-              <ul id="action-state-writes" class="mt-3 space-y-2">
-                <li
-                  :for={{field, types} <- requirements(@selected_action, "writes")}
-                  class="flex items-center justify-between gap-2 text-sm"
-                >
-                  <span class="font-mono">{field}</span>
-                  <span class="text-xs text-base-content/55">{Enum.join(types, " | ")}</span>
-                </li>
-              </ul>
-            </div>
-            <div class="rounded-xl border border-base-300 p-4">
-              <p class="text-xs font-semibold uppercase tracking-wide text-base-content/55">
-                Write refinements
-              </p>
-              <ul id="action-write-refinements" class="mt-3 space-y-2">
-                <li :for={{field, rules} <- refinements(@selected_action)} class="text-sm">
-                  <span class="font-mono">{field}</span>
-                  <span class="mt-1 block text-xs text-base-content/55">{Enum.join(rules, ", ")}</span>
-                </li>
-                <li :if={refinements(@selected_action) == []} class="text-sm text-base-content/50">
-                  No added refinements
-                </li>
-              </ul>
-            </div>
-          </div>
-        </section>
-
-        <section id="action-usage" class="rounded-xl border border-base-300">
-          <header class="flex items-center justify-between border-b border-base-300 p-4">
-            <div>
-              <h3 class="font-semibold">Used by Agents</h3>
-              <p class="text-sm text-base-content/55">
-                Stored definitions that route Signals here.
-              </p>
-            </div>
-            <span class="badge badge-ghost">{length(@usage)}</span>
+        <div class="jidoka-stack">
+          <header class="jidoka-workbench__heading">
+            <UI.Badge.badge tone="info" dot={false}>Action</UI.Badge.badge>
+            <h2 id="action-inspector-title">{@selected_action["name"]}</h2>
+            <code>{@selected_action["id"]}</code>
+            <p>{@selected_action["description"]}</p>
           </header>
-          <div id="action-usage-items" phx-update="stream" class="divide-y divide-base-300">
-            <.empty_state :if={@usage == []} id="action-usage-empty">
-              No Agent uses this Action.
-            </.empty_state>
-            <.link
-              :for={{dom_id, agent} <- @streams.usage}
-              id={dom_id}
-              navigate={JidokaWeb.path(assigns, ~p"/agents/#{agent.id}")}
-              class="flex items-center justify-between gap-3 p-4 transition hover:bg-base-200/60"
-            >
-              <div>
-                <p class="text-sm font-semibold">{agent.name}</p>
-                <p class="font-mono text-xs text-base-content/50">
-                  {Enum.join(agent.routes, ", ")}
-                </p>
-              </div>
-              <.status_badge status={agent.status} />
-            </.link>
-          </div>
-        </section>
 
-        <details id="raw-action-contract" class="group rounded-xl border border-base-300">
-          <summary class="flex cursor-pointer list-none items-center justify-between p-4">
-            <div>
-              <h3 class="font-semibold">Raw Action contract</h3>
-              <p class="text-sm text-base-content/55">JSON-safe library description.</p>
+          <section
+            id="action-contract"
+            class="jidoka-stack"
+            aria-labelledby="action-contract-title"
+          >
+            <header class="jidoka-settings-section__header">
+              <div>
+                <h3 id="action-contract-title">Input contract</h3>
+                <p>Validated parameters accepted by this Action.</p>
+              </div>
+            </header>
+            <div class="jidoka-workbench__cards">
+              <UI.Layout.panel
+                :for={{field, schema} <- schema_properties(@selected_action)}
+                id={"action-input-#{field}"}
+                surface="well"
+              >
+                <div class="jidoka-settings-section__header">
+                  <h4><code>{field}</code></h4>
+                  <UI.Badge.badge dot={false}>{schema["type"]}</UI.Badge.badge>
+                </div>
+                <p :if={Map.has_key?(schema, "default")} class="jidoka-settings-note">
+                  Default: <code>{inspect(schema["default"])}</code>
+                </p>
+              </UI.Layout.panel>
+              <.empty_state
+                :if={schema_properties(@selected_action) == []}
+                title="This Action has no input fields."
+              />
             </div>
-            <.icon name="hero-chevron-down" class="size-4 transition group-open:rotate-180" />
-          </summary>
-          <div class="border-t border-base-300 p-4">
+            <UI.Data.facts id="action-output-schema">
+              <:item label="Output schema">
+                <code>
+                  {if(@selected_action["output_schema"],
+                    do: encode_json(@selected_action["output_schema"]),
+                    else: "No declared output schema"
+                  )}
+                </code>
+              </:item>
+            </UI.Data.facts>
+          </section>
+
+          <section
+            id="action-state-contract"
+            class="jidoka-stack"
+            aria-labelledby="action-state-title"
+          >
+            <header class="jidoka-settings-section__header">
+              <div>
+                <h3 id="action-state-title">State contract</h3>
+                <p>Required reads, writes, and write refinements.</p>
+              </div>
+            </header>
+            <div class="jidoka-workbench__cards">
+              <UI.Layout.panel surface="well" title="Reads" title_level="h4">
+                <ul id="action-state-reads" class="jidoka-workbench__fields">
+                  <li :for={{field, types} <- requirements(@selected_action, "reads")}>
+                    <code>{field}</code>
+                    <small>{Enum.join(types, " | ")}</small>
+                  </li>
+                </ul>
+              </UI.Layout.panel>
+              <UI.Layout.panel surface="well" title="Writes" title_level="h4">
+                <ul id="action-state-writes" class="jidoka-workbench__fields">
+                  <li :for={{field, types} <- requirements(@selected_action, "writes")}>
+                    <code>{field}</code>
+                    <small>{Enum.join(types, " | ")}</small>
+                  </li>
+                </ul>
+              </UI.Layout.panel>
+              <UI.Layout.panel surface="well" title="Write refinements" title_level="h4">
+                <ul id="action-write-refinements" class="jidoka-workbench__fields">
+                  <li :for={{field, rules} <- refinements(@selected_action)}>
+                    <code>{field}</code>
+                    <small>{Enum.join(rules, ", ")}</small>
+                  </li>
+                  <li :if={refinements(@selected_action) == []}>
+                    <small>No added refinements</small>
+                  </li>
+                </ul>
+              </UI.Layout.panel>
+            </div>
+          </section>
+
+          <section id="action-usage" class="jidoka-stack" aria-labelledby="action-usage-title">
+            <header class="jidoka-settings-section__header">
+              <div>
+                <h3 id="action-usage-title">Used by Agents</h3>
+                <p>Stored definitions that route Signals here.</p>
+              </div>
+              <UI.Badge.badge dot={false}>{length(@usage)}</UI.Badge.badge>
+            </header>
+            <div id="action-usage-items" phx-update="stream" class="jidoka-settings-list">
+              <.empty_state
+                :if={@usage == []}
+                id="action-usage-empty"
+                title="No Agent uses this Action."
+              />
+              <.link
+                :for={{dom_id, agent} <- @streams.usage}
+                id={dom_id}
+                navigate={JidokaWeb.path(assigns, ~p"/agents/#{agent.id}")}
+                class="jidoka-settings-row jidoka-workbench__usage"
+              >
+                <div>
+                  <strong>{agent.name}</strong>
+                  <code>{Enum.join(agent.routes, ", ")}</code>
+                </div>
+                <.status_badge status={agent.status} />
+              </.link>
+            </div>
+          </section>
+
+          <UI.Navigation.disclosure id="raw-action-contract">
+            <:summary>Raw Action contract</:summary>
             <.json_panel
               id="action-contract-json"
               title="Action contract"
@@ -201,60 +177,52 @@
               source="derived"
               json={encode_json(@selected_action)}
             />
+          </UI.Navigation.disclosure>
+        </div>
+      </UI.Layout.panel>
+
+      <aside :if={@selected_action} class="jidoka-stack jidoka-workbench__rail">
+        <UI.Layout.panel id="action-test-runner" aria-labelledby="action-test-runner-title">
+          <div class="jidoka-stack">
+            <header class="jidoka-workbench__heading">
+              <h2 id="action-test-runner-title">Test this Action</h2>
+              <p>
+                This in-memory test does not route a Signal and does not change an Agent or Runtime process.
+              </p>
+            </header>
+            <.form
+              for={@runner_form}
+              id="action-runner-form"
+              class="jidoka-stack"
+              phx-submit="run-action"
+            >
+              <.input
+                field={@runner_form[:input]}
+                type="textarea"
+                label="Action input"
+                rows="7"
+                spellcheck="false"
+                class="jidoka-workbench__code-input"
+              />
+              <.input
+                field={@runner_form[:state]}
+                type="textarea"
+                label="State before"
+                rows="9"
+                spellcheck="false"
+                class="jidoka-workbench__code-input"
+              />
+              <UI.Button.button id="run-action" type="submit">
+                <:start_icon><.icon name="hero-play" class="size-4" /></:start_icon>
+                Run in memory
+              </UI.Button.button>
+            </.form>
           </div>
-        </details>
-      </main>
+        </UI.Layout.panel>
 
-      <aside :if={@selected_action} class="space-y-4">
-        <section
-          id="action-test-runner"
-          class="rounded-xl border border-base-300 bg-base-100 p-4 shadow-sm"
-        >
-          <header>
-            <p class="text-xs font-semibold uppercase tracking-[0.16em] text-primary">
-              In-memory runner
-            </p>
-            <h2 class="mt-1 text-lg font-semibold">Test this Action</h2>
-            <p class="mt-1 text-xs leading-5 text-base-content/55">
-              This test does not route a Signal and does not change an Agent or Runtime process.
-            </p>
-          </header>
-          <.form
-            for={@runner_form}
-            id="action-runner-form"
-            phx-submit="run-action"
-            class="mt-4 space-y-3"
-          >
-            <.input
-              field={@runner_form[:input]}
-              type="textarea"
-              label="Action input"
-              rows="7"
-              spellcheck="false"
-              class="textarea textarea-bordered w-full font-mono text-xs"
-            />
-            <.input
-              field={@runner_form[:state]}
-              type="textarea"
-              label="State before"
-              rows="9"
-              spellcheck="false"
-              class="textarea textarea-bordered w-full font-mono text-xs"
-            />
-            <button id="run-action" type="submit" class="btn btn-neutral w-full">
-              <.icon name="hero-play" class="size-4" /> Run in memory
-            </button>
-          </.form>
-        </section>
-
-        <section
-          :if={@run_result}
-          id="action-run-result"
-          class="space-y-3 rounded-xl border border-success/30 bg-success/5 p-4 shadow-sm"
-        >
-          <h2 class="font-semibold">Action output</h2>
-          <pre id="action-output" class="overflow-auto text-sm">{encode_json(@run_result["output"])}</pre>
-        </section>
+        <UI.Layout.panel :if={@run_result} id="action-run-result" title="Action output">
+          <pre id="action-output" class="jidoka-code">{encode_json(@run_result["output"])}</pre>
+        </UI.Layout.panel>
       </aside>
     </div>
   </div>

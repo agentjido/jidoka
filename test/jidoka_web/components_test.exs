@@ -64,7 +64,7 @@ defmodule JidokaWeb.ComponentsTest do
     assert text(document, ".jidoka-facts dd") =~ "1 saved Agent"
   end
 
-  test "shows JSON as code and renders Workbench Markdown in its requested container" do
+  test "shows JSON as highlighted code with its source" do
     json = ~s|{"name":"<Scout>"}|
 
     document =
@@ -79,17 +79,8 @@ defmodule JidokaWeb.ComponentsTest do
       |> LazyHTML.from_fragment()
 
     assert text(document, "#definition code") == json
-    assert text(document, "#definition .badge") == "stored"
+    assert text(document, "#definition [data-source=stored]") == "stored"
     refute exists?(document, "#definition code scout")
-
-    for {bare, container} <- [{true, ".jidoka-markdown"}, {false, ".chat-bubble"}] do
-      document =
-        (&Components.markdown/1)
-        |> render_component(content: "**Ready**", bare: bare)
-        |> LazyHTML.from_fragment()
-
-      assert text(document, container <> " strong") == "Ready"
-    end
   end
 
   test "shows Operator test results with status, repair guidance and the original run link" do

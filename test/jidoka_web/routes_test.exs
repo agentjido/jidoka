@@ -73,8 +73,7 @@ defmodule JidokaWeb.RoutesTest do
     assert %{"jidoka_prefix" => "/tools"} = session = Routes.session(conn, nil)
     refute Map.has_key?(session, "jidoka_host_session")
 
-    assert %{"sign_out_path" => path, "overrides" => [JidokaWeb.AuthOverrides]} =
-             Routes.sign_out_session(conn)
+    assert %{"sign_out_path" => path} = Routes.sign_out_session(conn)
 
     assert path == "/tools" <> BrowserAuth.route_paths().sign_out
   end

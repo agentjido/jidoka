@@ -4,23 +4,24 @@
   current_scope={@current_scope}
   section={:settings}
 >
-  <div id="settings" class="jidoka-settings">
-    <header class="jidoka-settings-header">
-      <div>
-        <p class="jidoka-eyebrow">Settings</p>
-        <h1>Models and providers</h1>
-        <p>Connect the services that Agents can use.</p>
-      </div>
-      <.link navigate={JidokaWeb.path(assigns, ~p"/agents")} class="jidoka-settings-button">
-        <.icon name="hero-arrow-left" class="size-4" /> Agents
-      </.link>
-    </header>
+  <div id="settings" class="jidoka-stack jidoka-settings">
+    <UI.Layout.page_header
+      title="Models and providers"
+      description="Connect the services that Agents can use."
+    >
+      <:actions>
+        <UI.Navigation.link navigate={JidokaWeb.path(assigns, ~p"/agents")} variant="secondary">
+          <.icon name="hero-arrow-left" class="size-4" /> Agents
+        </UI.Navigation.link>
+      </:actions>
+    </UI.Layout.page_header>
 
-    <section :if={@sign_in_providers != []} id="sign-in-providers" class="jidoka-settings-section">
-      <header>
-        <h2>Sign-in providers</h2>
-      </header>
-      <div class="jidoka-settings-section-body">
+    <.settings_section
+      :if={@sign_in_providers != []}
+      id="sign-in-providers"
+      title="Sign-in providers"
+    >
+      <div class="jidoka-actions">
         <.form
           :for={provider <- @sign_in_providers}
           for={%{}}
@@ -28,90 +29,106 @@
           action={JidokaWeb.path(assigns, "/auth/providers/" <> provider <> "/link")}
           method="post"
         >
-          <button type="submit" class="jidoka-settings-button">Link {provider_name(provider)}</button>
+          <UI.Button.button type="submit" variant="secondary">
+            Link {provider_name(provider)}
+          </UI.Button.button>
         </.form>
       </div>
-    </section>
+    </.settings_section>
 
-    <section id="link-credentials" class="jidoka-settings-section">
-      <header>
-        <h2>Link credentials</h2>
-      </header>
-      <div class="jidoka-settings-section-body">
-        <.form
-          for={@link_credential_form}
-          id="link-credential-form"
-          phx-change="change-link-credential"
-          phx-submit="issue-link-credential"
-        >
-          <.input
-            field={@link_credential_form[:label]}
-            type="text"
-            label="Label"
-            maxlength="100"
-            required
-          />
-          <.input
-            field={@link_credential_form[:transport]}
-            type="select"
-            label="Protocol"
-            options={[{"MCP", "mcp"}, {"A2A", "a2a"}, {"Link WebSocket or ACP", "link"}]}
-          />
-          <.input
-            field={@link_credential_form[:grants]}
-            type="textarea"
-            label="Grant one operation and target per line"
-            placeholder="agents.get my-agent"
-            required
-          />
-          <p>Available operations: {Enum.join(@link_grants, ", ")}</p>
-          <p>Credentials expire after 30 days.</p>
-          <button type="submit" class="jidoka-settings-button">Issue credential</button>
-        </.form>
-        <div :if={@link_credential_token} id="issued-link-credential">
-          <p>Copy this credential now. Jidoka shows it once.</p>
-          <code class="break-all">{@link_credential_token}</code>
-          <button type="button" phx-click="hide-link-credential" class="jidoka-settings-button">Hide</button>
+    <.settings_section id="link-credentials" title="Link credentials">
+      <.form
+        for={@link_credential_form}
+        id="link-credential-form"
+        class="jidoka-stack"
+        phx-change="change-link-credential"
+        phx-submit="issue-link-credential"
+      >
+        <.input
+          field={@link_credential_form[:label]}
+          type="text"
+          label="Label"
+          maxlength="100"
+          required
+        />
+        <.input
+          field={@link_credential_form[:transport]}
+          type="select"
+          label="Protocol"
+          options={[{"MCP", "mcp"}, {"A2A", "a2a"}, {"Link WebSocket or ACP", "link"}]}
+        />
+        <.input
+          field={@link_credential_form[:grants]}
+          type="textarea"
+          label="Grant one operation and target per line"
+          placeholder="agents.get my-agent"
+          required
+        />
+        <p class="jidoka-settings-note">
+          Available operations: {Enum.join(@link_grants, ", ")}. Credentials expire after 30 days.
+        </p>
+        <div class="jidoka-actions">
+          <UI.Button.button type="submit">Issue credential</UI.Button.button>
         </div>
-        <div id="link-credential-list" phx-update="stream" class="jidoka-model-list">
-          <article :for={{dom_id, credential} <- @streams.link_credentials} id={dom_id}>
-            <p>
-              {credential.label} · {credential.transport} · {Calendar.strftime(
+      </.form>
+      <UI.Feedback.alert
+        :if={@link_credential_token}
+        id="issued-link-credential"
+        tone="warning"
+        title="Copy this credential now. Jidoka shows it once."
+      >
+        <code class="jidoka-settings-token">{@link_credential_token}</code>
+        <:actions>
+          <UI.Button.button variant="secondary" phx-click="hide-link-credential">
+            Hide
+          </UI.Button.button>
+        </:actions>
+      </UI.Feedback.alert>
+      <div id="link-credential-list" phx-update="stream" class="jidoka-settings-list">
+        <article
+          :for={{dom_id, credential} <- @streams.link_credentials}
+          id={dom_id}
+          class="jidoka-settings-row"
+        >
+          <div>
+            <strong>{credential.label}</strong>
+            <small>
+              {credential.transport} · expires {Calendar.strftime(
                 credential.expires_at,
                 "%Y-%m-%d"
               )}
-            </p>
-            <p :if={credential.revoked_at}>Revoked</p>
-            <button
-              :if={is_nil(credential.revoked_at)}
-              type="button"
-              phx-click="revoke-link-credential"
-              phx-value-id={credential.id}
-              class="jidoka-settings-button"
-            >
-              Revoke
-            </button>
-          </article>
-        </div>
+            </small>
+          </div>
+          <UI.Badge.badge :if={credential.revoked_at}>Revoked</UI.Badge.badge>
+          <UI.Button.button
+            :if={is_nil(credential.revoked_at)}
+            variant="danger-outline"
+            phx-click="revoke-link-credential"
+            phx-value-id={credential.id}
+          >
+            Revoke
+          </UI.Button.button>
+        </article>
       </div>
-    </section>
+    </.settings_section>
 
-    <section :if={@upgrade_status.configured?} id="updates" class="jidoka-settings-section">
-      <header>
-        <div class="jidoka-section-title">
-          <h2>Updates</h2>
-          <p>Installed version {@upgrade_status.installed}</p>
-        </div>
-        <button
+    <.settings_section
+      :if={@upgrade_status.configured?}
+      id="updates"
+      title="Updates"
+      description={"Installed version #{@upgrade_status.installed}"}
+    >
+      <:actions>
+        <UI.Button.button
           id="check-for-upgrade"
-          type="button"
+          variant="secondary"
           phx-click="check-for-upgrade"
-          class="jidoka-settings-button"
           disabled={@upgrade_status.status == :checking}
+          loading={@upgrade_status.status == :checking}
         >
           Check for updates
-        </button>
-      </header>
+        </UI.Button.button>
+      </:actions>
       <.form
         for={@upgrade_form}
         id="upgrade-settings-form"
@@ -125,18 +142,17 @@
       </.form>
       <p id="upgrade-check-result" role="status">
         {upgrade_message(@upgrade_status)}
-        <.link
+        <UI.Navigation.link
           :if={@upgrade_status.update}
           id="upgrade-release-link"
           href={@upgrade_status.update.url}
           target="_blank"
           rel="noopener noreferrer"
-          class="underline underline-offset-2"
         >
           View release
-        </.link>
+        </UI.Navigation.link>
       </p>
-      <p :if={@upgrade_status.last_checked_at} class="text-sm">
+      <p :if={@upgrade_status.last_checked_at} class="jidoka-settings-note">
         Last checked
         <time datetime={DateTime.to_iso8601(DateTime.from_unix!(@upgrade_status.last_checked_at))}>
           {Calendar.strftime(
@@ -145,229 +161,206 @@
           )}
         </time>
       </p>
-    </section>
+    </.settings_section>
 
-    <section id="local-models" class="jidoka-settings-section">
-      <header>
-        <div class="jidoka-section-title">
-          <h2>Local models</h2>
-          <p>No API key is required.</p>
-        </div>
-        <button
+    <.settings_section
+      id="local-models"
+      title="Local models"
+      description="No API key is required."
+    >
+      <:actions>
+        <UI.Button.button
           id="rescan-local-models"
-          type="button"
+          variant="secondary"
           phx-click="rescan-local-models"
           disabled={@scanning}
-          class="jidoka-settings-button"
+          loading={@scanning}
         >
-          <.icon
-            name="hero-arrow-path"
-            class={["size-4", @scanning && "motion-safe:animate-spin"]}
-          /> Scan
-        </button>
-      </header>
-
-      <div class="jidoka-settings-section-body">
-        <div class="jidoka-model-list">
-          <article
-            :for={model <- @local_model_servers}
-            id={"local-model-#{model.id}"}
-            class="jidoka-model-row"
-          >
-            <header>
-              <div>
-                <h3>{model.name}</h3>
-                <p class="font-mono">{model.endpoint}</p>
-              </div>
-              <span class={["jidoka-settings-status", local_model_status_class(model)]}>
-                {local_model_status(model)}
-              </span>
-            </header>
-
+          <:start_icon><.icon name="hero-arrow-path" class="size-4" /></:start_icon>
+          Scan
+        </UI.Button.button>
+      </:actions>
+      <div class="jidoka-settings-list">
+        <article
+          :for={model <- @local_model_servers}
+          id={"local-model-#{model.id}"}
+          class="jidoka-settings-row"
+        >
+          <div>
+            <h3>{model.name}</h3>
+            <code>{model.endpoint}</code>
             <p>{local_model_summary(model)}</p>
-
-            <div :if={model.ready} class="jidoka-model-tags">
-              <span :for={model_name <- Enum.take(model.models, 4)}>{model_name}</span>
-              <span :if={length(model.models) > 4}>+{length(model.models) - 4}</span>
+            <div :if={model.ready} class="jidoka-actions">
+              <UI.Badge.badge :for={model_name <- Enum.take(model.models, 4)} dot={false}>
+                {model_name}
+              </UI.Badge.badge>
+              <UI.Badge.badge :if={length(model.models) > 4} dot={false}>
+                +{length(model.models) - 4}
+              </UI.Badge.badge>
             </div>
-          </article>
-        </div>
+          </div>
+          <UI.Badge.badge tone={local_model_status_class(model)}>
+            {local_model_status(model)}
+          </UI.Badge.badge>
+        </article>
       </div>
-    </section>
+    </.settings_section>
 
-    <section id="agent-schedules" class="jidoka-settings-section">
-      <header>
-        <div class="jidoka-section-title">
-          <h2>Agent schedules</h2>
-          <p>Send prompts to Agents while Jidoka runs.</p>
-        </div>
-      </header>
-      <div class="jidoka-settings-section-body">
-        <p :if={@schedule_error?}>Schedules are unavailable.</p>
-        <div id="agent-schedule-list" phx-update="stream" class="space-y-4">
-          <p :if={!@schedule_error?} id="agent-schedules-empty" class="hidden only:block">
-            No Agents have schedules.
-          </p>
-          <article
-            :for={{dom_id, row} <- @streams.agent_schedules}
-            id={dom_id}
-            class="border-b border-base-300 pb-4 last:border-0 last:pb-0"
-          >
-            <div class="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <h3 class="font-semibold">{row.agent_name} · {row.schedule["id"]}</h3>
-                <p class="text-sm">
-                  <code>{row.schedule["cron"]}</code> {Map.get(
-                    row.schedule,
-                    "timezone",
-                    "Etc/UTC"
-                  )}
-                </p>
-              </div>
-              <button
-                type="button"
-                class="jidoka-settings-button"
-                phx-click="set-agent-schedule"
-                phx-value-agent={row.agent_id}
-                phx-value-schedule={row.schedule["id"]}
-                phx-value-enabled={to_string(!row.enabled?)}
-                phx-value-version={row.definition_version}
-              >
-                {if row.enabled?, do: "Disable", else: "Enable"}
-              </button>
-            </div>
-            <p class="mt-2 whitespace-pre-wrap break-words text-sm">{row.schedule["prompt"]}</p>
-            <p :if={row.next_due} class="mt-2 text-sm">
+    <.settings_section
+      id="agent-schedules"
+      title="Agent schedules"
+      description="Send prompts to Agents while Jidoka runs."
+    >
+      <p :if={@schedule_error?}>Schedules are unavailable.</p>
+      <div id="agent-schedule-list" phx-update="stream" class="jidoka-settings-list">
+        <p :if={!@schedule_error?} id="agent-schedules-empty" class="jidoka-settings-empty">
+          No Agents have schedules.
+        </p>
+        <article
+          :for={{dom_id, row} <- @streams.agent_schedules}
+          id={dom_id}
+          class="jidoka-settings-row"
+        >
+          <div>
+            <h3>{row.agent_name} · {row.schedule["id"]}</h3>
+            <p>
+              <code>{row.schedule["cron"]}</code> {Map.get(row.schedule, "timezone", "Etc/UTC")}
+            </p>
+            <p class="jidoka-settings-prompt">{row.schedule["prompt"]}</p>
+            <p :if={row.next_due} class="jidoka-settings-note">
               Next prompt {Calendar.strftime(row.next_due, "%Y-%m-%d %H:%M UTC")}
             </p>
-            <p :if={row.failure} class="mt-2 text-sm">The scheduled Chat is unavailable.</p>
-            <.link
+            <p :if={row.failure} class="jidoka-settings-note">
+              The scheduled Chat is unavailable.
+            </p>
+            <UI.Navigation.link
               :if={row.room_id}
               navigate={JidokaWeb.path(assigns, ~p"/chat/#{row.room_id}")}
-              class="mt-2 inline-block text-sm underline"
             >
               Open scheduled Chat
-            </.link>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <section id="dictation" class="jidoka-settings-section">
-      <header>
-        <div class="jidoka-section-title">
-          <h2>Chat dictation</h2>
-          <p>Convert microphone recordings into editable Chat drafts.</p>
-        </div>
-      </header>
-      <div class="jidoka-settings-section-body">
-        <p :if={@dictation_options == []}>
-          Add an OpenAI or ElevenLabs provider key to choose a transcription model.
-        </p>
-        <p :if={@dictation_model}>Jidoka sends recordings to {@dictation_model.provider}.</p>
-        <.form
-          for={@dictation_form}
-          id="dictation-settings-form"
-          phx-submit="save-dictation-model"
-        >
-          <.input
-            field={@dictation_form[:model]}
-            type="select"
-            label="Transcription model"
-            options={[{"Off", ""} | @dictation_options]}
-          />
-          <button type="submit" class="jidoka-settings-button primary">Save dictation settings</button>
-        </.form>
-      </div>
-    </section>
-
-    <section id="model-aliases" class="jidoka-settings-section">
-      <header>
-        <div class="jidoka-section-title">
-          <h2>Model aliases</h2>
-          <p>Connection scans prefer available chat models that have an alias.</p>
-        </div>
-      </header>
-
-      <div class="jidoka-settings-section-body">
-        <p :if={@alias_list_error} class="jidoka-settings-empty">
-          Jidoka could not load the aliases.
-        </p>
-        <div id="model-alias-list" phx-update="stream" class="jidoka-model-list">
-          <p
-            :if={!@alias_list_error}
-            id="no-model-aliases"
-            class="jidoka-settings-empty hidden only:block"
-          >
-            No model aliases are configured.
-          </p>
-          <article
-            :for={{dom_id, row} <- @streams.model_aliases}
-            id={dom_id}
-            class="jidoka-model-row"
-          >
-            <header>
-              <div>
-                <h3>{row.id}</h3>
-                <p class="font-mono break-all">{row.model}</p>
-              </div>
-              <button
-                type="button"
-                phx-click="remove-model-alias"
-                phx-value-name={row.id}
-                aria-label={"Remove alias #{row.id}"}
-                class="jidoka-settings-button"
-              >
-                Remove
-              </button>
-            </header>
-          </article>
-        </div>
-
-        <.form for={@alias_form} id="model-alias-form" phx-submit="save-model-alias" class="mt-4">
-          <div class="grid gap-3 sm:grid-cols-2">
-            <.input field={@alias_form[:name]} label="Alias" placeholder="quick-chat" required />
-            <.input
-              field={@alias_form[:model]}
-              label="Model ID"
-              placeholder="ollama:qwen3:8b"
-              required
-            />
+            </UI.Navigation.link>
           </div>
-          <button type="submit" class="jidoka-settings-button primary">Save alias</button>
-        </.form>
+          <UI.Button.button
+            variant="secondary"
+            phx-click="set-agent-schedule"
+            phx-value-agent={row.agent_id}
+            phx-value-schedule={row.schedule["id"]}
+            phx-value-enabled={to_string(!row.enabled?)}
+            phx-value-version={row.definition_version}
+          >
+            {if row.enabled?, do: "Disable", else: "Enable"}
+          </UI.Button.button>
+        </article>
       </div>
-    </section>
+    </.settings_section>
 
-    <div class="jidoka-settings-subhead">
-      <div>
-        <h2>Provider keys and tokens</h2>
-        <p>Saved keys are encrypted and are not shown again.</p>
-      </div>
-    </div>
-
-    <div id="configured-providers" class="jidoka-settings-grid">
-      <.provider_card :for={provider <- configured_providers(@providers)} provider={provider} />
-      <p :if={configured_providers(@providers) == []} class="jidoka-settings-empty">
-        No provider keys or tokens are configured.
+    <.settings_section
+      id="dictation"
+      title="Chat dictation"
+      description="Convert microphone recordings into editable Chat drafts."
+    >
+      <p :if={@dictation_options == []}>
+        Add an OpenAI or ElevenLabs provider key to choose a transcription model.
       </p>
-    </div>
+      <p :if={@dictation_model}>Jidoka sends recordings to {@dictation_model.provider}.</p>
+      <.form
+        for={@dictation_form}
+        id="dictation-settings-form"
+        class="jidoka-stack"
+        phx-submit="save-dictation-model"
+      >
+        <.input
+          field={@dictation_form[:model]}
+          type="select"
+          label="Transcription model"
+          options={[{"Off", ""} | @dictation_options]}
+        />
+        <div class="jidoka-actions">
+          <UI.Button.button type="submit">Save dictation settings</UI.Button.button>
+        </div>
+      </.form>
+    </.settings_section>
 
-    <details id="available-providers" class="jidoka-settings-disclosure">
-      <summary>
-        <span>
-          <strong>Add another provider</strong>
-          <small>{length(available_providers(@providers))} available</small>
-        </span>
-        <.icon name="hero-chevron-down" class="size-4" />
-      </summary>
-      <div class="jidoka-settings-grid">
-        <.provider_card :for={provider <- available_providers(@providers)} provider={provider} />
+    <.settings_section
+      id="model-aliases"
+      title="Model aliases"
+      description="Connection scans prefer available chat models that have an alias."
+    >
+      <p :if={@alias_list_error} class="jidoka-settings-empty">
+        Jidoka could not load the aliases.
+      </p>
+      <div id="model-alias-list" phx-update="stream" class="jidoka-settings-list">
+        <p :if={!@alias_list_error} id="no-model-aliases" class="jidoka-settings-empty">
+          No model aliases are configured.
+        </p>
+        <article
+          :for={{dom_id, row} <- @streams.model_aliases}
+          id={dom_id}
+          class="jidoka-settings-row"
+        >
+          <div>
+            <h3>{row.id}</h3>
+            <code>{row.model}</code>
+          </div>
+          <UI.Button.button
+            variant="danger-outline"
+            phx-click="remove-model-alias"
+            phx-value-name={row.id}
+            aria-label={"Remove alias #{row.id}"}
+          >
+            Remove
+          </UI.Button.button>
+        </article>
       </div>
-    </details>
 
-    <p class="jidoka-settings-note">
-      Environment variables have priority over saved keys. Change them outside Jidoka, then restart.
-    </p>
+      <.form
+        for={@alias_form}
+        id="model-alias-form"
+        class="jidoka-stack"
+        phx-submit="save-model-alias"
+      >
+        <div class="jidoka-settings-fields">
+          <.input field={@alias_form[:name]} label="Alias" placeholder="quick-chat" required />
+          <.input
+            field={@alias_form[:model]}
+            label="Model ID"
+            placeholder="ollama:qwen3:8b"
+            required
+          />
+        </div>
+        <div class="jidoka-actions">
+          <UI.Button.button type="submit">Save alias</UI.Button.button>
+        </div>
+      </.form>
+    </.settings_section>
+
+    <.settings_section
+      id="provider-keys"
+      title="Provider keys and tokens"
+      description="Saved keys are encrypted and are not shown again."
+    >
+      <div id="configured-providers" class="jidoka-settings-grid">
+        <.provider_card :for={provider <- configured_providers(@providers)} provider={provider} />
+        <p :if={configured_providers(@providers) == []} class="jidoka-settings-empty">
+          No provider keys or tokens are configured.
+        </p>
+      </div>
+
+      <UI.Navigation.disclosure id="available-providers">
+        <:summary>
+          Add another provider
+          <UI.Badge.badge dot={false}>
+            {length(available_providers(@providers))} available
+          </UI.Badge.badge>
+        </:summary>
+        <div class="jidoka-settings-grid">
+          <.provider_card :for={provider <- available_providers(@providers)} provider={provider} />
+        </div>
+      </UI.Navigation.disclosure>
+
+      <p class="jidoka-settings-note">
+        Environment variables have priority over saved keys. Change them outside Jidoka, then restart.
+      </p>
+    </.settings_section>
   </div>
 </Layouts.app>

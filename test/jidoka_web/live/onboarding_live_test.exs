@@ -21,7 +21,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
   test "first run displays the owner entry for this authentication profile", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/")
 
-    assert has_element?(view, "#onboarding-step-owner[aria-current=step]")
+    assert has_element?(view, "#onboarding-steps li[aria-current=step]", "Owner")
 
     if JidokaLink.authentication(:local_device?) do
       assert has_element?(view, "#owner-registration-form")
@@ -37,7 +37,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
 
   test "a visitor without an owner session stays on the owner step", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/?step=inference")
-    assert has_element?(view, "#onboarding-step-owner[aria-current=step]")
+    assert has_element?(view, "#onboarding-steps li[aria-current=step]", "Owner")
     refute has_element?(view, "#operator-setup-form")
   end
 
@@ -46,7 +46,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
     conn = log_in_incomplete_owner(conn)
     {:ok, view, _html} = live(conn, ~p"/")
 
-    assert has_element?(view, "#onboarding-step-operator[aria-current=step]")
+    assert has_element?(view, "#onboarding-steps li[aria-current=step]", "Operator")
     assert has_element?(view, "#operator-name[value=Jido]")
     refute has_element?(view, "#operator-setup-form")
 
@@ -54,7 +54,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
     assert_patch(view, ~p"/?step=inference")
     render_async(view)
 
-    assert has_element?(view, "#onboarding-step-inference[aria-current=step]")
+    assert has_element?(view, "#onboarding-steps li[aria-current=step]", "Inference")
     assert has_element?(view, "#operator-source option[selected][value=openai]")
     assert has_element?(view, "#operator-model option[value='#{@model}']")
     refute has_element?(view, "#operator-model option[value='mistral:mistral-small-latest']")

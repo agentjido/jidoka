@@ -562,12 +562,9 @@
               rerun_recorded={MapSet.member?(@operator_known_runs, draft.proposal["rerun_id"])}
               jidoka_prefix={@jidoka_prefix}
             />
-            <section
-              class="space-y-3"
-              aria-label="Agent tests in this Chat"
-            >
+            <section class="jidoka-stack" aria-label="Agent tests in this Chat">
               <h2 :if={!@operator_tests_empty?} class="chat-work-section-title">Test history</h2>
-              <div id="operator-chat-tests" phx-update="stream" class="space-y-3">
+              <div id="operator-chat-tests" phx-update="stream" class="jidoka-stack">
                 <OperatorWork.test_result
                   :for={{id, run} <- @streams.operator_tests}
                   id={id}
@@ -577,19 +574,21 @@
               <p :if={@operator_tests_error?} role="status">
                 Jidoka could not read the tests for this Chat.
               </p>
-              <button
+              <UI.Button.button
                 :if={@operator_test_cursor}
                 id="operator-more-tests"
-                type="button"
+                variant="quiet"
                 phx-click="more-operator-tests"
-                class="text-sm underline"
               >
                 Load older tests
-              </button>
+              </UI.Button.button>
             </section>
-            <details :if={Enum.count(@drafts, & &1.approved) > 1} class="chat-work-previous">
-              <summary>Earlier approvals</summary>
-              <div class="mt-2 space-y-3">
+            <UI.Navigation.disclosure
+              :if={Enum.count(@drafts, & &1.approved) > 1}
+              class="chat-work-previous"
+            >
+              <:summary>Earlier approvals</:summary>
+              <div class="jidoka-stack">
                 <OperatorWork.draft_card
                   :for={draft <- @drafts |> Enum.filter(& &1.approved) |> Enum.drop(1)}
                   draft={draft}
@@ -600,7 +599,7 @@
                   jidoka_prefix={@jidoka_prefix}
                 />
               </div>
-            </details>
+            </UI.Navigation.disclosure>
           </div>
         </aside>
       </div>

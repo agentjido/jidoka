@@ -4,24 +4,25 @@
   current_scope={@current_scope}
   section={:system}
 >
-  <section class="mx-auto max-w-4xl space-y-5 p-6">
-    <header class="flex items-center justify-between gap-4">
-      <h1 class="text-2xl font-semibold">Definition storage</h1>
-      <.button phx-click="refresh-health">Refresh</.button>
-    </header>
-    <p id="definition-storage-status" class={["rounded border p-3", health_class(@health.status)]}>
-      {health_label(@health.status)}
-    </p>
-    <dl :if={@health.status == :healthy} class="grid grid-cols-3 gap-3">
-      <div>
-        <dt>Target</dt><dd>{@health.target}</dd>
-      </div>
-      <div>
-        <dt>Agents</dt><dd>{@health.agent_count}</dd>
-      </div>
-      <div>
-        <dt>Revisions</dt><dd>{@health.revision_count}</dd>
-      </div>
-    </dl>
+  <section class="jidoka-stack jidoka-settings">
+    <UI.Layout.page_header title="Definition storage">
+      <:meta>
+        <UI.Feedback.status_indicator
+          id="definition-storage-status"
+          state={health_state(@health.status)}
+          label={health_label(@health.status)}
+        />
+      </:meta>
+      <:actions>
+        <UI.Button.button variant="secondary" phx-click="refresh-health">Refresh</UI.Button.button>
+      </:actions>
+    </UI.Layout.page_header>
+    <UI.Layout.panel :if={@health.status == :healthy}>
+      <UI.Data.facts>
+        <:item label="Target">{@health.target}</:item>
+        <:item label="Agents">{@health.agent_count}</:item>
+        <:item label="Revisions">{@health.revision_count}</:item>
+      </UI.Data.facts>
+    </UI.Layout.panel>
   </section>
 </Layouts.app>

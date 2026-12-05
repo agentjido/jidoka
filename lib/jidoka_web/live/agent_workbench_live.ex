@@ -3,6 +3,8 @@ defmodule JidokaWeb.AgentWorkbenchLive do
 
   use JidokaWeb, :live_view
 
+  alias Jidoka.UI
+
   alias JidokaLink.BrowserAuth
 
   @impl true
@@ -355,4 +357,14 @@ defmodule JidokaWeb.AgentWorkbenchLive do
 
   defp show_error(socket, _reason),
     do: put_flash(socket, :error, "The definition could not be saved.")
+
+  defp run_state(:running), do: "running"
+  defp run_state(:succeeded), do: "complete"
+  defp run_state(:failed), do: "failed"
+  defp run_state(_status), do: "unknown"
+
+  defp run_label(:running), do: "Test in progress"
+  defp run_label(:succeeded), do: "Test passed"
+  defp run_label(:failed), do: "Test failed"
+  defp run_label(_status), do: "Outcome unknown"
 end

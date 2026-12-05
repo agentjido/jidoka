@@ -28,7 +28,7 @@ defmodule JidokaWeb.OnboardingUnitTest do
     {:noreply, owner_step} = Onboarding.handle_params(%{"step" => "inference"}, "/", socket)
     document = render(owner_step)
 
-    assert exists?(document, "#onboarding-step-owner[aria-current=step]")
+    assert text(document, "#onboarding-steps li[aria-current=step]") =~ "Owner"
     assert exists?(document, "#owner-registration-form[action='/tools/auth/local-device/claim']")
     refute exists?(document, "#operator-setup-form")
 

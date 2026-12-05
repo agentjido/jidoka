@@ -184,7 +184,7 @@ config :llm_db,
   Use a complete asset build so the digest manifest and compressed assets match
   the JS and CSS bundles. Run these commands with the default Mix target
   `:host`. The package includes the output in `priv/static`. Heroicons,
-  daisyUI, esbuild, and Tailwind are inputs to this build.
+  Jidoka UI, esbuild, and Tailwind are inputs to this build.
 - Check the release dependency set for advisories and retired versions. Resolve
   dependencies from Hex in a clean Phoenix app and repeat the install, rollback,
   and browser checks with the built package before publishing it.

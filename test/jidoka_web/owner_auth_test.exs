@@ -31,11 +31,18 @@ defmodule JidokaWeb.OwnerAuthTest do
     %{"token" => token} = URI.decode_query(query)
 
     confirmation = get(recycle(requested), confirmation_path <> "?" <> query)
-    assert html_response(confirmation, 200)
+    document = confirmation |> html_response(200) |> LazyHTML.from_document()
+    form = LazyHTML.query_by_id(document, "magic-link-confirm")
+    assert LazyHTML.attribute(form, "action") == [confirmation_path]
+
+    assert LazyHTML.attribute(LazyHTML.query(form, "input[name='user[token]']"), "value") == [
+             token
+           ]
+
     assert {:ok, %User{id: owner_id}} = Jidoka.Accounts.owner()
     refute get_session(confirmation, "jidoka_user_token")
 
-    accepted = post(recycle(confirmation), confirmation_path, %{"token" => token})
+    accepted = post(recycle(confirmation), confirmation_path, %{"user" => %{"token" => token}})
     assert redirected_to(accepted) == "/"
     assert %User{id: ^owner_id} = accepted.assigns.jidoka_user
 

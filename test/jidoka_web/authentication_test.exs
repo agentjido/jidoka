@@ -27,7 +27,7 @@ defmodule JidokaWeb.AuthenticationTest do
 
     assert sign_in_html =~ "Sign in"
     assert sign_in_html =~ "jidoka-auth-page"
-    assert sign_in_html =~ ~s(<h1 id="auth-title" class="jidoka-auth-title">)
+    assert sign_in_html =~ ~s(id="auth-heading")
     assert sign_in_html =~ ~s(id="local-device-sign-in")
     assert sign_in_html =~ "Continue on this device"
     refute sign_in_html =~ ~s(type="password")
@@ -139,7 +139,8 @@ defmodule JidokaWeb.AuthenticationTest do
     conn = JidokaWeb.ConnCase.register_and_log_in_user(conn)
 
     assert {:ok, view, _html} = live(conn, ~p"/sign-out")
-    assert has_element?(view, "form[action='/sign-out']")
+    assert has_element?(view, "#sign-out-confirm[action='/sign-out']")
+    assert has_element?(view, "#sign-out-confirm input[name='_method'][value='delete']")
     assert {:ok, _view, _html} = live(conn, ~p"/agents")
 
     conn = delete(conn, ~p"/sign-out")

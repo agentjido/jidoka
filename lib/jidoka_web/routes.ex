@@ -8,7 +8,7 @@ defmodule JidokaWeb.Routes do
   @doc "Adds the Jidoka surfaces to an existing Phoenix router."
   defmacro jidoka_routes(path, opts \\ []) do
     quote bind_quoted: [path: path, opts: opts] do
-      import AshAuthentication.Phoenix.Router, only: [auth_routes: 3, magic_sign_in_route: 3]
+      import AshAuthentication.Phoenix.Router, only: [auth_routes: 3]
       import Phoenix.LiveView.Router
       alias JidokaLink.BrowserAuth
 
@@ -69,12 +69,14 @@ defmodule JidokaWeb.Routes do
               post "/auth/user/magic_link/request", JidokaWeb.AuthController, :request_magic_link
               post "/auth/providers/:provider/link", JidokaWeb.AuthController, :link_provider
 
-              magic_sign_in_route(BrowserAuth.user_resource(), :magic_link,
-                path: "/auth/user/magic_link",
-                auth_routes_prefix: "/auth",
-                token_as_route_param?: false,
-                as: :jidoka_magic_link
-              )
+              # Declared before auth_routes, which matches every path under /auth.
+              live_session :jidoka_magic_link,
+                           JidokaWeb.Routes.live_session_opts(
+                             {JidokaWeb.LiveUserAuth, :live_no_user}
+                           ) do
+                live "/auth/user/magic_link", JidokaWeb.AuthConfirmationLive, :magic_link,
+                  as: :jidoka_magic_link
+              end
             end
 
             auth_routes JidokaWeb.AuthController, [],
@@ -87,7 +89,7 @@ defmodule JidokaWeb.Routes do
               session: {JidokaWeb.Routes, :sign_out_session, []},
               root_layout: {JidokaWeb.Layouts, :root},
               on_mount: BrowserAuth do
-              live @jidoka_auth_routes.sign_out, AshAuthentication.Phoenix.SignOutLive, :sign_out,
+              live @jidoka_auth_routes.sign_out, JidokaWeb.AuthConfirmationLive, :sign_out,
                 as: :auth_sign_out
             end
 
@@ -172,10 +174,7 @@ defmodule JidokaWeb.Routes do
 
   @doc false
   def sign_out_session(conn) do
-    Map.merge(session(conn, nil), %{
-      "overrides" => [JidokaWeb.AuthOverrides],
-      "sign_out_path" => path(conn, BrowserAuth.route_paths().sign_out)
-    })
+    Map.put(session(conn, nil), "sign_out_path", path(conn, BrowserAuth.route_paths().sign_out))
   end
 
   @doc false

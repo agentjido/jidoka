@@ -4,268 +4,261 @@
   current_scope={@current_scope}
   section={:agents}
 >
-  <section class="mx-auto max-w-6xl p-6">
-    <header class="mb-6 flex items-center justify-between gap-4">
-      <h1 class="text-2xl font-semibold">
-        {if(@selected, do: @selected["document"]["name"], else: "Agent definitions")}
-      </h1>
-      <.button :if={@selected} id="open-agent-chat" phx-click="open-chat">Open chat</.button>
-      <.link
-        patch={JidokaWeb.path(assigns, ~p"/agents")}
-        class="rounded-md bg-primary px-3 py-2 text-sm font-medium text-primary-content"
-      >New definition</.link>
-    </header>
+  <section class="jidoka-stack jidoka-workbench">
+    <UI.Layout.page_header title={
+      if(@selected, do: @selected["document"]["name"], else: "Agent definitions")
+    }>
+      <:actions>
+        <UI.Button.button :if={@selected} id="open-agent-chat" phx-click="open-chat">
+          Open chat
+        </UI.Button.button>
+        <UI.Navigation.link patch={JidokaWeb.path(assigns, ~p"/agents")} variant="secondary">
+          New definition
+        </UI.Navigation.link>
+      </:actions>
+    </UI.Layout.page_header>
 
-    <div class="grid gap-8 md:grid-cols-[14rem_1fr]">
-      <nav
-        id="agent-definitions"
-        phx-update="stream"
-        aria-label="Stored definitions"
-        class="space-y-2"
-      >
-        <.link
-          :for={{dom_id, entry} <- @streams.definitions}
-          id={dom_id}
-          navigate={
-            if(entry.id == @operator_id, do: JidokaWeb.path(assigns, ~p"/chat/dm/#{entry.id}"))
-          }
-          patch={
-            if(entry.id != @operator_id, do: JidokaWeb.path(assigns, ~p"/agents/#{entry.id}"))
-          }
-          class="block rounded px-3 py-2 hover:bg-base-200"
-        >
-          {entry.document["name"]}
-        </.link>
-      </nav>
-
-      <div class="min-w-0 space-y-8">
+    <div class="jidoka-workbench__grid jidoka-workbench__grid--two">
+      <UI.Layout.panel class="jidoka-workbench__library">
         <nav
-          :if={@selected}
-          aria-label="Agent workbench"
-          class="flex flex-wrap gap-x-5 gap-y-1 border-b border-base-300"
+          id="agent-definitions"
+          phx-update="stream"
+          aria-label="Stored definitions"
+          class="jidoka-workbench__nav"
         >
           <.link
-            :for={
-              {panel, label} <- [
-                definition: "Definition",
-                tests: "Tests",
-                history: "Revision history"
-              ]
+            :for={{dom_id, entry} <- @streams.definitions}
+            id={dom_id}
+            navigate={
+              if(entry.id == @operator_id, do: JidokaWeb.path(assigns, ~p"/chat/dm/#{entry.id}"))
             }
-            id={"agent-panel-#{panel}"}
-            patch={panel_path(assigns, @selected["id"], @run, panel)}
-            aria-current={@panel == panel && "page"}
-            class={[
-              "border-b-2 px-1 py-2 text-sm font-medium",
-              if(@panel == panel,
-                do: "border-primary text-base-content",
-                else: "border-transparent text-base-content/70 hover:text-base-content"
-              )
-            ]}
-          >{label}</.link>
+            patch={
+              if(entry.id != @operator_id, do: JidokaWeb.path(assigns, ~p"/agents/#{entry.id}"))
+            }
+            aria-current={@selected && @selected["id"] == entry.id && "page"}
+          >
+            <strong>{entry.document["name"]}</strong>
+          </.link>
         </nav>
+      </UI.Layout.panel>
 
-        <section
+      <div class="jidoka-stack jidoka-workbench__main">
+        <UI.Navigation.nav :if={@selected} label="Agent workbench" variant="tabs">
+          <:item :for={
+            {panel, label} <- [
+              definition: "Definition",
+              tests: "Tests",
+              history: "Revision history"
+            ]
+          }>
+            <UI.Navigation.link
+              id={"agent-panel-#{panel}"}
+              patch={panel_path(assigns, @selected["id"], @run, panel)}
+              variant="nav"
+              current={@panel == panel}
+            >
+              {label}
+            </UI.Navigation.link>
+          </:item>
+        </UI.Navigation.nav>
+
+        <UI.Layout.panel
           :if={@selected && @panel == :tests}
           aria-labelledby="agent-test-heading"
-          class="space-y-4 rounded-lg border border-base-300 p-4"
         >
-          <h2 id="agent-test-heading" class="text-lg font-semibold">Test Agent</h2>
-          <p :if={!@profile && !@run}>This Agent has no test profile.</p>
-          <div
-            :if={@run}
-            id="agent-test-result"
-            class="space-y-3"
-            aria-live="polite"
-            data-status={@run.status}
-          >
-            <p class="font-semibold">
-              <%= case @run.status do %>
-                <% :running -> %>
-                  Test in progress
-                <% :succeeded -> %>
-                  Test passed
-                <% :failed -> %>
-                  Test failed
-                <% :unknown -> %>
-                  Outcome unknown
-              <% end %>
-            </p>
-            <dl class="grid gap-2 text-sm sm:grid-cols-2">
-              <div>
-                <dt class="font-medium">Revision</dt><dd>{@run.revision}</dd>
-              </div>
-              <div>
-                <dt class="font-medium">Model</dt><dd class="break-all">{@run.model}</dd>
-              </div>
-              <div :if={Map.get(@run, :stage)}>
-                <dt class="font-medium">Stage</dt><dd>
+          <div class="jidoka-stack">
+            <h2 id="agent-test-heading">Test Agent</h2>
+            <p :if={!@profile && !@run}>This Agent has no test profile.</p>
+            <div
+              :if={@run}
+              id="agent-test-result"
+              class="jidoka-stack"
+              aria-live="polite"
+              data-status={@run.status}
+            >
+              <UI.Feedback.status_indicator
+                state={run_state(@run.status)}
+                label={run_label(@run.status)}
+              />
+              <UI.Data.facts>
+                <:item label="Revision">{@run.revision}</:item>
+                <:item label="Model"><code>{@run.model}</code></:item>
+                <:item :if={Map.get(@run, :stage)} label="Stage">
                   {String.capitalize(to_string(@run.stage))}
-                </dd>
+                </:item>
+                <:item :if={Map.get(@run, :reason)} label="Reason">{@run.reason}</:item>
+                <:item label="Input">
+                  <span id="agent-test-input" class="chat-work-text">{@run.input}</span>
+                </:item>
+                <:item :if={Map.get(@run, :output)} label="Reply">
+                  <span id="agent-test-reply" class="chat-work-text">{@run.output}</span>
+                </:item>
+              </UI.Data.facts>
+              <UI.Navigation.link
+                :if={@run.rerun_of}
+                id="original-agent-test"
+                patch={selected_path(assigns, @selected["id"], @run.rerun_of)}
+              >
+                Open original test
+              </UI.Navigation.link>
+            </div>
+
+            <UI.Navigation.link
+              :if={@run && @run.status == :failed && @editor}
+              id="edit-failed-agent"
+              patch={panel_path(assigns, @selected["id"], @run, :definition)}
+              variant="secondary"
+            >
+              Edit Agent
+            </UI.Navigation.link>
+
+            <.form
+              :if={@retry_form}
+              for={@retry_form}
+              id="rerun-agent-test"
+              phx-submit="rerun-agent-test"
+            >
+              <input type="hidden" name={@retry_form[:id].name} value={@retry_form[:id].value} />
+              <input
+                type="hidden"
+                name={@retry_form[:version].name}
+                value={@retry_form[:version].value}
+              />
+              <UI.Button.button type="submit" variant="secondary">
+                Run same input on revision {@retry_form[:version].value}
+              </UI.Button.button>
+            </.form>
+
+            <.form
+              :if={@test_form && (!@run || @run.status != :running)}
+              for={@test_form}
+              id="run-agent-test"
+              class="jidoka-stack"
+              phx-submit="run-agent-test"
+            >
+              <input type="hidden" name={@test_form[:id].name} value={@test_form[:id].value} />
+              <input
+                type="hidden"
+                name={@test_form[:version].name}
+                value={@test_form[:version].value}
+              />
+              <.input
+                field={@test_form[:input]}
+                type="textarea"
+                label="Test input"
+                rows="3"
+                required
+              />
+              <div class="jidoka-actions">
+                <UI.Button.button type="submit">
+                  Run test on revision {@test_form[:version].value}
+                </UI.Button.button>
               </div>
-              <div :if={Map.get(@run, :reason)}>
-                <dt class="font-medium">Reason</dt><dd>{@run.reason}</dd>
-              </div>
-              <div class="sm:col-span-2">
-                <dt class="font-medium">Input</dt><dd
-                  id="agent-test-input"
-                  class="whitespace-pre-wrap break-words"
-                >
-                  {@run.input}
-                </dd>
-              </div>
-              <div :if={Map.get(@run, :output)} class="sm:col-span-2">
-                <dt class="font-medium">Reply</dt><dd
-                  id="agent-test-reply"
-                  class="whitespace-pre-wrap break-words"
-                >
-                  {@run.output}
-                </dd>
-              </div>
-            </dl>
-            <.link
-              :if={@run.rerun_of}
-              id="original-agent-test"
-              patch={selected_path(assigns, @selected["id"], @run.rerun_of)}
-              class="underline"
-            >Open original test</.link>
+            </.form>
           </div>
+        </UI.Layout.panel>
 
-          <.link
-            :if={@run && @run.status == :failed && @editor}
-            id="edit-failed-agent"
-            patch={panel_path(assigns, @selected["id"], @run, :definition)}
-            class="inline-block text-sm font-medium underline underline-offset-4"
-          >Edit Agent</.link>
-
+        <UI.Layout.panel :if={!@selected} title="Create a definition">
           <.form
-            :if={@retry_form}
-            for={@retry_form}
-            id="rerun-agent-test"
-            phx-submit="rerun-agent-test"
-            class="space-y-2"
+            for={@form}
+            id="create-blank-definition"
+            class="jidoka-stack"
+            phx-submit="create-blank"
           >
-            <input type="hidden" name={@retry_form[:id].name} value={@retry_form[:id].value} />
-            <input
-              type="hidden"
-              name={@retry_form[:version].name}
-              value={@retry_form[:version].value}
-            />
-            <.button>Run same input on revision {@retry_form[:version].value}</.button>
+            <.input field={@form[:id]} label="Agent ID" required />
+            <div class="jidoka-actions">
+              <UI.Button.button type="submit">Create blank definition</UI.Button.button>
+            </div>
           </.form>
+        </UI.Layout.panel>
 
+        <UI.Layout.panel :if={@panel == :definition && @editor}>
           <.form
-            :if={@test_form && (!@run || @run.status != :running)}
-            for={@test_form}
-            id="run-agent-test"
-            phx-submit="run-agent-test"
-            class="space-y-3"
+            for={@edit_form}
+            id="agent-revision-form"
+            class="jidoka-stack"
+            phx-submit="save-agent-revision"
           >
-            <input type="hidden" name={@test_form[:id].name} value={@test_form[:id].value} />
-            <input
-              type="hidden"
-              name={@test_form[:version].name}
-              value={@test_form[:version].value}
-            />
+            <UI.Data.facts>
+              <:item label="Agent ID"><code>{@selected["id"]}</code></:item>
+              <:item label="Saved revision">
+                <span id="agent-saved-revision">{@editor.definition_version}</span>
+              </:item>
+              <:item
+                :if={@editor.live_revision && @editor.live_revision != @editor.definition_version}
+                label="Live revision"
+              >
+                <span id="agent-live-revision">{@editor.live_revision}</span>
+              </:item>
+            </UI.Data.facts>
+
+            <UI.Feedback.alert
+              :if={@conflict}
+              id="agent-revision-conflict"
+              tone="warning"
+              role="alert"
+            >
+              This Agent changed while you edited it. The current revision is {@conflict}.
+              <:actions>
+                <UI.Navigation.link
+                  id="reload-agent-revision"
+                  patch={panel_path(assigns, @selected["id"], @run, :definition)}
+                  variant="secondary"
+                >
+                  Reload latest revision
+                </UI.Navigation.link>
+              </:actions>
+            </UI.Feedback.alert>
+
+            <.input field={@edit_form[:name]} label="Name" required />
+            <.input field={@edit_form[:description]} label="Description" type="textarea" rows="2" />
             <.input
-              field={@test_form[:input]}
-              type="textarea"
-              label="Test input"
-              rows="3"
+              :if={Map.has_key?(@editor.fields, "model")}
+              field={@edit_form[:model]}
+              label="Model"
               required
             />
-            <.button>Run test on revision {@test_form[:version].value}</.button>
+            <.input
+              :if={Map.has_key?(@editor.fields, "prompt")}
+              field={@edit_form[:prompt]}
+              label="Instructions"
+              type="textarea"
+              rows="7"
+              required
+            />
+            <div class="jidoka-actions">
+              <UI.Button.button type="submit" phx-disable-with="Saving revision…">
+                Save revision
+              </UI.Button.button>
+              <UI.Navigation.link
+                id="cancel-agent-revision"
+                patch={
+                  panel_path(
+                    assigns,
+                    @selected["id"],
+                    @run,
+                    if(@run, do: :tests, else: :definition)
+                  )
+                }
+                variant="quiet"
+              >
+                Cancel
+              </UI.Navigation.link>
+            </div>
           </.form>
-        </section>
+        </UI.Layout.panel>
 
-        <.form :if={!@selected} for={@form} id="create-blank-definition" phx-submit="create-blank">
-          <.input field={@form[:id]} label="Agent ID" required />
-          <.button>Create blank definition</.button>
-        </.form>
-
-        <.form
-          :if={@panel == :definition && @editor}
-          for={@edit_form}
-          id="agent-revision-form"
-          phx-submit="save-agent-revision"
-          class="space-y-5"
-        >
-          <dl class="flex flex-wrap gap-x-8 gap-y-2 text-sm">
-            <div>
-              <dt class="font-medium">Agent ID</dt>
-              <dd class="break-all text-base-content/70">{@selected["id"]}</dd>
-            </div>
-            <div>
-              <dt class="font-medium">Saved revision</dt>
-              <dd id="agent-saved-revision">{@editor.definition_version}</dd>
-            </div>
-            <div :if={
-              @editor.live_revision && @editor.live_revision != @editor.definition_version
-            }>
-              <dt class="font-medium">Live revision</dt>
-              <dd id="agent-live-revision">{@editor.live_revision}</dd>
-            </div>
-          </dl>
-
-          <div
-            :if={@conflict}
-            id="agent-revision-conflict"
-            role="alert"
-            class="rounded-md border border-warning p-3 text-sm"
-          >
-            <p>This Agent changed while you edited it. The current revision is {@conflict}.</p>
-            <.link
-              id="reload-agent-revision"
-              patch={panel_path(assigns, @selected["id"], @run, :definition)}
-              class="font-medium underline"
-            >Reload latest revision</.link>
-          </div>
-
-          <.input field={@edit_form[:name]} label="Name" required />
-          <.input field={@edit_form[:description]} label="Description" type="textarea" rows="2" />
-          <.input
-            :if={Map.has_key?(@editor.fields, "model")}
-            field={@edit_form[:model]}
-            label="Model"
-            required
-          />
-          <.input
-            :if={Map.has_key?(@editor.fields, "prompt")}
-            field={@edit_form[:prompt]}
-            label="Instructions"
-            type="textarea"
-            rows="7"
-            required
-          />
-          <div class="flex flex-wrap items-center gap-4">
-            <.button phx-disable-with="Saving revision…">Save revision</.button>
-            <.link
-              id="cancel-agent-revision"
-              patch={
-                panel_path(
-                  assigns,
-                  @selected["id"],
-                  @run,
-                  if(@run, do: :tests, else: :definition)
-                )
-              }
-              class="text-sm font-medium hover:underline"
-            >Cancel</.link>
-          </div>
-        </.form>
-
-        <details
+        <UI.Navigation.disclosure
           :if={@panel == :definition && (!@selected || @selected["id"] != @operator_id)}
           id="advanced-agent-definition"
           open={@json_error?}
-          class="rounded-lg border border-base-300 p-4"
         >
-          <summary class="cursor-pointer text-sm font-semibold">Advanced</summary>
+          <:summary>Advanced</:summary>
           <.form
             for={@form}
             id="agent-definition-document"
+            class="jidoka-stack"
             phx-submit="save-document"
-            class="mt-4 space-y-3"
           >
             <input
               :if={@selected}
@@ -273,44 +266,57 @@
               name={@form[:base_version].name}
               value={@form[:base_version].value}
             />
-            <.input field={@form[:document]} type="textarea" label="Definition JSON" rows="20" />
-            <.button>{if(@selected, do: "Save definition", else: "Import definition")}</.button>
+            <.input
+              field={@form[:document]}
+              type="textarea"
+              label="Definition JSON"
+              rows="20"
+              class="jidoka-workbench__code-input"
+            />
+            <div class="jidoka-actions">
+              <UI.Button.button type="submit">
+                {if(@selected, do: "Save definition", else: "Import definition")}
+              </UI.Button.button>
+            </div>
           </.form>
-        </details>
+        </UI.Navigation.disclosure>
 
-        <section
+        <UI.Layout.panel
           :if={@panel == :definition && @selected && @selected["id"] == @operator_id}
           id="operator-definition"
         >
           <p>{@selected["document"]["description"]}</p>
-        </section>
+        </UI.Layout.panel>
 
-        <section
+        <UI.Layout.panel
           :if={@selected && @panel == :history}
           aria-labelledby="definition-history-heading"
         >
-          <h2 id="definition-history-heading" class="font-semibold">Revision history</h2>
-          <ul class="mt-2 divide-y divide-base-200">
-            <li
-              :for={entry <- Enum.reverse(@history)}
-              id={"revision-#{entry.definition_version}"}
-              class="flex items-center justify-between py-2"
-            >
-              <span>Revision {entry.definition_version}</span>
-              <.button
-                :if={
-                  @selected["id"] != @operator_id &&
-                    entry.definition_version != @selected["definition_version"]
-                }
-                phx-click="restore"
-                phx-value-version={entry.definition_version}
-                phx-value-base-version={@selected["stream_version"]}
+          <div class="jidoka-stack">
+            <h2 id="definition-history-heading">Revision history</h2>
+            <ul class="jidoka-settings-list">
+              <li
+                :for={entry <- Enum.reverse(@history)}
+                id={"revision-#{entry.definition_version}"}
+                class="jidoka-settings-row"
               >
-                Restore
-              </.button>
-            </li>
-          </ul>
-        </section>
+                <span>Revision {entry.definition_version}</span>
+                <UI.Button.button
+                  :if={
+                    @selected["id"] != @operator_id &&
+                      entry.definition_version != @selected["definition_version"]
+                  }
+                  variant="secondary"
+                  phx-click="restore"
+                  phx-value-version={entry.definition_version}
+                  phx-value-base-version={@selected["stream_version"]}
+                >
+                  Restore
+                </UI.Button.button>
+              </li>
+            </ul>
+          </div>
+        </UI.Layout.panel>
       </div>
     </div>
   </section>
