@@ -1,5 +1,5 @@
 {
-  "assignee": "",
+  "assignee": "Mike Hostetler",
   "blocked_by": [
     "jidoka-82f.4",
     "jidoka-82f.5"
@@ -13,8 +13,8 @@
   "labels": [],
   "parent": "jidoka-82f",
   "priority": 2,
-  "status": "open",
+  "status": "in_progress",
   "title": "U4: Convert chat components to Jidoka UI",
   "type": "task",
-  "updated_at": "2026-12-04T22:17:08Z"
+  "updated_at": "2026-12-05T03:37:35Z"
 }
