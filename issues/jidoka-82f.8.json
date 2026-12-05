@@ -15,11 +15,15 @@
     {
       "text": "U7 done, uncommitted: action, agent, system workbenches use Jidoka UI; chat preview already converted in U4. Agent and system workbenches checked at 390px; action inspector not visible in dev (no registered Actions), covered by tests.",
       "timestamp": "2026-12-05T19:59:01Z"
+    },
+    {
+      "text": "Committed in 7447b3a on jidoka-82f/u6-settings.",
+      "timestamp": "2026-12-05T20:00:26Z"
     }
   ],
   "priority": 2,
   "status": "open",
   "title": "U7: Convert workbenches and chat preview to Jidoka UI",
   "type": "task",
-  "updated_at": "2026-12-05T19:59:01Z"
+  "updated_at": "2026-12-05T20:00:26Z"
 }
