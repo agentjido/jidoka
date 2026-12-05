@@ -13,9 +13,15 @@
   "id": "jidoka-82f.9",
   "labels": [],
   "parent": "jidoka-82f",
+  "comments": [
+    {
+      "text": "U8 done, uncommitted: daisyUI plugin, themes and Mix dep removed; token shim removed; unused rules pruned (agent_workbench.css deleted). Acceptance greps clean. mix precommit 978 pass; unit coverage \u003e=90% in all namespaces; credo clean.",
+      "timestamp": "2026-12-05T19:59:01Z"
+    }
+  ],
   "priority": 2,
   "status": "open",
   "title": "U8: Remove daisyUI, token shim, and old CSS",
   "type": "task",
-  "updated_at": "2026-12-04T22:17:09Z"
+  "updated_at": "2026-12-05T19:59:01Z"
 }
