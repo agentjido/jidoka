@@ -15,11 +15,15 @@
     {
       "text": "U6 done, uncommitted on jidoka-82f/u6-settings: settings, onboarding, sign-in use Jidoka UI; AuthConfirmationLive replaces Ash magic-link and sign-out pages (AuthOverrides removed); unused Phoenix home page removed. Browser-checked sign-in, sign-out, settings at 390px. Onboarding not browser-checked (setup complete in dev).",
       "timestamp": "2026-12-05T19:59:01Z"
+    },
+    {
+      "text": "Committed in 7447b3a on jidoka-82f/u6-settings.",
+      "timestamp": "2026-12-05T20:00:26Z"
     }
   ],
   "priority": 2,
   "status": "open",
   "title": "U6: Convert settings, onboarding, sign-in, and home to Jidoka UI",
   "type": "task",
-  "updated_at": "2026-12-05T19:59:01Z"
+  "updated_at": "2026-12-05T20:00:26Z"
 }
