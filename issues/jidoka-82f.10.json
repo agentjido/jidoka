@@ -9,9 +9,15 @@
   "id": "jidoka-82f.10",
   "labels": [],
   "parent": "jidoka-82f",
+  "comments": [
+    {
+      "text": "Merged and pushed without a tag per owner: jidoka_ui main b891d53, jidoka main 0a798e8. Jidoka pins jidoka_ui by ref b891d530 instead of v0.6.0; mix precommit 978 pass. Remaining: tag a jidoka_ui release and switch the pin to the tag.",
+      "timestamp": "2026-12-05T20:11:40Z"
+    }
+  ],
   "priority": 2,
   "status": "open",
   "title": "U9: Release Jidoka UI and pin the tag",
   "type": "task",
-  "updated_at": "2026-12-04T22:17:09Z"
+  "updated_at": "2026-12-05T20:11:40Z"
 }
