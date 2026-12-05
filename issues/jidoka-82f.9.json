@@ -17,11 +17,15 @@
     {
       "text": "U8 done, uncommitted: daisyUI plugin, themes and Mix dep removed; token shim removed; unused rules pruned (agent_workbench.css deleted). Acceptance greps clean. mix precommit 978 pass; unit coverage \u003e=90% in all namespaces; credo clean.",
       "timestamp": "2026-12-05T19:59:01Z"
+    },
+    {
+      "text": "Committed in 7447b3a on jidoka-82f/u6-settings.",
+      "timestamp": "2026-12-05T20:00:27Z"
     }
   ],
   "priority": 2,
   "status": "open",
   "title": "U8: Remove daisyUI, token shim, and old CSS",
   "type": "task",
-  "updated_at": "2026-12-05T19:59:01Z"
+  "updated_at": "2026-12-05T20:00:27Z"
 }
