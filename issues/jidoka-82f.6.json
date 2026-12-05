@@ -12,9 +12,15 @@
   "id": "jidoka-82f.6",
   "labels": [],
   "parent": "jidoka-82f",
+  "comments": [
+    {
+      "text": "U4 converted: all JidokaWeb.Chat.* use Jidoka UI. G3 Lua calls wrap disclosure+code_block; G4 interaction uses request_card; G5 room event uses divider. Old ChatEditor JS removed after browser check (send, threads, attachments, Lua calls, suggestions, scroll). Not browser-checked: live interaction cards, dictation recording, live reply follow. mix precommit 976 tests pass; unit coverage jidoka 90.6, admin 96.5, web 90.3, link 88.3 (link untouched by U4). jidoka_ui needs title_level + describedby commit.",
+      "timestamp": "2026-12-05T03:57:25Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "U4: Convert chat components to Jidoka UI",
   "type": "task",
-  "updated_at": "2026-12-05T03:37:35Z"
+  "updated_at": "2026-12-05T03:57:25Z"
 }
