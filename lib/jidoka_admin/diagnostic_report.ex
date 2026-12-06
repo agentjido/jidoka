@@ -6,6 +6,7 @@ defmodule JidokaAdmin.DiagnosticReport do
 
   @event_limit 100
 
+  @doc "Builds the diagnostic report with an optional Chat Turn trace."
   def build(turn_id) do
     current = Runtime.configuration_status()
     upgrades = System.upgrade_status()

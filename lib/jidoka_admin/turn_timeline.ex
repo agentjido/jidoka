@@ -6,6 +6,7 @@ defmodule JidokaAdmin.TurnTimeline do
                   action_finished action_result)
   @saved_stages ~w(ai_model_attempt ai_tool_attempt ai_review)
 
+  @doc "Builds the timeline rows and tracks calls that are still active."
   def rows(events, state) do
     order = events |> Enum.with_index() |> Map.new(fn {event, index} -> {event.id, index} end)
     live = live_calls(events)

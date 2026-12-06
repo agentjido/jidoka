@@ -30,13 +30,16 @@ defmodule Jidoka.Runtime.TurnTrace do
               do: prefix ++ [phase]
             )
 
+  @doc "Attaches the telemetry handler for Turn traces."
   def attach do
     detach()
     :telemetry.attach_many(__MODULE__, @events, &__MODULE__.observe/4, nil)
   end
 
+  @doc "Detaches the Turn trace telemetry handler."
   def detach, do: :telemetry.detach(__MODULE__)
 
+  @doc "Saves a stage of a Chat Turn trace."
   def record(turn, stage, details, at \\ nil) do
     case Chat.record_turn_event(turn, stage, details, nil, at) do
       :ok -> :ok
@@ -44,6 +47,7 @@ defmodule Jidoka.Runtime.TurnTrace do
     end
   end
 
+  @doc "Converts matching telemetry events into Chat Turn trace records."
   def observe(
         [:jido, :ai, :model, phase],
         measurements,

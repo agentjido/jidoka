@@ -4,8 +4,10 @@ defmodule JidokaAdmin.DiagnosticDownload do
 
   @salt "jidoka admin diagnostic preview"
 
+  @doc "Signs the JSON shown in a diagnostic preview for download."
   def sign(socket, json), do: Phoenix.Token.sign(socket, @salt, json)
 
+  @doc "Returns the signed diagnostic report as a JSON attachment."
   def download(conn, %{"report" => %{"preview" => token}}) when is_binary(token) do
     case Phoenix.Token.verify(conn, @salt, token) do
       {:ok, json} when is_binary(json) ->

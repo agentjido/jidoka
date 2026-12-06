@@ -9,14 +9,17 @@ defmodule JidokaAdmin.Operations do
     {"7d", "Last 7 days", 604_800}
   ]
 
+  @doc "Lists the time ranges available for inference usage trends."
   def windows, do: @windows
 
+  @doc "Loads inference usage for the selected time range."
   def trends(key) do
     {key, label, seconds} = Enum.find(@windows, &match?({^key, _, _}, &1)) || Enum.at(@windows, 1)
     now = DateTime.utc_now()
     {key, label, Inference.usage_trends(DateTime.add(now, -seconds), now)}
   end
 
+  @doc "Summarizes the runtime, system, and upgrade configuration."
   def configuration do
     runtime = Runtime.configuration_status()
     system = System.configuration()
@@ -55,6 +58,7 @@ defmodule JidokaAdmin.Operations do
     ]
   end
 
+  @doc "Compares two saved revisions of an Agent definition."
   def comparison(agent, left, right) do
     with {:ok, baseline} <- Agents.inspection_revision(agent, left),
          {:ok, selected} <- Agents.inspection_revision(agent, right) do
@@ -115,6 +119,7 @@ defmodule JidokaAdmin.Operations do
     end
   end
 
+  @doc "Summarizes checkpoints from a sample of recent Chat work."
   def checkpoint_sample do
     with {:ok, rows} <- Chat.inspect_reply_work(:recent) do
       sampled =
@@ -132,6 +137,7 @@ defmodule JidokaAdmin.Operations do
     end
   end
 
+  @doc "Formats a duration in microseconds as milliseconds."
   def milliseconds(nil), do: nil
   def milliseconds(%Decimal{} = value), do: value |> Decimal.to_float() |> milliseconds()
   def milliseconds(value) when is_number(value), do: "#{Float.round(value / 1_000, 2)} ms"

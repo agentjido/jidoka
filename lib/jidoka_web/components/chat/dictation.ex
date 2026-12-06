@@ -6,6 +6,7 @@ defmodule JidokaWeb.Chat.Dictation do
 
   alias JidokaLink, as: Link
 
+  @doc "Initializes the Chat dictation state and recording limits."
   def mount(socket) do
     %{bytes: bytes} = limits = Link.inference(:dictation_limits)
 
@@ -22,6 +23,7 @@ defmodule JidokaWeb.Chat.Dictation do
     )
   end
 
+  @doc "Starts a dictation upload for the current Chat draft when the request is valid."
   def begin(socket, %{"id" => id, "draft" => draft, "model" => model, "duration" => duration}) do
     with %{id: room, status: :open} <- socket.assigns.room,
          true <- valid_id?(id) and draft == socket.assigns.post_form[:retry].value,
@@ -49,6 +51,7 @@ defmodule JidokaWeb.Chat.Dictation do
 
   def begin(socket, _params), do: {:reply, %{accepted: false}, socket}
 
+  @doc "Cancels the dictation job with the supplied ID."
   def cancel(socket, id) do
     case socket.assigns.dictation_job do
       %{id: ^id} -> cancel(socket)
@@ -56,6 +59,7 @@ defmodule JidokaWeb.Chat.Dictation do
     end
   end
 
+  @doc "Cancels the current dictation job and clears its upload."
   def cancel(socket) do
     case socket.assigns.dictation_job do
       %{id: id} ->
@@ -75,6 +79,7 @@ defmodule JidokaWeb.Chat.Dictation do
     end
   end
 
+  @doc "Applies the transcription result when it belongs to the active job."
   def finish(socket, id, result) do
     case socket.assigns.dictation_job do
       %{id: ^id} = job ->

@@ -41,7 +41,8 @@ defmodule JidokaLink do
   @type context :: %{
           required(:principal) => {:human | :agent | :peer, String.t()},
           required(:grants) => MapSet.t(grant()),
-          optional(:event_stream) => pid()
+          optional(:event_stream) => pid(),
+          optional(atom()) => term()
         }
 
   @doc "Calls an in-process Agent or Action workbench operation."

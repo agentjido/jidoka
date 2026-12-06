@@ -5,6 +5,7 @@ defmodule JidokaAdmin.Traces do
 
   @limit 50
 
+  @doc "Lists recent Chat Turn traces that match the filter."
   def list(filter) do
     with {:ok, rows} <- Chat.inspect_reply_work(filter) do
       {visible, rest} = Enum.split(rows, @limit)
@@ -12,6 +13,7 @@ defmodule JidokaAdmin.Traces do
     end
   end
 
+  @doc "Loads a Chat Turn trace and its recorded events."
   def turn(id) do
     with {:ok, %{rows: [work]}} <- list({:id, id}),
          {:ok, recorded} <- Chat.turn_events(id) do
@@ -35,8 +37,10 @@ defmodule JidokaAdmin.Traces do
     end
   end
 
+  @doc "Loads the runtime trace for a Session."
   def session(id), do: Runtime.session_trace(id)
 
+  @doc "Converts Session trace entries to Admin timeline events."
   def session_events(nil), do: []
 
   def session_events(trace) do
@@ -66,6 +70,7 @@ defmodule JidokaAdmin.Traces do
     end
   end
 
+  @doc "Finds Admin pages for an Agent, Room, Turn, or Session ID."
   def lookup(id) do
     [
       {lookup_agent(id), "Agent", path(:agents, agent: id)},
@@ -79,6 +84,7 @@ defmodule JidokaAdmin.Traces do
     end)
   end
 
+  @doc "Builds an Admin path with the supplied query parameters."
   def path(page, query \\ []) do
     path = "/admin/#{page}"
     query = Enum.reject(query, fn {_key, value} -> is_nil(value) or value == "" end)
