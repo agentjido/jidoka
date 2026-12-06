@@ -71,7 +71,7 @@
   "idna": {:hex, :idna, "8.0.0", "bb8795a18aadce07dce6a3928c4fcae74ac66eaf95186b46ea11598bccc719f9", [:rebar3], [], "hexpm", "e0c5ce7846f14515af66142a55b8097d5f46d10df9235e781f168bef5622bcf9"},
   "iterex": {:hex, :iterex, "0.1.2", "58f9b9b9a22a55cbfc7b5234a9c9c63eaac26d276b3db80936c0e1c60355a5a6", [:mix], [], "hexpm", "2e103b8bcc81757a9af121f6dc0df312c9a17220f302b1193ef720460d03029d"},
   "jason": {:hex, :jason, "1.4.5", "2e3a008590b0b8d7388c20293e9dcc9cf3e5d642fd2a114e4cbbb52e595d940a", [:mix], [{:decimal, "~> 1.0 or ~> 2.0 or ~> 3.0", [hex: :decimal, repo: "hexpm", optional: true]}], "hexpm", "b0c823996102bcd0239b3c2444eb00409b72f6a140c1950bc8b457d836b30684"},
-  "jido": {:git, "https://github.com/agentjido/jido.git", "7c50b5511bbe96419c0db28f7d1b14a98070c391", [ref: "7c50b5511bbe96419c0db28f7d1b14a98070c391"]},
+  "jido": {:git, "https://github.com/agentjido/jido.git", "169a07b830c03d352a3040359df4faf495aa1916", [ref: "169a07b830c03d352a3040359df4faf495aa1916"]},
   "jido_browser": {:git, "https://github.com/agentjido/jido_browser.git", "44737d26440b9ab1a2e12690aa15e60ca7bd1103", [ref: "44737d26440b9ab1a2e12690aa15e60ca7bd1103"]},
   "jido_chat": {:git, "https://github.com/agentjido/jido_chat.git", "8c090dda9db552a01446de6705c7c92a29dc8492", [ref: "8c090dda9db552a01446de6705c7c92a29dc8492"]},
   "jido_connect": {:git, "https://github.com/agentjido/jido_connect.git", "c8e12b724a8f6c045715a633fe3c7d01404720d9", [ref: "c8e12b724a8f6c045715a633fe3c7d01404720d9", sparse: "apps/jido_connect"]},

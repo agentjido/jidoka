@@ -90,6 +90,49 @@ defmodule Jidoka.OperatorTest do
     assert_receive {:chat_changed, ^room}, 5_000
   end
 
+  test "publishes a limit reply after the Operator uses its Chat tool budget" do
+    Mimic.set_mimic_global()
+    start_supervised!(Jidoka.Jido)
+    calls = start_supervised!({Agent, fn -> 0 end})
+
+    Mimic.expect(ReqLLM, :stream_text, 25, fn model, context, _opts ->
+      round = Agent.get_and_update(calls, fn count -> {count + 1, count + 1} end)
+
+      if round == 25 do
+        assert %{role: :tool, tool_call_id: "round-24"} =
+                 context |> ReqLLM.Context.to_list() |> List.last()
+      end
+
+      arguments = Jason.encode!(%{script: "return #{round}"})
+      call = ReqLLM.ToolCall.new("round-#{round}", "run_lua", arguments)
+      message = ReqLLM.Context.assistant("", tool_calls: [call])
+      JidokaTest.InferenceStream.reply(model, context, :tool_calls, message)
+    end)
+
+    assert {:ok, owner} = JidokaWeb.ConnCase.register_incomplete_user()
+
+    assert {:ok, %{agent_id: "operator"}} =
+             Jidoka.finish_onboarding(owner, "", "openai:gpt-4o-mini",
+               probe: fn "openai:gpt-4o-mini" -> :ok end
+             )
+
+    assert {:ok, %{id: room}} = Link.chat({:open_agent_dm, owner, "operator"})
+
+    assert {:ok, _message} =
+             Link.chat(
+               {:post, owner, room, %{text: "Run the tool until you reach the limit."}, "limit"}
+             )
+
+    assert {:ok, %{id: turn}} = Jidoka.Chat.reply_work(:next)
+    assert :processed = Jidoka.Runtime.ChatReplies.process_next()
+    assert :processed = Jidoka.Runtime.ChatReplies.process_next()
+
+    assert {:ok, %{status: :completed, reply: %{text: text}}} =
+             Jidoka.get_chat_turn(owner, room, "operator", turn)
+
+    assert text =~ "I reached my step limit"
+  end
+
   @tag :tmp_dir
   test "the Operator binding opens the default Realm and observes its access", %{tmp_dir: root} do
     previous = Application.fetch_env!(:jidoka, :data_root)
