@@ -46,11 +46,15 @@
     {
       "text": "Moved the Operator Turn-limit patch to a branch from main. Draft PR #8 at dd119ed. mix precommit passed with 979 tests. The PR is open for review.",
       "timestamp": "2026-12-06T20:56:37Z"
+    },
+    {
+      "text": "Fixed the four CI failures also present on main. Both Elixir versions, the Hex audit, Docs, and Dialyzer passed on PR #8 at 633f185 (run 47702653232). mix precommit passed with 979 tests.",
+      "timestamp": "2026-12-06T21:24:56Z"
     }
   ],
   "priority": 2,
   "status": "in_progress",
   "title": "Fix Operator discovery and silent Turn-limit failures",
   "type": "task",
-  "updated_at": "2026-12-06T20:56:37Z"
+  "updated_at": "2026-12-06T21:24:56Z"
 }
