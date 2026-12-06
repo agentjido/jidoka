@@ -42,11 +42,15 @@
     {
       "text": "Jido PR #568 merged at 169a07b8 after CI passed. The post-approval loop uses the remaining Turn budget and has a regression test. Jidoka now pins that commit locally and gives Operator Chat Turns 25 model calls, 24 tool rounds, and 48 tool calls. The Operator regression test verifies the limit reply after 24 tool rounds. Plain mix precommit passed with 480 tests passed and 12 skipped.",
       "timestamp": "2026-12-03T21:25:52Z"
+    },
+    {
+      "text": "Moved the Operator Turn-limit patch to a branch from main. Draft PR #8 at dd119ed. mix precommit passed with 979 tests. The PR is open for review.",
+      "timestamp": "2026-12-06T20:56:37Z"
     }
   ],
   "priority": 2,
   "status": "in_progress",
   "title": "Fix Operator discovery and silent Turn-limit failures",
   "type": "task",
-  "updated_at": "2026-12-03T21:25:52Z"
+  "updated_at": "2026-12-06T20:56:37Z"
 }
