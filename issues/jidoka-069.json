@@ -6,9 +6,15 @@
   "description": "Inspect current accounts, room membership, and Link subscriptions. Propose how invited humans can share a room on one Jidoka server with Phoenix Presence behind Jidoka Link. Deliver a proposal and verification plan.",
   "id": "jidoka-069",
   "labels": [],
+  "comments": [
+    {
+      "text": "Investigation verified against main at d834ac4. Chat already supports typed human membership and author IDs. Proposed first release keeps one installation owner, gives invited people separate identities, and provides room presence through the existing Link event stream for LiveView and native Link clients. The standalone Phoenix Presence probe passed multi-tab grouping, room isolation, join/leave, unsubscribe, and process exit. The four focused Chat and Link test files passed all 19 tests. Proposal ready for owner review.",
+      "timestamp": "2026-12-07T15:52:25Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "Propose multiplayer Chat through Jidoka Link",
   "type": "task",
-  "updated_at": "2026-12-07T15:50:55Z"
+  "updated_at": "2026-12-07T15:52:25Z"
 }
