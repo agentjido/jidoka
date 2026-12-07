@@ -20,11 +20,15 @@
     {
       "text": "Rebased draft PR #9 onto merged PR #8 at 810aeea. History-specific quality fixes are at 1d4a1d2. Desktop precommit passed all 1,000 tests. The 90% unit coverage gate passed in all four namespaces. All 34 focused PostgreSQL tests passed.",
       "timestamp": "2026-12-07T14:11:01Z"
+    },
+    {
+      "text": "GitHub CI passed for draft PR #9 at 1d4a1d2, including Elixir 1.19 and 1.20, the 90% unit coverage gate, Docs, audit, and Dialyzer. GitHub reports the draft can merge cleanly on main at 810aeea. https://github.com/agentjido/jidoka/actions/runs/47838541563",
+      "timestamp": "2026-12-07T14:19:46Z"
     }
   ],
   "priority": 2,
   "status": "closed",
   "title": "Search committed Agent Turn history",
   "type": "task",
-  "updated_at": "2026-12-07T14:11:01Z"
+  "updated_at": "2026-12-07T14:19:46Z"
 }
