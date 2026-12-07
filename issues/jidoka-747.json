@@ -3,7 +3,7 @@
   "blocked_by": [],
   "blocks": [],
   "created": "2026-12-07T13:24:27Z",
-  "description": "Local review delivery. Plan and implement a target-specific DuckDB or PostgreSQL history backend, committed Session and Turn capture, and scoped Operator Lua and Link search and read. Verify restart, write retry, room and Agent scope, and both release targets before applying the checked diff to the original checkout.",
+  "description": "Keep committed Agent Turn history in a separate encrypted SQLite file on Desktop and in PostgreSQL on Server. Publish scoped Operator Lua and Link search and read. Verify restart, retry, upgrade, restore, and concurrent recall on both targets before delivery to PR #9.",
   "id": "jidoka-747",
   "labels": [],
   "comments": [
@@ -28,5 +28,5 @@
   "status": "in_progress",
   "title": "Search committed Agent Turn history",
   "type": "task",
-  "updated_at": "2026-12-07T14:43:56Z"
+  "updated_at": "2026-12-07T14:51:10Z"
 }
