@@ -172,9 +172,10 @@ defmodule Jidoka.Runtime.ChatRepliesUnitTest do
     end
   end
 
-  test "explains an Operator step limit and handles an empty reply without publishing text" do
+  test "explains an Operator Turn limit and handles an empty reply without publishing text" do
     for {agent, data, result} <- [
           {"operator", %{reason_code: :limits}, :limit_explanation},
+          {"operator", %{"reason_code" => "limits"}, :limit_explanation},
           {@agent, %{}, {:error, :empty_chat_reply}}
         ] do
       prepared = %{work(:prepared) | agent_id: agent}
@@ -197,7 +198,7 @@ defmodule Jidoka.Runtime.ChatRepliesUnitTest do
         case result do
           :limit_explanation ->
             assert {:ok, text} = outcome
-            assert text =~ "step limit"
+            assert text =~ "Turn limit"
             assert text =~ "Turn trace"
 
           _ ->
