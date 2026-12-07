@@ -39,11 +39,15 @@
     {
       "text": "Verified merged main d834ac4 in the Codex in-app browser with the Desktop SQLite development target. The separate SQLite history file held the pre-restart Lua result after BEAM stopped. After a full process restart, the Operator called chat.turns.search and chat.turns.read through Lua and returned the exact stored proof value and original Turn ID. Both local worktrees are clean at merged main.",
       "timestamp": "2026-12-07T15:22:24Z"
+    },
+    {
+      "text": "Completed with owner acceptance. PR #9 is merged at d834ac4. The in-app browser check confirmed that the Operator searched and read the exact saved Turn result after a full restart with SQLite.",
+      "timestamp": "2026-12-07T15:25:20Z"
     }
   ],
   "priority": 2,
   "status": "closed",
   "title": "Search committed Agent Turn history",
   "type": "task",
-  "updated_at": "2026-12-07T15:22:24Z"
+  "updated_at": "2026-12-07T15:25:20Z"
 }
