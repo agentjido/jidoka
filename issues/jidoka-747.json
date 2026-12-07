@@ -1,5 +1,5 @@
 {
-  "assignee": "",
+  "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
   "created": "2026-12-07T13:24:27Z",
@@ -25,7 +25,7 @@
     }
   ],
   "priority": 2,
-  "status": "open",
+  "status": "in_progress",
   "title": "Search committed Agent Turn history",
   "type": "task",
   "updated_at": "2026-12-07T14:43:56Z"
