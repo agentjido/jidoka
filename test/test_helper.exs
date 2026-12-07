@@ -43,7 +43,6 @@ for dependency <- [
       Jidoka.Settings,
       Jidoka.Storage,
       Jidoka.Storage.ObjectStore.Backend.VFS,
-      Jidoka.Storage.TurnHistory.SQLite,
       Jidoka.Storage.TurnHistory.Postgres,
       Jidoka.System,
       JidokaLink,
@@ -56,6 +55,10 @@ for dependency <- [
       WebSockex
     ] do
   Mimic.copy(dependency)
+end
+
+if Jidoka.Storage.target() == :desktop do
+  Mimic.copy(Jidoka.Storage.TurnHistory.SQLite)
 end
 
 ExUnit.start()
