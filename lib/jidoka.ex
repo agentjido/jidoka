@@ -647,6 +647,12 @@ defmodule Jidoka do
   """
   defdelegate read_chat_history(principal, room_id, query), to: Jidoka.Chat, as: :read_history
 
+  @doc "Searches saved Agent Turn entries in an authorized room."
+  defdelegate search_turn_history(principal, room_id, input), to: Jidoka.Chat
+
+  @doc "Reads saved Agent Turn entries in Session order in an authorized room."
+  defdelegate read_turn_history(principal, room_id, input), to: Jidoka.Chat
+
   defdelegate chat_summary_batch(caller, room_id, thread_id \\ nil),
     to: Jidoka.Chat,
     as: :summary_batch

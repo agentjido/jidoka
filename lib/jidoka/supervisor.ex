@@ -25,7 +25,7 @@ defmodule Jidoka.Supervisor do
       Jidoka.Inference.Usage.StreamTracker,
       JidokaLink.MCP,
       {Jidoka.Startup, Keyword.get(opts, :startup, [])}
-    ] ++ admin_children() ++ runtime_children()
+    ] ++ Jidoka.Storage.history_children() ++ admin_children() ++ runtime_children()
   end
 
   @doc false
@@ -58,6 +58,7 @@ defmodule Jidoka.Supervisor do
         Jidoka.Jido,
         Jidoka.Chat.runtime_child(),
         Jidoka.Runtime.chat_reply_child(),
+        Jidoka.Runtime.turn_history_child(),
         Jidoka.Runtime.test_run_child(),
         Jidoka.Runtime.schedules_child()
       ]

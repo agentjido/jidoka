@@ -71,6 +71,7 @@ The Desktop data-root lifecycle is:
 ```text
 $JIDOKA_HOME/
   state/jidoka.sqlite3
+  state/jidoka.history.duckdb
   realms/
   stores/seaweedfs/
   cache/lumis/
@@ -94,6 +95,26 @@ The build target is fixed in the release. Release commands find the one
 packaged release executable. The default Desktop home is `~/.jido`. Agent
 definitions use Ash. Jido checkpoint bytes use the official AshJido
 persistence adapter against the same selected Repo.
+
+## Agent Turn history
+
+Jidoka copies text from successful Chat Turns after it saves the Session and
+publishes the reply. The history includes the triggering message, assistant
+text, tool results, and the IDs for the saved Turn. The worker catches up on
+existing completed Turns and retries interrupted writes. History can lag the
+Chat reply.
+
+Desktop keeps the copy in DuckDB. The packaged application derives its
+encryption key from the Desktop database key. Server keeps the copy in
+`jidoka_history_entries` in the existing PostgreSQL database. The original
+Session blocks remain in the selected checkpoint database.
+
+Jidoka Link publishes `chat.turns.search` and `chat.turns.read`. Grant each
+operation for the room that its client needs. The room owner can read entries
+for that room. An Agent can read its own entries while it has access to that
+room. The Operator can use both queries through Lua in the owner's private
+Chat. Search matches literal text. Read returns text in Session order and
+provides a byte cursor for long results.
 
 ## Schema authority
 
@@ -165,9 +186,10 @@ bin/restore /absolute/path/to/jidoka-backup.sqlite3
 The restore command refuses an application or Repo that is running in its VM.
 It also refuses a data root that another process has locked. It first copies the
 backup to a staging file and validates its current migration, columns, indexes,
-and constraints. It moves the current database, WAL, shared-memory, and Turso
-log files to a quarantine directory. It then installs and validates the staged
-database. If installation validation fails, it restores the quarantined
+and constraints. It moves the current database, WAL, shared-memory, Turso
+log files, and DuckDB history files to a quarantine directory. It then installs
+and validates the staged database. The worker rebuilds DuckDB from the restored
+database as it finds completed Turns. If installation validation fails, it restores the quarantined
 database set.
 
 A Desktop SQL backup contains the database file, including encrypted provider

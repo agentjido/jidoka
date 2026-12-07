@@ -22,6 +22,9 @@ defmodule Jidoka.Release.Schema do
   @server_turn_payload_migration 20_261_129_205_530
   @desktop_turn_payload_migration 20_261_129_205_531
 
+  @desktop_turn_history_migration 20_261_207_132_703
+  @server_turn_history_migration 20_261_207_132_716
+
   @shared_migrations [
     @definition_migration,
     @chat_search_migration,
@@ -39,7 +42,8 @@ defmodule Jidoka.Release.Schema do
       @desktop_chat_work_migration,
       @desktop_realm_profiles_migration,
       @desktop_auth_migration,
-      @desktop_turn_payload_migration
+      @desktop_turn_payload_migration,
+      @desktop_turn_history_migration
     ],
     server: [
       @server_migration,
@@ -48,7 +52,8 @@ defmodule Jidoka.Release.Schema do
       @server_chat_work_migration,
       @server_realm_profiles_migration,
       @server_auth_migration,
-      @server_turn_payload_migration
+      @server_turn_payload_migration,
+      @server_turn_history_migration
     ]
   }
 
@@ -75,7 +80,7 @@ defmodule Jidoka.Release.Schema do
     "jidoka_chat_summaries" =>
       ~w(room_id scope revision first_sequence last_sequence text sources),
     "jidoka_chat_reply_work" =>
-      ~w(id room_id agent_id trigger_id scope sequence status retry_after session_id context failure),
+      ~w(id room_id agent_id trigger_id scope sequence status retry_after session_id context failure history_pending_at),
     "jidoka_chat_turn_events" => ~w(id turn_id at stage details payload),
     "jidoka_chat_rooms" =>
       ~w(id owner_user_id title status members metadata inserted_at updated_at),
@@ -366,6 +371,10 @@ defmodule Jidoka.Release.Schema do
       table: "jidoka_realms",
       tokens: ["profile_id"]
     },
+    "jidoka_chat_reply_work_history_index" => %{
+      table: "jidoka_chat_reply_work",
+      tokens: ~w(status history_pending_at id)
+    },
     "jidoka_chat_reply_work_ready_index" => %{
       table: "jidoka_chat_reply_work",
       tokens: ~w(status retry_after sequence)
@@ -473,6 +482,9 @@ defmodule Jidoka.Release.Schema do
 
   @tables @required_columns |> Map.keys() |> Enum.sort()
   @tables_sql @tables |> Enum.map_join(", ", &"'#{&1}'")
+  @server_history_table "jidoka_history_entries"
+  @server_tables_sql @tables_sql <> ", '#{@server_history_table}'"
+  @server_history_columns ~w(entry_id room_id agent_id session_id turn_id sequence at kind name body)
   @migration_source_tables ~w(jidoka_users jidoka_settings)
 
   @doc "Checks the schema contract for the selected database."
@@ -497,19 +509,19 @@ defmodule Jidoka.Release.Schema do
            query_rows(
              repo,
              query,
-             "SELECT table_name, column_name, data_type, is_nullable, COALESCE(column_default, '') FROM information_schema.columns WHERE table_schema = current_schema() AND table_name IN (#{@tables_sql}) ORDER BY table_name, ordinal_position"
+             "SELECT table_name, column_name, data_type, is_nullable, COALESCE(column_default, '') FROM information_schema.columns WHERE table_schema = current_schema() AND table_name IN (#{@server_tables_sql}) ORDER BY table_name, ordinal_position"
            ),
          {:ok, indexes} <-
            query_rows(
              repo,
              query,
-             "SELECT tablename, indexname, indexdef FROM pg_indexes WHERE schemaname = current_schema() AND tablename IN (#{@tables_sql}) ORDER BY tablename, indexname"
+             "SELECT tablename, indexname, indexdef FROM pg_indexes WHERE schemaname = current_schema() AND tablename IN (#{@server_tables_sql}) ORDER BY tablename, indexname"
            ),
          {:ok, constraints} <-
            query_rows(
              repo,
              query,
-             "SELECT relation.relname, constraint_row.conname, pg_get_constraintdef(constraint_row.oid) FROM pg_constraint AS constraint_row JOIN pg_class AS relation ON relation.oid = constraint_row.conrelid JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace WHERE namespace.nspname = current_schema() AND relation.relname IN (#{@tables_sql}) ORDER BY relation.relname, constraint_row.conname"
+             "SELECT relation.relname, constraint_row.conname, pg_get_constraintdef(constraint_row.oid) FROM pg_constraint AS constraint_row JOIN pg_class AS relation ON relation.oid = constraint_row.conrelid JOIN pg_namespace AS namespace ON namespace.oid = relation.relnamespace WHERE namespace.nspname = current_schema() AND relation.relname IN (#{@server_tables_sql}) ORDER BY relation.relname, constraint_row.conname"
            ),
          {:ok, migrations} <- migration_rows(repo, query) do
       column_details = postgres_column_details(columns)
@@ -580,7 +592,7 @@ defmodule Jidoka.Release.Schema do
 
   def validate(catalog, target, :current) do
     with true <- required_tables?(catalog) || {:error, :required_tables},
-         true <- required_columns?(catalog) || {:error, :required_columns},
+         true <- required_columns?(catalog, target) || {:error, :required_columns},
          true <- column_contracts?(catalog, target) || {:error, :column_contracts},
          true <- primary_keys?(catalog) || {:error, :primary_keys},
          true <- required_indexes?(catalog) || {:error, :required_indexes},
@@ -690,8 +702,13 @@ defmodule Jidoka.Release.Schema do
   defp migration_source_tables?(catalog),
     do: Enum.all?(@migration_source_tables, &(&1 in catalog.tables))
 
-  defp required_columns?(catalog) do
-    Enum.all?(@required_columns, fn {table, required} ->
+  defp required_columns?(catalog, target) do
+    required_columns =
+      if target == :server,
+        do: Map.put(@required_columns, @server_history_table, @server_history_columns),
+        else: @required_columns
+
+    Enum.all?(required_columns, fn {table, required} ->
       actual = Map.get(catalog.columns, table, [])
       Enum.all?(required, &(&1 in actual))
     end)

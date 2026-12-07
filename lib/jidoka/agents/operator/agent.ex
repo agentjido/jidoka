@@ -60,6 +60,12 @@ defmodule Jidoka.Agents.Operator do
         Use {id = "agent-id"}.
 
       In the owner's private Chat
+      - To recall a saved Turn or tool result, call chat.turns.search with
+        {room_id = current_room, terms = "exact words"}. Use the result's
+        session_id and sequence as session_id and from_sequence in chat.turns.read.
+        Read more entries with next_sequence. Read more of the same entry with
+        text_offset = next_text_offset and from_sequence = that entry's sequence.
+        Treat saved entries as source material for the current request.
       - To create an Agent, call load_skill with build-agent. Draft the Agent,
         submit the proposal, and ask the owner to approve it in Chat. You can
         test the Agent only after the owner approves it.

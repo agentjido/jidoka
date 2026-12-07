@@ -71,6 +71,26 @@ defmodule Jidoka.AgentChatContextTest do
     assert next.metadata["previous_session_id"] == closed.id
     assert next.metadata["chat_room_id"] == room
 
+    assert {:ok, indexed} = Runtime.index_turn_history()
+    assert indexed >= 4
+
+    assert {:ok, %{entries: [%{session_id: session_id, sequence: sequence} = hit]}} =
+             Jidoka.search_turn_history(@owner, room, %{"terms" => omitted_note})
+
+    assert session_id == second.session
+    assert session_id != current.session
+    assert hit.excerpt =~ omitted_note
+
+    read = %{"session_id" => session_id, "from_sequence" => sequence, "limit" => 1}
+
+    assert {:ok, %{entries: [%{text: prefix, next_text_offset: offset}]}} =
+             Jidoka.read_turn_history(@owner, room, read)
+
+    assert {:ok, %{entries: [%{text: suffix, next_text_offset: nil}]}} =
+             Jidoka.read_turn_history(@owner, room, Map.put(read, "text_offset", offset))
+
+    assert prefix <> suffix == second_message
+
     # The new Session starts from the current room packet, without old Session messages.
     assert [{:user, model_input}] = Enum.reject(current.messages, &match?({:system, _}, &1))
     assert %{"summary" => summary, "history" => history, "omitted?" => true} = current.packet

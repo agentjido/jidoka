@@ -177,6 +177,106 @@ defmodule Jidoka.Runtime.SessionStore do
     end
   end
 
+  # Read the exact committed block. Older checkpoints can have several Turns
+  # together in a single block, so use the entry references when restoring them.
+  def history_entries(%{agent_id: agent_id, session_id: id, id: turn_id}, trigger_text) do
+    with {:ok, config} <- Config.open(Storage.checkpoint_adapter()),
+         {:ok, %{agent_id: ^agent_id} = head, _condition} <- read_head(config, id),
+         {:ok, entries} <- history_block(config, id, turn_id, head),
+         entries when entries != [] <- Enum.filter(entries, &(history_turn_id(&1) == turn_id)) do
+      {:ok, Enum.flat_map(entries, &history_content(&1, trigger_text))}
+    else
+      _unavailable -> {:error, :history_unavailable}
+    end
+  end
+
+  defp history_block(config, id, turn_id, head) do
+    case Store.read(config.store, block_key(id, turn_id)) do
+      {:ok, bytes, _condition} ->
+        with {:ok, %{entries: entries}} when is_list(entries) <- Config.decode(config, bytes) do
+          Enum.reduce_while(entries, {:ok, []}, fn encoded, {:ok, entries} ->
+            case Entry.decode(encoded) do
+              {:ok, entry} -> {:cont, {:ok, [entry | entries]}}
+              error -> {:halt, error}
+            end
+          end)
+        end
+
+      {:error, :not_found} ->
+        with {:ok, session} <- restore(config, id, head), do: {:ok, session.thread.entries}
+
+      {:error, _reason} = error ->
+        error
+    end
+  end
+
+  defp history_turn_id(%Entry{refs: refs}),
+    do: refs[:request_id] || refs["request_id"] || refs[:turn_id] || refs["turn_id"]
+
+  defp history_content(%Entry{kind: kind, payload: %{"role" => "user"}} = entry, trigger_text)
+       when kind in [:ai_message, :message] do
+    history_row(entry, "message", "user", trigger_text)
+  end
+
+  defp history_content(
+         %Entry{kind: :ai_message, payload: %{"role" => "assistant", "content" => content}} =
+           entry,
+         _trigger_text
+       ) do
+    history_row(entry, "message", "assistant", history_text(content))
+  end
+
+  defp history_content(
+         %Entry{kind: :message, payload: %{"role" => "assistant", "text" => text}} = entry,
+         _trigger_text
+       ) do
+    history_row(entry, "message", "assistant", text)
+  end
+
+  defp history_content(
+         %Entry{kind: :ai_tool_attempt, payload: %{"tool_name" => name} = payload} = entry,
+         _trigger_text
+       )
+       when is_binary(name) do
+    body =
+      case payload["output"] do
+        %{"text" => text} when is_binary(text) -> text
+        output when is_binary(output) -> output
+        output when is_map(output) or is_list(output) -> JSON.encode!(output)
+        _other -> get_in(payload, ["error", "message"])
+      end
+
+    history_row(entry, "tool_result", name, body)
+  end
+
+  defp history_content(_entry, _trigger_text), do: []
+
+  defp history_text(parts) when is_list(parts) do
+    for(%{"type" => "text", "text" => text} <- parts, is_binary(text), do: text)
+    |> Enum.join("\n")
+  end
+
+  defp history_text(text), do: text
+
+  defp history_row(entry, kind, name, body) when is_binary(body) and body != "" do
+    if String.valid?(body) do
+      [
+        %{
+          entry_id: entry.id,
+          sequence: entry.seq,
+          at: entry.at,
+          kind: kind,
+          name: name,
+          body: String.replace(body, <<0>>, "")
+        }
+      ]
+    else
+      []
+    end
+  end
+
+  defp history_row(_entry, _kind, _name, _body), do: []
+
   defp trace_text(text) when is_binary(text), do: String.byte_slice(text, 0, 4_096)
   defp trace_text(_value), do: nil
 

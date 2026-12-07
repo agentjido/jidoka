@@ -227,6 +227,7 @@ defmodule Jidoka.MixProject do
       {:ash_postgres, "~> 2.15"},
       {:ash_sqlite, "~> 0.2.19"},
       {:ecto_sediment, "== 0.1.0-beta.4", runtime: desktop_target?()},
+      {:duckdbex, "== 0.7.1", targets: [:host, :desktop], runtime: desktop_target?()},
       {:ecto_sql, "~> 3.13"},
       {:postgrex, ">= 0.0.0"},
       {:bandit, "~> 1.14"},
