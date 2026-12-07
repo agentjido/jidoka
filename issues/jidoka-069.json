@@ -1,0 +1,14 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-07T15:50:48Z",
+  "description": "Inspect current accounts, room membership, and Link subscriptions. Propose how invited humans can share a room on one Jidoka server with Phoenix Presence behind Jidoka Link. Deliver a proposal and verification plan.",
+  "id": "jidoka-069",
+  "labels": [],
+  "priority": 2,
+  "status": "open",
+  "title": "Propose multiplayer Chat through Jidoka Link",
+  "type": "task",
+  "updated_at": "2026-12-07T15:50:48Z"
+}
