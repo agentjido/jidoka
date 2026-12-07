@@ -22,11 +22,15 @@
     {
       "text": "GitHub CI passed for draft PR #9 at 1d4a1d2, including Elixir 1.19 and 1.20, the 90% unit coverage gate, Docs, audit, and Dialyzer. GitHub reports the draft can merge cleanly on main at 810aeea. https://github.com/agentjido/jidoka/actions/runs/47838541563",
       "timestamp": "2026-12-07T14:19:46Z"
+    },
+    {
+      "text": "PR #9 at 7b54f47 removes DuckDB. All 1,002 Desktop precommit tests and 32 focused Server tests passed, along with the four namespace unit coverage gates. At 300,000 entries, 100 concurrent Agent recalls in one room finished at 402 ms p95 on encrypted SQLite and 45 ms on PostgreSQL after adding the Agent recency index. Both stores completed all recalls and writes in 24 trials. GitHub CI is running.",
+      "timestamp": "2026-12-07T14:54:36Z"
     }
   ],
   "priority": 2,
   "status": "in_progress",
   "title": "Search committed Agent Turn history",
   "type": "task",
-  "updated_at": "2026-12-07T14:51:10Z"
+  "updated_at": "2026-12-07T14:54:36Z"
 }
