@@ -2,6 +2,8 @@
   "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
+  "closed_at": "2026-12-07T14:02:57Z",
+  "close_reason": "Squash-merged PR #8 at 810aeea after all applicable GitHub CI checks passed. Local Desktop precommit passed 981 tests. The 15 focused tests passed on Desktop and PostgreSQL Server.",
   "created": "2026-11-29T23:43:45Z",
   "description": "",
   "id": "jidoka-gtv",
@@ -57,8 +59,8 @@
     }
   ],
   "priority": 2,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Fix Operator discovery and silent Turn-limit failures",
   "type": "task",
-  "updated_at": "2026-12-07T14:00:43Z"
+  "updated_at": "2026-12-07T14:02:57Z"
 }
