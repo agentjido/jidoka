@@ -50,11 +50,15 @@
     {
       "text": "Fixed the four CI failures also present on main. Both Elixir versions, the Hex audit, Docs, and Dialyzer passed on PR #8 at 633f185 (run 47702653232). mix precommit passed with 979 tests.",
       "timestamp": "2026-12-06T21:24:56Z"
+    },
+    {
+      "text": "Verified PR #8 at 4a93d06. Chat preserves the final answer on model call 25 and the saved Lua trace confirms that neither tool round 25 nor call 49 runs. Full Desktop precommit passed 981 tests. The 15 focused tests passed on both Desktop and PostgreSQL Server.",
+      "timestamp": "2026-12-07T14:00:43Z"
     }
   ],
   "priority": 2,
   "status": "in_progress",
   "title": "Fix Operator discovery and silent Turn-limit failures",
   "type": "task",
-  "updated_at": "2026-12-06T21:24:56Z"
+  "updated_at": "2026-12-07T14:00:43Z"
 }
