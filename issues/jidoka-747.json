@@ -16,11 +16,15 @@
     {
       "text": "Opened draft PR #9 against main after a clean rebase. The rebased commit has the same patch ID as the verified local review change. https://github.com/agentjido/jidoka/pull/9",
       "timestamp": "2026-12-07T13:52:24Z"
+    },
+    {
+      "text": "Rebased draft PR #9 onto merged PR #8 at 810aeea. History-specific quality fixes are at 1d4a1d2. Desktop precommit passed all 1,000 tests. The 90% unit coverage gate passed in all four namespaces. All 34 focused PostgreSQL tests passed.",
+      "timestamp": "2026-12-07T14:11:01Z"
     }
   ],
   "priority": 2,
   "status": "closed",
   "title": "Search committed Agent Turn history",
   "type": "task",
-  "updated_at": "2026-12-07T13:52:24Z"
+  "updated_at": "2026-12-07T14:11:01Z"
 }
