@@ -1,9 +1,7 @@
 {
-  "assignee": "Mike Hostetler",
+  "assignee": "",
   "blocked_by": [],
   "blocks": [],
-  "closed_at": "2026-12-07T13:40:50Z",
-  "close_reason": "Delivered commit 503fed2 as unstaged changes for local review. Desktop precommit passed 977 tests. All 15 affected Server tests passed. The base revision reproduced all ten failures from the full Server suite.",
   "created": "2026-12-07T13:24:27Z",
   "description": "Local review delivery. Plan and implement a target-specific DuckDB or PostgreSQL history backend, committed Session and Turn capture, and scoped Operator Lua and Link search and read. Verify restart, write retry, room and Agent scope, and both release targets before applying the checked diff to the original checkout.",
   "id": "jidoka-747",
@@ -27,8 +25,8 @@
     }
   ],
   "priority": 2,
-  "status": "closed",
+  "status": "open",
   "title": "Search committed Agent Turn history",
   "type": "task",
-  "updated_at": "2026-12-07T14:19:46Z"
+  "updated_at": "2026-12-07T14:43:56Z"
 }
