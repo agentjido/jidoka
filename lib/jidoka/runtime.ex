@@ -236,6 +236,12 @@ defmodule Jidoka.Runtime do
   def chat_reply_child, do: {Jidoka.Runtime.ChatReplies, []}
 
   @doc false
+  def turn_history_child, do: Jidoka.Runtime.TurnHistoryIndexer
+
+  @doc false
+  defdelegate index_turn_history(), to: Jidoka.Runtime.TurnHistoryIndexer, as: :run_batch
+
+  @doc false
   def schedules_child, do: {Schedules, []}
 
   @doc false

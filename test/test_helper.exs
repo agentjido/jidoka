@@ -27,6 +27,7 @@ for dependency <- [
       Jidoka.Agents.Catalog,
       Jidoka.Authentication,
       Jidoka.Chat,
+      Jidoka.Chat.Rooms,
       Jidoka.Chat.Store,
       Jidoka.Inference,
       Jidoka.Mailer,
@@ -38,9 +39,11 @@ for dependency <- [
       Jidoka.Repo.Sqlite,
       Jidoka.Repo.Postgres,
       Jidoka.Runtime,
+      Jidoka.Runtime.SessionStore,
       Jidoka.Settings,
       Jidoka.Storage,
       Jidoka.Storage.ObjectStore.Backend.VFS,
+      Jidoka.Storage.TurnHistory.Postgres,
       Jidoka.System,
       JidokaLink,
       JidokaLink.BrowserAuth,
@@ -52,6 +55,10 @@ for dependency <- [
       WebSockex
     ] do
   Mimic.copy(dependency)
+end
+
+if Jidoka.Storage.target() == :desktop do
+  Mimic.copy(Jidoka.Storage.TurnHistory.SQLite)
 end
 
 ExUnit.start()

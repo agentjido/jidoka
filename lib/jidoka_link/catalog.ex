@@ -14,7 +14,8 @@ defmodule JidokaLink.Catalog do
     Inference,
     Onboarding,
     SubscriptionCommands,
-    System
+    System,
+    TurnHistory
   }
 
   alias JidokaLink.ChatPostApproval
@@ -28,7 +29,7 @@ defmodule JidokaLink.Catalog do
     catalog: Discovery,
     agents: Agents,
     authentication: Authentication,
-    chat: [Chat, ChatRooms],
+    chat: [Chat, ChatRooms, TurnHistory],
     inference: Inference,
     onboarding: Onboarding,
     subscriptions: SubscriptionCommands,

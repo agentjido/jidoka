@@ -324,6 +324,79 @@ defmodule Jidoka.Runtime.SessionStoreUnitTest do
     assert {:error, :lua_calls_unavailable} = SessionStore.lua_calls(@id, "turn")
   end
 
+  test "indexes only the Turn's visible messages and tool results from a committed block", %{
+    config: config
+  } do
+    session =
+      Session.new(id: @id)
+      |> entry(:ai_message, %{"role" => "user", "content" => "prompt with private context"})
+      |> entry(:ai_message, %{
+        "role" => "assistant",
+        "content" => [
+          %{"type" => "text", "text" => "First"},
+          %{"type" => "image", "data" => "ignored"},
+          %{"type" => "text", "text" => "Second"}
+        ]
+      })
+      |> entry(:message, %{"role" => "assistant", "text" => "Action reply"})
+      |> entry(:ai_tool_attempt, %{"tool_name" => "lookup", "output" => %{"text" => "Result"}})
+      |> entry(:ai_tool_attempt, %{"tool_name" => "lookup", "output" => "Plain result"})
+      |> entry(:ai_tool_attempt, %{"tool_name" => "lookup", "output" => %{"count" => 1}})
+      |> entry(:ai_tool_attempt, %{"tool_name" => "lookup", "error" => %{"message" => "Problem"}})
+      |> entry(:ai_tool_attempt, %{"tool_name" => "lookup", "output" => ""})
+      |> entry(:ai_model_attempt, %{"model" => "private metadata"})
+      |> Session.append(%{
+        kind: :message,
+        payload: %{"role" => "assistant", "text" => "Other Turn"},
+        refs: %{"request_id" => "other"}
+      })
+
+    document = Session.encode(session)
+    header = encode(config, %{"agent_id" => @agent, "session" => document})
+    block = encode(config, %{entries: document["thread"]["entries"]})
+    turn = %{agent_id: @agent, session_id: @id, id: "turn"}
+    trigger = "Visible prompt" <> <<0>>
+
+    for version <- [:current, :legacy] do
+      expect(Store, :read, fn _store, @head -> {:ok, header, @token} end)
+
+      expect(Store, :read, fn _store, @block ->
+        if version == :current, do: {:ok, block, @token}, else: {:error, :not_found}
+      end)
+
+      assert {:ok, rows} = SessionStore.history_entries(turn, trigger)
+
+      assert Enum.sort_by(rows, & &1.sequence) |> Enum.map(&{&1.kind, &1.name, &1.body}) == [
+               {"message", "user", "Visible prompt"},
+               {"message", "assistant", "First\nSecond"},
+               {"message", "assistant", "Action reply"},
+               {"tool_result", "lookup", "Result"},
+               {"tool_result", "lookup", "Plain result"},
+               {"tool_result", "lookup", ~s|{"count":1}|},
+               {"tool_result", "lookup", "Problem"}
+             ]
+    end
+
+    expect(Store, :read, fn _store, @head -> {:ok, header, @token} end)
+
+    assert {:error, :history_unavailable} =
+             SessionStore.history_entries(%{turn | agent_id: "someone-else"}, trigger)
+  end
+
+  test "leaves corrupt or unreadable Turn history pending", %{config: config} do
+    header =
+      encode(config, %{"agent_id" => @agent, "session" => Session.encode(Session.new(id: @id))})
+
+    invalid = encode(config, %{entries: [%{}]})
+    turn = %{agent_id: @agent, session_id: @id, id: "turn"}
+
+    for outcome <- [{:ok, invalid, @token}, {:error, :unavailable}, {:error, :not_found}] do
+      expect(Store, :read, fn _store, @head -> {:ok, header, @token} end)
+      expect(Store, :read, fn _store, @block -> outcome end)
+      assert {:error, :history_unavailable} = SessionStore.history_entries(turn, "Prompt")
+    end
+  end
+
   defp entry(session, kind, payload) do
     Session.append(session, %{kind: kind, payload: payload, refs: %{"request_id" => "turn"}})
   end

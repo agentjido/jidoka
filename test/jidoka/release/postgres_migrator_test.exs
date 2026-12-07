@@ -5,7 +5,12 @@ if Application.compile_env!(:jidoka, :storage).target == :server do
     alias Jidoka.Release.Migrator
     alias JidokaTest.PostgresMigrationRepo, as: MigrationRepo
 
-    @trace_versions [20_261_129_204_253, 20_261_129_205_530]
+    @turn_versions [
+      20_261_129_204_253,
+      20_261_129_205_530,
+      20_261_207_132_716,
+      20_261_207_144_451
+    ]
 
     setup do
       database = "jidoka_release_test_#{System.pid()}_#{System.unique_integer([:positive])}"
@@ -21,12 +26,63 @@ if Application.compile_env!(:jidoka, :storage).target == :server do
       :ok
     end
 
-    test "the release runner migrates a new database including the Turn trace tables" do
+    test "the release runner migrates a new database including the Turn history table" do
       assert {:ok, %{target: :server, migrated_versions: versions, backup: nil}} =
                Migrator.run(repo: MigrationRepo)
 
-      assert Enum.take(versions, -2) == @trace_versions
+      assert Enum.take(versions, -4) == @turn_versions
       assert :ok = Migrator.schema_check(repo: MigrationRepo)
+
+      assert %{rows: [[0]]} =
+               Ecto.Adapters.SQL.query!(
+                 MigrationRepo,
+                 "SELECT count(*) FROM jidoka_history_entries",
+                 []
+               )
+    end
+
+    test "upgrading a history database adds the recent room index and preserves history" do
+      path = Jidoka.Storage.migration_path()
+      assert length(Jidoka.Migrator.migrate_postgres(MigrationRepo, path, :up, 15)) == 15
+
+      sql = """
+      INSERT INTO jidoka_history_entries
+        (entry_id, room_id, agent_id, session_id, turn_id, sequence, at, kind, body)
+      VALUES ('entry', 'room', 'agent', 'session', 'turn', 1, 2, 'tool_result', 'saved result')
+      """
+
+      assert %{num_rows: 1} = Ecto.Adapters.SQL.query!(MigrationRepo, sql, [])
+
+      assert {:ok, %{migrated_versions: [20_261_207_144_451]}} =
+               Migrator.run(repo: MigrationRepo)
+
+      assert %{rows: indexes} =
+               Ecto.Adapters.SQL.query!(
+                 MigrationRepo,
+                 """
+                 SELECT indexdef FROM pg_indexes
+                 WHERE tablename = 'jidoka_history_entries'
+                 ORDER BY indexname
+                 """,
+                 []
+               )
+
+      definitions = List.flatten(indexes)
+
+      assert Enum.any?(
+               definitions,
+               &String.ends_with?(&1, "(room_id, agent_id, at DESC, entry_id)")
+             )
+
+      assert Enum.any?(definitions, &String.ends_with?(&1, "(room_id, at DESC, entry_id)"))
+      refute Enum.any?(definitions, &String.ends_with?(&1, "(room_id, agent_id)"))
+
+      assert %{rows: [["saved result"]]} =
+               Ecto.Adapters.SQL.query!(
+                 MigrationRepo,
+                 "SELECT body FROM jidoka_history_entries",
+                 []
+               )
     end
 
     test "an upgrade from version 12 preserves checkpoint data and runs only once" do
@@ -42,7 +98,7 @@ if Application.compile_env!(:jidoka, :storage).target == :server do
                  [<<1>>, <<2, 3>>, <<4>>]
                )
 
-      assert {:ok, %{pending_versions: @trace_versions, migrated_versions: @trace_versions}} =
+      assert {:ok, %{pending_versions: @turn_versions, migrated_versions: @turn_versions}} =
                Migrator.run(repo: MigrationRepo)
 
       assert %{rows: [[<<2, 3>>]]} =

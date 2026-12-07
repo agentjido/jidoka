@@ -348,7 +348,7 @@ defmodule Jidoka.Release.Backup do
       database <> "-shm",
       database <> "-tshm",
       Path.rootname(database) <> ".db-log"
-    ]
+    ] ++ Jidoka.Storage.turn_history_files(database)
   end
 
   defp file_digest(path) do

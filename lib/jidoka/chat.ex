@@ -24,7 +24,8 @@ defmodule Jidoka.Chat do
     Storage,
     Store,
     Summaries,
-    TurnEvents
+    TurnEvents,
+    TurnHistory
   }
 
   @type principal :: {:human | :agent, String.t()} | %{id: String.t()} | String.t()
@@ -143,6 +144,18 @@ defmodule Jidoka.Chat do
       Interaction.present(result, room_id, key)
     end
   end
+
+  @doc "Searches the saved Turn entries visible to this room principal."
+  defdelegate search_turn_history(caller, room_id, input), to: TurnHistory, as: :search
+
+  @doc "Reads saved Turn entries in Session order."
+  defdelegate read_turn_history(caller, room_id, input), to: TurnHistory, as: :read
+
+  @doc false
+  def turn_history_work({:pending, now, limit}), do: TurnHistory.pending(now, limit)
+  def turn_history_work({:update, turn, next}), do: TurnHistory.update_pending(turn, next)
+  def turn_history_work({:trigger_text, turn}), do: TurnHistory.trigger_text(turn)
+  def turn_history_work(:requeue), do: TurnHistory.requeue()
 
   @doc "Posts a Chat card choice and queues a reply from the Agent that sent the card."
   defdelegate respond_to_interaction(caller, room_id, message_id, option_id),

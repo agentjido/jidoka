@@ -11,13 +11,39 @@ defmodule Jidoka.Storage do
   object-store implementation.
   """
 
-  alias Jidoka.Storage.{Checkpoints, Credentials, Database, Filesystems, ObjectStore, S3}
+  alias Jidoka.Storage.{
+    Checkpoints,
+    Credentials,
+    Database,
+    Filesystems,
+    ObjectStore,
+    S3,
+    TurnHistory
+  }
 
   @type health :: %{
           enabled: boolean(),
           bucket: String.t(),
           encryption: :aes256 | :aws_kms | :none
         }
+
+  @doc false
+  defdelegate history_children(), to: TurnHistory, as: :children
+
+  @doc false
+  defdelegate save_turn_history(turn, entries), to: TurnHistory, as: :save
+
+  @doc false
+  defdelegate search_turn_history(scope, options), to: TurnHistory, as: :search
+
+  @doc false
+  defdelegate read_turn_history(scope, options), to: TurnHistory, as: :read
+
+  @doc false
+  defdelegate prepare_turn_history(requeue), to: TurnHistory, as: :prepare
+
+  @doc false
+  defdelegate turn_history_files(database), to: TurnHistory, as: :files
 
   @doc "Returns the storage target compiled into this artifact."
   @spec target() :: :desktop | :server

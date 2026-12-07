@@ -194,7 +194,7 @@ ON jidoka_agent_revision (version)"
       {:migration_ledger,
        %{
          catalog
-         | migration_versions: List.delete(catalog.migration_versions, 20_261_129_205_531)
+         | migration_versions: List.delete(catalog.migration_versions, 20_261_207_132_703)
        }}
     ]
 

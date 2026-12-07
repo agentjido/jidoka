@@ -32,6 +32,7 @@ defmodule JidokaLink do
 
   @max_batch_size 100
   @default_codec_payload_bytes 10_000_000
+  @operator_turn_history ~w(chat.turns.search chat.turns.read)
   @operator_room_queries ~w(chat.rooms.get chat.history chat.message.get chat.search)
   @operator_authoring ~w(agents.propose_chat agents.inspect_chat agents.propose_chat_revision agents.chat_tests agents.run_chat_test
                          agents.chat_schedules)
@@ -182,15 +183,22 @@ defmodule JidokaLink do
           grants
       end
 
-    if operation in ["catalog.search" | @operator_authoring] and
-         Jidoka.operator_owner_room?(room_id) do
-      %{
-        principal: principal,
-        grants: MapSet.union(grants, MapSet.new(@operator_authoring, &{&1, room_id})),
-        operator_room_id: room_id
-      }
-    else
-      %{principal: principal, grants: grants}
+    cond do
+      operation in ["catalog.search" | @operator_authoring] and
+          Jidoka.operator_owner_room?(room_id) ->
+        grants =
+          MapSet.union(
+            grants,
+            MapSet.new(@operator_authoring ++ @operator_turn_history, &{&1, room_id})
+          )
+
+        %{principal: principal, grants: grants, operator_room_id: room_id}
+
+      operation in @operator_turn_history and Jidoka.operator_owner_room?(room_id) ->
+        %{principal: principal, grants: MapSet.put(grants, {operation, room_id})}
+
+      true ->
+        %{principal: principal, grants: grants}
     end
   end
 

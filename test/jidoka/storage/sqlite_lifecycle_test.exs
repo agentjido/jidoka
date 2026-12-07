@@ -21,7 +21,8 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
       20_261_128_180_000,
       20_261_129_022_500,
       20_261_129_204_253,
-      20_261_129_205_531
+      20_261_129_205_531,
+      20_261_207_132_703
     ]
 
     setup do
@@ -90,6 +91,8 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
 
       File.write!(context.database <> "-wal", "stale wal")
       File.write!(context.database <> "-shm", "stale shm")
+      history_files = Jidoka.Storage.turn_history_files(context.database)
+      Enum.each(history_files, &File.write!(&1, "stale turn history"))
       assert File.exists?(context.database <> "-wal")
       assert File.exists?(context.database <> "-shm")
 
@@ -103,6 +106,11 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
       assert File.exists?(Path.join(restore.quarantine, "jidoka.sqlite3"))
       refute File.exists?(context.database <> "-wal")
       refute File.exists?(context.database <> "-shm")
+
+      for path <- history_files do
+        refute File.exists?(path)
+        assert File.exists?(Path.join(restore.quarantine, Path.basename(path)))
+      end
 
       start_repo!(context.database)
 
