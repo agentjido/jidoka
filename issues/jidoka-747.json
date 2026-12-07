@@ -6,9 +6,15 @@
   "description": "Local review delivery. Plan and implement a target-specific DuckDB or PostgreSQL history backend, committed Session and Turn capture, and scoped Operator Lua and Link search and read. Verify restart, write retry, room and Agent scope, and both release targets before applying the checked diff to the original checkout.",
   "id": "jidoka-747",
   "labels": [],
+  "comments": [
+    {
+      "text": "Verified committed tool output through Lua and a scoped Link WebSocket on DuckDB and PostgreSQL. Added release migration 15 and Desktop backup quarantine checks. Full checks are in progress.",
+      "timestamp": "2026-12-07T13:39:41Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "Search committed Agent Turn history",
   "type": "task",
-  "updated_at": "2026-12-07T13:24:32Z"
+  "updated_at": "2026-12-07T13:39:41Z"
 }
