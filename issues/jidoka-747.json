@@ -31,11 +31,15 @@
     {
       "text": "PR #9 is verified at 7b0c461. CI passed on Elixir 1.19 and 1.20, including Dialyzer and coverage. Desktop precommit passed all 1,002 tests. The 32 focused Server tests passed. All 11 failures in the complete Server comparison reproduced on the previous PR revision. https://github.com/agentjido/jidoka/actions/runs/47847886446",
       "timestamp": "2026-12-07T15:01:10Z"
+    },
+    {
+      "text": "Squash-merged PR #9 to main at d834ac4. The merge tree matches verified head 7b0c461. Main CI passed both Elixir versions after retrying the Workbench test failure on 1.19. https://github.com/agentjido/jidoka/actions/runs/47849295309/attempts/2",
+      "timestamp": "2026-12-07T15:14:23Z"
     }
   ],
   "priority": 2,
   "status": "closed",
   "title": "Search committed Agent Turn history",
   "type": "task",
-  "updated_at": "2026-12-07T15:01:10Z"
+  "updated_at": "2026-12-07T15:14:23Z"
 }
