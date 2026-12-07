@@ -14,7 +14,8 @@ defmodule JidokaLink.Operations.TurnHistory do
       id: "chat.turns.search",
       kind: "query",
       version: 1,
-      description: "Find saved Agent messages and tool results by literal text in one room.",
+      description:
+        "Find saved Agent messages and tool results by literal text. Set agent_id to search an Agent’s full history.",
       target: "room_id",
       schema:
         Joi.object(

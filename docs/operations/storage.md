@@ -71,7 +71,7 @@ The Desktop data-root lifecycle is:
 ```text
 $JIDOKA_HOME/
   state/jidoka.sqlite3
-  state/jidoka.history.duckdb
+  state/jidoka.history.sqlite3
   realms/
   stores/seaweedfs/
   cache/lumis/
@@ -104,8 +104,9 @@ text, tool results, and the IDs for the saved Turn. The worker catches up on
 existing completed Turns and retries interrupted writes. History can lag the
 Chat reply.
 
-Desktop keeps the copy in DuckDB. The packaged application derives its
-encryption key from the Desktop database key. Server keeps the copy in
+Desktop keeps the copy in a separate SQLite file with its own connection.
+The packaged application derives a history encryption key from the Desktop
+database key. Server keeps the copy in
 `jidoka_history_entries` in the existing PostgreSQL database. The original
 Session blocks remain in the selected checkpoint database.
 
@@ -113,8 +114,10 @@ Jidoka Link publishes `chat.turns.search` and `chat.turns.read`. Grant each
 operation for the room that its client needs. The room owner can read entries
 for that room. An Agent can read its own entries while it has access to that
 room. The Operator can use both queries through Lua in the owner's private
-Chat. Search matches literal text. Read returns text in Session order and
-provides a byte cursor for long results.
+Chat. Search matches literal text. A room-wide search checks the 2,000 most
+recent entries in the room. Set an Agent ID to search the full history of
+that Agent in the room. Read returns text in Session order and provides a
+byte cursor for long results.
 
 ## Schema authority
 
@@ -168,7 +171,8 @@ earlier backup.
 An existing Desktop database with a prior table layout is not valid for this
 version. Stop Jidoka and save any data that you need. Then remove the old
 `$JIDOKA_HOME/state/jidoka.sqlite3` file and its `-wal` and `-shm` sidecar files.
-Also remove any `-tshm` or `.db-log` file, or select a new `JIDOKA_HOME`. Start
+Also remove any `-tshm` or `.db-log` file. Move the history file and its sidecar files with the old database,
+or select a new `JIDOKA_HOME`. Start
 `bin/desktop` to create the final Agent schema.
 
 Create an additional backup while Jidoka is stopped:
@@ -187,10 +191,10 @@ The restore command refuses an application or Repo that is running in its VM.
 It also refuses a data root that another process has locked. It first copies the
 backup to a staging file and validates its current migration, columns, indexes,
 and constraints. It moves the current database, WAL, shared-memory, Turso
-log files, and DuckDB history files to a quarantine directory. It then installs
-and validates the staged database. The worker rebuilds DuckDB from the restored
-database as it finds completed Turns. If installation validation fails, it restores the quarantined
-database set.
+log files, and SQLite history files to a quarantine directory. It then installs
+and validates the staged database. The worker rebuilds the history file from
+completed Turns in the restored database. If installation validation fails,
+it restores the quarantined database set.
 
 A Desktop SQL backup contains the database file, including encrypted provider
 and storage credential rows. It does not contain logs, SeaweedFS object data,

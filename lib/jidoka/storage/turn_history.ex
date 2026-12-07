@@ -1,10 +1,10 @@
 defmodule Jidoka.Storage.TurnHistory do
   @moduledoc false
 
-  alias Jidoka.Storage.TurnHistory.{DuckDB, Postgres}
+  alias Jidoka.Storage.TurnHistory.{Postgres, SQLite}
 
   @target Application.compile_env(:jidoka, [:storage, :target], :server)
-  @backend if @target == :desktop, do: DuckDB, else: Postgres
+  @backend if @target == :desktop, do: SQLite, else: Postgres
 
   @columns ~w(entry_id room_id agent_id session_id turn_id sequence at kind name body)a
   @result_columns [
@@ -21,7 +21,7 @@ defmodule Jidoka.Storage.TurnHistory do
 
   if @target == :desktop do
     @doc "Lists the supervised processes required by the compiled backend."
-    def children, do: [DuckDB]
+    def children, do: [SQLite]
   else
     @doc "Lists the supervised processes required by the compiled backend."
     def children, do: []
@@ -30,11 +30,14 @@ defmodule Jidoka.Storage.TurnHistory do
   @doc "Prepares the selected index before processing pending work."
   def prepare(requeue), do: @backend.prepare(requeue)
 
-  @doc "Returns the local index file and its write-ahead log path."
+  @doc "Returns the local index file and its SQLite sidecar paths."
   def files(database) do
-    path = Path.rootname(database) <> ".history.duckdb"
-    [path, path <> ".wal"]
+    path = Path.rootname(database) <> ".history.sqlite3"
+    [path, path <> "-wal", path <> "-shm", path <> "-tshm"]
   end
+
+  @doc "Returns the maximum number of recent entries inspected by a room-wide text search."
+  def room_search_limit, do: 2_000
 
   @doc "Lists the stored entry columns in write order."
   def columns, do: @columns

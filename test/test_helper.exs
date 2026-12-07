@@ -43,7 +43,7 @@ for dependency <- [
       Jidoka.Settings,
       Jidoka.Storage,
       Jidoka.Storage.ObjectStore.Backend.VFS,
-      Jidoka.Storage.TurnHistory.DuckDB,
+      Jidoka.Storage.TurnHistory.SQLite,
       Jidoka.Storage.TurnHistory.Postgres,
       Jidoka.System,
       JidokaLink,

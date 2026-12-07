@@ -91,9 +91,8 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
 
       File.write!(context.database <> "-wal", "stale wal")
       File.write!(context.database <> "-shm", "stale shm")
-      [history, history_wal] = Jidoka.Storage.turn_history_files(context.database)
-      File.write!(history, "stale turn history")
-      File.write!(history_wal, "stale history wal")
+      history_files = Jidoka.Storage.turn_history_files(context.database)
+      Enum.each(history_files, &File.write!(&1, "stale turn history"))
       assert File.exists?(context.database <> "-wal")
       assert File.exists?(context.database <> "-shm")
 
@@ -108,7 +107,7 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
       refute File.exists?(context.database <> "-wal")
       refute File.exists?(context.database <> "-shm")
 
-      for path <- [history, history_wal] do
+      for path <- history_files do
         refute File.exists?(path)
         assert File.exists?(Path.join(restore.quarantine, Path.basename(path)))
       end

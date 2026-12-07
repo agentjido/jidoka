@@ -24,6 +24,7 @@ defmodule Jidoka.Release.Schema do
 
   @desktop_turn_history_migration 20_261_207_132_703
   @server_turn_history_migration 20_261_207_132_716
+  @server_recent_history_migration 20_261_207_144_451
 
   @shared_migrations [
     @definition_migration,
@@ -53,7 +54,8 @@ defmodule Jidoka.Release.Schema do
       @server_realm_profiles_migration,
       @server_auth_migration,
       @server_turn_payload_migration,
-      @server_turn_history_migration
+      @server_turn_history_migration,
+      @server_recent_history_migration
     ]
   }
 

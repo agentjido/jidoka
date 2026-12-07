@@ -5,11 +5,11 @@ defmodule Jidoka.Storage.TurnHistoryTest do
   @moduletag :unit
 
   alias Jidoka.Storage
-  alias Jidoka.Storage.TurnHistory.{DuckDB, Postgres}
+  alias Jidoka.Storage.TurnHistory.{Postgres, SQLite}
 
   @scope %{room_id: "room", agent_id: "operator"}
   @turn %{id: "turn", session_id: "session", agent_id: "operator", room_id: "room"}
-  @backend if Storage.target() == :desktop, do: DuckDB, else: Postgres
+  @backend if Storage.target() == :desktop, do: SQLite, else: Postgres
 
   test "saves committed entries with their Turn and Session scope" do
     assert :ok = Storage.save_turn_history(@turn, [])

@@ -29,11 +29,12 @@ defmodule Jidoka.Storage.TurnHistoryPostgresTest do
 
     expect(Ecto.Adapters.SQL, :query, fn ^repo,
                                          sql,
-                                         ["room", "operator", "%result_", 2, 3],
+                                         ["room", "%result_", 2, 3, "operator"],
                                          opts ->
       assert sql =~ "strpos"
       assert sql =~ "room_id = $1"
-      assert sql =~ "LIMIT $4 OFFSET $5"
+      assert sql =~ "agent_id = $5"
+      assert sql =~ "LIMIT $3 OFFSET $4"
       assert opts == [log: false, timeout: 1_500]
 
       {:ok,
@@ -49,14 +50,42 @@ defmodule Jidoka.Storage.TurnHistoryPostgresTest do
 
     expect(Ecto.Adapters.SQL, :query, fn ^repo,
                                          sql,
-                                         ["room", "operator", "session", 3, 10, 2],
+                                         ["room", "session", 3, 10, 2, "operator"],
                                          _opts ->
-      assert sql =~ "session_id = $3"
-      assert sql =~ "sequence >= $4"
+      assert sql =~ "session_id = $2"
+      assert sql =~ "sequence >= $3"
+      assert sql =~ "agent_id = $6"
       {:error, :connection_lost}
     end)
 
     assert {:error, :history_unavailable} = Postgres.read(@scope, read)
+  end
+
+  test "limits room-wide search to recent entries and reads older entries by Session" do
+    repo = Storage.repo()
+    scope = %{@scope | agent_id: nil}
+
+    expect(Ecto.Adapters.SQL, :query, fn ^repo, sql, ["room", "result", 2, 0], _opts ->
+      assert sql =~ "ORDER BY at DESC, entry_id\nLIMIT 2000"
+      assert sql =~ "AS history"
+      refute sql =~ "agent_id ="
+      {:ok, %{rows: []}}
+    end)
+
+    assert {:ok, []} = Postgres.search(scope, %{terms: "result", limit: 2, offset: 0})
+
+    expect(Ecto.Adapters.SQL, :query, fn ^repo, sql, ["room", "session", 0, 0, 2], _opts ->
+      refute sql =~ "agent_id ="
+      {:ok, %{rows: []}}
+    end)
+
+    assert {:ok, []} =
+             Postgres.read(scope, %{
+               session_id: "session",
+               from_sequence: 0,
+               text_offset: 0,
+               limit: 2
+             })
   end
 
   test "maps a write outage to an index error so work can retry" do

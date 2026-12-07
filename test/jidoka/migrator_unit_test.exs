@@ -10,7 +10,7 @@ defmodule Jidoka.MigratorUnitTest do
   @last_v12_id 20_261_129_022_500
   @last_v13_id 20_261_129_204_253
   @last_v14_id 20_261_129_205_530
-  @last_v15_id 20_261_207_132_716
+  @last_v16_id 20_261_207_144_451
   @first_id 20_261_031_143_250
 
   setup do
@@ -53,21 +53,21 @@ defmodule Jidoka.MigratorUnitTest do
     expect(Ecto.Migrator, :migrated_versions, fn @repository -> [1] end)
 
     expect(Ecto.Migrator, :migrated_versions, fn @repository ->
-      [@last_v15_id]
+      [@last_v16_id]
     end)
 
-    assert Migrator.current_version() == 15
+    assert Migrator.current_version() == 16
     assert Migrator.migrated_version() == 14
     assert Migrator.migrated_version() == 1
     assert Migrator.migrated_version() == 0
-    assert Migrator.migrated_version() == 15
+    assert Migrator.migrated_version() == 16
   end
 
   test "rejects unsupported targets and invalid versions before preparing a repository" do
     reject(Ecto.Migrator, :with_repo, 2)
     stub(Storage, :target, fn -> :desktop end)
 
-    for version <- [0, 16, "12"] do
+    for version <- [0, 17, "12"] do
       assert_raise ArgumentError, ~r/migration version must be between/, fn ->
         Migrator.up(version: version)
       end

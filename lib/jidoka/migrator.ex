@@ -29,7 +29,8 @@ defmodule Jidoka.Migrator do
     20_261_129_022_500,
     20_261_129_204_253,
     20_261_129_205_530,
-    20_261_207_132_716
+    20_261_207_132_716,
+    20_261_207_144_451
   ]
 
   @doc "Returns the latest migration version in this package."
