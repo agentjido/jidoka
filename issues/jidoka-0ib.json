@@ -2,13 +2,15 @@
   "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
+  "closed_at": "2026-12-07T13:44:49Z",
+  "close_reason": "Verified in the Codex in-app browser on the running local PostgreSQL development app. The first Operator Turn generated cedar history probe / 735404 in Lua. A second Turn called chat.turns.search and chat.turns.read, and the completed Lua trace and chat reply showed the exact same value. Left Jidoka running on port 4001 and the trace open.",
   "created": "2026-12-07T13:42:07Z",
   "description": "Start the local review checkout, post a synthetic Operator turn, and verify recall through the Lua call trace in the Codex in-app browser.",
   "id": "jidoka-0ib",
   "labels": [],
   "priority": 2,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Verify Operator Turn history in the in-app browser",
   "type": "task",
-  "updated_at": "2026-12-07T13:42:23Z"
+  "updated_at": "2026-12-07T13:44:49Z"
 }
