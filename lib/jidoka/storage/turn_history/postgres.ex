@@ -6,9 +6,10 @@ defmodule Jidoka.Storage.TurnHistory.Postgres do
   @table "jidoka_history_entries"
   @select "entry_id, agent_id, session_id, turn_id, sequence, at, kind, name"
 
-  def rebuild_required?, do: {:ok, false}
-  def finish_rebuild, do: :ok
+  @doc "Uses the existing Server index created by the database migration."
+  def prepare(_requeue), do: :ok
 
+  @doc "Saves a batch without duplicating entries on retry."
   def save(entries) do
     Database.repo().insert_all(@table, entries,
       on_conflict: :nothing,
@@ -21,6 +22,7 @@ defmodule Jidoka.Storage.TurnHistory.Postgres do
     _error in [DBConnection.ConnectionError, Postgrex.Error] -> {:error, :history_unavailable}
   end
 
+  @doc "Searches entries within the given room and Agent scope."
   def search(scope, options) do
     sql = """
     SELECT #{@select}, body
@@ -34,6 +36,7 @@ defmodule Jidoka.Storage.TurnHistory.Postgres do
     query(sql, [scope.room_id, scope.agent_id, options.terms, options.limit, options.offset])
   end
 
+  @doc "Reads Session entries within the given room and Agent scope."
   def read(scope, options) do
     sql = """
     SELECT #{@select}, body

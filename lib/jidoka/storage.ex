@@ -40,10 +40,7 @@ defmodule Jidoka.Storage do
   defdelegate read_turn_history(scope, options), to: TurnHistory, as: :read
 
   @doc false
-  defdelegate turn_history_rebuild_required?(), to: TurnHistory, as: :rebuild_required?
-
-  @doc false
-  defdelegate finish_turn_history_rebuild(), to: TurnHistory, as: :finish_rebuild
+  defdelegate prepare_turn_history(requeue), to: TurnHistory, as: :prepare
 
   @doc false
   defdelegate turn_history_files(database), to: TurnHistory, as: :files

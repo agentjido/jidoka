@@ -33,24 +33,12 @@ defmodule Jidoka.Runtime.TurnHistoryIndexer do
   def run_batch do
     now = System.system_time(:millisecond)
 
-    with :ok <- prepare(),
+    requeue = fn -> Chat.turn_history_work(:requeue) end
+
+    with :ok <- Storage.prepare_turn_history(requeue),
          {:ok, turns} <- Chat.turn_history_work({:pending, now, @batch_size}) do
       Enum.each(turns, &index(&1, now))
       {:ok, length(turns)}
-    end
-  end
-
-  defp prepare do
-    case Storage.turn_history_rebuild_required?() do
-      {:ok, true} ->
-        with :ok <- Chat.turn_history_work(:requeue),
-             do: Storage.finish_turn_history_rebuild()
-
-      {:ok, false} ->
-        :ok
-
-      {:error, _reason} = error ->
-        error
     end
   end
 

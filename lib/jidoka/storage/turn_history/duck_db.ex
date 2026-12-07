@@ -23,11 +23,25 @@ defmodule Jidoka.Storage.TurnHistory.DuckDB do
     )
     """
 
+    @doc "Starts the owner of the local DuckDB connection."
     def start_link(options), do: GenServer.start_link(__MODULE__, options, name: __MODULE__)
-    def rebuild_required?, do: call(:rebuild_required?)
-    def finish_rebuild, do: call(:finish_rebuild)
+
+    @doc "Queues older Turns before marking a new local index ready."
+    def prepare(requeue) do
+      with {:ok, required?} <- call(:rebuild_required?) do
+        if required? do
+          with :ok <- requeue.(), do: call(:finish_rebuild)
+        else
+          :ok
+        end
+      end
+    end
+
+    @doc "Writes a batch of entries in one transaction."
     def save(entries), do: call({:save, entries})
+    @doc "Searches entries within the given room and Agent scope."
     def search(scope, options), do: call({:search, scope, options})
+    @doc "Reads Session entries within the given room and Agent scope."
     def read(scope, options), do: call({:read, scope, options})
 
     @impl true
@@ -176,9 +190,7 @@ defmodule Jidoka.Storage.TurnHistory.DuckDB do
     defp transaction(conn, entries) do
       with :ok <- execute(conn, "BEGIN TRANSACTION") do
         result =
-          with :ok <- insert_rows(conn, entries),
-               :ok <- execute(conn, "COMMIT"),
-               do: :ok
+          with :ok <- insert_rows(conn, entries), do: execute(conn, "COMMIT")
 
         case result do
           :ok ->

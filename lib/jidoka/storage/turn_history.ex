@@ -19,18 +19,29 @@ defmodule Jidoka.Storage.TurnHistory do
     :body
   ]
 
-  def children, do: if(@target == :desktop, do: [DuckDB], else: [])
-  def rebuild_required?, do: @backend.rebuild_required?()
-  def finish_rebuild, do: @backend.finish_rebuild()
+  if @target == :desktop do
+    @doc "Lists the supervised processes required by the compiled backend."
+    def children, do: [DuckDB]
+  else
+    @doc "Lists the supervised processes required by the compiled backend."
+    def children, do: []
+  end
 
+  @doc "Prepares the selected index before processing pending work."
+  def prepare(requeue), do: @backend.prepare(requeue)
+
+  @doc "Returns the local index file and its write-ahead log path."
   def files(database) do
     path = Path.rootname(database) <> ".history.duckdb"
     [path, path <> ".wal"]
   end
 
+  @doc "Lists the stored entry columns in write order."
   def columns, do: @columns
+  @doc "Lists the columns returned by history queries."
   def result_columns, do: @result_columns
 
+  @doc "Saves committed entries with their Turn and Session identifiers."
   def save(_turn, []), do: :ok
 
   def save(turn, entries) do
@@ -39,6 +50,7 @@ defmodule Jidoka.Storage.TurnHistory do
     @backend.save(Enum.map(entries, &Map.merge(&1, scope)))
   end
 
+  @doc "Searches one scope and returns a page of excerpts."
   def search(scope, %{limit: limit, offset: offset, terms: terms} = options) do
     with {:ok, rows} <- @backend.search(scope, %{options | limit: limit + 1}) do
       {page, rest} = Enum.split(rows, limit)
@@ -47,6 +59,7 @@ defmodule Jidoka.Storage.TurnHistory do
     end
   end
 
+  @doc "Reads Session text with sequence and byte cursors."
   def read(scope, %{limit: limit, text_offset: offset} = options) do
     with {:ok, rows} <- @backend.read(scope, %{options | limit: limit + 1}) do
       {page, rest} = Enum.split(rows, limit)

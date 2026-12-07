@@ -50,8 +50,10 @@ defmodule JidokaLink.Operations.TurnHistory do
     )
   ]
 
+  @doc "Lists the published Turn history queries."
   def operations, do: [published: @published]
 
+  @doc "Runs a history query with the current Link principal."
   def run(:search, %{"room_id" => room_id} = input, %{principal: caller}),
     do: serialize(Jidoka.search_turn_history(caller, room_id, input))
 
