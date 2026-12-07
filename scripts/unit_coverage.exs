@@ -13,10 +13,14 @@ coverage =
     {Path.relative_to_cwd(path), coverage}
   end)
 
+# Use the checked-in source list even if the runner has leftover files.
+{tracked, 0} = System.cmd("git", ["ls-files", "-z", "--", "lib"])
+sources = tracked |> String.split(<<0>>, trim: true) |> Enum.filter(&String.ends_with?(&1, ".ex"))
+
 results =
   for namespace <- ~w(jidoka jidoka_admin jidoka_link jidoka_web) do
     root = "lib/#{namespace}"
-    expected = [root <> ".ex" | Path.wildcard(root <> "/**/*.ex")]
+    expected = Enum.filter(sources, &(&1 == root <> ".ex" or String.starts_with?(&1, root <> "/")))
 
     {covered, executable} =
       for path <- expected,

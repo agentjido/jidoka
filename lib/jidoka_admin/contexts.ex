@@ -19,8 +19,10 @@ defmodule JidokaAdmin.Contexts do
   @page_size 25
   @resident_partitions [{"agents", "Agents"}, {"chat", "Chat"}]
 
+  @doc "Lists the context pages in the Admin interface."
   def pages, do: @pages
 
+  @doc "Runs the requested inference or object storage check."
   def check(:inference) do
     sources = Map.new(Inference.provider_statuses(), &{&1.id, &1.source})
     {:ok, {Inference.scan(), sources}}
@@ -28,9 +30,11 @@ defmodule JidokaAdmin.Contexts do
 
   def check(:storage), do: Storage.health()
 
+  @doc "Returns whether a check is available for the context."
   def check?(:inference), do: true
   def check?(:storage), do: Storage.object_storage_enabled?()
 
+  @doc "Builds the Admin panels for a check result."
   def check_panels(:inference, {:ok, {assessment, sources}}) do
     model_counts = Enum.frequencies_by(assessment.models, & &1.provider)
 
@@ -104,6 +108,7 @@ defmodule JidokaAdmin.Contexts do
     [finding.name, finding.kind, finding.status, nil, finding[:model_count]]
   end
 
+  @doc "Loads the data for an Admin context page."
   def load(:accounts, _query) do
     account = Accounts.owner()
 

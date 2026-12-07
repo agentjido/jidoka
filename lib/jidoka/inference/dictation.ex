@@ -9,8 +9,10 @@ defmodule Jidoka.Inference.Dictation do
   @max_bytes 5_000_000
   @max_duration_ms 90_000
 
+  @doc "Returns the maximum recording size and duration."
   def limits, do: %{bytes: @max_bytes, duration_ms: @max_duration_ms}
 
+  @doc "Lists transcription models for which credentials are configured."
   def options do
     configured = Credentials.configured_sources()
 
@@ -25,6 +27,7 @@ defmodule Jidoka.Inference.Dictation do
       else: openai
   end
 
+  @doc "Returns the configured transcription model and provider when available."
   def current do
     with {:ok, model} when is_binary(model) <- Settings.get(@setting),
          {:ok, resolved} <- resolve(model) do
@@ -34,6 +37,7 @@ defmodule Jidoka.Inference.Dictation do
     end
   end
 
+  @doc "Sets the transcription model or clears it when given an empty string."
   def configure(""), do: Settings.delete(@setting)
 
   def configure(model) do
@@ -42,6 +46,7 @@ defmodule Jidoka.Inference.Dictation do
     end
   end
 
+  @doc "Transcribes a supported recording with the currently configured model."
   def transcribe(model, bytes, duration_ms)
       when is_binary(bytes) and byte_size(bytes) > 0 and byte_size(bytes) <= @max_bytes and
              is_integer(duration_ms) and duration_ms > 0 and duration_ms <= @max_duration_ms do

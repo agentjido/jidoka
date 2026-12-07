@@ -13,6 +13,7 @@ defmodule JidokaLink.ChatPostApproval do
             expires_at: integer()
           }
 
+  @doc "Issues a short-lived approval tied to the credential and the exact post input."
   def issue(context, input) do
     %__MODULE__{
       id: Jido.Id.uuid7(),
@@ -23,6 +24,7 @@ defmodule JidokaLink.ChatPostApproval do
     }
   end
 
+  @doc "Checks the post operation, credential, input, and approval expiry."
   def check(
         %__MODULE__{credential_id: id, principal: principal} = approval,
         "chat.post",
@@ -38,6 +40,7 @@ defmodule JidokaLink.ChatPostApproval do
 
   def check(_approval, _operation, _context, _input), do: {:error, :approval_mismatch}
 
+  @doc "Builds the receipt for a committed Chat post."
   def receipt(%__MODULE__{} = approval, signal_id, input) do
     %{
       name: "chat.post",

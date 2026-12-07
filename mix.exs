@@ -216,8 +216,8 @@ defmodule Jidoka.MixProject do
       # Phoenix and database
       {:phoenix, "~> 1.8.17"},
       {:phoenix_ecto, "~> 4.5"},
-      {:ash, "~> 3.38.1"},
-      {:ash_authentication, "~> 5.0.0-rc.18"},
+      {:ash, "~> 3.39.1"},
+      {:ash_authentication, "~> 5.0.0-rc.19"},
       {:ash_authentication_phoenix, "~> 3.0.0-rc.12"},
       {:ash_cloak, "~> 0.4.0"},
       {:ash_jido,
@@ -241,7 +241,8 @@ defmodule Jidoka.MixProject do
       {:phoenix_live_view, "~> 1.2.14"},
       {:lazy_html, ">= 0.1.0", only: :test},
       {:phoenix_live_dashboard, "~> 0.8.3"},
-      {:mdex, "~> 0.14.2"},
+      # Jido Chat still requires MDEx 0.14, which has security advisories.
+      {:mdex, "~> 0.15.0", override: true},
       {:lumis, "~> 0.10.1"},
       {:lumis_wasm_json, "~> 0.26.4"},
       {:lumis_wasm_elixir, "~> 0.26.6"},
@@ -290,7 +291,7 @@ defmodule Jidoka.MixProject do
 
       _ ->
         {:jido,
-         github: "agentjido/jido", ref: "7c50b5511bbe96419c0db28f7d1b14a98070c391", override: true}
+         github: "agentjido/jido", ref: "169a07b830c03d352a3040359df4faf495aa1916", override: true}
     end
   end
 

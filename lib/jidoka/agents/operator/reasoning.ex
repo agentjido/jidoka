@@ -75,7 +75,8 @@ defmodule Jidoka.Agents.Operator.Reasoning do
       params(%{state: state()})
       update(body_result())
       while(state(:done) == false)
-      max_iterations(17)
+      # Allow all 64 model calls accepted by ReAct, plus the final stop.
+      max_iterations(65)
     end
 
     invoke "continuation",

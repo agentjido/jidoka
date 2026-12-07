@@ -10,9 +10,8 @@ defmodule Jidoka.Runtime.ChatReplies do
 
   @max_entries 64
   @max_session_bytes 64_000
-  # Use the limits supported by the pinned ReAct schema.
-  @operator_turn_limits %{model_calls: 16, tool_rounds: 8, tool_calls: 16}
-  @limit_reply "I reached my step limit before I could finish this request. " <>
+  @operator_turn_limits %{model_calls: 25, tool_rounds: 24, tool_calls: 48}
+  @limit_reply "I reached a Turn limit before I could finish this request. " <>
                  "Ask again with a narrower request, or check the Turn trace for the calls I made."
   @recovery_interval_ms 60_000
   @storage_retry_ms 5_000
