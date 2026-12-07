@@ -1,0 +1,14 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-07T13:42:07Z",
+  "description": "Start the local review checkout, post a synthetic Operator turn, and verify recall through the Lua call trace in the Codex in-app browser.",
+  "id": "jidoka-0ib",
+  "labels": [],
+  "priority": 2,
+  "status": "open",
+  "title": "Verify Operator Turn history in the in-app browser",
+  "type": "task",
+  "updated_at": "2026-12-07T13:42:07Z"
+}
