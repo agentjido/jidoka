@@ -5,7 +5,7 @@
   ],
   "blocks": [],
   "created": "2026-12-04T22:17:08Z",
-  "description": "Tag Jidoka UI release (proposed v0.6.0, additive) before the Jidoka change. Switch mix.exs from path dep to tag, update mix.lock. Accept: mix precommit passes with tagged dependency. Report other Jidoka UI hosts as untested. Plan: docs/plans/2026-12-04-jidoka-web-ui-conversion-plan.md (unit U9).",
+  "description": "Tag an appropriate Jidoka UI release that contains the conversion components. Jidoka currently pins commit b891d530. Replace the commit pin in mix.exs with the release tag, update mix.lock, and run mix precommit with the tagged dependency. Record which other Jidoka UI hosts were tested.",
   "id": "jidoka-82f.10",
   "labels": [],
   "parent": "jidoka-82f",
@@ -19,5 +19,5 @@
   "status": "open",
   "title": "U9: Release Jidoka UI and pin the tag",
   "type": "task",
-  "updated_at": "2026-12-05T20:11:40Z"
+  "updated_at": "2026-12-09T16:19:34Z"
 }
