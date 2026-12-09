@@ -2,6 +2,8 @@
   "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
+  "closed_at": "2026-12-09T16:19:34Z",
+  "close_reason": "Proposal and verification plan committed at 6841c89. Owner review is tracked in jidoka-9l7.",
   "created": "2026-12-07T15:50:48Z",
   "description": "Inspect current accounts, room membership, and Link subscriptions. Propose how invited humans can share a room on one Jidoka server with Phoenix Presence behind Jidoka Link. Deliver a proposal and verification plan.",
   "id": "jidoka-069",
@@ -17,8 +19,8 @@
     }
   ],
   "priority": 2,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Propose multiplayer Chat through Jidoka Link",
   "type": "task",
-  "updated_at": "2026-12-07T16:02:01Z"
+  "updated_at": "2026-12-09T16:19:34Z"
 }
