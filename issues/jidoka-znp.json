@@ -1,0 +1,14 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-10T12:54:24Z",
+  "description": "Implement the private Operator repair handoff, update bundled instructions and docs, and verify the scoped path. Hold the 96-attempt benchmark.",
+  "id": "jidoka-znp",
+  "labels": [],
+  "priority": 2,
+  "status": "open",
+  "title": "Make scoped history handoff the default for evidence-dependent Agent repair",
+  "type": "task",
+  "updated_at": "2026-12-10T12:54:24Z"
+}
