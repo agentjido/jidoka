@@ -16,11 +16,15 @@
     {
       "text": "Follow-up commit 07a4a48 adds isolated unit tests. The GitHub unit coverage command passed at 90.30 percent for Jidoka, and mix precommit passed all 1,012 tests. Both commits are published in PR #10.",
       "timestamp": "2026-12-10T13:52:27Z"
+    },
+    {
+      "text": "PR #10 passed GitHub CI after updating four packages flagged by the Hex audit. Both test matrix jobs, unit coverage, and quality checks passed. Merged as b727c492998fa382f13989305a045e717b7c13e9. The 96 attempts remain on hold.",
+      "timestamp": "2026-12-10T14:30:00Z"
     }
   ],
   "priority": 2,
   "status": "closed",
   "title": "Make scoped history handoff the default for evidence-dependent Agent repair",
   "type": "task",
-  "updated_at": "2026-12-10T13:52:27Z"
+  "updated_at": "2026-12-10T14:30:00Z"
 }
