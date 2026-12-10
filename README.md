@@ -233,9 +233,17 @@ open the panel. Enter the test input and, if needed, text that the reply must
 contain. The test uses the saved revision and a new Session.
 
 If it fails, read the failure details and select **Ask Operator for a fix**.
+When a prompt repair needs an earlier decision or exact test result, the
+Operator gives a repair Agent access to selected history entries in a new
+Session. The Operator gives the reason for the proposal and cites the entries
+it used. For a repair that the current Turn can explain, the Operator drafts
+the change in that Turn.
+
 Review the proposed change and select **Approve revision**. Select **Run same
-input** to test the approved revision with the original input. Both results
-stay in Chat. The saved and live revision labels show which revision is in use.
+input** to test the approved revision with the original input. Run the
+suggested regression check to see whether related behavior still works.
+The repair is pending verification until these checks pass. Test results stay
+in Chat. The saved and live revision labels show which revision is in use.
 
 ## Realms
 

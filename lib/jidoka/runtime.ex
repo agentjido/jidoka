@@ -17,6 +17,7 @@ defmodule Jidoka.Runtime do
     ChatReplyStream,
     CheckpointUpgrade,
     OperatorSkills,
+    RepairHandoff,
     Schedules,
     SessionStore,
     SessionTurn,
@@ -474,14 +475,27 @@ defmodule Jidoka.Runtime do
 
   defp chat_turn_context(
          "operator",
-         %{id: room_id, kind: :dm, owner: {:human, owner_id}, agents: [%{agent_id: "operator"}]},
+         %{id: room_id, kind: :dm, owner: {:human, owner_id}, agents: [%{agent_id: "operator"}]} =
+           room,
          work
        ) do
+    tools =
+      case room do
+        %{direct_agent_id: "operator"} ->
+          [
+            OperatorSkills,
+            {RepairHandoff, %{owner_id: owner_id, room_id: room_id, parent_turn: work.id}}
+          ]
+
+        _other ->
+          [OperatorSkills]
+      end
+
     %{
       jidoka_chat_automatic_reply: true,
       jidoka_chat_room_id: room_id,
       jidoka_operator_dm_id: room_id,
-      jido_ai_tool_sources: [OperatorSkills],
+      jido_ai_tool_sources: tools,
       jido_ai_dispatch: ChatReplyStream.dispatch(owner_id, work)
     }
   end

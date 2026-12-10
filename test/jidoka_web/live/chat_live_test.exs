@@ -217,7 +217,7 @@ defmodule JidokaWeb.ChatLiveTest do
     assert :ok = JidokaLink.chat({:subscribe, owner, dm})
     Jidoka.StorageCase.start_chat_runtime!()
 
-    assert_receive {:offered_tools, ["run_lua", "load_skill"]}, 5_000
+    assert_receive {:offered_tools, ["run_lua", "load_skill", "repair_with_history"]}, 5_000
 
     assert_receive {:history_result, "read-field-notes", result}, 5_000
     assert result =~ note

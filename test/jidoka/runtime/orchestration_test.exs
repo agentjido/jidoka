@@ -318,6 +318,7 @@ defmodule Jidoka.Runtime.OrchestrationTest do
       id: "room_review",
       kind: :dm,
       owner: {:human, "owner"},
+      direct_agent_id: "operator",
       agents: [%{agent_id: "operator"}]
     }
 
@@ -353,7 +354,12 @@ defmodule Jidoka.Runtime.OrchestrationTest do
               [owner: "owner", room: "room_review", turn: @turn, trigger: "post-1"]} =
                context.jido_ai_dispatch
 
-      assert context.jido_ai_tool_sources == [Runtime.OperatorSkills]
+      assert [
+               Runtime.OperatorSkills,
+               {Runtime.RepairHandoff,
+                %{owner_id: "owner", room_id: "room_review", parent_turn: @turn}}
+             ] == context.jido_ai_tool_sources
+
       pending
     end)
 

@@ -119,6 +119,14 @@ recent entries in the room. Set an Agent ID to search the full history of
 that Agent in the room. Read returns text in Session order and provides a
 byte cursor for long results.
 
+The private Operator repair tool can give one short-lived Agent access to up
+to three selected entries. It checks room membership and the exact Session,
+Turn, and sequence on each read. A selected entry can return up to 1,024 bytes
+and a cursor if more text is available. The Operator can use its normal read
+operation to get the rest. The child receives no room membership or Link
+grant. Its Session stays out of Chat history. A checkpoint marker prevents
+a second handoff from starting for the same Operator Turn after a retry.
+
 ## Schema authority
 
 `jidoka_agent_revision` stores one canonical Jidoka document per

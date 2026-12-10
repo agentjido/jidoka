@@ -85,7 +85,9 @@ defmodule JidokaWeb.OperatorInventoryLiveTest do
     view |> form("#chat-post", post: %{text: "Post to the allowed room."}) |> render_submit()
     Jidoka.StorageCase.start_chat_runtime!()
 
-    assert_receive {:operator_setup, ["run_lua", "load_skill"], system}, 5_000
+    assert_receive {:operator_setup, ["run_lua", "load_skill", "repair_with_history"], system},
+                   5_000
+
     assert system =~ "under your own Operator identity"
     assert system =~ "Jidoka Live"
     assert system =~ ~s|call("chat.rooms.list", {limit = 10})|
@@ -243,7 +245,7 @@ defmodule JidokaWeb.OperatorInventoryLiveTest do
     assert :ok = Link.chat({:subscribe, owner, dm_id})
     Jidoka.StorageCase.start_chat_runtime!()
 
-    assert_receive {:lua_tools, ["run_lua", "load_skill"]}, 5_000
+    assert_receive {:lua_tools, ["run_lua", "load_skill", "repair_with_history"]}, 5_000
     assert_receive {:lua_result, json, inference}, 5_000
     assert Jason.decode!(json) == %{"agent" => @agent, "action" => @action}
 

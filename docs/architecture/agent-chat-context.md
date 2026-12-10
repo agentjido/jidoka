@@ -55,6 +55,22 @@ for turn preparation. In `lib/jidoka/runtime/`, see `chat_input.ex` for
 request assembly and `chat_replies.ex` for Session rollover. Jido's
 `Jido.AI.Thread.Projection` selects the messages for the model.
 
+## Repair with scoped history
+
+In the owner's private Operator Chat, **Ask Operator for a fix** uses the
+bundled `improve-agent` skill. A prompt repair that needs an earlier owner
+decision or an exact past result uses scoped history handoff by default.
+The Operator searches the room and selects up to three exact entries.
+Jidoka gives one repair Agent a new Session and the Operator's configured
+model. Its initial request contains the objective, failed result, and base
+prompt. One read-only tool gives it the selected evidence.
+
+The repair Agent returns a prompt, the evidence Turn IDs, and a suggested
+regression check. The Operator checks the proposal and submits it for owner
+approval. If the handoff cannot use the evidence, the Operator can read
+the entries in the current Turn. If it still lacks evidence, it asks the
+owner for the source. Self-contained repairs use the current Turn.
+
 ## Run the long Chat example
 
 ```bash
