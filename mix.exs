@@ -214,10 +214,10 @@ defmodule Jidoka.MixProject do
       {:zoi, "~> 0.19.0", override: true},
 
       # Phoenix and database
-      {:phoenix, "~> 1.8.17"},
+      {:phoenix, "~> 1.8.18"},
       {:phoenix_ecto, "~> 4.5"},
-      {:ash, "~> 3.39.1"},
-      {:ash_authentication, "~> 5.0.0-rc.19"},
+      {:ash, "~> 3.40.1"},
+      {:ash_authentication, "~> 5.0.0-rc.21"},
       {:ash_authentication_phoenix, "~> 3.0.0-rc.12"},
       {:ash_cloak, "~> 0.4.0"},
       {:ash_jido,
@@ -238,7 +238,7 @@ defmodule Jidoka.MixProject do
       # HTML and LiveView
       {:phoenix_html, "~> 4.4"},
       {:phoenix_live_reload, "~> 1.2", only: :dev},
-      {:phoenix_live_view, "~> 1.2.14"},
+      {:phoenix_live_view, "~> 1.2.16"},
       {:lazy_html, ">= 0.1.0", only: :test},
       {:phoenix_live_dashboard, "~> 0.8.3"},
       # Jido Chat still requires MDEx 0.14, which has security advisories.
