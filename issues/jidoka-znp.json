@@ -12,11 +12,15 @@
     {
       "text": "Implemented the private Operator default for prompt repairs that need earlier evidence. A fresh Session can read up to three exact entries. The owner approves the draft before rerunning the original test. Updated the bundled skill and docs. The simulated Chat flow and scope checks passed. Mix precommit passed all 1,028 tests. The 96-attempt benchmark did not run.",
       "timestamp": "2026-12-10T13:04:00Z"
+    },
+    {
+      "text": "Follow-up commit 07a4a48 adds isolated unit tests. The GitHub unit coverage command passed at 90.30 percent for Jidoka, and mix precommit passed all 1,012 tests. Both commits are published in PR #10.",
+      "timestamp": "2026-12-10T13:52:27Z"
     }
   ],
   "priority": 2,
   "status": "closed",
   "title": "Make scoped history handoff the default for evidence-dependent Agent repair",
   "type": "task",
-  "updated_at": "2026-12-10T13:47:12Z"
+  "updated_at": "2026-12-10T13:52:27Z"
 }
