@@ -2,6 +2,8 @@
   "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
+  "closed_at": "2026-12-10T13:47:12Z",
+  "close_reason": "Published commit 140b73e in GitHub PR #10. Isolated mix precommit passed all 1,004 tests. The 96-attempt benchmark remains on hold.",
   "created": "2026-12-10T12:54:24Z",
   "description": "Implement the private Operator repair handoff, update bundled instructions and docs, and verify the scoped path. Hold the 96-attempt benchmark.",
   "id": "jidoka-znp",
@@ -13,8 +15,8 @@
     }
   ],
   "priority": 2,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Make scoped history handoff the default for evidence-dependent Agent repair",
   "type": "task",
-  "updated_at": "2026-12-10T13:04:00Z"
+  "updated_at": "2026-12-10T13:47:12Z"
 }
