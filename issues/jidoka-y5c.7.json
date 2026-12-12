@@ -11,9 +11,15 @@
   "id": "jidoka-y5c.7",
   "labels": [],
   "parent": "jidoka-y5c",
+  "comments": [
+    {
+      "text": "Check published schemas, transport grants, Lua limits, legacy local calls and Operator repairs.",
+      "timestamp": "2026-12-12T14:15:38Z"
+    }
+  ],
   "priority": 1,
   "status": "open",
   "title": "Integrate host Link operations and RunLua",
   "type": "task",
-  "updated_at": "2026-12-12T14:14:26Z"
+  "updated_at": "2026-12-12T14:15:38Z"
 }
