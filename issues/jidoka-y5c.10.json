@@ -5,7 +5,9 @@
     "jidoka-y5c.2",
     "jidoka-y5c.8"
   ],
-  "blocks": [],
+  "blocks": [
+    "jidoka-y5c.11"
+  ],
   "created": "2026-12-12T14:13:31Z",
   "description": "Review dependency sources, overrides, license, packaged assets, and clean build requirements. Verify packaging within authorized limits. No registry publication.",
   "id": "jidoka-y5c.10",

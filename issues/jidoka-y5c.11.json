@@ -1,6 +1,8 @@
 {
   "assignee": "",
-  "blocked_by": [],
+  "blocked_by": [
+    "jidoka-y5c.10"
+  ],
   "blocks": [],
   "created": "2026-12-12T14:13:31Z",
   "description": "Check all scope against GitHub main and CI. Preserve recoverable copies before removing verified redundant worktrees, branches and stashes. Keep beadwork. Verify no outstanding tickets, PRs, local changes or unaccounted work.",
@@ -11,5 +13,5 @@
   "status": "open",
   "title": "Verify delivery and retire redundant Git state",
   "type": "task",
-  "updated_at": "2026-12-12T14:13:31Z"
+  "updated_at": "2026-12-12T14:14:26Z"
 }
