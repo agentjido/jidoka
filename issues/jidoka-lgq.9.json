@@ -1,0 +1,15 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-12T23:06:42Z",
+  "description": "Focus on direct and headless Turn identity, retry after changed input, retained results, review successor IDs, timeouts and acknowledgement. Distinguish Jido #598 support from live Jidoka usage. Leave Agent activation mechanics to the execution review. Local research only. Check current code and tests, exclude Chat and give acceptance criteria and recovery.",
+  "id": "jidoka-lgq.9",
+  "labels": [],
+  "parent": "jidoka-lgq",
+  "priority": 2,
+  "status": "open",
+  "title": "Review Turns and propose one independent improvement",
+  "type": "task",
+  "updated_at": "2026-12-12T23:06:42Z"
+}
