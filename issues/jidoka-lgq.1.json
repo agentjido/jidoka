@@ -1,0 +1,15 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-12T23:06:41Z",
+  "description": "Trace provider selection from the Agent to Jido and ReqLLM. Check if a nonsecret connection ID can survive streaming, fallback and restart for two accounts on one model. Reassess the existing named connection plan against the pinned APIs. Local research only. Check current code and tests, exclude Chat and give acceptance criteria and recovery.",
+  "id": "jidoka-lgq.1",
+  "labels": [],
+  "parent": "jidoka-lgq",
+  "priority": 2,
+  "status": "open",
+  "title": "Review Inference and propose one independent improvement",
+  "type": "task",
+  "updated_at": "2026-12-12T23:06:41Z"
+}
