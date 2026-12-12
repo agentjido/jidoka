@@ -3,7 +3,9 @@
   "blocked_by": [
     "jidoka-y5c.5"
   ],
-  "blocks": [],
+  "blocks": [
+    "jidoka-y5c.8"
+  ],
   "created": "2026-12-12T14:13:31Z",
   "description": "Recover scheduling, scoped pagination, local Link subscriptions and Admin diagnostics. Check restart, duplicate suppression, trace privacy and cross-Agent isolation. See jidoka-ig1.",
   "id": "jidoka-y5c.6",
