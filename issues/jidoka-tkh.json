@@ -14,6 +14,10 @@
     {
       "text": "mix precommit passed with 1,026 tests. The pilot and test-only grant are ready for owner review.",
       "timestamp": "2026-12-12T14:12:52Z"
+    },
+    {
+      "text": "Follow-up pilot: reproduced GPT-4o mini lookup failure (invalid Lua, then wrong response fields) and the reviewer OMIT result (2/2). Ordered INCLUDE rules passed 2/2. In the guided GPT-6 Luna rerun, the Operator and scoped handoff found the source and passed all 3 checks; the summary-only handoff found no evidence. Hold the 96-attempt benchmark for owner review.",
+      "timestamp": "2026-12-12T14:12:52Z"
     }
   ],
   "priority": 2,
