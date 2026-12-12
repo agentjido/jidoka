@@ -3,7 +3,9 @@
   "blocked_by": [
     "jidoka-e5x.3"
   ],
-  "blocks": [],
+  "blocks": [
+    "jidoka-e5x.8"
+  ],
   "created": "2026-12-12T23:18:35Z",
   "description": "Step 6. Test exact note keys and live file handle rules. Compare Operator and standard ReAct behavior under synthetic permissions, limits, reviews and recovery. Retain saved module references.",
   "id": "jidoka-e5x.6",
