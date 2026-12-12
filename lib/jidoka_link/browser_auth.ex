@@ -236,7 +236,7 @@ defmodule JidokaLink.BrowserAuth do
   defp authenticate(token) when is_binary(token) do
     case Helpers.authenticate_resource_from_session(User, %{@legacy_key => token}, :jidoka, []) do
       {:ok, user} -> user
-      :error -> nil
+      _failure -> nil
     end
   end
 

@@ -212,7 +212,7 @@ defmodule Jidoka.MixProject do
       # Arbor MCP still requires JSV 0.25. JSV 0.28 supports the patched IDNA 8 release.
       {:jsv, "~> 0.28.0", override: true},
       {:req_llm, "~> 1.30"},
-      {:zoi, "~> 0.19.0", override: true},
+      {:zoi, "~> 0.19.0"},
 
       # Phoenix and database
       {:phoenix, "~> 1.8.18"},
