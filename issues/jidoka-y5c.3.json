@@ -6,6 +6,7 @@
   "blocks": [
     "jidoka-y5c.4"
   ],
+  "closed_at": "2026-12-12T14:56:40Z",
   "created": "2026-12-12T14:13:31Z",
   "description": "Recover host configuration, version 16 examples, assets and host authorization from 8092c53. Check denied access, revocation, route prefixes and standalone development. See jidoka-ynp.",
   "id": "jidoka-y5c.3",
@@ -26,7 +27,7 @@
     }
   ],
   "priority": 1,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Integrate embedded startup and Admin access",
   "type": "task",
   "updated_at": "2026-12-12T14:56:40Z"
