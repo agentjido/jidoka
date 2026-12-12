@@ -1,5 +1,5 @@
 {
-  "assignee": "",
+  "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
   "created": "2026-12-12T14:12:51Z",
@@ -7,7 +7,7 @@
   "id": "jidoka-ynp",
   "labels": [],
   "priority": 2,
-  "status": "open",
+  "status": "in_progress",
   "title": "Support embedded Jidoka and ReqLLM Maintainer",
   "type": "task",
   "updated_at": "2026-12-12T14:12:51Z"
