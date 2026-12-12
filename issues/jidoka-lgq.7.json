@@ -2,6 +2,7 @@
   "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
+  "closed_at": "2026-12-12T23:12:55Z",
   "created": "2026-12-12T23:06:42Z",
   "description": "Trace Realm profile selection, authorized binding, file access and existing handles across read-only changes and archive. Distinguish lifetime contracts from defects. Use definitions and tests, without touching live files. Local research only. Check current code and tests, exclude Chat and give acceptance criteria and recovery.",
   "id": "jidoka-lgq.7",
@@ -14,7 +15,7 @@
     }
   ],
   "priority": 2,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Review Realms and propose one independent improvement",
   "type": "task",
   "updated_at": "2026-12-12T23:12:55Z"
