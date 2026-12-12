@@ -1,0 +1,14 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-12T22:27:57Z",
+  "description": "Build on jidoka-37z. Check the responsibilities and interfaces against the library. Prepare one local reference and an independent plan for each layer. Verify coverage, source references and tests. Documentation only.",
+  "id": "jidoka-5w6",
+  "labels": [],
+  "priority": 2,
+  "status": "open",
+  "title": "Document Jidoka layers and prepare independent improvement plans",
+  "type": "task",
+  "updated_at": "2026-12-12T22:27:57Z"
+}
