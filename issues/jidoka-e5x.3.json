@@ -13,9 +13,15 @@
   "id": "jidoka-e5x.3",
   "labels": [],
   "parent": "jidoka-e5x",
+  "comments": [
+    {
+      "text": "Both PostgreSQL and SQLite passed 57 checks each. Verified retry identity, pending claims, interrupted append and restore, stale token rollback, chain recovery and terminal acknowledgement. Saved legacy results remain readable. Keep this reader for pending requests during rollback.",
+      "timestamp": "2026-12-12T23:43:07Z"
+    }
+  ],
   "priority": 1,
   "status": "in_progress",
   "title": "Protect Turn identity and atomic recovery",
   "type": "task",
-  "updated_at": "2026-12-12T23:39:20Z"
+  "updated_at": "2026-12-12T23:43:07Z"
 }
