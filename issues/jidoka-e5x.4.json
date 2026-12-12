@@ -11,9 +11,15 @@
   "id": "jidoka-e5x.4",
   "labels": [],
   "parent": "jidoka-e5x",
+  "comments": [
+    {
+      "text": "SQLite passed 53 focused tests and PostgreSQL passed 54 including an additional delivery retry. A broken row now fails the page and the repaired cursor works. Schedule IDs must match by default. The legacy builder option remains available during migration.",
+      "timestamp": "2026-12-12T23:44:41Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "Make run history and scheduled delivery reliable",
   "type": "task",
-  "updated_at": "2026-12-12T23:43:08Z"
+  "updated_at": "2026-12-12T23:44:41Z"
 }
