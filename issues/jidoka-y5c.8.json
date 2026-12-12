@@ -1,0 +1,15 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-12T14:13:31Z",
+  "description": "Check host integration against merged APIs with offline fixtures. Verify startup, restart, saved runs, and host operations. Record exact revisions and gaps.",
+  "id": "jidoka-y5c.8",
+  "labels": [],
+  "parent": "jidoka-y5c",
+  "priority": 1,
+  "status": "open",
+  "title": "Verify embedded behavior with ReqLLM Maintainer",
+  "type": "task",
+  "updated_at": "2026-12-12T14:13:31Z"
+}
