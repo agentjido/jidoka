@@ -43,6 +43,17 @@ defmodule Jidoka.HeadlessRunLuaTest do
              RunLua.run(%{script: script}, %{agent_id: "other", turn_id: "turn"})
   end
 
+  test "rejects invalid identity, script, and output without calling the host" do
+    caller = %{agent_id: "reader"}
+    assert {:error, :invalid_lua_script_or_identity} = RunLua.run(%{script: "return 1"}, %{})
+    assert {:error, :invalid_lua_script} = RunLua.run(%{script: <<255>>}, caller)
+    assert {:error, :invalid_lua_script} = RunLua.run(%{script: "return ("}, caller)
+    assert {:error, :invalid_lua_output} = RunLua.run(%{script: "return true"}, caller)
+
+    assert {:ok, %{"text" => "invalid_arguments", "lua_calls" => []}} =
+             RunLua.run(%{script: "local _, err = call() return err"}, caller)
+  end
+
   test "bounds instructions, host calls, and output" do
     assert {:error, :lua_execution_failed} =
              RunLua.run(%{script: "while true do end"}, %{agent_id: "reader"})

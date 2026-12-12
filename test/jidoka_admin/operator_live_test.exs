@@ -269,6 +269,9 @@ defmodule JidokaAdmin.OperatorLiveTest do
     assert_receive {:chat_changed, ^room}, 5_000
     assert_receive {:chat_changed, ^room}, 5_000
     assert_receive {:chat_trace_changed, ^turn, :completed}, 5_000
+    # The test can receive the broadcast before the LiveView does.
+    _ = :sys.get_state(Jidoka.Runtime.ChatReplies)
+    _ = :sys.get_state(view.pid)
     assert has_element?(view, "#admin-turn-state", "Completed")
     assert has_element?(view, "#admin-trace-events [data-stage=completed]")
     refute has_element?(view, "[data-model-call] > details[open]")
