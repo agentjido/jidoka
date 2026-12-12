@@ -3,6 +3,7 @@ defmodule JidokaLink.Catalog.HostOperations do
 
   alias Jido.{Joi, Signal}
 
+  @doc "Validates host operation modules and rejects reserved operation IDs."
   def load!(modules, reserved) when is_list(modules) do
     {entries, _modules} =
       Enum.map_reduce(modules, MapSet.new(), fn
@@ -98,6 +99,7 @@ defmodule JidokaLink.Catalog.HostOperations do
 
   defp object_schema?(_schema), do: false
 
+  @doc "Builds per-Agent grants for operations published to Lua."
   def lua_grants!(grants, host) when is_map(grants) do
     lua_ids = for entry <- host, :lua in entry.transports, into: MapSet.new(), do: entry.id
 

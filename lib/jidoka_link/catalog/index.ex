@@ -5,6 +5,7 @@ defmodule JidokaLink.Catalog.Index do
   alias Jido.Signal.Catalog, as: SignalCatalog
   alias JidokaLink.Signals.LocalRequest
 
+  @doc "Indexes published operations by ID and Signal schema for dispatch and search."
   def new!(published) do
     by_operation = Map.new(published, &{&1.id, &1})
 

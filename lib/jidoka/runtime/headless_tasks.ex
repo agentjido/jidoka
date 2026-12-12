@@ -2,6 +2,7 @@ defmodule Jidoka.Runtime.HeadlessTasks do
   @moduledoc false
   use Supervisor
 
+  @doc "Starts the task supervisor and its local run status table."
   def start_link(_opts), do: Supervisor.start_link(__MODULE__, :ok)
 
   @impl true
@@ -10,6 +11,7 @@ defmodule Jidoka.Runtime.HeadlessTasks do
     Supervisor.init([{Task.Supervisor, name: __MODULE__}], strategy: :one_for_one)
   end
 
+  @doc "Returns the latest local execution state for an Agent."
   def status(agent) do
     case :ets.lookup(__MODULE__, agent) do
       [{^agent, {:running, pid}}] -> if Process.alive?(pid), do: :running, else: :failed
@@ -20,6 +22,7 @@ defmodule Jidoka.Runtime.HeadlessTasks do
     ArgumentError -> :idle
   end
 
+  @doc "Tracks the run through delivery and records a failure if the callback raises."
   def track(agent, run) do
     put_status(agent, {:running, self()})
     result = run.()

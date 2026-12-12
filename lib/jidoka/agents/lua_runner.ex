@@ -1,12 +1,14 @@
 defmodule Jidoka.Agents.LuaRunner do
   @moduledoc false
 
+  @doc "Creates a Lua state with resource limits and no file or process access."
   def new(output_bytes) do
     Lua.new(max_call_depth: 24, max_instructions: 50_000, max_string_bytes: output_bytes)
     |> remove_globals()
     |> Lua.put_private(:host_calls, 0)
   end
 
+  @doc "Counts each host call and rejects calls after the configured limit."
   def call(args, lua, limit, function) do
     used = Lua.get_private!(lua, :host_calls)
 
@@ -17,6 +19,7 @@ defmodule Jidoka.Agents.LuaRunner do
     end
   end
 
+  @doc "Runs the script in a monitored process with heap and time limits."
   def evaluate(options, function) do
     token = make_ref()
 
