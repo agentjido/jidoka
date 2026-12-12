@@ -2,6 +2,7 @@
   "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
+  "closed_at": "2026-12-12T23:12:53Z",
   "created": "2026-12-12T23:06:41Z",
   "description": "Compare discovery, validation, model reads and revision restore in the editor, draft, test and host paths. Identify one safe simplification that preserves different eligibility rules and stale-write checks. Local research only. Check current code and tests, exclude Chat and give acceptance criteria and recovery.",
   "id": "jidoka-lgq.2",
@@ -14,7 +15,7 @@
     }
   ],
   "priority": 2,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Review Agent definitions and propose one independent improvement",
   "type": "task",
   "updated_at": "2026-12-12T23:12:53Z"
