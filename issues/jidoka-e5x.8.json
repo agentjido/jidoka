@@ -1,6 +1,8 @@
 {
   "assignee": "",
-  "blocked_by": [],
+  "blocked_by": [
+    "jidoka-e5x.4"
+  ],
   "blocks": [],
   "created": "2026-12-12T23:18:36Z",
   "description": "Step 8. Check the public example and retry after restart on both databases, run offline regressions and load comparisons, and reconcile the 12 proposals with actual behavior. No publication or live provider calls.",
@@ -11,5 +13,5 @@
   "status": "open",
   "title": "Verify the complete saved Agent workflow",
   "type": "task",
-  "updated_at": "2026-12-12T23:18:36Z"
+  "updated_at": "2026-12-12T23:18:42Z"
 }
