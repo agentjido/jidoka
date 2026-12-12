@@ -6,6 +6,12 @@
   "description": "",
   "id": "jidoka-ig1",
   "labels": [],
+  "comments": [
+    {
+      "text": "Added the local Link run list and subscription. All 30 focused tests passed with local fixtures, including read-after-notify, agent scope, duplicate suppression, and durable cursor pagination.",
+      "timestamp": "2026-12-12T14:12:52Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "Add local Link history and notifications for headless Agent runs",
