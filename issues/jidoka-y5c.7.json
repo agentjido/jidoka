@@ -4,6 +4,7 @@
     "jidoka-y5c.4"
   ],
   "blocks": [
+    "jidoka-tkh",
     "jidoka-y5c.8"
   ],
   "created": "2026-12-12T14:13:31Z",
@@ -21,5 +22,5 @@
   "status": "open",
   "title": "Integrate host Link operations and RunLua",
   "type": "task",
-  "updated_at": "2026-12-12T14:15:38Z"
+  "updated_at": "2026-12-12T14:15:39Z"
 }
