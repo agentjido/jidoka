@@ -3,7 +3,9 @@
   "blocked_by": [
     "jidoka-y5c.9"
   ],
-  "blocks": [],
+  "blocks": [
+    "jidoka-y5c.11"
+  ],
   "created": "2026-12-09T16:19:34Z",
   "description": "Review the proposal in docs/plans/2026-12-07-jidoka-multiplayer-link-plan.md (6841c89, proposal task jidoka-069). Decide whether invitations give access to earlier room messages, whether collaborators sign in by email on hosted Jidoka, and whether each native Link credential covers one room. Record the decisions before starting implementation.",
   "id": "jidoka-9l7",
