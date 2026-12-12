@@ -1,0 +1,15 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-12T14:13:31Z",
+  "description": "Compare 3f7cefd third parent drafts with main. Preserve unique content and draft status. Check disclosure before publishing. Keep local launch configuration private.",
+  "id": "jidoka-y5c.9",
+  "labels": [],
+  "parent": "jidoka-y5c",
+  "priority": 2,
+  "status": "open",
+  "title": "Recover strategy and UI planning documents",
+  "type": "task",
+  "updated_at": "2026-12-12T14:13:31Z"
+}
