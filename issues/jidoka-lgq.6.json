@@ -1,0 +1,15 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-12T23:06:42Z",
+  "description": "Compare the Remember and Recall schemas with actual note and Lua validation. Examine UTF-8 limits, scope isolation, collection capacity and old note retrieval using synthetic identity values. Local research only. Check current code and tests, exclude Chat and give acceptance criteria and recovery.",
+  "id": "jidoka-lgq.6",
+  "labels": [],
+  "parent": "jidoka-lgq",
+  "priority": 2,
+  "status": "open",
+  "title": "Review Operator memory and propose one independent improvement",
+  "type": "task",
+  "updated_at": "2026-12-12T23:06:42Z"
+}
