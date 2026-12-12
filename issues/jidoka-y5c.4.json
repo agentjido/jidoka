@@ -20,6 +20,10 @@
     {
       "text": "2046d27 covers ownership, atomic conflict handling, adoption, checkpoint mismatch and restore rejection. Unit and integration cases passed.",
       "timestamp": "2026-12-12T14:33:25Z"
+    },
+    {
+      "text": "Merged in ec0a4a6. Host ownership, revision conflicts, checkpoint and restart tests passed. PR CI 48986416872.",
+      "timestamp": "2026-12-12T14:56:40Z"
     }
   ],
   "priority": 1,
