@@ -24,6 +24,10 @@
     {
       "text": "Repeated the offline test with the exact 364 files from the 13 package paths at fd02ef3. All 38 Maintainer tests passed with the adjusted test copy. The original Maintainer project is unchanged. This checks a source dependency only.",
       "timestamp": "2026-12-12T14:42:06Z"
+    },
+    {
+      "text": "Merged in ec0a4a6. Maintainer input digest d7b8386cbb71cdaccfa6643140fa00e93e6d6658bbc5430a0e40c6f33339e605. Test copy used Ash ~\u003e 3.40.1 and UI v0.6.0. Refreshed Phoenix, LiveView, Ash, ash_authentication, Decimal and HPAX locks. All four showcase cases and 38 fixture tests passed.",
+      "timestamp": "2026-12-12T14:57:03Z"
     }
   ],
   "priority": 1,
