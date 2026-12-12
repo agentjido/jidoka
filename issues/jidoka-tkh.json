@@ -31,11 +31,15 @@
     {
       "text": "05cccf6 uses the production scoped evidence reader through an isolated test adapter. The fixture comparison passed for Operator and scoped evidence and correctly failed for summary only. One authorized read. Pilot and two production repair tests passed. No live run.",
       "timestamp": "2026-12-12T14:33:25Z"
+    },
+    {
+      "text": "Merged in ec0a4a6. The synthetic comparison confirms that the Operator and scoped reader pass the fixture. Summary alone fails. This result does not predict live accuracy. No paid benchmark.",
+      "timestamp": "2026-12-12T14:57:03Z"
     }
   ],
   "priority": 2,
   "status": "in_progress",
   "title": "Run the JAZ handoff tracer and three-condition pilot",
   "type": "task",
-  "updated_at": "2026-12-12T14:33:25Z"
+  "updated_at": "2026-12-12T14:57:03Z"
 }
