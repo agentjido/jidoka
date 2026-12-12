@@ -13,9 +13,15 @@
   "id": "jidoka-y5c.10",
   "labels": [],
   "parent": "jidoka-y5c",
+  "comments": [
+    {
+      "text": "License metadata exists. Check production source dependencies, overrides, package file list, assets and offline installation. Do not publish.",
+      "timestamp": "2026-12-12T14:15:39Z"
+    }
+  ],
   "priority": 2,
   "status": "open",
   "title": "Verify Hex distribution readiness",
   "type": "task",
-  "updated_at": "2026-12-12T14:14:26Z"
+  "updated_at": "2026-12-12T14:15:39Z"
 }
