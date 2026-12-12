@@ -6,6 +6,7 @@
   "blocks": [
     "jidoka-e5x.8"
   ],
+  "closed_at": "2026-12-12T23:52:40Z",
   "created": "2026-12-12T23:18:36Z",
   "description": "Step 7. Separate warm validation, history selection, hashing, append and cold restore. Use the existing opt-in window and verify full transcript integrity. Require a measured benefit before a new index.",
   "id": "jidoka-e5x.7",
@@ -18,7 +19,7 @@
     }
   ],
   "priority": 2,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Measure and reduce the cost of one additional Turn",
   "type": "task",
   "updated_at": "2026-12-12T23:52:40Z"
