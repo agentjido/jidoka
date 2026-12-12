@@ -11,9 +11,15 @@
   "id": "jidoka-y5c.3",
   "labels": [],
   "parent": "jidoka-y5c",
+  "comments": [
+    {
+      "text": "Check host prefix, static assets, session revocation during events and idle, diagnostic exports and standalone routes. Integrate session views with .6.",
+      "timestamp": "2026-12-12T14:15:38Z"
+    }
+  ],
   "priority": 1,
   "status": "open",
   "title": "Integrate embedded startup and Admin access",
   "type": "task",
-  "updated_at": "2026-12-12T14:14:26Z"
+  "updated_at": "2026-12-12T14:15:38Z"
 }
