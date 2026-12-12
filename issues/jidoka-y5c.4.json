@@ -16,11 +16,15 @@
     {
       "text": "Check adoption, atomic conflict rejection, controlled revisions and stale checkpoints. Verify headless adoption with .5.",
       "timestamp": "2026-12-12T14:15:38Z"
+    },
+    {
+      "text": "2046d27 covers ownership, atomic conflict handling, adoption, checkpoint mismatch and restore rejection. Unit and integration cases passed.",
+      "timestamp": "2026-12-12T14:33:25Z"
     }
   ],
   "priority": 1,
   "status": "open",
   "title": "Integrate host-owned Agent declarations",
   "type": "task",
-  "updated_at": "2026-12-12T14:15:38Z"
+  "updated_at": "2026-12-12T14:33:25Z"
 }
