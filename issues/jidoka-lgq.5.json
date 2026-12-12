@@ -1,5 +1,5 @@
 {
-  "assignee": "",
+  "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
   "created": "2026-12-12T23:06:42Z",
@@ -8,8 +8,8 @@
   "labels": [],
   "parent": "jidoka-lgq",
   "priority": 2,
-  "status": "open",
+  "status": "in_progress",
   "title": "Review Actions and tools and propose one independent improvement",
   "type": "task",
-  "updated_at": "2026-12-12T23:06:42Z"
+  "updated_at": "2026-12-12T23:06:51Z"
 }
