@@ -7,9 +7,15 @@
   "id": "jidoka-y5c.13",
   "labels": [],
   "parent": "jidoka-y5c",
+  "comments": [
+    {
+      "text": "Merged in c655cc80. All eight tests passed 101 times. CI run 48993273232 passed on both supported OTP versions. Local full suites passed. One isolated Lua timeout did not recur with the same coverage seed or 101 focused runs. Production limits are unchanged.",
+      "timestamp": "2026-12-12T15:54:51Z"
+    }
+  ],
   "priority": 1,
   "status": "in_progress",
   "title": "Synchronize upgrade task monitors before testing cancellation",
   "type": "bug",
-  "updated_at": "2026-12-12T15:44:15Z"
+  "updated_at": "2026-12-12T15:54:51Z"
 }
