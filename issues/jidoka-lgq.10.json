@@ -2,6 +2,7 @@
   "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
+  "closed_at": "2026-12-12T23:12:55Z",
   "created": "2026-12-12T23:06:43Z",
   "description": "Trace model attempt and tool telemetry, ReqLLM provider request IDs and Session trace visibility for direct and headless calls. Check correlation, redaction, failure isolation and missing values. Use the actual non-Chat paths only. Local research only. Check current code and tests, exclude Chat and give acceptance criteria and recovery.",
   "id": "jidoka-lgq.10",
@@ -14,7 +15,7 @@
     }
   ],
   "priority": 2,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Review Traces and propose one independent improvement",
   "type": "task",
   "updated_at": "2026-12-12T23:12:55Z"
