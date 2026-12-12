@@ -13,11 +13,15 @@
     {
       "text": "Conversion already on main. Verify downstream use before closure.",
       "timestamp": "2026-12-12T14:15:39Z"
+    },
+    {
+      "text": "All conversion work is on main. Verified UI v0.6.0 in ec0a4a6 and opened Chat in the running Phoenix app after restart.",
+      "timestamp": "2026-12-12T14:57:35Z"
     }
   ],
   "priority": 1,
   "status": "in_progress",
   "title": "Convert Jidoka Web to Jidoka UI",
   "type": "epic",
-  "updated_at": "2026-12-12T14:57:03Z"
+  "updated_at": "2026-12-12T14:57:35Z"
 }
