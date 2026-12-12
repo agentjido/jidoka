@@ -20,11 +20,15 @@
     {
       "text": "PR #10 passed GitHub CI after updating four packages flagged by the Hex audit. Both test matrix jobs, unit coverage, and quality checks passed. Merged as b727c492998fa382f13989305a045e717b7c13e9. The 96 attempts remain on hold.",
       "timestamp": "2026-12-10T14:30:00Z"
+    },
+    {
+      "text": "Implemented the private Operator default for prompt repairs that need earlier evidence. A fresh Session can read up to three exact entries. The owner approves the draft before rerunning the original test. Updated the bundled skill and docs. The simulated Chat flow and scope checks passed. Mix precommit passed all 1,028 tests. The 96-attempt benchmark did not run.",
+      "timestamp": "2026-12-12T14:12:52Z"
     }
   ],
   "priority": 2,
   "status": "closed",
   "title": "Make scoped history handoff the default for evidence-dependent Agent repair",
   "type": "task",
-  "updated_at": "2026-12-10T14:30:00Z"
+  "updated_at": "2026-12-12T14:12:52Z"
 }
