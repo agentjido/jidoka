@@ -12,9 +12,15 @@
   "id": "jidoka-y5c.11",
   "labels": [],
   "parent": "jidoka-y5c",
+  "comments": [
+    {
+      "text": "Retain private ignored data from the detached checkout. Verify main on GitHub, CI, all merged code, tags, both issue stores and backup before cleanup. Owner authorized verified cleanup.",
+      "timestamp": "2026-12-12T14:15:39Z"
+    }
+  ],
   "priority": 3,
   "status": "open",
   "title": "Verify delivery and retire redundant Git state",
   "type": "task",
-  "updated_at": "2026-12-12T14:14:27Z"
+  "updated_at": "2026-12-12T14:15:39Z"
 }
