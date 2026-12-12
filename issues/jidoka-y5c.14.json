@@ -1,0 +1,15 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-12T15:54:51Z",
+  "description": "Seed 811656 twice logged a ChatLive checkout after the sandbox owner exited. Locate the triggering fixture and synchronize before teardown without weakening error handling.",
+  "id": "jidoka-y5c.14",
+  "labels": [],
+  "parent": "jidoka-y5c",
+  "priority": 1,
+  "status": "open",
+  "title": "Stop Chat test activity before PostgreSQL sandbox teardown",
+  "type": "bug",
+  "updated_at": "2026-12-12T15:54:51Z"
+}
