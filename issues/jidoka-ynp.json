@@ -2,6 +2,7 @@
   "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
+  "closed_at": "2026-12-12T14:12:52Z",
   "created": "2026-12-12T14:12:51Z",
   "description": "",
   "id": "jidoka-ynp",
@@ -17,7 +18,7 @@
     }
   ],
   "priority": 2,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Support embedded Jidoka and ReqLLM Maintainer",
   "type": "task",
   "updated_at": "2026-12-12T14:12:52Z"
