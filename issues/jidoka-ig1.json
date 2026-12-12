@@ -1,0 +1,14 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-12T14:12:52Z",
+  "description": "",
+  "id": "jidoka-ig1",
+  "labels": [],
+  "priority": 2,
+  "status": "open",
+  "title": "Add local Link history and notifications for headless Agent runs",
+  "type": "task",
+  "updated_at": "2026-12-12T14:12:52Z"
+}
