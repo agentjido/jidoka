@@ -11,9 +11,15 @@
   "id": "jidoka-y5c.6",
   "labels": [],
   "parent": "jidoka-y5c",
+  "comments": [
+    {
+      "text": "Handle non-map tool output in trace_details. Check restart, read after notification, wrong-Agent reads, cursor reuse and skipped slots.",
+      "timestamp": "2026-12-12T14:15:38Z"
+    }
+  ],
   "priority": 1,
   "status": "open",
   "title": "Integrate schedules, run history and notifications",
   "type": "task",
-  "updated_at": "2026-12-12T14:14:26Z"
+  "updated_at": "2026-12-12T14:15:38Z"
 }
