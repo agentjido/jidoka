@@ -1,6 +1,8 @@
 {
   "assignee": "",
-  "blocked_by": [],
+  "blocked_by": [
+    "jidoka-e5x.1"
+  ],
   "blocks": [],
   "created": "2026-12-12T23:18:35Z",
   "description": "Step 2. Read common model fields without expanding draft or test eligibility. Verify ordinary, code-owned and Operator behavior across edits, resident reuse and passivation. Preserve active work and fail safely on revision conflicts.",
@@ -11,5 +13,5 @@
   "status": "open",
   "title": "Select the saved revision once for new work",
   "type": "task",
-  "updated_at": "2026-12-12T23:18:35Z"
+  "updated_at": "2026-12-12T23:18:41Z"
 }
