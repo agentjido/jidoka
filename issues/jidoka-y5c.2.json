@@ -13,11 +13,15 @@
     {
       "text": "Limit updates to decimal and hpax. Verify lock diff, audit and precommit.",
       "timestamp": "2026-12-12T14:15:38Z"
+    },
+    {
+      "text": "5ec5beb updates Decimal to 3.2.1 and HPAX to 1.1.1. Lock verification, Hex audit and the 1012-test baseline passed.",
+      "timestamp": "2026-12-12T14:33:25Z"
     }
   ],
   "priority": 0,
   "status": "in_progress",
   "title": "Resolve Hex advisories in decimal and hpax",
   "type": "task",
-  "updated_at": "2026-12-12T14:15:39Z"
+  "updated_at": "2026-12-12T14:33:25Z"
 }
