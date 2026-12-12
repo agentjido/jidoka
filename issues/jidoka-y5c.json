@@ -18,11 +18,15 @@
     {
       "text": "PR #11 at fd02ef3 passed local precommit (1052 SQLite), PostgreSQL (1023), unit (733), coverage thresholds, Dialyzer, Credo, docs and Doctor. Awaiting GitHub checks.",
       "timestamp": "2026-12-12T14:42:07Z"
+    },
+    {
+      "text": "Delivered PR 11 and verified main CI 48988248081, UI tag v0.6.0 and local Chat after restart. Remaining work is tracked in jidoka-9l7 and jidoka-y5c.10. Final acceptance depends on both.",
+      "timestamp": "2026-12-12T15:15:49Z"
     }
   ],
   "priority": 0,
   "status": "in_progress",
   "title": "Integrate the Jidoka backlog and verify GitHub delivery",
   "type": "epic",
-  "updated_at": "2026-12-12T14:56:40Z"
+  "updated_at": "2026-12-12T15:15:49Z"
 }
