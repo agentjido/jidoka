@@ -3,7 +3,9 @@
   "blocked_by": [
     "jidoka-y5c.4"
   ],
-  "blocks": [],
+  "blocks": [
+    "jidoka-y5c.8"
+  ],
   "created": "2026-12-12T14:13:31Z",
   "description": "Recover catalog registration, runtime grants and Lua calls. Check malformed schemas, duplicate IDs, transport isolation, execution limits and Operator compatibility.",
   "id": "jidoka-y5c.7",
