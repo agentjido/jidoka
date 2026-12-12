@@ -1,7 +1,9 @@
 {
   "assignee": "Mike Hostetler",
   "blocked_by": [],
-  "blocks": [],
+  "blocks": [
+    "jidoka-y5c.11"
+  ],
   "created": "2026-12-12T14:12:52Z",
   "description": "Verify one bounded history handoff and compare the current Operator, summary-only handoff, and history handoff. Report the pilot before any larger run.",
   "id": "jidoka-tkh",
@@ -25,5 +27,5 @@
   "status": "in_progress",
   "title": "Run the JAZ handoff tracer and three-condition pilot",
   "type": "task",
-  "updated_at": "2026-12-12T14:13:32Z"
+  "updated_at": "2026-12-12T14:14:27Z"
 }

@@ -2,6 +2,7 @@
   "assignee": "",
   "blocked_by": [
     "jidoka-9l7",
+    "jidoka-tkh",
     "jidoka-y5c.10"
   ],
   "blocks": [],
@@ -14,5 +15,5 @@
   "status": "open",
   "title": "Verify delivery and retire redundant Git state",
   "type": "task",
-  "updated_at": "2026-12-12T14:14:26Z"
+  "updated_at": "2026-12-12T14:14:27Z"
 }
