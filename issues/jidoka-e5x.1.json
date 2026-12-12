@@ -1,5 +1,5 @@
 {
-  "assignee": "",
+  "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [
     "jidoka-e5x.2",
@@ -11,8 +11,8 @@
   "labels": [],
   "parent": "jidoka-e5x",
   "priority": 1,
-  "status": "open",
+  "status": "in_progress",
   "title": "Prove a single call runs a saved Agent",
   "type": "task",
-  "updated_at": "2026-12-12T23:18:42Z"
+  "updated_at": "2026-12-12T23:34:26Z"
 }
