@@ -6,9 +6,15 @@
   "description": "Check the current implementation at 6b3c2776 and the pinned Jido revision. Deliver a local proposal for each selected area with evidence, an independent test and a recovery plan. Include Storage. Exclude Chat. No implementation or release.",
   "id": "jidoka-lgq",
   "labels": [],
+  "comments": [
+    {
+      "text": "Completed and archived 12 independent research threads. Verified 12 local plans, 92 references and the priority list in docs/plans/core/README.md. The standard precommit check passed 1,057 tests. The proposed experiments are future work. No product changes.",
+      "timestamp": "2026-12-12T23:15:41Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "Research independent improvements for the core Jidoka layers",
   "type": "epic",
-  "updated_at": "2026-12-12T23:06:41Z"
+  "updated_at": "2026-12-12T23:15:41Z"
 }
