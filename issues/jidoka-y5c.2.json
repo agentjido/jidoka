@@ -17,11 +17,15 @@
     {
       "text": "5ec5beb updates Decimal to 3.2.1 and HPAX to 1.1.1. Lock verification, Hex audit and the 1012-test baseline passed.",
       "timestamp": "2026-12-12T14:33:25Z"
+    },
+    {
+      "text": "Merged in ec0a4a6. Decimal 3.2.1 and HPAX 1.1.1 passed the audit and locked dependency check. PR CI 48986416872 passed.",
+      "timestamp": "2026-12-12T14:56:40Z"
     }
   ],
   "priority": 0,
   "status": "in_progress",
   "title": "Resolve Hex advisories in decimal and hpax",
   "type": "task",
-  "updated_at": "2026-12-12T14:33:25Z"
+  "updated_at": "2026-12-12T14:56:40Z"
 }
