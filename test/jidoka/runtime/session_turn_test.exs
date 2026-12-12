@@ -5,6 +5,7 @@ defmodule Jidoka.Runtime.SessionTurnTest do
 
   alias Jido.{Session, Signal}
   alias Jido.AgentServer.TurnResult
+  alias Jido.AI.Thread.Projection
   alias Jido.Thread.Entry
   alias Jidoka.Runtime.SessionTurn
 
@@ -98,6 +99,33 @@ defmodule Jidoka.Runtime.SessionTurnTest do
 
       assert {:error, :invalid_session_result} =
                SessionTurn.append(session, signal, text, turn(signal, invalid_reply))
+    end
+  end
+
+  test "a window skips unsuccessful runs and rejects an incomplete exchange" do
+    signal =
+      Signal.new!(
+        "jido.ai.request",
+        %{
+          "input" => "Next",
+          "context" => %{"max_messages" => 8, "max_bytes" => 8_192}
+        },
+        source: "/test"
+      )
+
+    opts = [max_session_bytes: 16_384]
+    refs = %{run_id: "one"}
+    {:ok, first} = Projection.append(Session.new(), %{role: :user, content: "Keep"}, refs)
+    {:ok, first} = Projection.append(first, %{role: :assistant, content: "OK"}, refs)
+    first = Projection.observe(first, :ai_request_outcome, %{status: :completed}, refs)
+
+    for status <- [:failed, :blocked] do
+      refs = %{run_id: "two"}
+      {:ok, open} = Projection.append(first, %{role: :user, content: "Skip"}, refs)
+      assert {:error, :invalid_context} = SessionTurn.for_submission(open, signal, opts)
+      saved = Projection.observe(open, :ai_request_outcome, %{status: status}, refs)
+      assert {:ok, projected} = SessionTurn.for_submission(saved, signal, opts)
+      assert projected.thread.entries == first.thread.entries
     end
   end
 

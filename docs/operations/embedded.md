@@ -46,7 +46,12 @@ config :jidoka, Jidoka.Vault,
 ```
 
 Add `{Jidoka.Supervisor, []}` to the children in `Pickle.Application`,
-immediately before `PickleWeb.Endpoint`. Add the macro to `PickleWeb.Router`
+immediately before `PickleWeb.Endpoint`. Jidoka starts `Jido.Telemetry.AI`
+for tool and model events. If the host already supervises this service,
+start it first and use `{Jidoka.Supervisor, ai_telemetry: :host}` or
+`{Pickle.Runtime, ai_telemetry: :host}`. Start the service only once per VM.
+
+Add the macro to `PickleWeb.Router`
 outside an aliased scope and before any catch-all route.
 
 ```elixir
@@ -177,6 +182,35 @@ ID. On activation, Jidoka checks the saved checkpoint against its definition
 revision before it reuses or replaces the checkpoint. A host that needs
 Studio-owned Agents can continue to register templates and save definitions
 through `Jidoka.create_agent/1`.
+
+### Limit the history of a ReAct conversation
+
+For a long conversation, start with a new Session. Set both model context
+limits in each Signal. Pass a separate byte limit for the Session that
+enters Jido. This example uses the limits from the [offline test](../../test/load/README.md).
+
+```elixir
+signal = Jido.Signal.new!("jido.ai.request", %{
+  input: "Summarize the last decision.",
+  context: %{max_messages: 8, max_bytes: 32_768}
+}, source: "/pickle")
+
+{:ok, %{session: saved}} =
+  Jidoka.Runtime.run_turn(agent_id, session, signal, max_session_bytes: 65_536)
+```
+
+Use `session = Jido.Session.new()` for the first call. Pass `saved` to the
+next call. Jido selects recent complete exchanges. Jidoka saves all entries.
+The submitted Thread has local sequence numbers. Use entry IDs to match
+the reply to the archive. Omit `max_session_bytes` to submit full history.
+
+An incomplete exchange returns `:invalid_context`. Missing or invalid limits
+return `:invalid_window` when a Session limit is set. If the selected history
+cannot fit, the call returns `{:error, {:session_too_large, actual, limit}}`
+before activation. Review the limits before trying again. The limit excludes
+the new input and the tool output for the new Turn.
+
+### Run a single headless request
 
 Pass a Signal with a stable ID to `Jidoka.Runtime.run_headless/2` or
 `Jidoka.Runtime.start_headless/2`. AI requests can contain one text string

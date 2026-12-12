@@ -199,16 +199,25 @@ defmodule Jidoka.Runtime do
   by default. Pass `action_history: :none` for an Action that does not use the
   Session. Runtime still saves the full Session.
 
-  The AI request route uses Jido's native Session context and reply entries.
+  An AI request uses the full Session by default. For a long ReAct conversation,
+  set `context: %{max_messages: n, max_bytes: bytes}` in the request and pass
+  `max_session_bytes: limit` to this function. Jido selects complete exchanges
+  before submission. The limit applies to the encoded history. A Turn that
+  cannot fit returns `{:error, {:session_too_large, actual, limit}}` before
+  activation. Use the returned Session for the full history. The raw reply
+  uses sequence numbers local to the submitted window.
 
   If the 30-second result wait expires, Runtime returns
   `{:error, {:turn_outcome_unknown, turn_id}}`.
   """
-  @spec run_turn(String.t(), Session.t(), Signal.t(), action_history: :full | :none) ::
+  @spec run_turn(String.t(), Session.t(), Signal.t(),
+          action_history: :full | :none,
+          max_session_bytes: pos_integer()
+        ) ::
           {:ok, %{turn: TurnResult.t(), session: Session.t()}} | {:error, term()}
   def run_turn(agent_id, session, signal, opts \\ []) do
     case Keyword.get(opts, :action_history, :full) do
-      history when history in [:full, :none] -> execute(agent_id, session, signal, :open, history)
+      history when history in [:full, :none] -> execute(agent_id, session, signal, :open, opts)
       _invalid -> {:error, :invalid_action_history}
     end
   end
@@ -222,7 +231,7 @@ defmodule Jidoka.Runtime do
   @spec run_session(String.t(), Session.t(), Signal.t()) ::
           {:ok, Session.t()} | {:error, term()}
   def run_session(agent_id, session, signal) do
-    with {:ok, %{session: closed}} <- execute(agent_id, session, signal, :closed, :full) do
+    with {:ok, %{session: closed}} <- execute(agent_id, session, signal, :closed, []) do
       {:ok, closed}
     end
   end
@@ -767,24 +776,25 @@ defmodule Jidoka.Runtime do
     end
   end
 
-  defp execute(agent_id, session, signal, status, action_history) do
+  defp execute(agent_id, session, signal, status, opts) do
     with {:ok, session} <- open_session(session),
          {:ok, input} <- SessionTurn.input(signal),
          {:ok, address} <- Jido.agent_address(@instance, agent_id) do
       locked({:session, session.id}, fn ->
         locked({:agent, address.id}, fn ->
-          execute_turn(address, session, signal, input, status, action_history)
+          execute_turn(address, session, signal, input, status, opts)
         end)
       end)
     end
   end
 
-  defp execute_turn(address, session, signal, input, status, action_history) do
+  defp execute_turn(address, session, signal, input, status, opts) do
     with {:ok, write} <- SessionStore.prepare(address.id, session, signal.id),
+         {:ok, submitted} <- SessionTurn.for_submission(session, signal, opts),
          {:ok, worker} <- activate_current(address),
          {:ok, %TurnResult{status: :committed} = turn} <-
-           submit_turn(address, signal, session, action_history: action_history),
-         {:ok, next} <- SessionTurn.append(session, signal, input, turn),
+           submit_turn(address, signal, submitted, Keyword.take(opts, [:action_history])),
+         {:ok, next} <- SessionTurn.append(session, signal, input, turn, submitted),
          saved = close(next, status),
          :ok <- SessionStore.append(write, signal.id, saved),
          :ok <- finish(status, worker, saved.id) do

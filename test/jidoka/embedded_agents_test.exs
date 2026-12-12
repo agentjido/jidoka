@@ -9,6 +9,20 @@ defmodule Jidoka.EmbeddedAgentsTest do
   @maintainer "embedded-maintainer"
   @scout "embedded-scout"
 
+  test "starts AI telemetry before Jido unless the host owns the service" do
+    previous = Application.fetch_env!(:jidoka, :jido_enabled)
+    on_exit(fn -> Application.put_env(:jidoka, :jido_enabled, previous) end)
+    Application.put_env(:jidoka, :jido_enabled, true)
+
+    children = Jidoka.Supervisor.children()
+
+    assert [Jido.Telemetry.AI, Jidoka.Jido | _] =
+             Enum.drop_while(children, &(&1 != Jido.Telemetry.AI))
+
+    assert Jidoka.Supervisor.children(ai_telemetry: :host) ==
+             List.delete(children, Jido.Telemetry.AI)
+  end
+
   test "declares an OTP supervisor child and saves definitions in an empty database" do
     assert %{id: EmbeddedRuntime, start: {EmbeddedRuntime, :start_link, [[]]}, type: :supervisor} =
              Supervisor.child_spec(EmbeddedRuntime, [])

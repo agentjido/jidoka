@@ -37,6 +37,11 @@ defmodule Jidoka.AIPersistenceCompatibilityTest do
   setup :set_mimic_global
   setup :verify_on_exit!
 
+  setup do
+    start_supervised!(Jido.Persistence.ETS)
+    :ok
+  end
+
   test "the current AI Agent definition survives authoring and pool persistence" do
     suffix = System.unique_integer([:positive])
     jido = :"jidoka_ai_compatibility_#{suffix}"
@@ -133,7 +138,7 @@ defmodule Jidoka.AIPersistenceCompatibilityTest do
         tool_policy: %{review: ["add"], reason: "addition requires approval"}
       })
 
-    pending = Server.submit(server, request)
+    pending = Server.submit(server, request, turn_id: request.id, result_handoff: true)
 
     assert {:ok, %Jido.AgentServer.TurnResult{status: :waiting, waits: [wait]}} =
              Server.await(pending)
@@ -174,13 +179,22 @@ defmodule Jidoka.AIPersistenceCompatibilityTest do
     resume = Task.async(fn -> Server.call(restored, approval, timeout: 30_000) end)
     assert_receive {:second_model_call, model_call}, 5_000
     send(model_call, :continue_model_call)
-    assert {:ok, %Jido.AgentServer.TurnResult{status: :committed}} = Task.await(resume, 30_000)
+
+    assert {:ok, %Jido.AgentServer.TurnResult{status: :committed, turn_id: terminal_id}} =
+             Task.await(resume, 30_000)
+
+    refute terminal_id == request.id
+    assert {:error, :not_found} = Jido.turn_result(jido, ref, request.id)
+    assert {:ok, %{turn_id: ^terminal_id}} = Jido.turn_result(jido, ref, {:chain, request.id})
     assert {:ok, _status} = Server.quiesce(restored, timeout: 30_000)
 
     assert Enum.any?(Server.snapshot(restored).agent.state.session.thread.entries, fn entry ->
              entry.kind == :ai_message and entry.payload["role"] == "assistant" and
                entry.payload["content"] == "Approved result: 5"
            end)
+
+    assert :ok = Jido.acknowledge_turn_result(jido, ref, terminal_id)
+    assert {:error, :not_found} = Jido.turn_result(jido, ref, {:chain, request.id})
   end
 
   defp registry do

@@ -22,6 +22,7 @@ defmodule JidokaTest.Load.Case do
   @window 32
   @checkpoints [1, @window, 100, 250, 500, 1_000, 2_500, 5_000, 7_500]
   @families [:session, :agent, :execution, :other]
+  @react_context %{max_messages: 8, max_bytes: 32_768}
 
   using do
     quote do
@@ -111,8 +112,11 @@ defmodule JidokaTest.Load.Case do
   defp members(_, _root), do: []
 
   defp run_windows(scenario, rounds, address, members, store) do
+    # Isolate individual Turns in the short history comparison.
+    samples = if {scenario, rounds} == {:react, 16}, do: [7, 8, 15], else: []
+
     checkpoints =
-      [rounds - @window, rounds | @checkpoints]
+      [rounds - @window, rounds | samples ++ @checkpoints]
       |> Enum.filter(&(&1 > 0 and &1 <= rounds))
       |> Enum.uniq()
       |> Enum.sort()
@@ -155,7 +159,7 @@ defmodule JidokaTest.Load.Case do
   defp run_round!(scenario, round, session, address, members, store) do
     input = Payload.input(round, 0)
     signal = request(scenario, input)
-    turn_opts = if scenario == :react, do: [], else: [action_history: :none]
+    turn_opts = turn_options(scenario)
 
     {root_us, result} =
       :timer.tc(fn -> Runtime.run_turn(address.id, session, signal, turn_opts) end)
@@ -190,8 +194,28 @@ defmodule JidokaTest.Load.Case do
       reraise error, __STACKTRACE__
   end
 
+  defp turn_options(:react) do
+    case react_history() do
+      "window" ->
+        [max_session_bytes: 65_536]
+
+      "full" ->
+        []
+
+      other ->
+        raise ArgumentError, "Expected JIDOKA_LOAD_HISTORY=window or full, got #{inspect(other)}"
+    end
+  end
+
+  defp turn_options(_action), do: [action_history: :none]
+
+  defp react_history, do: System.get_env("JIDOKA_LOAD_HISTORY", "window")
+
   defp request(:react, input),
-    do: Signal.new!("jido.ai.request", %{input: input, stream: false}, source: "/load/react")
+    do:
+      Signal.new!("jido.ai.request", %{input: input, stream: false, context: @react_context},
+        source: "/load/react"
+      )
 
   defp request(_action, input),
     do: Signal.new!("load.action.request", %{input: input}, source: "/load/action")
@@ -286,6 +310,18 @@ defmodule JidokaTest.Load.Case do
     end
   end
 
+  defp assert_budget(:react, 16, _agents, _baseline, windows, _store) do
+    if react_history() == "window" do
+      early = store_delta(windows[7], windows[8])
+      late = store_delta(windows[15], windows[16])
+
+      for family <- [:agent, :execution, :session] do
+        assert late[family].write_bytes <= early[family].write_bytes * 1.1 + 2_048,
+               "Unexpected growth in #{family} writes between Turns 8 and 16"
+      end
+    end
+  end
+
   defp assert_budget(scenario, rounds, agents, baseline, windows, store)
        when rounds > @window * 2 do
     early = Map.fetch!(windows, @window)
@@ -349,6 +385,7 @@ defmodule JidokaTest.Load.Case do
 
   defp emit({ObservedStore, opts}, scenario, stage, data) do
     report = Map.merge(data, %{scenario: scenario, stage: stage, backend: opts[:backend]})
+    report = if scenario == :react, do: Map.put(report, :history, react_history()), else: report
     IO.puts("JIDOKA_LOAD " <> Jason.encode!(report))
   end
 

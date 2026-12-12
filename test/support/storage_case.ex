@@ -83,6 +83,7 @@ defmodule Jidoka.StorageCase do
 
   @doc "Starts the Agent runtime and the Chat reply worker for an integration test."
   def start_chat_runtime! do
+    ExUnit.Callbacks.start_supervised!(Jido.Telemetry.AI)
     ExUnit.Callbacks.start_supervised!(Jidoka.Jido)
     ExUnit.Callbacks.start_supervised!(Jidoka.Runtime.chat_reply_child())
   end

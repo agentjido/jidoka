@@ -152,6 +152,51 @@ defmodule Jidoka.RuntimeSessionTest do
     end
   end
 
+  @tag mode: :ai, agent_id: "ai-session"
+  test "limits the submitted ReAct Session and restores every entry after restart", %{id: id} do
+    session = Session.new(thread: Thread.new(id: "archive"), metadata: %{"label" => "kept"})
+    opts = [max_session_bytes: 32_768]
+    assert {:ok, %{session: first}} = Runtime.run_turn(id, session, window_request("First"), opts)
+    assert {:ok, %{session: second}} = Runtime.run_turn(id, first, window_request("Second"), opts)
+
+    assert {:error, :session_conflict} =
+             Runtime.run_turn(id, first, window_request("Stale"), opts)
+
+    assert {:ok, %{session: saved, turn: %{reply: %{data: reply}}}} =
+             Runtime.run_turn(id, second, window_request("Third"), opts)
+
+    assert field(reply, :output) == "Saw: Second | Third"
+    assert field(reply, :thread_rev) < saved.thread.rev
+    assert saved.thread.id == "archive"
+    assert saved.metadata == session.metadata
+    {earlier, added} = Enum.split(saved.thread.entries, second.thread.rev)
+    assert earlier == second.thread.entries
+    assert Enum.map(added, & &1.id) == Enum.map(field(reply, :session_entries), &field(&1, :id))
+    assert Enum.map(added, & &1.seq) == Enum.to_list(second.thread.rev..(saved.thread.rev - 1))
+
+    restart_jido!()
+    assert {:ok, ^saved} = Runtime.get_session(session.id)
+    assert {"user", "First"} in messages(:ai, saved)
+  end
+
+  @tag mode: :ai, agent_id: "ai-session"
+  test "rejects an invalid or oversized history before activation", %{id: id, address: address} do
+    assert {:ok, %{session: first}} = Runtime.run_turn(id, Session.new(), request(:ai, "First"))
+    restart_jido!()
+
+    assert {:error, :invalid_window} =
+             Runtime.run_turn(id, first, request(:ai, "Missing limits"),
+               max_session_bytes: 32_768
+             )
+
+    assert {:error, {:session_too_large, actual, 512}} =
+             Runtime.run_turn(id, first, window_request("Second"), max_session_bytes: 512)
+
+    assert actual > 512
+    assert {:error, :not_found} = Jido.resolve_agent(Jidoka.Jido, address)
+    assert {:ok, ^first} = Runtime.get_session(first.id)
+  end
+
   @tag mode: :action, agent_id: "action-session"
   test "saves the full Session when an Action Turn runs without history", %{id: id} do
     assert {:ok, %{session: first}} =
@@ -360,6 +405,11 @@ defmodule Jidoka.RuntimeSessionTest do
 
   defp request(:ai, text),
     do: Signal.new!("jido.ai.request", %{input: text, stream: false}, source: "/fixture")
+
+  defp window_request(text) do
+    signal = request(:ai, text)
+    put_in(signal.data[:context], %{max_messages: 3, max_bytes: 16_384})
+  end
 
   defp messages(:action, %Session{thread: thread}) do
     Enum.map(Thread.filter_by_kind(thread, :message), fn entry ->
