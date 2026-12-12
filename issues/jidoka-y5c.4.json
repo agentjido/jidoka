@@ -7,6 +7,7 @@
     "jidoka-y5c.5",
     "jidoka-y5c.7"
   ],
+  "closed_at": "2026-12-12T14:56:41Z",
   "created": "2026-12-12T14:13:31Z",
   "description": "Recover trusted definitions and revision ownership. Verify restart, conflict, reserved IDs, edit rejection and checkpoint behavior.",
   "id": "jidoka-y5c.4",
@@ -27,8 +28,8 @@
     }
   ],
   "priority": 1,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Integrate host-owned Agent declarations",
   "type": "task",
-  "updated_at": "2026-12-12T14:56:40Z"
+  "updated_at": "2026-12-12T14:56:41Z"
 }
