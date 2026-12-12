@@ -6,6 +6,7 @@
   "blocks": [
     "jidoka-y5c.11"
   ],
+  "closed_at": "2026-12-12T14:57:03Z",
   "created": "2026-12-12T14:12:52Z",
   "description": "Verify one bounded history handoff and compare the current Operator, summary-only handoff, and history handoff. Report the pilot before any larger run.",
   "id": "jidoka-tkh",
@@ -38,7 +39,7 @@
     }
   ],
   "priority": 2,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Run the JAZ handoff tracer and three-condition pilot",
   "type": "task",
   "updated_at": "2026-12-12T14:57:03Z"
