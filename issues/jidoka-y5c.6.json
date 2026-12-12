@@ -19,6 +19,10 @@
     {
       "text": "2046d27 adds schedules, history and local notifications. Tests cover cursors after restart, Agent scope, private text output and duplicate suppression.",
       "timestamp": "2026-12-12T14:33:25Z"
+    },
+    {
+      "text": "Merged in ec0a4a6. Schedule delivery, run history, notification and trace tests passed on both storage targets. PR CI 48986416872.",
+      "timestamp": "2026-12-12T14:56:41Z"
     }
   ],
   "priority": 1,
