@@ -5,6 +5,7 @@
     "jidoka-e5x.2",
     "jidoka-e5x.7"
   ],
+  "closed_at": "2026-12-12T23:38:03Z",
   "created": "2026-12-12T23:18:35Z",
   "description": "Step 1. Use the existing headless path. Prove one text request and one explicit Action Signal from a cold start with offline fixtures. Cover failure, unavailable route, busy and unknown outcome. Keep the existing host APIs.",
   "id": "jidoka-e5x.1",
@@ -17,8 +18,8 @@
     }
   ],
   "priority": 1,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Prove a single call runs a saved Agent",
   "type": "task",
-  "updated_at": "2026-12-12T23:38:02Z"
+  "updated_at": "2026-12-12T23:38:03Z"
 }
