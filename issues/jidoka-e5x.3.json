@@ -8,6 +8,7 @@
     "jidoka-e5x.5",
     "jidoka-e5x.6"
   ],
+  "closed_at": "2026-12-12T23:43:08Z",
   "created": "2026-12-12T23:18:35Z",
   "description": "Step 3. Check retry identity before effects. Verify retained results, review successors, interrupted saves and exact terminal acknowledgement. Test stale writes to the Session head, block and run index on both databases.",
   "id": "jidoka-e5x.3",
@@ -20,8 +21,8 @@
     }
   ],
   "priority": 1,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Protect Turn identity and atomic recovery",
   "type": "task",
-  "updated_at": "2026-12-12T23:43:07Z"
+  "updated_at": "2026-12-12T23:43:08Z"
 }
