@@ -9,6 +9,9 @@ defmodule Jidoka.Repo.Sqlite do
   def migrations_path, do: "priv/repo/sqlite/migrations"
 
   @impl true
+  def min_sqlite_version, do: %Version{major: 3, minor: 38, patch: 0}
+
+  @impl true
   def write_transactions?, do: true
 
   # AshSqlite accepts this callback for custom Ecto adapters. A literal Repo
