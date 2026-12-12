@@ -4,7 +4,9 @@
     "jidoka-y5c.6",
     "jidoka-y5c.7"
   ],
-  "blocks": [],
+  "blocks": [
+    "jidoka-y5c.10"
+  ],
   "created": "2026-12-12T14:13:31Z",
   "description": "Check host integration against merged APIs with offline fixtures. Verify startup, restart, saved runs, and host operations. Record exact revisions and gaps.",
   "id": "jidoka-y5c.8",
