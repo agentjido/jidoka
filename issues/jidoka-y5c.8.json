@@ -12,9 +12,15 @@
   "id": "jidoka-y5c.8",
   "labels": [],
   "parent": "jidoka-y5c",
+  "comments": [
+    {
+      "text": "Use a private host copy with compatible Ash and UI versions. Verify fixture suite and record host revision or digest. Keep original host work intact.",
+      "timestamp": "2026-12-12T14:15:39Z"
+    }
+  ],
   "priority": 1,
   "status": "open",
   "title": "Verify embedded behavior with ReqLLM Maintainer",
   "type": "task",
-  "updated_at": "2026-12-12T14:14:26Z"
+  "updated_at": "2026-12-12T14:15:39Z"
 }
