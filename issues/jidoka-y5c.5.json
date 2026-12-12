@@ -3,7 +3,9 @@
   "blocked_by": [
     "jidoka-y5c.4"
   ],
-  "blocks": [],
+  "blocks": [
+    "jidoka-y5c.6"
+  ],
   "created": "2026-12-12T14:13:31Z",
   "description": "Recover synchronous and background runs, saved outcomes, callbacks and per-Agent locking. Verify restart, duplicate signals, failures and revised definitions.",
   "id": "jidoka-y5c.5",
