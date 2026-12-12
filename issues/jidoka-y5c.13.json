@@ -1,0 +1,15 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-12T15:44:04Z",
+  "description": "CI 48992572881 passed the full suite but the OTP 29 unit run received :noproc instead of :killed. Require the target to process the monitor signal before another process cancels it. Retain the strict exit assertion.",
+  "id": "jidoka-y5c.13",
+  "labels": [],
+  "parent": "jidoka-y5c",
+  "priority": 1,
+  "status": "open",
+  "title": "Synchronize upgrade task monitors before testing cancellation",
+  "type": "bug",
+  "updated_at": "2026-12-12T15:44:04Z"
+}
