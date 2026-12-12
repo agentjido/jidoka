@@ -31,12 +31,18 @@ defmodule JidokaAdmin.CapabilityLive do
 
   @impl true
   def handle_event("filter", %{"catalog" => values}, socket) when is_map(values) do
-    {:noreply, push_patch(socket, to: path(filters(values), 1), replace: true)}
+    {:noreply,
+     push_patch(socket,
+       to: JidokaAdmin.Routes.path(socket, path(filters(values), 1)),
+       replace: true
+     )}
   end
 
   def handle_event("page", %{"page" => value}, socket) do
     page = positive_integer(value) || 1
-    {:noreply, push_patch(socket, to: path(socket.assigns.filters, page))}
+
+    {:noreply,
+     push_patch(socket, to: JidokaAdmin.Routes.path(socket, path(socket.assigns.filters, page)))}
   end
 
   defp load_list(socket, filters, page) do

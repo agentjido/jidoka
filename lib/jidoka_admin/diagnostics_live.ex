@@ -14,6 +14,7 @@ defmodule JidokaAdmin.DiagnosticsLive do
   }
 
   @titles %{
+    sessions: "Headless sessions",
     traces: "Agent traces",
     failures: "Failure and retry inbox",
     find: "Find by ID",
@@ -45,11 +46,15 @@ defmodule JidokaAdmin.DiagnosticsLive do
   def handle_event("refresh", _input, socket), do: {:noreply, refresh(socket)}
 
   def handle_event("find", %{"lookup" => %{"id" => id}}, socket) do
-    {:noreply, push_patch(socket, to: Traces.path(:find, id: clean(id)))}
+    {:noreply,
+     push_patch(socket, to: JidokaAdmin.Routes.path(socket, Traces.path(:find, id: clean(id))))}
   end
 
   def handle_event("preview", %{"export" => %{"turn" => turn}}, socket) do
-    {:noreply, push_patch(socket, to: Traces.path(:diagnostics, turn: clean(turn)))}
+    {:noreply,
+     push_patch(socket,
+       to: JidokaAdmin.Routes.path(socket, Traces.path(:diagnostics, turn: clean(turn)))
+     )}
   end
 
   def handle_event(
@@ -63,7 +68,11 @@ defmodule JidokaAdmin.DiagnosticsLive do
 
     {:noreply,
      push_patch(socket,
-       to: Traces.path(:access, credential: id, operation: operation, target: target)
+       to:
+         JidokaAdmin.Routes.path(
+           socket,
+           Traces.path(:access, credential: id, operation: operation, target: target)
+         )
      )}
   end
 
@@ -74,6 +83,26 @@ defmodule JidokaAdmin.DiagnosticsLive do
     socket
     |> assign(page_title: Map.fetch!(@titles, page))
     |> load(page, params)
+  end
+
+  defp load(socket, :sessions, params) do
+    agents =
+      case Jidoka.Agents.list() do
+        {:ok, rows} -> Enum.map(rows, & &1.id)
+        _error -> []
+      end
+
+    agent = clean(params["agent"]) || List.first(agents)
+
+    {sessions, next} =
+      case Jidoka.Runtime.headless_sessions(agent, after: params["after"]) do
+        {:ok, page} -> {page.sessions, page.next}
+        _error -> {[], nil}
+      end
+
+    socket
+    |> assign(session_agents: agents, session_agent: agent, session_next: next)
+    |> stream(:headless_sessions, sessions, reset: true)
   end
 
   defp load(socket, :traces, params) do
@@ -311,6 +340,7 @@ defmodule JidokaAdmin.DiagnosticsLive do
 
   attr :id, :string, required: true
   attr :row, :map, required: true
+  attr :access, :any, default: :standalone
 
   defp model_call(assigns) do
     ~H"""
@@ -348,7 +378,7 @@ defmodule JidokaAdmin.DiagnosticsLive do
           class="jidoka-admin-model-call-events"
         >
           <%= for event <- @row.members do %>
-            <.trace_event id={"trace_events-#{event.id}"} event={event} mode={:turn} />
+            <.trace_event id={"trace_events-#{event.id}"} event={event} mode={:turn} access={@access} />
           <% end %>
         </UI.Activity.timeline>
       </UI.Navigation.disclosure>
@@ -385,6 +415,8 @@ defmodule JidokaAdmin.DiagnosticsLive do
   attr :id, :string, required: true
   attr :event, :map, required: true
   attr :mode, :atom, required: true
+  attr :prefix, :string, default: nil
+  attr :access, :any, default: :standalone
 
   defp trace_event(assigns) do
     ~H"""
@@ -403,8 +435,15 @@ defmodule JidokaAdmin.DiagnosticsLive do
       <div class="grid gap-1">
         <p :if={@event.name} class="break-all"><code>{@event.name}</code></p>
         <UI.Navigation.link
-          :if={@mode == :session and @event.turn_id}
-          patch={Traces.path(:traces, turn: @event.turn_id)}
+          :if={
+            @mode == :session and is_binary(@event.turn_id) and @event.source != "Headless Session"
+          }
+          patch={
+            JidokaAdmin.Routes.path(
+              %{admin_prefix: @prefix},
+              Traces.path(:traces, turn: @event.turn_id)
+            )
+          }
         >
           <code class="break-all">{@event.turn_id}</code>
         </UI.Navigation.link>
@@ -413,6 +452,7 @@ defmodule JidokaAdmin.DiagnosticsLive do
           module={TracePayload}
           id={"#{@id}-payload"}
           source={@event.payload}
+          access={@access}
         />
         <details :if={detail_rows(@event.details) != []}>
           <summary class="w-fit cursor-pointer">Event details</summary>

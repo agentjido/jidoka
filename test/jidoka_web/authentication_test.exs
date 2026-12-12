@@ -19,81 +19,127 @@ defmodule JidokaWeb.AuthenticationTest do
     assert {:ok, _view, _html} = live(conn, ~p"/")
   end
 
-  test "the desktop sign-in page uses only the local device", %{conn: conn} do
-    sign_in_html =
-      conn
-      |> get(Jidoka.Authentication.sign_in_path())
-      |> html_response(200)
+  if Jidoka.Authentication.local_device_authentication?() do
+    test "the desktop sign-in page uses only the local device", %{conn: conn} do
+      sign_in_html =
+        conn
+        |> get(Jidoka.Authentication.sign_in_path())
+        |> html_response(200)
 
-    assert sign_in_html =~ "Sign in"
-    assert sign_in_html =~ "jidoka-auth-page"
-    assert sign_in_html =~ ~s(id="auth-heading")
-    assert sign_in_html =~ ~s(id="local-device-sign-in")
-    assert sign_in_html =~ "Continue on this device"
-    refute sign_in_html =~ ~s(type="password")
-    refute sign_in_html =~ ~s(href="/register")
-  end
+      assert sign_in_html =~ "Sign in"
+      assert sign_in_html =~ "jidoka-auth-page"
+      assert sign_in_html =~ ~s(id="auth-heading")
+      assert sign_in_html =~ ~s(id="local-device-sign-in")
+      assert sign_in_html =~ "Continue on this device"
+      refute sign_in_html =~ ~s(type="password")
+      refute sign_in_html =~ ~s(href="/register")
+    end
 
-  test "the local sign-in page does not expose configured development credentials", %{conn: conn} do
-    previous = Application.get_env(:jidoka, :development_owner_seed)
+    test "the local sign-in page does not expose configured development credentials", %{
+      conn: conn
+    } do
+      previous = Application.get_env(:jidoka, :development_owner_seed)
 
-    Application.put_env(:jidoka, :development_owner_seed,
-      email: "owner@jidoka.local",
-      password: "jidoka local development"
-    )
+      Application.put_env(:jidoka, :development_owner_seed,
+        email: "owner@jidoka.local",
+        password: "jidoka local development"
+      )
 
-    on_exit(fn ->
-      if previous do
-        Application.put_env(:jidoka, :development_owner_seed, previous)
-      else
-        Application.delete_env(:jidoka, :development_owner_seed)
-      end
-    end)
+      on_exit(fn ->
+        if previous do
+          Application.put_env(:jidoka, :development_owner_seed, previous)
+        else
+          Application.delete_env(:jidoka, :development_owner_seed)
+        end
+      end)
 
-    html =
-      conn
-      |> get(Jidoka.Authentication.sign_in_path())
-      |> html_response(200)
+      html =
+        conn
+        |> get(Jidoka.Authentication.sign_in_path())
+        |> html_response(200)
 
-    refute html =~ ~s(id="development-sign-in")
-    refute html =~ "jidoka local development"
-  end
+      refute html =~ ~s(id="development-sign-in")
+      refute html =~ "jidoka local development"
+    end
 
-  test "a loopback local claim creates the owner and returns to onboarding", %{conn: conn} do
-    conn =
-      post(conn, "/auth/local-device/claim", %{
-        "owner" => %{"name" => "Local Owner", "email" => "local-owner@example.test"}
-      })
+    test "a loopback local claim creates the owner and returns to onboarding", %{conn: conn} do
+      conn =
+        post(conn, "/auth/local-device/claim", %{
+          "owner" => %{"name" => "Local Owner", "email" => "local-owner@example.test"}
+        })
 
-    assert redirected_to(conn) == ~p"/"
-    assert %Jidoka.Accounts.User{} = conn.assigns.jidoka_user
-    assert {:ok, owner} = Jidoka.Accounts.owner()
-    assert owner.name == "Local Owner"
-    assert to_string(owner.email) == "local-owner@example.test"
+      assert redirected_to(conn) == ~p"/"
+      assert %Jidoka.Accounts.User{} = conn.assigns.jidoka_user
+      assert {:ok, owner} = Jidoka.Accounts.owner()
+      assert owner.name == "Local Owner"
+      assert to_string(owner.email) == "local-owner@example.test"
 
-    assert {:ok, %{completed?: false, owner_registered?: true, owner?: true}} =
-             JidokaLink.onboarding({:status, conn.assigns.jidoka_user})
-  end
+      assert {:ok, %{completed?: false, owner_registered?: true, owner?: true}} =
+               JidokaLink.onboarding({:status, conn.assigns.jidoka_user})
+    end
 
-  test "the local claim rejects a non-loopback request", %{conn: conn} do
-    conn = %{conn | remote_ip: {10, 0, 0, 8}}
+    test "the local claim rejects a non-loopback request", %{conn: conn} do
+      conn = %{conn | remote_ip: {10, 0, 0, 8}}
 
-    conn =
-      post(conn, "/auth/local-device/claim", %{
-        "owner" => %{"name" => "Remote", "email" => "remote@example.test"}
-      })
+      conn =
+        post(conn, "/auth/local-device/claim", %{
+          "owner" => %{"name" => "Remote", "email" => "remote@example.test"}
+        })
 
-    assert redirected_to(conn) == ~p"/"
-    assert {:ok, nil} = Jidoka.Accounts.owner()
-  end
+      assert redirected_to(conn) == ~p"/"
+      assert {:ok, nil} = Jidoka.Accounts.owner()
+    end
 
-  test "an existing owner can restore a session from the local device", %{conn: conn} do
-    {:ok, owner} = JidokaWeb.ConnCase.register_incomplete_user()
+    test "an existing owner can restore a session from the local device", %{conn: conn} do
+      {:ok, owner} = JidokaWeb.ConnCase.register_incomplete_user()
 
-    conn = post(conn, "/auth/local-device/sign-in", %{})
+      conn = post(conn, "/auth/local-device/sign-in", %{})
 
-    assert redirected_to(conn) == ~p"/"
-    assert conn.assigns.jidoka_user.id == owner.id
+      assert redirected_to(conn) == ~p"/"
+      assert conn.assigns.jidoka_user.id == owner.id
+    end
+
+    test "the password registration endpoint is closed on the local device", %{conn: conn} do
+      {:ok, _user} = JidokaWeb.ConnCase.register_incomplete_user()
+
+      strategy = Jidoka.Authentication.strategy()
+
+      conn =
+        post(conn, "/auth/user/#{strategy}/register", %{
+          "user" => %{
+            "email" => "second-owner@example.test",
+            "password" => "correct horse battery staple"
+          }
+        })
+
+      assert redirected_to(conn) == ~p"/"
+    end
+  else
+    test "hosted sign-in requires credentials and refuses a local owner claim", %{conn: conn} do
+      page =
+        conn
+        |> get(Jidoka.Authentication.sign_in_path())
+        |> html_response(200)
+        |> LazyHTML.from_fragment()
+
+      assert Enum.empty?(LazyHTML.query(page, "#local-device-sign-in"))
+      refute Enum.empty?(LazyHTML.query(page, "input[type=password]"))
+
+      denied =
+        post(conn, "/auth/local-device/claim", %{
+          "owner" => %{"name" => "Owner", "email" => "owner@example.test"}
+        })
+
+      assert redirected_to(denied) == ~p"/"
+      assert {:ok, nil} = Jidoka.Accounts.owner()
+    end
+
+    test "a hosted owner cannot sign in by local device", %{conn: conn} do
+      {:ok, _owner} = JidokaWeb.ConnCase.register_incomplete_user()
+      denied = post(conn, "/auth/local-device/sign-in", %{})
+      assert redirected_to(denied) == ~p"/sign-in"
+      refute denied.assigns[:jidoka_user]
+    end
   end
 
   test "an authenticated session can open protected LiveViews", %{conn: conn} do
@@ -176,21 +222,5 @@ defmodule JidokaWeb.AuthenticationTest do
 
     assert {:error, {:redirect, %{to: path}}} = live(conn, ~p"/agents")
     assert path == ~p"/"
-  end
-
-  test "the password registration endpoint is closed on the local device", %{conn: conn} do
-    {:ok, _user} = JidokaWeb.ConnCase.register_incomplete_user()
-
-    strategy = Jidoka.Authentication.strategy()
-
-    conn =
-      post(conn, "/auth/user/#{strategy}/register", %{
-        "user" => %{
-          "email" => "second-owner@example.test",
-          "password" => "correct horse battery staple"
-        }
-      })
-
-    assert redirected_to(conn) == ~p"/"
   end
 end

@@ -3,7 +3,7 @@ defmodule JidokaWeb do
     top_level?: true,
     deps: [JidokaLink, JidokaAdmin],
     check: [in: true, out: true, aliases: true],
-    exports: [Endpoint, HostAuth, Routes]
+    exports: [Endpoint, HostAuth, Routes, StaticAssets, Layouts]
 
   @moduledoc """
   The entrypoint for defining your web interface, such

@@ -49,16 +49,14 @@ defmodule Jidoka.ChatRepliesTest do
 
     assert {:ok, %{status: :committed}} = Jido.AgentServer.await(pending, 5_000)
     assert {:error, :session_not_found} = Runtime.get_session(session_id)
-    assert :ok = stop_supervised(Jidoka.Jido)
-    start_supervised!(Jidoka.Jido)
+    restart_jido!()
 
     assert :processed = ChatReplies.process_next()
 
     assert {:ok, %{status: :published, session_id: ^session_id}} =
              Chat.reply_work({:get, first_id})
 
-    assert :ok = stop_supervised(Jidoka.Jido)
-    start_supervised!(Jidoka.Jido)
+    restart_jido!()
     assert :processed = ChatReplies.process_next()
     assert :idle = ChatReplies.process_next()
 
@@ -135,6 +133,7 @@ defmodule Jidoka.ChatRepliesTest do
     assert root_id == root.id
     refute_receive :chat_reply_work_available, 0
 
+    _ = :sys.get_state(worker)
     assert :ok = stop_supervised(ChatReplies)
     assert {:ok, %{id: conversation}} = Jidoka.start_chat_conversation(@human, @agent)
     assert {:ok, turn} = Jidoka.prompt_chat(@human, conversation, @agent, "Next", "next")

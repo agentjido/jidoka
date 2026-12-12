@@ -21,6 +21,7 @@ defmodule JidokaAdmin.Layouts do
   }
 
   @inspection [
+    {:sessions, "Headless sessions", "hero-clock"},
     {:traces, "Agent traces", "hero-bars-arrow-down"},
     {:failures, "Failure inbox", "hero-exclamation-triangle"},
     {:find, "Find by ID", "hero-magnifying-glass"},
@@ -30,11 +31,14 @@ defmodule JidokaAdmin.Layouts do
 
   attr :flash, :map, required: true
   attr :page, :atom, required: true
+  attr :prefix, :string, default: nil
+  attr :studio, :boolean, default: false
   slot :inner_block, required: true
 
   def app(assigns) do
     assigns =
       assign(assigns,
+        admin_prefix: assigns.prefix,
         context_icons: @context_icons,
         inspection: @inspection,
         current_label: navigation_label(assigns.page),
@@ -64,14 +68,19 @@ defmodule JidokaAdmin.Layouts do
         <:header>
           <p class="jidoka-admin-brand">Jidoka Admin</p>
         </:header>
-        <:item label="Overview" navigate="/admin" current={@page == :index} action={@close_menu}>
+        <:item
+          label="Overview"
+          navigate={JidokaAdmin.Routes.path(assigns, "/admin")}
+          current={@page == :index}
+          action={@close_menu}
+        >
           <.menu_icon name="hero-home" />
         </:item>
         <:item
           :for={{page, title} <- Contexts.pages()}
           group="Contexts"
           label={title}
-          navigate={"/admin/#{page}"}
+          navigate={JidokaAdmin.Routes.path(assigns, "/admin/#{page}")}
           current={@page == page}
           action={@close_menu}
         >
@@ -81,7 +90,7 @@ defmodule JidokaAdmin.Layouts do
           :for={{page, title, icon} <- @inspection}
           group="Inspection"
           label={title}
-          navigate={"/admin/#{page}"}
+          navigate={JidokaAdmin.Routes.path(assigns, "/admin/#{page}")}
           current={@page == page}
           action={@close_menu}
         >
@@ -90,7 +99,7 @@ defmodule JidokaAdmin.Layouts do
         <:item
           group="Tools"
           label="Capability catalog"
-          navigate="/admin/capabilities"
+          navigate={JidokaAdmin.Routes.path(assigns, "/admin/capabilities")}
           current={@page == :capabilities}
           action={@close_menu}
         >
@@ -99,13 +108,19 @@ defmodule JidokaAdmin.Layouts do
         <:item
           group="Tools"
           label="Operator"
-          navigate="/admin/operator"
+          navigate={JidokaAdmin.Routes.path(assigns, "/admin/operator")}
           current={@page == :operator}
           action={@close_menu}
         >
           <.menu_icon name="hero-command-line" />
         </:item>
-        <:item group="Tools" label="Jido Studio" href="/admin/studio" action={@close_menu}>
+        <:item
+          :if={@studio}
+          group="Tools"
+          label="Jido Studio"
+          href={JidokaAdmin.Routes.path(assigns, "/admin/studio")}
+          action={@close_menu}
+        >
           <.menu_icon name="hero-rectangle-group" />
         </:item>
       </UI.Navigation.sidebar>

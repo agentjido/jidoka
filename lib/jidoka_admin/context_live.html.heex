@@ -1,4 +1,9 @@
-<Layouts.app flash={@flash} page={@live_action}>
+<Layouts.app
+  flash={@flash}
+  page={@live_action}
+  prefix={assigns[:admin_prefix]}
+  studio={assigns[:admin_studio]}
+>
   <UI.Layout.page_header id="admin-context-heading" title={@page_title}>
     <:meta>
       <time datetime={DateTime.to_iso8601(@refreshed_at)}>
@@ -8,14 +13,14 @@
     <:actions>
       <UI.Navigation.link
         :if={@live_action == :accounts}
-        navigate="/admin/access"
+        navigate={JidokaAdmin.Routes.path(assigns, "/admin/access")}
         variant="secondary"
       >
         Inspect Link access
       </UI.Navigation.link>
       <UI.Navigation.link
         :if={@live_action == :chat}
-        navigate="/admin/failures"
+        navigate={JidokaAdmin.Routes.path(assigns, "/admin/failures")}
         variant="secondary"
       >
         Failed and delayed Turns
@@ -68,17 +73,28 @@
       </.form>
       <UI.Navigation.nav :if={panel[:windows]} label="Inference time window" variant="tabs">
         <:item :for={{label, path, current?} <- panel.windows}>
-          <UI.Navigation.link patch={path} current={current?} variant="nav">{label}</UI.Navigation.link>
+          <UI.Navigation.link
+            patch={JidokaAdmin.Routes.path(assigns, path)}
+            current={current?}
+            variant="nav"
+          >{label}</UI.Navigation.link>
         </:item>
       </UI.Navigation.nav>
       <div :if={panel.id == :capabilities}>
-        <UI.Navigation.link navigate="/admin/capabilities" variant="secondary">
+        <UI.Navigation.link
+          navigate={JidokaAdmin.Routes.path(assigns, "/admin/capabilities")}
+          variant="secondary"
+        >
           Open capability catalog
         </UI.Navigation.link>
       </div>
       <UI.Navigation.nav :if={panel[:filters]} label="Resident partitions" variant="tabs">
         <:item :for={filter <- panel.filters}>
-          <UI.Navigation.link patch={filter.path} current={filter.current?} variant="nav">
+          <UI.Navigation.link
+            patch={JidokaAdmin.Routes.path(assigns, filter.path)}
+            current={filter.current?}
+            variant="nav"
+          >
             {filter.label}
           </UI.Navigation.link>
         </:item>
@@ -102,7 +118,9 @@
             <tbody id={"admin-context-#{panel.id}-rows"} phx-update="stream">
               <%= for {dom_id, row} <- @streams[panel.id] do %>
                 <tr id={dom_id}>
-                  <td :for={value <- row.cells}><.cell value={value} /></td>
+                  <td :for={value <- row.cells}>
+                    <.cell value={value} prefix={assigns[:admin_prefix]} />
+                  </td>
                 </tr>
               <% end %>
             </tbody>
@@ -110,7 +128,11 @@
       <% end %>
 
       <div :if={panel.links != []} class="flex flex-wrap gap-2">
-        <UI.Navigation.link :for={{label, path} <- panel.links} patch={path} variant="secondary">
+        <UI.Navigation.link
+          :for={{label, path} <- panel.links}
+          patch={JidokaAdmin.Routes.path(assigns, path)}
+          variant="secondary"
+        >
           {label}
         </UI.Navigation.link>
       </div>

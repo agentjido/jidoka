@@ -23,6 +23,35 @@ defmodule JidokaLinkTest.AgentOperationsTest do
 
   setup :verify_on_exit!
 
+  test "local run pages omit private results and preserve the cursor" do
+    row = %{
+      id: "saved",
+      agent_id: @agent,
+      turn_id: "turn",
+      status: "completed",
+      updated_at: 123,
+      output: "private"
+    }
+
+    Mimic.expect(Jidoka, :list_headless_sessions, fn @agent, [limit: 1] ->
+      {:ok, %{sessions: [row], next: "cursor"}}
+    end)
+
+    Mimic.expect(Jidoka, :subscribe_agent_runs, fn @agent -> :ok end)
+    assert :ok = JidokaLink.agents({:subscribe_runs, @agent})
+
+    assert {:ok, %{runs: [run], next: "cursor"}} =
+             JidokaLink.agents({:list_runs, @agent, limit: 1})
+
+    assert run == %{
+             session_id: "saved",
+             agent_id: @agent,
+             turn_id: "turn",
+             status: "completed",
+             updated_at: 123
+           }
+  end
+
   test "creates a blank revision from a preview and maps backend definition errors to public errors" do
     context = context(~w(agents.get agents.create agents.revise))
 

@@ -16,6 +16,7 @@ defmodule Jidoka.Runtime do
   alias Jidoka.Runtime.{
     ChatReplyStream,
     CheckpointUpgrade,
+    HeadlessTasks,
     OperatorSkills,
     RepairHandoff,
     Schedules,
@@ -38,12 +39,23 @@ defmodule Jidoka.Runtime do
       when is_integer(version) and version > 0 do
     with {:ok, address} <- Jido.agent_address(@instance, agent_id) do
       locked({:agent, address.id}, fn ->
-        activate_revision(address, version, :exact)
+        with {:ok, policy} <- activation_policy(address.id, version) do
+          activate_revision(address, version, policy)
+        end
       end)
     end
   end
 
   def activate_agent(_agent_id, _opts), do: {:error, :invalid_activation_options}
+
+  defp activation_policy(id, version) do
+    case Agents.runtime_revision(id) do
+      {:ok, %{code_owner: _owner, definition_version: ^version}} -> {:ok, :replace_older}
+      {:ok, %{code_owner: _owner}} -> {:error, :code_agent_revision_not_current}
+      {:error, :code_agent_not_declared} = error -> error
+      _revision -> {:ok, :exact}
+    end
+  end
 
   @doc "Activates the saved Operator revision if the expected version is still current."
   def activate_operator(version) do
@@ -212,6 +224,239 @@ defmodule Jidoka.Runtime do
   def run_session(agent_id, session, signal) do
     with {:ok, %{session: closed}} <- execute(agent_id, session, signal, :closed, :full) do
       {:ok, closed}
+    end
+  end
+
+  @doc """
+  Runs one headless Signal and saves its closed Session. Repeat the same Agent
+  and Signal ID to recover its saved result. The Signal ID is the stable Turn ID.
+
+  Pass `context: {module, function}` to add trusted context to a new Turn. The
+  function receives the stable Agent ID and returns a map. Saved Turns bypass
+  this callback.
+
+  Pass `result: {module, function}` to handle the saved outcome before releasing
+  the per-Agent lock. The callback receives the outcome as its only argument.
+  Return `:ok`, `:terminal_failure`, or `{:error, reason}`. The last two are
+  returned to the caller. A retry may call the callback again with a saved
+  outcome, so the callback must be idempotent.
+  """
+  def run_headless(agent, signal, opts \\ []) do
+    with {:ok, address, input} <- headless_input(agent, signal) do
+      headless_lock(address, fn ->
+        run_headless_work(address, signal, input, opts)
+      end)
+    end
+  end
+
+  @doc """
+  Starts a headless turn under Jidoka's supervisor. Returns `{:error, :busy}`
+  when the per-Agent lock is held. A caller can disconnect while the task runs.
+  Accepts the same `:context` and `:result` callbacks as `run_headless/3`. Use
+  `headless_outcome/2` for the saved outcome and `headless_status/1` for
+  the local execution status, which includes the callback. The receipt's
+  `:replayed?` field is true when the turn already had a saved outcome.
+  """
+  def start_headless(agent, signal, opts \\ []) do
+    with {:ok, address, input} <- headless_input(agent, signal) do
+      caller = self()
+      ref = make_ref()
+
+      with {:ok, _pid} <-
+             Task.Supervisor.start_child(Jidoka.Runtime.HeadlessTasks, fn ->
+               case headless_lock(address, fn ->
+                      run_headless_work(address, signal, input, opts, fn admission ->
+                        send(caller, {ref, admission})
+                      end)
+
+                      :ok
+                    end) do
+                 {:error, :busy} = busy -> send(caller, {ref, busy})
+                 :ok -> :ok
+               end
+             end) do
+        receive do
+          {^ref, {:ok, replayed?}} ->
+            {:ok,
+             %{
+               agent_id: address.id,
+               turn_id: signal.id,
+               session_id: SessionStore.headless_id(address.id, signal.id),
+               replayed?: replayed?
+             }}
+
+          {^ref, {:error, _reason} = error} ->
+            error
+        after
+          5_000 -> {:error, {:turn_outcome_unknown, signal.id}}
+        end
+      end
+    end
+  end
+
+  defp headless_input(agent, %Signal{id: turn} = signal)
+       when is_binary(agent) and is_binary(turn) and byte_size(turn) in 1..255 do
+    with {:ok, input} <- SessionTurn.input(signal),
+         {:ok, address} <- Jido.agent_address(@instance, agent) do
+      {:ok, address, input}
+    end
+  end
+
+  defp headless_input(_agent, _signal), do: {:error, :invalid_headless_signal}
+
+  defp run_headless_work(address, signal, input, opts, admit \\ fn _admission -> :ok end) do
+    HeadlessTasks.track(address.id, fn ->
+      with {:ok, outcome} <- run_headless_turn(address, signal, input, opts, admit),
+           :ok <- handle_headless_result(Keyword.get(opts, :result), outcome) do
+        {:ok, outcome}
+      end
+    end)
+  end
+
+  defp handle_headless_result(nil, _outcome), do: :ok
+  defp handle_headless_result({module, function}, outcome), do: apply(module, function, [outcome])
+
+  @doc "Reports the local headless run status for one Agent, including its result callback."
+  defdelegate headless_status(agent), to: HeadlessTasks, as: :status
+
+  defp headless_lock(address, fun) do
+    case :global.trans({{__MODULE__, {:agent, address.id}}, self()}, fun, [node()], 0) do
+      :aborted -> {:error, :busy}
+      result -> result
+    end
+  end
+
+  @doc "Reads a saved headless result for the specified Agent and Turn ID."
+  defdelegate headless_outcome(agent, turn), to: SessionStore
+
+  @doc "Lists saved headless session summaries for one Agent. Pass `:after` to continue a page."
+  defdelegate headless_sessions(agent, opts \\ []), to: SessionStore, as: :list_headless
+
+  @doc "Subscribes the caller to new saved headless runs for one Agent."
+  defdelegate subscribe_headless_runs(agent), to: SessionStore, as: :subscribe_headless
+
+  @doc "Reads the trace metadata of a saved headless session owned by the specified Agent."
+  def headless_trace(agent, "headless_" <> _ = id) when is_binary(agent),
+    do: SessionStore.trace(agent, id)
+
+  def headless_trace(_agent, _id), do: {:error, :session_not_found}
+
+  @doc """
+  Builds a child specification for a host headless schedule.
+
+  Set `:id`, `:agent`, `:interval` in milliseconds, `:signal` and `:result`.
+  Both callbacks are `{module, function}` pairs. The signal callback receives
+  a stable slot identifier and returns `{:ok, signal}` or `:skip`. Use that
+  identifier as the Signal ID. The result callback receives the saved outcome
+  and returns `:ok` on success. It must be safe to call again after restart.
+  Pass the optional `:context` callback used by `run_headless/3`. The
+  scheduler retries errors in the current slot and skips expired slots.
+  """
+  def headless_schedule(opts), do: Jidoka.Runtime.HeadlessSchedule.child_spec(opts)
+
+  @doc false
+  def headless_task_child, do: HeadlessTasks
+
+  defp run_headless_turn(address, signal, input, opts, admit) do
+    agent = address.id
+    id = SessionStore.headless_id(agent, signal.id)
+
+    case SessionStore.headless_outcome(agent, signal.id) do
+      {:ok, _result} = saved ->
+        admit.({:ok, true})
+        with :ok <- acknowledge_headless(address, signal.id), do: saved
+
+      {:error, :session_not_found} ->
+        admit.({:ok, false})
+        session = Session.new(id: id)
+
+        with {:ok, write} <- SessionStore.prepare(agent, session, signal.id),
+             {:ok, turn} <- headless_result(address, signal, session, opts),
+             {next, result} <- headless_session(session, signal, input, turn),
+             next = Session.put_metadata(next, %{"jidoka_headless" => result}),
+             :ok <- SessionStore.append(write, signal.id, Session.close(next)),
+             :ok <- acknowledge_headless(address, signal.id) do
+          {:ok, result}
+        end
+
+      {:error, _reason} = error ->
+        admit.(error)
+        error
+    end
+  end
+
+  defp headless_result(address, signal, session, opts) do
+    with {:error, :not_found} <- Jido.turn_result(@instance, address, signal.id),
+         {:ok, worker} <- activate_headless(address),
+         %AgentServer.Status{work_state: :idle, queue_depth: 0, admission: :open} <-
+           AgentServer.status(worker),
+         {:error, :not_found} <- Jido.turn_result(@instance, address, signal.id),
+         {:ok, context} <- headless_context(address.id, Keyword.get(opts, :context)),
+         %Pending{} = pending <-
+           send_turn(address, signal, session, result_handoff: true, additional_context: context) do
+      await_turn(pending, signal.id, 300_000)
+    else
+      %AgentServer.Status{} -> {:error, :busy}
+      result -> result
+    end
+  end
+
+  defp headless_context(_agent, nil), do: {:ok, %{}}
+
+  defp headless_context(agent, {module, function}) when is_atom(module) and is_atom(function) do
+    case apply(module, function, [agent]) do
+      context when is_map(context) and not is_struct(context) -> {:ok, context}
+      _other -> {:error, :invalid_headless_context}
+    end
+  end
+
+  defp headless_context(_agent, _invalid), do: {:error, :invalid_headless_context}
+
+  defp activate_headless(address) do
+    with {:ok, %{definition_version: version}} <- Agents.runtime_revision(address.id),
+         :ok <- ensure_checkpoint(address, version, :replace_older) do
+      Jido.activate_agent(@instance, address)
+    end
+  end
+
+  defp headless_session(session, signal, input, %TurnResult{status: :committed} = turn) do
+    case SessionTurn.append(session, signal, input, turn) do
+      {:ok, next} ->
+        data = turn.reply.data
+        status = data[:status] || data["status"] || :completed
+        output = data[:output] || data["output"]
+        output = if status in [:completed, "completed"] and is_binary(output), do: output
+        {next, headless_record(session, signal, to_string(status), output)}
+
+      {:error, :invalid_session_result} ->
+        failed_headless_session(session, signal, "invalid_session_result")
+    end
+  end
+
+  defp headless_session(session, signal, _input, %TurnResult{status: status}) do
+    failed_headless_session(session, signal, to_string(status))
+  end
+
+  defp failed_headless_session(session, signal, status) do
+    next =
+      Session.append(session, %{
+        kind: :headless_outcome,
+        payload: %{"status" => status},
+        refs: %{"turn_id" => signal.id}
+      })
+
+    {next, headless_record(session, signal, status, nil)}
+  end
+
+  defp headless_record(session, signal, status, output) do
+    %{"session_id" => session.id, "turn_id" => signal.id, "status" => status, "output" => output}
+  end
+
+  defp acknowledge_headless(address, turn) do
+    case Jido.turn_result(@instance, address, turn) do
+      {:ok, _result} -> Jido.acknowledge_turn_result(@instance, address, turn)
+      {:error, :not_found} -> :ok
+      {:error, _reason} = error -> error
     end
   end
 
@@ -578,8 +823,8 @@ defmodule Jidoka.Runtime do
     )
   end
 
-  defp await_turn(pending, turn_id) do
-    case AgentServer.await(pending, @turn_timeout) do
+  defp await_turn(pending, turn_id, timeout \\ @turn_timeout) do
+    case AgentServer.await(pending, timeout) do
       {:error, :timeout} ->
         AgentServer.abandon(pending)
         {:error, {:turn_outcome_unknown, turn_id}}
@@ -613,8 +858,9 @@ defmodule Jidoka.Runtime do
   end
 
   defp activate_current(address) do
-    with {:ok, %{definition_version: version}} <- Agents.runtime_revision(address.id) do
-      if address.id == Agents.operator_id() and version > 1 do
+    with {:ok, %{definition_version: version} = revision} <- Agents.runtime_revision(address.id) do
+      if Map.has_key?(revision, :code_owner) or
+           (address.id == Agents.operator_id() and version > 1) do
         with :ok <- ensure_checkpoint(address, version, :replace_older),
              do: Jido.activate_agent(@instance, address)
       else
@@ -633,13 +879,16 @@ defmodule Jidoka.Runtime do
              instance: @instance,
              partition: address.partition
            ) do
-        {:ok, %Agent{metadata: %{@definition_version => ^version}}, _revision} ->
-          :ok
+        {:ok, %Agent{metadata: %{@definition_version => ^version}} = saved, _revision} ->
+          verify_code_checkpoint(id, saved, version, {:ok, definition})
 
         {:ok, %Agent{metadata: %{@definition_version => previous}} = saved, _revision}
         when policy == :replace_older and previous < version ->
           definition = %{definition | module: module}
-          replace_checkpoint(address, saved, definition, version)
+
+          with :ok <- verify_code_checkpoint(id, saved, previous, :load) do
+            replace_checkpoint(address, saved, definition, version)
+          end
 
         {:ok, _agent, _revision} ->
           {:error, :instance_revision_conflict}
@@ -657,6 +906,25 @@ defmodule Jidoka.Runtime do
         {:error, _reason} = error ->
           error
       end
+    end
+  end
+
+  defp verify_code_checkpoint(id, saved, version, expected) do
+    if Agents.code_agent_declared?(id) do
+      expected = if expected == :load, do: Agents.load_definition(id, version), else: expected
+      stored = Agent.definition(saved)
+      metadata = Map.delete(stored.metadata, @definition_version)
+
+      # A reviewed reference upgrade can advance the native Jido version.
+      with {:ok, definition} <- expected,
+           true <- stored.vsn >= definition.vsn,
+           true <- %{stored | metadata: metadata, vsn: definition.vsn} == definition do
+        :ok
+      else
+        _mismatch -> {:error, {:code_agent_checkpoint_conflict, id, version}}
+      end
+    else
+      :ok
     end
   end
 

@@ -5,12 +5,12 @@ defmodule JidokaLinkTest.BoundaryTest do
 
   alias JidokaLink.BrowserAuth
 
-  test "Link exports its root and framework adapters" do
+  test "Link exports its root, framework adapters, and operation declaration" do
     opts = boundary_options(JidokaLink)
     assert opts[:top_level?]
 
     assert Enum.map(opts[:exports], &Module.concat(JidokaLink, &1)) ==
-             [BrowserAuth, JidokaLink.MCP, JidokaLink.ACP, JidokaLink.A2A]
+             [BrowserAuth, JidokaLink.MCP, JidokaLink.ACP, JidokaLink.A2A, JidokaLink.Operation]
   end
 
   test "Web depends on Link and the Admin routing entry points" do
@@ -29,6 +29,7 @@ defmodule JidokaLinkTest.BoundaryTest do
 
     assert opts[:exports] == [
              Routes,
+             Auth,
              AdminLive,
              ContextLive,
              CapabilityLive,
@@ -117,6 +118,7 @@ defmodule JidokaLinkTest.BoundaryTest do
   defp backend_reference?([:JidokaLink, :MCP]), do: false
   defp backend_reference?([:JidokaLink, :ACP]), do: false
   defp backend_reference?([:JidokaLink, :A2A]), do: false
+  defp backend_reference?([:JidokaLink, :Operation]), do: false
   defp backend_reference?([:JidokaLink, _module | _]), do: true
   defp backend_reference?([:Jidoka, :StorageCase]), do: false
   defp backend_reference?([root | _]) when root in [:Jidoka, :JidokaWeb], do: true

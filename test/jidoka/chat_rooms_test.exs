@@ -68,8 +68,7 @@ defmodule Jidoka.ChatRoomsTest do
     assert %{persistence_revision: 0} = Jido.AgentServer.snapshot(agent_pid)
 
     assert :ok = stop_supervised(runtime)
-    assert :ok = stop_supervised(Jidoka.Jido)
-    start_supervised!(Jidoka.Jido)
+    restart_jido!()
     start_supervised!(child)
 
     assert {:ok, %{state: :running, pid: restored_room, ref: ^address}} =

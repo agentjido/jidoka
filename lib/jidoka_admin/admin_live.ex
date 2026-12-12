@@ -66,7 +66,7 @@ defmodule JidokaAdmin.AdminLive do
         %{assigns: %{live_action: :operator}} = socket
       )
       when is_binary(id) and byte_size(id) in 1..255 do
-    {:noreply, push_patch(socket, to: session_path(id))}
+    {:noreply, push_patch(socket, to: JidokaAdmin.Routes.path(socket, session_path(id)))}
   end
 
   def handle_event(event, _params, socket)

@@ -1,5 +1,5 @@
 defmodule JidokaLink do
-  use Boundary, top_level?: true, deps: [Jidoka], exports: [BrowserAuth, MCP, ACP, A2A]
+  use Boundary, top_level?: true, deps: [Jidoka], exports: [BrowserAuth, MCP, ACP, A2A, Operation]
 
   @moduledoc """
   The client boundary for the Jidoka backend.
@@ -45,6 +45,9 @@ defmodule JidokaLink do
           optional(:event_stream) => pid(),
           optional(atom()) => term()
         }
+
+  @doc false
+  defdelegate child_spec(opts), to: Catalog
 
   @doc "Calls an in-process Agent or Action workbench operation."
   defsignal(agents(request), [:agents, request])
@@ -202,29 +205,52 @@ defmodule JidokaLink do
     end
   end
 
+  @doc false
+  def lua_call(agent_id, operation, input, trace)
+      when is_binary(agent_id) and is_binary(operation) and is_map(input) and is_map(trace) do
+    context = %{
+      principal: {:agent, agent_id},
+      grants: Catalog.lua_grants(agent_id),
+      link_turn: trace
+    }
+
+    input =
+      if operation == "catalog.search", do: Map.put_new(input, "detail", "summary"), else: input
+
+    with {:ok, signal} <- Catalog.request_signal(operation, input, "/jidoka/link/lua") do
+      unwrap_reply(context, signal, :lua)
+    end
+  end
+
   @doc "Handles one request and returns a Signal that refers to the request ID."
   @spec handle(context() | {:in_process, pid()}, Signal.t()) ::
           {:ok, Signal.t()} | {:error, :invalid_context | :invalid_signal}
-  def handle(context, %Signal{} = signal) do
+  def handle(context, %Signal{} = signal), do: handle_signal(context, signal, :link)
+
+  def handle(_context, _request), do: {:error, :invalid_signal}
+
+  defp handle_signal(context, signal, transport) do
     request = Middleware.run(:inbound, signal)
 
-    with {:ok, reply} <- handle_request(context, request) do
+    with {:ok, reply} <- handle_request(context, request, transport) do
       {:ok, Middleware.run(:outbound, reply)}
     end
   end
 
-  def handle(_context, _request), do: {:error, :invalid_signal}
-
-  defp handle_request(%{principal: {kind, principal_id}, grants: %MapSet{}} = context, signal)
+  defp handle_request(
+         %{principal: {kind, principal_id}, grants: %MapSet{}} = context,
+         signal,
+         transport
+       )
        when kind in [:human, :agent, :peer] and is_binary(principal_id) and principal_id != "" do
-    dispatch(signal, context)
+    dispatch(signal, Map.put(context, :link_transport, transport))
   end
 
-  defp handle_request({:in_process, caller}, signal) when caller == self() do
+  defp handle_request({:in_process, caller}, signal, :link) when caller == self() do
     dispatch(signal, :in_process)
   end
 
-  defp handle_request(_context, _request), do: {:error, :invalid_context}
+  defp handle_request(_context, _request, _transport), do: {:error, :invalid_context}
 
   @doc "Opens a Link event stream owned by the calling process."
   def open_events(%{principal: principal, grants: %MapSet{}} = context) do
@@ -385,7 +411,11 @@ defmodule JidokaLink do
   defp request_parts(_request), do: {:error, :invalid_input}
 
   defp unwrap_reply(context, request) do
-    case handle(context, request) do
+    unwrap_reply(context, request, :link)
+  end
+
+  defp unwrap_reply(context, request, transport) do
+    case handle_signal(context, request, transport) do
       {:ok, %Signal{data: %{"status" => "ok", "result" => result}}} -> {:ok, result}
       {:ok, %Signal{data: %{"status" => "error", "error" => error}}} -> {:error, error}
       {:error, _reason} = error -> error

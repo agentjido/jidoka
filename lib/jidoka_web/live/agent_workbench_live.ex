@@ -355,6 +355,10 @@ defmodule JidokaWeb.AgentWorkbenchLive do
   defp show_error(socket, reason) when reason in [:reserved_agent, %{"code" => "reserved_agent"}],
     do: put_flash(socket, :error, "This Agent ID is reserved for the built-in Operator.")
 
+  defp show_error(socket, reason)
+       when reason in [:code_owned_agent, %{"code" => "code_owned_agent"}],
+       do: put_flash(socket, :error, "Change this Agent definition in the host application code.")
+
   defp show_error(socket, _reason),
     do: put_flash(socket, :error, "The definition could not be saved.")
 

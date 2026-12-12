@@ -124,6 +124,7 @@ defmodule Jidoka.MixProject do
         ],
         link_middleware: [JidokaLink.Middleware.Logging],
         link_clients: [],
+        lua_link: JidokaLink,
         operator_link: JidokaLink
       ]
     ]
@@ -301,8 +302,7 @@ defmodule Jidoka.MixProject do
         {:jidoka_ui, path: path, override: true}
 
       _ ->
-        {:jidoka_ui,
-         github: "agentjido/jidoka_ui", ref: "b891d5300d0c83d080687d72f96ada8407b0f359"}
+        {:jidoka_ui, github: "agentjido/jidoka_ui", tag: "v0.6.0"}
     end
   end
 

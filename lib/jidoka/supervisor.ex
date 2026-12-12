@@ -18,6 +18,7 @@ defmodule Jidoka.Supervisor do
   @doc false
   def children(opts \\ []) do
     [
+      JidokaLink,
       Jidoka.Vault,
       Jidoka.Storage.repo(),
       {AshAuthentication.Supervisor, otp_app: :jidoka},
@@ -25,12 +26,22 @@ defmodule Jidoka.Supervisor do
       Jidoka.Inference.Usage.StreamTracker,
       JidokaLink.MCP,
       {Jidoka.Startup, Keyword.get(opts, :startup, [])}
-    ] ++ Jidoka.Storage.history_children() ++ admin_children() ++ runtime_children()
+    ] ++
+      declaration_children(opts) ++
+      Jidoka.Storage.history_children() ++
+      admin_children() ++ runtime_children()
   end
 
   @doc false
   def standalone_storage_credentials do
     Jidoka.Storage.sync_object_credentials(environment: :standalone)
+  end
+
+  defp declaration_children(opts) do
+    case Keyword.fetch(opts, :host_declarations) do
+      {:ok, declaration} -> [{Jidoka.Agents.Declarations, declaration}]
+      :error -> []
+    end
   end
 
   defp admin_children do
@@ -56,6 +67,7 @@ defmodule Jidoka.Supervisor do
     else
       [
         Jidoka.Jido,
+        Jidoka.Runtime.headless_task_child(),
         Jidoka.Chat.runtime_child(),
         Jidoka.Runtime.chat_reply_child(),
         Jidoka.Runtime.turn_history_child(),

@@ -10,6 +10,56 @@ defmodule Jidoka.Runtime.SessionStore do
   @prefix "jidoka:runtime:session:v1:"
   @block_prefix "jidoka:runtime:session:block:v1:"
 
+  def headless_id(agent, turn) do
+    "headless_" <>
+      Base.url_encode64(:crypto.hash(:sha256, :erlang.term_to_binary({agent, turn})),
+        padding: false
+      )
+  end
+
+  def headless_outcome(agent, turn) do
+    id = headless_id(agent, turn)
+
+    with {:ok, config} <- Config.open(Storage.checkpoint_adapter()),
+         {:ok, %{agent_id: ^agent, session: %{"metadata" => metadata}}, _token} <-
+           read_head(config, id),
+         %{"turn_id" => ^turn} = result <- metadata["jidoka_headless"] do
+      {:ok, result}
+    else
+      {:error, _reason} = error -> error
+      _invalid -> {:error, :session_not_found}
+    end
+  end
+
+  def list_headless(agent, opts) when is_binary(agent) and byte_size(agent) in 1..255 do
+    prefix = headless_prefix(agent)
+    limit = Keyword.get(opts, :limit, 20)
+    cursor = Keyword.get(opts, :after)
+
+    with true <- is_integer(limit) and limit in 1..100,
+         true <- is_nil(cursor) or (is_binary(cursor) and String.starts_with?(cursor, prefix)),
+         {:ok, config} <- Config.open(Storage.checkpoint_adapter()),
+         {:ok, page, next} <- Storage.checkpoint_page(prefix, cursor, limit) do
+      rows =
+        for {_key, bytes} <- page,
+            {:ok, %{agent_id: ^agent} = row} <- [Config.decode(config, bytes)] do
+          row
+        end
+
+      {:ok, %{sessions: rows, next: next}}
+    else
+      false -> {:error, :invalid_session_page}
+      {:error, _reason} = error -> error
+    end
+  end
+
+  def list_headless(_agent, _opts), do: {:error, :invalid_agent_id}
+
+  def subscribe_headless(agent) when is_binary(agent) and byte_size(agent) in 1..255,
+    do: Phoenix.PubSub.subscribe(Jidoka.PubSub, headless_topic(agent))
+
+  def subscribe_headless(_agent), do: {:error, :invalid_agent_id}
+
   @doc "Gets a saved Runtime Session."
   def get(id) when is_binary(id) and byte_size(id) > 0 do
     with {:ok, config} <- Config.open(Storage.checkpoint_adapter()),
@@ -75,7 +125,7 @@ defmodule Jidoka.Runtime.SessionStore do
       seq: entry.seq,
       at: entry.at,
       kind: to_string(entry.kind),
-      turn_id: entry.refs[:request_id] || entry.refs["request_id"] || entry.refs["turn_id"],
+      turn_id: history_turn_id(entry),
       name: trace_identifier(payload["tool_name"] || payload["model"] || payload["role"]),
       status: trace_identifier(payload["status"]),
       duration_ms: trace_duration(payload["outcome"] || payload),
@@ -106,6 +156,7 @@ defmodule Jidoka.Runtime.SessionStore do
       round: trace_number(payload["tool_round"]),
       started_at_ms: trace_number(payload["started_at_ms"]),
       effects: trace_number(payload["effects_count"]),
+      lua_operations: lua_operations(payload["output"]),
       review: trace_identifier(get_in(payload, ["review", "status"]))
     }
   end
@@ -123,6 +174,15 @@ defmodule Jidoka.Runtime.SessionStore do
   end
 
   defp trace_details(_kind, _payload, _outcome), do: %{}
+
+  defp lua_operations(%{"lua_calls" => calls}) when is_list(calls) do
+    Enum.map_join(calls, ", ", fn
+      %{"name" => name, "status" => status} -> "#{name} (#{status})"
+      _invalid -> ""
+    end)
+  end
+
+  defp lua_operations(_calls), do: nil
 
   defp trace_identifier(value) when is_binary(value) and byte_size(value) <= 255, do: value
 
@@ -369,12 +429,53 @@ defmodule Jidoka.Runtime.SessionStore do
              entries: Enum.map(entries, &Entry.encode/1),
              head_hash: :crypto.hash(:sha256, head)
            }) do
-      case commit(write, session.id, head, [{key, :not_found, block}]) do
-        {:error, :session_conflict} -> resolve_retry(write.config, key, block)
-        result -> result
+      with {:ok, index} <- headless_index(write, session) do
+        case commit(write, session.id, head, [{key, :not_found, block} | index]) do
+          :ok -> notify_headless(write.agent_id, session.metadata["jidoka_headless"])
+          {:error, :session_conflict} -> resolve_retry(write.config, key, block)
+          result -> result
+        end
       end
     end
   end
+
+  defp headless_index(write, session) do
+    case session.metadata["jidoka_headless"] do
+      %{"turn_id" => turn, "status" => status} ->
+        row = %{
+          id: session.id,
+          agent_id: write.agent_id,
+          turn_id: turn,
+          status: status,
+          updated_at: session.updated_at
+        }
+
+        order =
+          Integer.to_string(9_999_999_999_999 - session.updated_at) |> String.pad_leading(13, "0")
+
+        key = headless_prefix(write.agent_id) <> order <> ":" <> session.id
+
+        with {:ok, bytes} <- Config.encode(write.config, row),
+             do: {:ok, [{key, :not_found, bytes}]}
+
+      _other ->
+        {:ok, []}
+    end
+  end
+
+  defp headless_prefix(agent), do: "jidoka:runtime:headless:v1:" <> key_part(agent) <> ":"
+
+  defp headless_topic(agent), do: "agent_runs:" <> agent
+
+  defp notify_headless(agent, %{"turn_id" => turn, "status" => _status}) do
+    Phoenix.PubSub.local_broadcast(
+      Jidoka.PubSub,
+      headless_topic(agent),
+      {:jidoka, :agent_run_saved, agent, turn}
+    )
+  end
+
+  defp notify_headless(_agent, _metadata), do: :ok
 
   defp resolve_retry(config, key, block) do
     case Store.read(config.store, key) do

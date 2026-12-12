@@ -18,6 +18,24 @@ defmodule Jidoka.Runtime.SessionTurn do
       when is_binary(id) and id != "" and is_binary(text),
       do: {:ok, text}
 
+  def input(%Signal{id: id, type: @ai_request, data: data})
+      when is_binary(id) and id != "" and is_map(data) do
+    case field(data, :input) do
+      parts when is_list(parts) and parts != [] ->
+        with true <- Enum.all?(parts, &text_part?/1) do
+          {:ok, Enum.map_join(parts, "\n", &field(&1, :text))}
+        else
+          false -> {:error, :invalid_session_input}
+        end
+
+      text when is_binary(text) ->
+        {:ok, text}
+
+      _invalid ->
+        {:error, :invalid_session_input}
+    end
+  end
+
   def input(%Signal{id: id, data: data}) when is_binary(id) and id != "" and is_map(data) do
     case field(data, :input) do
       input when is_binary(input) -> {:ok, input}
@@ -107,6 +125,11 @@ defmodule Jidoka.Runtime.SessionTurn do
   end
 
   defp decode_entries(_values, _start), do: {:error, :invalid_session_result}
+
+  defp text_part?(part) when is_map(part),
+    do: field(part, :type) in [:text, "text"] and is_binary(field(part, :text))
+
+  defp text_part?(_part), do: false
 
   defp field(map, key), do: Map.get(map, key, Map.get(map, Atom.to_string(key)))
 end

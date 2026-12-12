@@ -17,7 +17,7 @@ defmodule JidokaAdmin.ContextLive do
     path =
       JidokaAdmin.Traces.path(:agents, agent: socket.assigns.query["agent"], from: from, to: to)
 
-    {:noreply, push_patch(socket, to: path)}
+    {:noreply, push_patch(socket, to: JidokaAdmin.Routes.path(socket, path))}
   end
 
   @impl true
@@ -85,9 +85,14 @@ defmodule JidokaAdmin.ContextLive do
   end
 
   attr :value, :any, required: true
+  attr :prefix, :string, default: nil
 
   defp cell(%{value: {:patch, path, label}} = assigns) do
-    assigns = assign(assigns, path: path, label: label)
+    assigns =
+      assign(assigns,
+        path: JidokaAdmin.Routes.path(%{admin_prefix: assigns.prefix}, path),
+        label: label
+      )
 
     ~H"""
     <UI.Navigation.link patch={@path}>{@label}</UI.Navigation.link>
@@ -95,7 +100,11 @@ defmodule JidokaAdmin.ContextLive do
   end
 
   defp cell(%{value: {:navigate, path, label}} = assigns) do
-    assigns = assign(assigns, path: path, label: label)
+    assigns =
+      assign(assigns,
+        path: JidokaAdmin.Routes.path(%{admin_prefix: assigns.prefix}, path),
+        label: label
+      )
 
     ~H"""
     <UI.Navigation.link navigate={@path}>{@label}</UI.Navigation.link>

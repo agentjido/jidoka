@@ -450,6 +450,87 @@ defmodule Jidoka.Runtime.OrchestrationTest do
     assert {:error, :session_closed} = Runtime.run_turn(@agent, Session.close(session), request)
   end
 
+  test "a saved headless result retries delivery without submitting another turn" do
+    address = address()
+    signal = request()
+    pending = %Pending{turn_id: @turn, request_id: "headless"}
+    result = turn(address, :committed)
+    table = :ets.new(:saved, [:set])
+    stub(Jido, :agent_address, fn @instance, @agent -> {:ok, address} end)
+    stub(Storage, :checkpoint_adapter, fn -> @adapter end)
+
+    stub(Store, :read, fn _, key ->
+      case :ets.lookup(table, key) do
+        [] -> {:error, :not_found}
+        [{^key, bytes}] -> {:ok, bytes, {:token, "head"}}
+      end
+    end)
+
+    expect(Storage, :compare_and_swap_checkpoints, fn _,
+                                                      [_, {key, :not_found, index}, _] = writes ->
+      assert String.starts_with?(key, "jidoka:runtime:headless:")
+      for {k, :not_found, bytes} <- writes, do: assert(:ets.insert_new(table, {k, bytes}))
+      send(self(), {:index, key, index})
+      :ok
+    end)
+
+    expect(Phoenix.PubSub, :local_broadcast, fn Jidoka.PubSub,
+                                                "agent_runs:reviewer",
+                                                {:jidoka, :agent_run_saved, @agent, @turn} ->
+      assert :ets.info(table, :size) == 3
+      :ok
+    end)
+
+    expect(Jido, :turn_result, 2, fn @instance, ^address, @turn -> {:error, :not_found} end)
+    expect(Agents, :runtime_revision, fn @agent -> {:ok, %{definition_version: 3}} end)
+    expect(Agents, :load_definition, fn @agent, 3 -> {:ok, definition()} end)
+
+    expect(Persistence, :load_agent_with_revision, fn @instance, Agent, @agent, _ ->
+      {:ok, %Agent{name: "Reviewer", metadata: %{@version_key => 3}}, 8}
+    end)
+
+    expect(Jido, :activate_agent, fn @instance, ^address -> {:ok, self()} end)
+    expect(AgentServer, :status, fn _ -> worker_status(address) end)
+
+    expect(Jido, :submit, fn @instance, ^address, ^signal, opts ->
+      assert opts[:result_handoff]
+      assert opts[:context].host == @agent
+      pending
+    end)
+
+    expect(AgentServer, :await, fn ^pending, 300_000 -> {:ok, result} end)
+    expect(Jido, :turn_result, fn @instance, ^address, @turn -> {:ok, result} end)
+    expect(Jido, :acknowledge_turn_result, fn @instance, ^address, @turn -> :ok end)
+    opts = [context: {__MODULE__, :host_context}, result: {__MODULE__, :deliver}]
+    assert {:error, :retry} = Runtime.run_headless(@agent, signal, opts)
+    assert_received {:index, key, bytes}
+    assert_received {:delivery, %{"output" => "Reviewed."} = saved}
+    expect(Jido, :turn_result, fn @instance, ^address, @turn -> {:error, :not_found} end)
+    assert {:ok, ^saved} = Runtime.run_headless(@agent, signal, opts)
+    assert_received {:delivery, ^saved}
+    refute_received :repeated_context
+
+    expect(Storage, :checkpoint_page, fn prefix, nil, 20 ->
+      assert String.starts_with?(key, prefix)
+      {:ok, [{key, bytes}], key}
+    end)
+
+    assert {:ok, %{sessions: [%{turn_id: @turn}], next: ^key}} = Runtime.headless_sessions(@agent)
+    assert {:error, :invalid_session_page} = Runtime.headless_sessions("other", after: key)
+    assert {:error, :invalid_headless_signal} = Runtime.start_headless(@agent, %{})
+    assert {:error, :session_not_found} = Runtime.headless_trace(@agent, "chat")
+  end
+
+  def host_context(agent) do
+    if Process.put(:context_requested, true), do: send(self(), :repeated_context)
+    %{host: agent}
+  end
+
+  def deliver(result) do
+    send(self(), {:delivery, result})
+    if Process.put(:delivery_attempted, true), do: :ok, else: {:error, :retry}
+  end
+
   defp start_action_turn(session, history) do
     address = address()
     worker = self()
@@ -517,5 +598,56 @@ defmodule Jidoka.Runtime.OrchestrationTest do
       admission: :open,
       queue_depth: 0
     }
+  end
+
+  test "activation refuses stale revisions and unrelated code checkpoints" do
+    address = address()
+    stub(Jido, :agent_address, fn @instance, @agent -> {:ok, address} end)
+
+    stub(Agents, :runtime_revision, fn @agent ->
+      {:ok, %{code_owner: "host", definition_version: 3}}
+    end)
+
+    assert {:error, :code_agent_revision_not_current} =
+             Runtime.activate_agent(@agent, definition_version: 2)
+
+    expect(Agents, :load_definition, fn @agent, 3 -> {:ok, definition()} end)
+    expect(Agents, :code_agent_declared?, fn @agent -> true end)
+
+    expect(Persistence, :load_agent_with_revision, fn @instance, Agent, @agent, _ ->
+      {:ok, %Agent{name: "Unrelated", metadata: %{@version_key => 3}}, 8}
+    end)
+
+    assert {:error, {:code_agent_checkpoint_conflict, @agent, 3}} =
+             Runtime.activate_agent(@agent, definition_version: 3)
+
+    stub(Agents, :runtime_revision, fn @agent -> {:error, :code_agent_not_declared} end)
+
+    assert {:error, :code_agent_not_declared} =
+             Runtime.activate_agent(@agent, definition_version: 3)
+  end
+
+  test "persists a failed retained result and reports an acknowledgement failure" do
+    address = address()
+    stub(Jido, :agent_address, fn @instance, @agent -> {:ok, address} end)
+    stub(Jido, :turn_result, fn @instance, ^address, @turn -> {:ok, turn(address, :failed)} end)
+
+    stub(Runtime.SessionStore, :headless_outcome, fn @agent, @turn ->
+      {:error, :session_not_found}
+    end)
+
+    expect(Runtime.SessionStore, :prepare, fn @agent, _, @turn -> {:ok, :write} end)
+
+    expect(Runtime.SessionStore, :append, fn :write, @turn, session ->
+      assert session.status == :closed
+      assert %{"status" => "failed", "output" => nil} = session.metadata["jidoka_headless"]
+      :ok
+    end)
+
+    expect(Jido, :acknowledge_turn_result, fn @instance, ^address, @turn ->
+      {:error, :unavailable}
+    end)
+
+    assert {:error, :unavailable} = Runtime.run_headless(@agent, request())
   end
 end

@@ -1,4 +1,4 @@
-if Application.compile_env!(:jidoka, :storage).target == :desktop do
+if Application.compile_env(:jidoka, [:storage, :target], :server) == :desktop do
   defmodule Jidoka.Storage.TurnHistory.SQLite do
     @moduledoc false
 

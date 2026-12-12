@@ -1,5 +1,15 @@
 defmodule JidokaLink.Operation do
-  @moduledoc false
+  @moduledoc """
+  Declares published Link operations.
+
+  A host implements `operations/0` and `run/3`. It builds each operation
+  with `published/3` at compile time and registers its module in Jidoka's
+  `:link_operation_modules` runtime configuration.
+  """
+
+  @callback operations() :: [published: [map()]]
+  @callback run(atom(), map(), JidokaLink.context()) ::
+              {:ok, term()} | {:error, atom() | %{required(String.t()) => term()}}
 
   # Jido's catalog accepts one definition module per Signal type and schema.
   # Compile those modules from the declarations in each feature file.
@@ -30,6 +40,7 @@ defmodule JidokaLink.Operation do
     %{
       id: id,
       kind: kind,
+      version: version,
       signal: signal,
       group: group,
       handler: handler,
