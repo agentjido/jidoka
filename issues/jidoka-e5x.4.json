@@ -1,5 +1,5 @@
 {
-  "assignee": "",
+  "assignee": "Mike Hostetler",
   "blocked_by": [
     "jidoka-e5x.3"
   ],
@@ -12,8 +12,8 @@
   "labels": [],
   "parent": "jidoka-e5x",
   "priority": 2,
-  "status": "open",
+  "status": "in_progress",
   "title": "Make run history and scheduled delivery reliable",
   "type": "task",
-  "updated_at": "2026-12-12T23:18:42Z"
+  "updated_at": "2026-12-12T23:43:08Z"
 }
