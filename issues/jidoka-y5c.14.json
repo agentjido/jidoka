@@ -2,6 +2,7 @@
   "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
+  "closed_at": "2026-12-12T16:08:26Z",
   "created": "2026-12-12T15:54:51Z",
   "description": "Seed 811656 twice logged a ChatLive checkout after the sandbox owner exited. Locate the triggering fixture and synchronize before teardown without weakening error handling.",
   "id": "jidoka-y5c.14",
@@ -14,7 +15,7 @@
     }
   ],
   "priority": 1,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Stop Chat test activity before PostgreSQL sandbox teardown",
   "type": "bug",
   "updated_at": "2026-12-12T16:08:26Z"
