@@ -14,11 +14,15 @@
     {
       "text": "Published the plan in 674faf1 and the integration branch in PR #11. GitHub CI is running. Owner approved verified merges, UI Git tag and cleanup after backup. Keep multiplayer choices open. No publication to Hex or paid calls.",
       "timestamp": "2026-12-12T14:33:25Z"
+    },
+    {
+      "text": "PR #11 at fd02ef3 passed local precommit (1052 SQLite), PostgreSQL (1023), unit (733), coverage thresholds, Dialyzer, Credo, docs and Doctor. Awaiting GitHub checks.",
+      "timestamp": "2026-12-12T14:42:07Z"
     }
   ],
   "priority": 0,
   "status": "open",
   "title": "Integrate the Jidoka backlog and verify GitHub delivery",
   "type": "epic",
-  "updated_at": "2026-12-12T14:33:25Z"
+  "updated_at": "2026-12-12T14:42:07Z"
 }
