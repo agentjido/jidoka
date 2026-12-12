@@ -15,11 +15,15 @@
     {
       "text": "Final checks passed: Jidoka precommit (1008 tests), ReqLLM Maintainer integration (2 tests), and git diff --check. All changes are local.",
       "timestamp": "2026-12-12T14:12:52Z"
+    },
+    {
+      "text": "The prior closure records local verification. Delivery to main remains open under jidoka-y5c.3 through jidoka-y5c.8.",
+      "timestamp": "2026-12-12T14:14:27Z"
     }
   ],
   "priority": 2,
   "status": "closed",
   "title": "Support embedded Jidoka and ReqLLM Maintainer",
   "type": "task",
-  "updated_at": "2026-12-12T14:12:52Z"
+  "updated_at": "2026-12-12T14:14:27Z"
 }
