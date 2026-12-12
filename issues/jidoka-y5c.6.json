@@ -15,11 +15,15 @@
     {
       "text": "Handle non-map tool output in trace_details. Check restart, read after notification, wrong-Agent reads, cursor reuse and skipped slots.",
       "timestamp": "2026-12-12T14:15:38Z"
+    },
+    {
+      "text": "2046d27 adds schedules, history and local notifications. Tests cover cursors after restart, Agent scope, private text output and duplicate suppression.",
+      "timestamp": "2026-12-12T14:33:25Z"
     }
   ],
   "priority": 1,
   "status": "open",
   "title": "Integrate schedules, run history and notifications",
   "type": "task",
-  "updated_at": "2026-12-12T14:15:38Z"
+  "updated_at": "2026-12-12T14:33:25Z"
 }
