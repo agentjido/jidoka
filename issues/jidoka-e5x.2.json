@@ -11,9 +11,15 @@
   "id": "jidoka-e5x.2",
   "labels": [],
   "parent": "jidoka-e5x",
+  "comments": [
+    {
+      "text": "41 SQLite checks passed for revision selection, warm edits, restore, draft compatibility, restricted test eligibility and embedded Agents. Selection uses the saved definition once for new work. Existing activation remains separate.",
+      "timestamp": "2026-12-12T23:39:20Z"
+    }
+  ],
   "priority": 1,
   "status": "in_progress",
   "title": "Select the saved revision once for new work",
   "type": "task",
-  "updated_at": "2026-12-12T23:38:03Z"
+  "updated_at": "2026-12-12T23:39:20Z"
 }
