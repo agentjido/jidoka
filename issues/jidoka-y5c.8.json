@@ -20,11 +20,15 @@
     {
       "text": "An isolated Maintainer copy used Ash 3.40.1 and Jidoka UI v0.6.0 with refreshed locks. Four showcase cases and all 38 offline tests passed after building assets. All 47 selected PostgreSQL tests passed four consecutive times.",
       "timestamp": "2026-12-12T14:33:25Z"
+    },
+    {
+      "text": "Repeated the offline test with the exact 364 files from the 13 package paths at fd02ef3. All 38 Maintainer tests passed with the adjusted test copy. The original Maintainer project is unchanged. This checks a source dependency only.",
+      "timestamp": "2026-12-12T14:42:06Z"
     }
   ],
   "priority": 1,
   "status": "open",
   "title": "Verify embedded behavior with ReqLLM Maintainer",
   "type": "task",
-  "updated_at": "2026-12-12T14:33:25Z"
+  "updated_at": "2026-12-12T14:42:06Z"
 }
