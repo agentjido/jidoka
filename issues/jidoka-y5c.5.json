@@ -11,9 +11,15 @@
   "id": "jidoka-y5c.5",
   "labels": [],
   "parent": "jidoka-y5c",
+  "comments": [
+    {
+      "text": "Keep current repair handoff and atomic index writes. Verify saved callback retries and per-Agent admission.",
+      "timestamp": "2026-12-12T14:15:38Z"
+    }
+  ],
   "priority": 1,
   "status": "open",
   "title": "Integrate headless Agent execution",
   "type": "task",
-  "updated_at": "2026-12-12T14:14:26Z"
+  "updated_at": "2026-12-12T14:15:38Z"
 }
