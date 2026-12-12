@@ -9,9 +9,15 @@
   "id": "jidoka-y5c.2",
   "labels": [],
   "parent": "jidoka-y5c",
+  "comments": [
+    {
+      "text": "Limit updates to decimal and hpax. Verify lock diff, audit and precommit.",
+      "timestamp": "2026-12-12T14:15:38Z"
+    }
+  ],
   "priority": 0,
   "status": "open",
   "title": "Resolve Hex advisories in decimal and hpax",
   "type": "task",
-  "updated_at": "2026-12-12T14:14:26Z"
+  "updated_at": "2026-12-12T14:15:38Z"
 }
