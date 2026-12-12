@@ -2,7 +2,8 @@
   "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [
-    "jidoka-y5c.3"
+    "jidoka-y5c.3",
+    "jidoka-y5c.9"
   ],
   "created": "2026-12-12T14:13:31Z",
   "description": "Account for all 87 stash paths including untracked files, both worktrees and branch tips. Preserve original objects until verification. Reconcile both Beadwork histories and correct local-only delivery claims.",
@@ -13,5 +14,5 @@
   "status": "in_progress",
   "title": "Reconcile saved work and issue history",
   "type": "task",
-  "updated_at": "2026-12-12T14:14:25Z"
+  "updated_at": "2026-12-12T14:14:26Z"
 }
