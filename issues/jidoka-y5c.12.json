@@ -1,0 +1,15 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-12T15:21:49Z",
+  "description": "An offline Maintainer build resolved ash_authentication rc.22. Its session helper returns :invalid or an error tuple. Verify denial, LiveView rechecks, retention of host state and compatibility with the locked rc.21.",
+  "id": "jidoka-y5c.12",
+  "labels": [],
+  "parent": "jidoka-y5c",
+  "priority": 1,
+  "status": "open",
+  "title": "Handle session failures in embedded Ash Authentication hosts",
+  "type": "bug",
+  "updated_at": "2026-12-12T15:21:49Z"
+}
