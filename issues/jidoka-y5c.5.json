@@ -19,6 +19,10 @@
     {
       "text": "2046d27 includes synchronous and asynchronous headless work. Tested callback failure and replay without resubmission. b38f3fe covers database restart synchronization.",
       "timestamp": "2026-12-12T14:33:25Z"
+    },
+    {
+      "text": "Merged in ec0a4a6. Headless admission, saved runs, callback replay and failure checks passed. PR CI 48986416872.",
+      "timestamp": "2026-12-12T14:56:41Z"
     }
   ],
   "priority": 1,
