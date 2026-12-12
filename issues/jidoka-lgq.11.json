@@ -1,0 +1,15 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-12T23:06:43Z",
+  "description": "Review headless run history only. Verify saved index order, cursor semantics and read-after-notify, deduplication, agent isolation and failure recovery. Check the JidokaLink consumer only as contract evidence. Avoid general Link work. Local research only. Check current code and tests, exclude Chat and give acceptance criteria and recovery.",
+  "id": "jidoka-lgq.11",
+  "labels": [],
+  "parent": "jidoka-lgq",
+  "priority": 2,
+  "status": "open",
+  "title": "Review History and propose one independent improvement",
+  "type": "task",
+  "updated_at": "2026-12-12T23:06:43Z"
+}
