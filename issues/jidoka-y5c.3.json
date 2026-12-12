@@ -15,11 +15,15 @@
     {
       "text": "Check host prefix, static assets, session revocation during events and idle, diagnostic exports and standalone routes. Integrate session views with .6.",
       "timestamp": "2026-12-12T14:15:38Z"
+    },
+    {
+      "text": "Integrated with the dependent runtime changes in 2046d27. Authorization, revocation and prefix tests passed. The embedded host requires mix compile before mix assets.deploy.",
+      "timestamp": "2026-12-12T14:33:25Z"
     }
   ],
   "priority": 1,
   "status": "in_progress",
   "title": "Integrate embedded startup and Admin access",
   "type": "task",
-  "updated_at": "2026-12-12T14:20:35Z"
+  "updated_at": "2026-12-12T14:33:25Z"
 }
