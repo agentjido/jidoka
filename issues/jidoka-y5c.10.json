@@ -41,6 +41,10 @@
     {
       "text": "Jido Connect PR 148 merged on release/3.0 as d69c98f0. Jidoka PR 15 pins that tree and Chat v3 26dd6b8. Removed JSV and MDEx overrides and six redundant source overrides. No remaining Hex overrides. Both production target locks, precommit 1053, PostgreSQL 1024, unit 734, coverage, docs, audit and assets passed. Offline Maintainer passed 38 tests with the merged pin and again using the declared package files. Test copy aligned Ash 3.40, Ash SQLite 0.3, Jidoka UI v0.6.0 and Connect. No host source changes.",
       "timestamp": "2026-12-12T20:43:01Z"
+    },
+    {
+      "text": "mix hex.outdated --all shows no allowed upgrades. 38 Hex versions changed. mix hex.build now stops only on 13 Git dependencies. The public registry lacks seven packages. The six others have older releases than the selected source. Keep the source dependencies until versions with the required APIs ship.",
+      "timestamp": "2026-12-12T20:43:01Z"
     }
   ],
   "priority": 2,
