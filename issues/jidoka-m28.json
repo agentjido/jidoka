@@ -6,9 +6,15 @@
   "description": "Check Jido Flow and Session costs, update Jidoka to the verified upstream revision, and verify local recovery and bounded history with offline fixtures.",
   "id": "jidoka-m28",
   "labels": [],
+  "comments": [
+    {
+      "text": "Verified Jido main c3d6da00 (#595 and #598). Added optional ReAct history limits for Runtime.run_turn/4, supervised AI telemetry and checked retained results after review. Median Turn 16 logical writes fell from 3,483,471 to 492,393 bytes in three offline ETS runs per mode. SQLite precommit passed 1,057 tests. PostgreSQL passed 1,028 tests. Both database load tests restored all 16 Turns. Full Session validation and hashing still grow with history. No paid calls or package publication.",
+      "timestamp": "2026-12-12T23:03:09Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "Integrate merged Jido Turn and Session resource fixes",
   "type": "task",
-  "updated_at": "2026-12-12T22:47:14Z"
+  "updated_at": "2026-12-12T23:03:09Z"
 }
