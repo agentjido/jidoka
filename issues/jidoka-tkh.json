@@ -6,6 +6,12 @@
   "description": "Verify one bounded history handoff and compare the current Operator, summary-only handoff, and history handoff. Report the pilot before any larger run.",
   "id": "jidoka-tkh",
   "labels": [],
+  "comments": [
+    {
+      "text": "Deterministic tracer passed. One live synthetic case on gpt-4o-mini: current Operator and summary-only returned no policy, and the scoped handoff cited the correct source Turn. Its revision passed both regression checks and failed the original migration test. All three missed the full pass criterion. The 96-attempt benchmark has not started.",
+      "timestamp": "2026-12-12T14:12:52Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "Run the JAZ handoff tracer and three-condition pilot",
