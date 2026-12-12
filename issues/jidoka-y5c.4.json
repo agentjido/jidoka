@@ -3,7 +3,9 @@
   "blocked_by": [
     "jidoka-y5c.3"
   ],
-  "blocks": [],
+  "blocks": [
+    "jidoka-y5c.5"
+  ],
   "created": "2026-12-12T14:13:31Z",
   "description": "Recover trusted definitions and revision ownership. Verify restart, conflict, reserved IDs, edit rejection and checkpoint behavior.",
   "id": "jidoka-y5c.4",
