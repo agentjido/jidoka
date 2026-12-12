@@ -6,9 +6,15 @@
   "description": "Implementation backlog prepared under jidoka-37z from the 12 closed jidoka-lgq reviews. Deliver one trusted local run path with clear outcomes, safe retries and coverage on both stores. Reuse the existing Runtime. Exclude Chat. Start implementation only when requested.",
   "id": "jidoka-e5x",
   "labels": [],
+  "comments": [
+    {
+      "text": "The local work order and goal prompt are in docs/plans/core/README.md. Use the ticket suffix as the step number. Take the lowest available number first. Start with jidoka-e5x.1 when implementation is requested. The 12 local reviews are the acceptance checks. Keep the existing Runtime path and use offline fixtures.",
+      "timestamp": "2026-12-12T23:27:20Z"
+    }
+  ],
   "priority": 1,
   "status": "open",
   "title": "Run a saved Agent through one core Jidoka entry point",
   "type": "epic",
-  "updated_at": "2026-12-12T23:18:19Z"
+  "updated_at": "2026-12-12T23:27:20Z"
 }
