@@ -1,6 +1,9 @@
 defmodule Jidoka.MixProject do
   use Mix.Project
 
+  # Link the port against the host libc. The Linux binary in erlexec 2.6.8 needs glibc 2.42.
+  if :os.type() == {:unix, :linux}, do: System.put_env("REBUILD_ERLEXEC", "1")
+
   @version "1.0.0"
   @source_url "https://github.com/agentjido/jidoka"
   @description "Agent authoring, runtime, and chat for Phoenix applications."
