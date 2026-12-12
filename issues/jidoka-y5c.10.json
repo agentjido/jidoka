@@ -17,11 +17,15 @@
     {
       "text": "License metadata exists. Check production source dependencies, overrides, package file list, assets and offline installation. Do not publish.",
       "timestamp": "2026-12-12T14:15:39Z"
+    },
+    {
+      "text": "Asset generation passed. Local mix hex.build stopped on the jsv override. Keep upstream Git pins and required version overrides until compatible releases exist. No Hex publication.",
+      "timestamp": "2026-12-12T14:33:26Z"
     }
   ],
   "priority": 2,
   "status": "open",
   "title": "Verify Hex distribution readiness",
   "type": "task",
-  "updated_at": "2026-12-12T14:15:39Z"
+  "updated_at": "2026-12-12T14:33:26Z"
 }
