@@ -3,7 +3,9 @@
   "blocked_by": [
     "jidoka-e5x.2"
   ],
-  "blocks": [],
+  "blocks": [
+    "jidoka-e5x.4"
+  ],
   "created": "2026-12-12T23:18:35Z",
   "description": "Step 3. Check retry identity before effects. Verify retained results, review successors, interrupted saves and exact terminal acknowledgement. Test stale writes to the Session head, block and run index on both databases.",
   "id": "jidoka-e5x.3",
