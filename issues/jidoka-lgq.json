@@ -1,0 +1,14 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-12T23:06:34Z",
+  "description": "Check the current implementation at 6b3c2776 and the pinned Jido revision. Deliver a local proposal for each selected area with evidence, an independent test and a recovery plan. Include Storage. Exclude Chat. No implementation or release.",
+  "id": "jidoka-lgq",
+  "labels": [],
+  "priority": 2,
+  "status": "open",
+  "title": "Research independent improvements for the core Jidoka layers",
+  "type": "epic",
+  "updated_at": "2026-12-12T23:06:34Z"
+}
