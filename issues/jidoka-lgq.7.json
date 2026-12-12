@@ -7,9 +7,15 @@
   "id": "jidoka-lgq.7",
   "labels": [],
   "parent": "jidoka-lgq",
+  "comments": [
+    {
+      "text": "Completed the Realms source review at 6b3c2776. Saved the independent proposal, acceptance checks and recovery steps locally in docs/plans/core/realms.md. Archived the completed research thread. Implementation remains outside this ticket.",
+      "timestamp": "2026-12-12T23:12:55Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "Review Realms and propose one independent improvement",
   "type": "task",
-  "updated_at": "2026-12-12T23:06:52Z"
+  "updated_at": "2026-12-12T23:12:55Z"
 }
