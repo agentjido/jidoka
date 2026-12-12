@@ -1,0 +1,15 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-12T23:06:42Z",
+  "description": "Review headless scheduling only. Trace slot identity, missed slots, builder and callback errors, overlap, restart and retries. Give a small result table and a minimal proposed contract for hosts. Local research only. Check current code and tests, exclude Chat and give acceptance criteria and recovery.",
+  "id": "jidoka-lgq.8",
+  "labels": [],
+  "parent": "jidoka-lgq",
+  "priority": 2,
+  "status": "open",
+  "title": "Review Schedules and propose one independent improvement",
+  "type": "task",
+  "updated_at": "2026-12-12T23:06:42Z"
+}
