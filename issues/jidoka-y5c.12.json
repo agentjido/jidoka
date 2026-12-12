@@ -7,9 +7,15 @@
   "id": "jidoka-y5c.12",
   "labels": [],
   "parent": "jidoka-y5c",
+  "comments": [
+    {
+      "text": "PR 12 at dd7cb28. The test reproduced CaseClauseError before the fix. All 9 BrowserAuth tests passed afterward. SQLite precommit 1053 passed. PostgreSQL 1024 passed. The isolated Maintainer suite passed 38 cases plus a temporary malformed session test against the real rc.22 helper. No host project changes.",
+      "timestamp": "2026-12-12T15:25:17Z"
+    }
+  ],
   "priority": 1,
   "status": "in_progress",
   "title": "Handle session failures in embedded Ash Authentication hosts",
   "type": "bug",
-  "updated_at": "2026-12-12T15:21:59Z"
+  "updated_at": "2026-12-12T15:25:17Z"
 }
