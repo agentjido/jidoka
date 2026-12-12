@@ -12,11 +12,15 @@
     {
       "text": "Added the local Link run list and subscription. All 30 focused tests passed with local fixtures, including read-after-notify, agent scope, duplicate suppression, and durable cursor pagination.",
       "timestamp": "2026-12-12T14:12:52Z"
+    },
+    {
+      "text": "The prior closure records local tests. Integration and GitHub delivery remain open under jidoka-y5c.6.",
+      "timestamp": "2026-12-12T14:14:27Z"
     }
   ],
   "priority": 2,
   "status": "closed",
   "title": "Add local Link history and notifications for headless Agent runs",
   "type": "task",
-  "updated_at": "2026-12-12T14:12:52Z"
+  "updated_at": "2026-12-12T14:14:27Z"
 }
