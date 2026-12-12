@@ -374,7 +374,9 @@ config :llm_db,
   `jido_workspace`, `jido_shell`, `jido_chat`, `jido_browser`, `jido_connect`,
   `jido_harness`, `jido_realm`, `jido_ui`, `jidoka_ui`, `jido_memory`, and `ash_jido`.
   Use their Hex requirements in `mix.exs` after those releases are ready.
-- Align transitive `zoi`, `mdex`, and `jsv` constraints and remove the root overrides.
+- Align the `mdex` requirement in Jido Chat and the `jsv` requirements in Arbor MCP
+  and Jido Connect. Remove the root overrides after the requirements agree.
+  Check that each new Hex release accepts the current `zoi` requirement.
 - Verify the Apache-2.0 metadata and the packaged `LICENSE` file.
 - Run `mix compile` and `mix assets.deploy` from a clean checkout before `mix hex.build`.
   Use a complete asset build so the digest manifest and compressed assets match
