@@ -1,0 +1,15 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-12T23:06:42Z",
+  "description": "Compare the Operator Flow and the installed Jido ReAct Flow, especially limits, tool admission, Lua effects, review and checkpoint references. Check what can use public Jido APIs with offline synthetic contexts. Local research only. Check current code and tests, exclude Chat and give acceptance criteria and recovery.",
+  "id": "jidoka-lgq.5",
+  "labels": [],
+  "parent": "jidoka-lgq",
+  "priority": 2,
+  "status": "open",
+  "title": "Review Actions and tools and propose one independent improvement",
+  "type": "task",
+  "updated_at": "2026-12-12T23:06:42Z"
+}
