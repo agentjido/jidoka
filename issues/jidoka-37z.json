@@ -2,6 +2,7 @@
   "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
+  "closed_at": "2026-12-12T23:31:28Z",
   "created": "2026-12-12T22:18:58Z",
   "description": "Check the design against current code and return the local document for owner review. Documentation only.",
   "id": "jidoka-37z",
@@ -21,7 +22,7 @@
     }
   ],
   "priority": 2,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Prepare a local implementation plan for the core library",
   "type": "task",
   "updated_at": "2026-12-12T23:31:28Z"
