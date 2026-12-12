@@ -21,11 +21,15 @@
     {
       "text": "Follow-up pilot: reproduced GPT-4o mini lookup failure (invalid Lua, then wrong response fields) and the reviewer OMIT result (2/2). Ordered INCLUDE rules passed 2/2. In the guided GPT-6 Luna rerun, the Operator and scoped handoff found the source and passed all 3 checks; the summary-only handoff found no evidence. Hold the 96-attempt benchmark for owner review.",
       "timestamp": "2026-12-12T14:12:52Z"
+    },
+    {
+      "text": "Use deterministic fixtures and production repair grants. Check denial outside the source Turn. Do not run paid calls or the larger benchmark.",
+      "timestamp": "2026-12-12T14:15:39Z"
     }
   ],
   "priority": 2,
   "status": "in_progress",
   "title": "Run the JAZ handoff tracer and three-condition pilot",
   "type": "task",
-  "updated_at": "2026-12-12T14:14:27Z"
+  "updated_at": "2026-12-12T14:15:39Z"
 }
