@@ -302,7 +302,7 @@ defmodule Jidoka.MixProject do
 
       _ ->
         {:jidoka_ui,
-         github: "agentjido/jidoka_ui", ref: "b891d5300d0c83d080687d72f96ada8407b0f359"}
+         github: "agentjido/jidoka_ui", tag: "v0.6.0"}
     end
   end
 
