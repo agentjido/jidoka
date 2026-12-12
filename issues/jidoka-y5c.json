@@ -6,9 +6,15 @@
   "description": "One ordered plan for the December 12 inventory. Recover approved work from 8092c53 and 3f7cefd. Require test evidence, GitHub delivery, reconciled Beadwork and a final inventory. Keep protected decisions visible. Mike accepts delivery.",
   "id": "jidoka-y5c",
   "labels": [],
+  "comments": [
+    {
+      "text": "Research assignments on b727c49: runtime covers children 3 through 7. Release covers 2, 8, 10 and the UI epic and tag. Inventory covers both stashes, cleanup, pilot, strategy, multiplayer and the final checks. Use the existing issue IDs for all updates.",
+      "timestamp": "2026-12-12T14:14:27Z"
+    }
+  ],
   "priority": 0,
   "status": "open",
   "title": "Integrate the Jidoka backlog and verify GitHub delivery",
   "type": "epic",
-  "updated_at": "2026-12-12T14:13:11Z"
+  "updated_at": "2026-12-12T14:14:27Z"
 }
