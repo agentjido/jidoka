@@ -1,0 +1,15 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-12T14:13:31Z",
+  "description": "Recover trusted definitions and revision ownership. Verify restart, conflict, reserved IDs, edit rejection and checkpoint behavior.",
+  "id": "jidoka-y5c.4",
+  "labels": [],
+  "parent": "jidoka-y5c",
+  "priority": 1,
+  "status": "open",
+  "title": "Integrate host-owned Agent declarations",
+  "type": "task",
+  "updated_at": "2026-12-12T14:13:31Z"
+}
