@@ -1,9 +1,11 @@
 defmodule Jidoka.Agents do
-  use Boundary, deps: [Jidoka.{Chat, Realm, Repo, Storage}]
+  use Boundary,
+    deps: [Jidoka.{Chat, Realm, Repo, Storage}],
+    exports: [Actions.RunLua, Declarations]
 
   @moduledoc "Defines and stores versioned Agent documents and their trusted capability references."
 
-  alias Jidoka.Agents.{Catalog, Definition, DraftStore, Operator, Store}
+  alias Jidoka.Agents.{Catalog, Declarations, Definition, DraftStore, Operator, Store}
 
   @operator_id "operator"
   @operator_base_version 1
@@ -48,7 +50,18 @@ defmodule Jidoka.Agents do
     end
   end
 
-  def runtime_revision(id), do: get(id)
+  def runtime_revision(id) do
+    case get(id) do
+      {:ok, %{code_owner: _owner}} = result ->
+        if Declarations.module_for(id), do: result, else: {:error, :code_agent_not_declared}
+
+      result ->
+        result
+    end
+  end
+
+  @doc false
+  def code_agent_declared?(id), do: Declarations.module_for(id) != nil
 
   @doc """
   Lists the reasoning Flows whose current code can read Agent state saved by
@@ -162,6 +175,8 @@ defmodule Jidoka.Agents do
           required(:stream_version) => pos_integer(),
           required(:definition_version) => pos_integer(),
           required(:created_at) => DateTime.t(),
+          optional(:code_owner) => String.t(),
+          optional(:code_module) => String.t(),
           optional(:restored_from_definition_version) => pos_integer()
         }
 
@@ -203,6 +218,7 @@ defmodule Jidoka.Agents do
 
   def preview({:edit, id, fields}) do
     with {:ok, revision} <- get(id),
+         :ok <- Store.require_editable(revision),
          {:ok, document, capabilities} <-
            Definition.edit(revision.document, fields, Catalog.open()) do
       {:ok, preview_result(document, capabilities, revision)}
@@ -321,6 +337,7 @@ defmodule Jidoka.Agents do
   defp revision_proposal(id, base, fields, run) do
     with :ok <- authorable_id(id),
          {:ok, revision} <- get(id),
+         :ok <- Store.require_editable(revision),
          :ok <- require_stream_version(revision, base),
          {:ok, _profile} <- test_profile(revision.document),
          {:ok, document, _capabilities} <-
@@ -409,7 +426,8 @@ defmodule Jidoka.Agents do
 
   def editor(id) do
     with :ok <- authorable_id(id),
-         {:ok, revision} <- get(id) do
+         {:ok, revision} <- get(id),
+         :ok <- Store.require_editable(revision) do
       {:ok,
        %{
          definition_version: revision.definition_version,
@@ -424,6 +442,7 @@ defmodule Jidoka.Agents do
          :ok <- authorable_id(id),
          {:ok, expected} <- expected_version(expected_stream_version: version),
          {:ok, base} <- Store.revision(id, expected),
+         :ok <- Store.require_editable(base),
          {:ok, document, _capabilities} <-
            Definition.edit_fields(base.document, fields, Catalog.open()) do
       revise(id, document, expected_stream_version: expected)
@@ -453,7 +472,10 @@ defmodule Jidoka.Agents do
   def load_definition(id, version) when is_integer(version) and version > 0 do
     with {:ok, id} <- Definition.identity(id),
          {:ok, revision} <- Store.revision(id, version) do
-      case Definition.decode(revision.document["definition"], Catalog.open()) do
+      catalog = Catalog.open()
+      encoded = current_code_reference(revision, catalog)
+
+      case Definition.decode(encoded, catalog) do
         {:ok, definition} -> {:ok, definition}
         {:error, _} -> {:error, :agent_definition_unavailable}
       end
@@ -461,6 +483,21 @@ defmodule Jidoka.Agents do
   end
 
   def load_definition(_id, _version), do: {:error, :invalid_agent_definition_version}
+
+  defp current_code_reference(%{id: id, document: document, code_module: name}, catalog) do
+    encoded = document["definition"]
+
+    # The DSL catalog version can advance while the registered module stays the same.
+    with module when not is_nil(module) <- Declarations.module_for(id),
+         true <- Atom.to_string(module) == name,
+         {:ok, {ref, version}} <- Jido.Catalog.reference(catalog.registry, module) do
+      put_in(encoded, ["definition", "module"], %{"id" => ref, "vsn" => version})
+    else
+      _unavailable -> encoded
+    end
+  end
+
+  defp current_code_reference(revision, _catalog), do: revision.document["definition"]
 
   @doc false
   def test_profile(%{

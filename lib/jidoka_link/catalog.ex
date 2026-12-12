@@ -1,7 +1,8 @@
 defmodule JidokaLink.Catalog do
   @moduledoc false
 
-  alias Jido.Joi
+  use GenServer
+
   alias Jido.Signal
   alias Jido.Signal.Catalog, as: SignalCatalog
 
@@ -18,6 +19,7 @@ defmodule JidokaLink.Catalog do
     TurnHistory
   }
 
+  alias JidokaLink.Catalog.{HostOperations, Index}
   alias JidokaLink.ChatPostApproval
   alias JidokaLink.Signals.LocalRequest
 
@@ -62,84 +64,49 @@ defmodule JidokaLink.Catalog do
     raise ArgumentError, "Duplicate published Link facade selector"
   end
 
-  @published Enum.map(@registered, &elem(&1, 1))
-  @by_operation Map.new(@published, &{&1.id, &1.signal})
+  @published Enum.map(@registered, fn {_name, entry} ->
+               transports = if entry.id == "catalog.search", do: [:link, :lua], else: [:link]
+               Map.put(entry, :transports, transports)
+             end)
+  @builtins Index.new!(@published)
+  @local_type LocalRequest.type()
 
-  if map_size(@by_operation) != length(@published) do
-    raise ArgumentError, "Duplicate published Link operation ID"
+  def start_link(_opts), do: GenServer.start_link(__MODULE__, :load, name: __MODULE__)
+
+  @impl true
+  def init(:load) do
+    modules = Application.get_env(:jidoka, :link_operation_modules, [])
+    grants = Application.get_env(:jidoka, :lua_link_grants, %{})
+
+    if modules == [] and grants == %{}, do: :ignore, else: load(modules, grants)
+  rescue
+    error -> {:stop, {:invalid_link_registration, Exception.message(error)}}
   end
 
-  @signal_modules [LocalRequest | Enum.map(@published, & &1.signal)]
-  @signals SignalCatalog.new!(Enum.map(@signal_modules, &Code.ensure_compiled!/1))
-  @local_type LocalRequest.type()
-  @by_message Map.new(@published, fn %{signal: module} = entry ->
-                {{module.type(), module.dataschema()}, entry}
-              end)
+  defp load(modules, grants) do
+    builtin_grants = Enum.flat_map(@builtins.search_entries, & &1.grant_ids)
+    reserved = [@approved_chat_post_grant, "link.catalog.search" | builtin_grants]
+    reserved = MapSet.new(reserved ++ Map.keys(@local_by_name))
+    host = HostOperations.load!(modules, reserved)
+    lua_grants = HostOperations.lua_grants!(grants, host)
+    index = Index.new!(@published ++ host)
 
-  @search_entries Enum.map(@published, fn %{signal: module} = entry ->
-                    # Joi builds schemas with atom keys. The Signal codec expects JSON keys.
-                    input_schema =
-                      module.schema() |> Joi.to_json_schema() |> JSON.encode!() |> JSON.decode!()
+    # One write publishes the checked catalog. ETS removes it when the child stops.
+    table = :ets.new(__MODULE__, [:named_table, :protected, read_concurrency: true])
+    true = :ets.insert(table, {:index, Map.put(index, :lua_grants, lua_grants)})
+    {:ok, nil}
+  end
 
-                    argument_names = fn schema ->
-                      properties = Map.get(schema, "properties", %{})
+  defp index do
+    case :ets.lookup(__MODULE__, :index) do
+      [{:index, index}] -> index
+      [] -> @builtins
+    end
+  rescue
+    ArgumentError -> @builtins
+  end
 
-                      Map.keys(properties) ++
-                        Enum.flat_map(properties, fn {_name, field} ->
-                          Map.keys(Map.get(field, "properties", %{}))
-                        end)
-                    end
-
-                    grant_ids =
-                      case entry.grant do
-                        {_field, choices} -> Map.values(choices)
-                        id -> [id]
-                      end
-
-                    %{
-                      id: entry.id,
-                      kind: entry.kind,
-                      target: entry.target,
-                      grant_ids: grant_ids,
-                      events?: entry.events?,
-                      # Argument names are searchable, so "schedule" finds its operations.
-                      searchable:
-                        String.downcase(
-                          Enum.join(
-                            [entry.id, entry.description | argument_names.(input_schema)],
-                            " "
-                          )
-                        ),
-                      summary: %{
-                        "id" => entry.id,
-                        "kind" => entry.kind,
-                        "description" => entry.description,
-                        "arguments" =>
-                          Map.new(Map.get(input_schema, "properties", %{}), fn {name, schema} ->
-                            type = schema["type"] || if(schema["enum"], do: "enum", else: "any")
-
-                            # One level of field names is enough to build a nested argument.
-                            case schema["properties"] do
-                              %{} = fields when map_size(fields) > 0 ->
-                                {name,
-                                 "#{type}{#{fields |> Map.keys() |> Enum.sort() |> Enum.join(",")}}"}
-
-                              _none ->
-                                {name, type}
-                            end
-                          end),
-                        "required" => Map.get(input_schema, "required", [])
-                      },
-                      description: %{
-                        "id" => entry.id,
-                        "kind" => entry.kind,
-                        "type" => module.type(),
-                        "dataschema" => module.dataschema(),
-                        "description" => entry.description,
-                        "input_schema" => input_schema
-                      }
-                    }
-                  end)
+  def lua_grants(agent_id), do: get_in(index(), [:lua_grants, agent_id]) || MapSet.new()
 
   @doc "Gets the catalog ID for a Signal."
   def operation_id(%Signal{type: @local_type, data: %{"operation" => id}}) when is_binary(id) do
@@ -148,7 +115,7 @@ defmodule JidokaLink.Catalog do
 
   def operation_id(%Signal{type: type, dataschema: schema})
       when is_binary(type) and is_binary(schema) do
-    case Map.fetch(@by_message, {type, schema}) do
+    case Map.fetch(index().by_message, {type, schema}) do
       {:ok, %{id: id}} -> id
       :error -> nil
     end
@@ -160,14 +127,16 @@ defmodule JidokaLink.Catalog do
   def grant_target(@approved_chat_post_grant), do: @approved_chat_post.target
 
   def grant_target(operation) do
-    Enum.find_value(@search_entries, fn entry ->
+    Enum.find_value(link_search_entries(), fn entry ->
       if operation in entry.grant_ids, do: entry.target
     end)
   end
 
   @doc false
   def grant_ids do
-    ids = for %{target: target, grant_ids: ids} <- @search_entries, target, id <- ids, do: id
+    ids =
+      for %{target: target, grant_ids: ids} <- link_search_entries(), target, id <- ids, do: id
+
     [@approved_chat_post_grant | ids] |> Enum.uniq() |> Enum.sort()
   end
 
@@ -176,7 +145,9 @@ defmodule JidokaLink.Catalog do
     do: {authorize(@approved_chat_post, context, %{"room_id" => target}), target}
 
   def inspect_grant(operation, target, context) do
-    Enum.find_value(@published, {:error, :unknown_operation}, fn
+    index().published
+    |> Enum.filter(&exposed?(&1, :link))
+    |> Enum.find_value({:error, :unknown_operation}, fn
       %{grant: ^operation, target: :principal} = entry ->
         {_kind, principal} = context.principal
         {authorize(entry, context, %{}), principal}
@@ -197,8 +168,8 @@ defmodule JidokaLink.Catalog do
 
   @doc "Builds a Signal for the selected operation."
   def request_signal(operation_id, data, source) do
-    case Map.fetch(@by_operation, operation_id) do
-      {:ok, signal} -> {:ok, new_signal(signal, data, source)}
+    case Map.fetch(index().by_operation, operation_id) do
+      {:ok, entry} -> {:ok, new_signal(entry.signal, data, source)}
       :error -> {:error, :unknown_operation}
     end
   end
@@ -223,7 +194,7 @@ defmodule JidokaLink.Catalog do
 
   @doc false
   def validate_chat_post(signal, context) do
-    with {:ok, signal} <- validate(signal),
+    with {:ok, signal} <- validate(@builtins.signals, signal),
          "chat.post" <- operation_id(signal),
          :ok <- authorize(@approved_chat_post, context, signal.data) do
       {:ok, signal.data}
@@ -234,17 +205,38 @@ defmodule JidokaLink.Catalog do
   end
 
   @doc "Dispatches the Signal to its registered handler."
-  def run(signal, access) do
-    with :ok <- check_exposure(signal.type, access),
-         {:ok, signal} <- validate(signal) do
-      execute(signal, access)
+  def run(%{type: @local_type} = signal, :in_process) do
+    with {:ok, signal} <- validate(@builtins.signals, signal), do: execute(signal, :in_process)
+  end
+
+  def run(%{type: @local_type}, _context), do: {:error, :unknown_operation}
+  def run(_signal, :in_process), do: {:error, :unknown_operation}
+
+  def run(signal, %{link_transport: transport} = context) do
+    index = index()
+    entry = Map.get(index.by_message, {signal.type, signal.dataschema})
+
+    with :ok <- check_transport(entry, transport),
+         :ok <- check_lua_grant(entry, context),
+         {:ok, signal} <- validate(index.signals, signal) do
+      execute(entry, signal, context)
     end
   end
 
-  defp check_exposure(@local_type, :in_process), do: :ok
-  defp check_exposure(@local_type, _grants), do: {:error, :unknown_operation}
-  defp check_exposure(_type, :in_process), do: {:error, :unknown_operation}
-  defp check_exposure(_type, %{grants: %MapSet{}}), do: :ok
+  defp check_transport(nil, _transport), do: :ok
+
+  defp check_transport(entry, transport) do
+    if exposed?(entry, transport), do: :ok, else: {:error, :unknown_operation}
+  end
+
+  defp exposed?(entry, transport), do: transport in entry.transports
+
+  defp check_lua_grant(%{target: :principal} = entry, %{link_transport: :lua} = context),
+    do: authorize(entry, context, %{})
+
+  defp check_lua_grant(_entry, _context), do: :ok
+
+  defp link_search_entries, do: Enum.filter(index().search_entries, &exposed?(&1, :link))
 
   defp execute(%{type: @local_type, data: %{"operation" => name, "args" => args}}, :in_process) do
     case Map.fetch(@local_by_name, name) do
@@ -260,8 +252,7 @@ defmodule JidokaLink.Catalog do
     end
   end
 
-  defp execute(signal, context) do
-    entry = Map.fetch!(@by_message, {signal.type, signal.dataschema})
+  defp execute(entry, signal, context) do
     grant = execution_grant(entry, context)
 
     result =
@@ -344,7 +335,7 @@ defmodule JidokaLink.Catalog do
   defp check_approval(_context, _signal), do: :ok
 
   @doc "Finds operations that match the query and grants."
-  def search(input, %{grants: grants} = context) do
+  def search(input, %{grants: grants, link_transport: transport} = context) do
     kind = input["kind"]
     view = if input["detail"] == "summary", do: :summary, else: :description
     terms = input |> Map.get("text", "") |> String.downcase() |> String.split()
@@ -353,7 +344,8 @@ defmodule JidokaLink.Catalog do
       for {id, target} <- grants, is_binary(target) and target != "", into: MapSet.new(), do: id
 
     items =
-      for entry <- @search_entries,
+      for entry <- index().search_entries,
+          exposed?(entry, transport),
           kind == nil or kind == entry.kind,
           check_event_stream(entry, context) == :ok,
           discoverable?(entry, context, authorized_ids),
@@ -375,8 +367,8 @@ defmodule JidokaLink.Catalog do
   defp check_event_stream(%{events?: true}, _context), do: {:error, :forbidden}
   defp check_event_stream(_entry, _context), do: :ok
 
-  defp validate(signal) do
-    case SignalCatalog.validate(@signals, signal) do
+  defp validate(signals, signal) do
+    case SignalCatalog.validate(signals, signal) do
       {:ok, valid} ->
         {:ok, valid}
 

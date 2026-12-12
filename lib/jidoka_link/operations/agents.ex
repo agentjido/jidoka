@@ -219,6 +219,8 @@ defmodule JidokaLink.Operations.Agents do
       published: @published,
       local: [
         list: 0,
+        list_runs: 2,
+        subscribe_runs: 1,
         schedules: 1,
         set_schedule: 5,
         actions: 0,
@@ -314,6 +316,25 @@ defmodule JidokaLink.Operations.Agents do
   def local(:list), do: Jidoka.list_agent_definitions()
   def local(:operator_id), do: Jidoka.operator_id()
   def local(:actions), do: Jidoka.actions()
+
+  def local({:list_runs, id, opts}) do
+    with {:ok, %{sessions: sessions, next: next}} <- Jidoka.list_headless_sessions(id, opts) do
+      runs =
+        Enum.map(sessions, fn session ->
+          %{
+            session_id: session.id,
+            agent_id: session.agent_id,
+            turn_id: session.turn_id,
+            status: session.status,
+            updated_at: session.updated_at
+          }
+        end)
+
+      {:ok, %{runs: runs, next: next}}
+    end
+  end
+
+  def local({:subscribe_runs, id}), do: Jidoka.subscribe_agent_runs(id)
   def local({:schedules, owner}), do: Jidoka.agent_schedules(owner)
 
   def local({:set_schedule, owner, agent, schedule, enabled, version}),
@@ -361,15 +382,16 @@ defmodule JidokaLink.Operations.Agents do
     do: Jidoka.test_action(reference, input, state)
 
   defp revision_result({:ok, revision}) do
-    {:ok,
-     %{
-       "id" => revision.id,
-       "document" => revision.document,
-       "definition_version" => revision.definition_version,
-       "stream_version" => revision.stream_version,
-       "restored_from_definition_version" => Map.get(revision, :restored_from_definition_version),
-       "created_at" => DateTime.to_iso8601(revision.created_at)
-     }}
+    result = %{
+      "id" => revision.id,
+      "document" => revision.document,
+      "definition_version" => revision.definition_version,
+      "stream_version" => revision.stream_version,
+      "restored_from_definition_version" => Map.get(revision, :restored_from_definition_version),
+      "created_at" => DateTime.to_iso8601(revision.created_at)
+    }
+
+    {:ok, Map.merge(result, revision |> Map.take([:code_owner]) |> string_keys())}
   end
 
   defp revision_result({:error, {:agent_stream_conflict, version}}) do
@@ -392,6 +414,7 @@ defmodule JidokaLink.Operations.Agents do
               :agent_not_found,
               :agent_already_exists,
               :agent_identity_mismatch,
+              :code_owned_agent,
               :invalid_model,
               :model_required,
               :reserved_agent,
@@ -508,12 +531,19 @@ defmodule JidokaLink.Operations.Agents do
        when reason in [
               :agent_not_found,
               :agent_definition_version_not_found,
+              :code_agent_not_declared,
+              :code_agent_revision_not_current,
               :instance_revision_conflict,
               :runtime_status_unavailable,
               :activation_timeout,
               :timeout
             ],
        do: {:error, %{"code" => Atom.to_string(reason)}}
+
+  defp runtime_result(_id, {:error, {:code_agent_checkpoint_conflict, id, version}}),
+    do:
+      {:error,
+       %{"code" => "code_agent_checkpoint_conflict", "id" => id, "definition_version" => version}}
 
   defp runtime_result(_id, {:error, _reason}), do: {:error, %{"code" => "operation_failed"}}
 end

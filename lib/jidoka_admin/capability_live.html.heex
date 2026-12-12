@@ -1,4 +1,9 @@
-<Layouts.app flash={@flash} page={@live_action}>
+<Layouts.app
+  flash={@flash}
+  page={@live_action}
+  prefix={assigns[:admin_prefix]}
+  studio={assigns[:admin_studio]}
+>
   <%= case @detail do %>
     <% {:ok, entry} -> %>
       <UI.Layout.page_header
@@ -7,7 +12,7 @@
         description={entry["description"]}
       >
         <:back>
-          <UI.Navigation.link patch={path(@filters, @page)}>Back to capability catalog</UI.Navigation.link>
+          <UI.Navigation.link patch={JidokaAdmin.Routes.path(assigns, path(@filters, @page))}>Back to capability catalog</UI.Navigation.link>
         </:back>
         <:meta><.readiness status={entry["readiness"]} /></:meta>
       </UI.Layout.page_header>
@@ -44,7 +49,7 @@
     <% {:error, _reason} -> %>
       <UI.Layout.page_header title="Capability unavailable">
         <:back>
-          <UI.Navigation.link patch={path(@filters, @page)}>Back to capability catalog</UI.Navigation.link>
+          <UI.Navigation.link patch={JidokaAdmin.Routes.path(assigns, path(@filters, @page))}>Back to capability catalog</UI.Navigation.link>
         </:back>
       </UI.Layout.page_header>
       <UI.Feedback.alert id="admin-capability-missing" tone="warning">
@@ -76,7 +81,10 @@
             options={[{"Any status", ""}, {"Ready", "ready"}, {"Unavailable", "unavailable"}]}
           />
           <:actions :if={Enum.any?(@filters, fn {_key, value} -> value != "" end)}>
-            <UI.Navigation.link patch="/admin/capabilities" variant="quiet">Clear filters</UI.Navigation.link>
+            <UI.Navigation.link
+              patch={JidokaAdmin.Routes.path(assigns, "/admin/capabilities")}
+              variant="quiet"
+            >Clear filters</UI.Navigation.link>
           </:actions>
         </UI.Collection.filter_bar>
       </.form>
@@ -116,7 +124,9 @@
               <%= for {dom_id, entry} <- @streams.capabilities do %>
                 <tr id={dom_id}>
                   <th scope="row">
-                    <UI.Navigation.link patch={path(@filters, @page, entry)}>{entry["label"]}</UI.Navigation.link>
+                    <UI.Navigation.link patch={
+                      JidokaAdmin.Routes.path(assigns, path(@filters, @page, entry))
+                    }>{entry["label"]}</UI.Navigation.link>
                     <code :if={entry["id"] != entry["label"]} class="jidoka-admin-catalog-id">{entry[
                       "id"
                     ]}</code>

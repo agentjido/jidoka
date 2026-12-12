@@ -54,7 +54,11 @@ defmodule JidokaAdmin.Traces do
         name: entry.name,
         status: entry.status,
         duration_ms: entry.duration_ms,
-        source: "Saved Session",
+        source:
+          if(String.starts_with?(trace.id, "headless_"),
+            do: "Headless Session",
+            else: "Saved Session"
+          ),
         details: entry.details,
         payload: session_payload(trace, entry)
       }

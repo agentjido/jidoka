@@ -82,7 +82,7 @@ to the generated migration. Use the module name that Mix generates.
 defmodule Pickle.Repo.Migrations.InstallJidoka do
   use Ecto.Migration
 
-  def up, do: Jidoka.Migrator.up(version: 12)
+  def up, do: Jidoka.Migrator.up(version: 16)
   def down, do: Jidoka.Migrator.down(version: 1)
 end
 ```
@@ -93,12 +93,13 @@ Repo if necessary. Each database records its own history. If a deployment
 fails between the two databases, retry the same host migration. The Jidoka
 migration skips versions that it already applied.
 
-`Jidoka.Migrator.up(version: 12)` applies versions 1 through 12. These create
+`Jidoka.Migrator.up(version: 16)` applies versions 1 through 16. These create
 accounts, settings, credential and checkpoint storage, Agent revisions,
 drafts and revision proposals, inference usage, Chat, Realms, identity bindings,
-and Link credentials. If Pickle already installed version 11, add a new
-Pickle migration with `up(version: 12)` and `down(version: 12)`.
-`down(version: 12)` reverts version 12 and leaves version 11. `down(version: 1)`
+Link credentials, peer Chat, and searchable Turn history. Check
+`Jidoka.Migrator.current_version/0` before choosing the pinned version. If Pickle
+already installed version 12, add a new Pickle migration with `up(version: 16)`
+and `down(version: 13)`. This rollback leaves version 12. `down(version: 1)`
 removes the Jidoka schema and its data. Back up the Jidoka database before a
 rollback. Stop the application before a rollback and use the Jidoka package
 that contains the version to revert. Use `Jidoka.Migrator.migrated_version()`
@@ -110,6 +111,202 @@ the Jidoka Repo, vault, authentication, PubSub, runtime, Chat workers, and
 Link services. Startup checks the schema and storage before the host
 endpoint starts. For API-only use, add the runtime child and omit the router
 macro.
+
+## Mount Admin
+
+Import `JidokaAdmin.Routes.admin_routes/2` and mount it outside an aliased
+scope. The host needs a LiveView socket with session connect info. The
+browser pipeline must fetch the session and LiveView flash, and protect
+POST requests from forgery.
+
+```elixir
+import JidokaAdmin.Routes, only: [admin_routes: 2]
+admin_routes "/admin", auth: PickleWeb.AdminAuth
+```
+
+Implement `JidokaAdmin.Auth`. In `authorize/1`, return the connection for
+a current administrator or send a denial and halt. Return an opaque session
+reference from `session/1`. In `authorized?/1`, use that reference to check
+the current host session and role. Admin checks access on connected mount,
+before LiveView events and live patches, and every five seconds while idle.
+The Admin mount serves its assets under its own route prefix. Studio is
+available only through the standalone development router when its dependency
+is present.
+
+Build assets from the Jidoka checkout with `mix assets.deploy` before a
+source-based host production build. A packaged dependency must contain
+`priv/static/cache_manifest.json` and the matching assets. The host mount
+uses its own Phoenix endpoint and can use a different `:socket_path`.
+
+## Run Agents without Chat
+
+Declare the Agents that the host application owns in one runtime module.
+
+```elixir
+defmodule Pickle.Runtime do
+  use Jidoka, otp_app: :pickle
+
+  @impl Jidoka
+  def agents, do: [{"pickle-research", Pickle.ResearchAgent}]
+end
+```
+
+Add `Pickle.Runtime` to the host supervision tree in place of the
+`Jidoka.Supervisor` child. Jidoka supports one runtime instance per VM.
+`agents/0` defaults to an empty list. Each entry contains a stable string ID
+and a module defined with `use Jido.Agent`. Jidoka uses the module's Jido
+catalog manifest for its definition and schema. Use the existing trusted
+catalog configuration for other references that the definition needs.
+
+After the database passes its startup checks, Jidoka records each declared
+definition. The first start with a migrated database requires no seed. The
+host OTP application owns the declared ID and binds it to the declared
+module. Change the definition in that module and restart the host to save
+a new revision. The ID keeps its Jido Address
+and Session history. Studio can read the definition and history. Jidoka
+rejects edits and restores for that ID. If you remove a declaration, the
+saved ID remains reserved and new activations require the declaration.
+
+Jidoka accepts an existing definition when its executable definition
+matches the code and it has no saved schedules. It keeps the existing
+display name, description, and revision history. Keep the old trusted
+catalog entries for existing definitions that use those references. If the
+saved definition differs or Jidoka cannot resolve it, startup reports the
+Agent ID and revision. Review that revision or choose a different declaration
+ID. On activation, Jidoka checks the saved checkpoint against its definition
+revision before it reuses or replaces the checkpoint. A host that needs
+Studio-owned Agents can continue to register templates and save definitions
+through `Jidoka.create_agent/1`.
+
+Pass a Signal with a stable ID to `Jidoka.Runtime.run_headless/2` or
+`Jidoka.Runtime.start_headless/2`. AI requests can contain one text string
+or a list of text parts. The synchronous call can wait up to five minutes.
+Configure the Jido AgentServer turn budget separately if it must exceed its
+default. The background API returns the identifiers before model work
+completes. Read `headless_outcome(agent_id, turn_id)` for the saved output.
+Before a result is saved, this lookup returns `:session_not_found`.
+
+Both functions accept `context: {module, function}` for trusted host data.
+The function receives the stable Agent ID and returns a map. Jidoka calls
+it before it submits a new turn. Store credential references in this map so
+actions can resolve credentials at execution time. Saved turns bypass this
+callback.
+
+Both functions also accept `result: {module, function}` as a third argument.
+Jidoka calls it with the saved outcome and holds the per-Agent lock until
+the callback returns. Other wakes for that Agent return `{:error, :busy}`
+while the lock is held. Read `headless_status(agent_id)` for local
+execution status. Reuse the Agent and Signal ID to retry a callback with
+the saved outcome. Make the callback safe to call more than once.
+
+Use `headless_sessions/2` for an Agent-scoped page and `headless_trace/2`
+for entry metadata. These APIs omit message and tool payloads. Admin lists
+saved headless sessions under **Headless sessions**.
+
+Add a child from `Jidoka.Runtime.headless_schedule/1` under the host
+supervisor to run headless Signals on a fixed interval. Use the stable slot
+ID as the Signal ID and make the result callback idempotent. The schedule
+accepts the same optional `:context` callback as a manual run. On restart the
+scheduler checks the current slot. It can redo the result callback from a
+saved turn. Slots that expired during downtime are skipped. The existing
+Chat schedule remains available for room prompts.
+
+## Register Lua operations
+
+Add `Jidoka.Agents.Actions.RunLua` to the Agent's tools. The Action uses
+the Agent ID from the runtime. Lua passes the operation name and a JSON
+object string to `call`. A successful call returns a JSON string. A failed
+call returns `nil` and an error code.
+
+### Register a published Link operation
+
+Define a module in the host application.
+
+```elixir
+defmodule Pickle.LinkOperations do
+  @behaviour JidokaLink.Operation
+
+  alias Jido.Joi
+  alias JidokaLink.Operation
+
+  @get_case Operation.published(__ENV__, :get_case,
+              id: "host.cases.get",
+              kind: "query",
+              version: 1,
+              description: "Read one case by ID.",
+              target: :principal,
+              schema:
+                Joi.object(
+                  %{"id" => Joi.string() |> Joi.min(1) |> Joi.required()},
+                  unrecognized_keys: :error
+                )
+            )
+
+  @impl true
+  def operations, do: [published: [@get_case]]
+
+  @impl true
+  def run(:get_case, %{"id" => id}, %{principal: principal}) do
+    Pickle.Cases.get(principal, id)
+  end
+end
+```
+
+Register the module and its grants in the host's `config/runtime.exs`.
+
+```elixir
+config :jidoka,
+  link_operation_modules: [{Pickle.LinkOperations, transports: [:lua]}],
+  lua_link_grants: %{"pickle-research" => ["host.cases.get"]}
+```
+
+Jidoka loads the modules and grants at supervisor startup. Changes take
+effect when you restart Jidoka. Each operation ID must be unique. A
+registration can list `:lua`, `:link`, or both. With `[:lua]`, discovery
+and calls require the Lua transport and a grant for that Agent. A grant
+on an external Link connection cannot make a Lua-only operation available.
+For an operation with `:link` exposure, configure the external Link
+grant separately against that client's principal ID.
+
+Host operations use a string-key Joi object schema, a positive integer
+version, `target: :principal`, and the default grant ID. The grant permits
+the principal to call the operation. The host handler checks access to
+individual records. In the example, `Pickle.Cases.get/2` returns
+`{:ok, json_value}` or `{:error, %{"code" => "case_not_found"}}`. In a Lua
+call, the Link context includes `:link_turn` with any turn and tool call
+IDs from the runtime. Jidoka reports invalid registrations at startup
+and rejects input that fails the published schema with `invalid_input`.
+
+```lua
+local operations, err = call("link.catalog.search", '{"text":"host.cases"}')
+if not operations then return err end
+local result, err = call("host.cases.get", '{"id":"case-42"}')
+return result or err
+```
+
+Link search returns summaries by default. Set `"detail":"full"` to get
+Signal types and schemas. The Lua output limit applies to both formats.
+
+### Keep local callbacks during migration
+
+Configure
+`:jidoka, :lua_operations` as a name-to-module map and
+`:jidoka, :lua_grants` as an Agent ID-to-operation-names map. Each module
+implements `call(name, args, caller)`. Check any resource-specific grants
+in that callback. The caller map contains the Agent principal and its local
+grants.
+
+An existing local `catalog.search` callback keeps its name and grant
+requirements. Use `link.catalog.search` for Link discovery while that callback
+is configured. When you remove the local search callback, `catalog.search`
+also uses Link. Keep other local callbacks and their grants during migration.
+Use distinct names for local and published operations.
+
+The Action applies limits to time, instructions, memory, calls, and output.
+The saved trace includes the Lua Action attempt and the name and status of
+each call that produces a traced result. A denied or unknown call returns
+`operation_denied_or_invalid_arguments` without adding an operation to the
+trace. The Operator's room tools use the same bounded runner.
 
 ## Connect the host account
 
@@ -175,11 +372,10 @@ config :llm_db,
 
 - Publish Hex versions that contain the pinned source for `jido`, `jido_vfs`,
   `jido_workspace`, `jido_shell`, `jido_chat`, `jido_browser`, `jido_connect`,
-  `jido_harness`, `jido_realm`, `jido_ui`, `jido_memory`, and `ash_jido`.
+  `jido_harness`, `jido_realm`, `jido_ui`, `jidoka_ui`, `jido_memory`, and `ash_jido`.
   Use their Hex requirements in `mix.exs` after those releases are ready.
-- Align transitive `zoi` and `jsv` constraints and remove the root overrides.
-- Set the license for this codebase in the Hex package metadata and include
-  the license text in the package.
+- Align transitive `zoi`, `mdex`, and `jsv` constraints and remove the root overrides.
+- Verify the Apache-2.0 metadata and the packaged `LICENSE` file.
 - Run `mix compile` and `mix assets.deploy` from a clean checkout before `mix hex.build`.
   Use a complete asset build so the digest manifest and compressed assets match
   the JS and CSS bundles. Run these commands with the default Mix target

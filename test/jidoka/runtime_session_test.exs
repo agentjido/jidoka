@@ -10,6 +10,7 @@ defmodule Jidoka.RuntimeSessionTest do
 
   setup %{mode: mode, agent_id: agent_id} do
     start_supervised!(Jidoka.Jido)
+    start_supervised!(Runtime.headless_task_child())
     configure_fixture(mode)
 
     template = %{"id" => "fixture/" <> agent_id, "vsn" => 1}
@@ -58,8 +59,7 @@ defmodule Jidoka.RuntimeSessionTest do
                Runtime.run_session(id, session, request(mode, "Hello"))
 
       assert {:error, :not_found} = Jido.resolve_agent(Jidoka.Jido, address)
-      assert :ok = stop_supervised(Jidoka.Jido)
-      start_supervised!(Jidoka.Jido)
+      restart_jido!()
 
       assert {:ok,
               %Session{id: ^session_id, status: :closed, thread: %Thread{id: ^thread_id}} = saved} =
@@ -181,6 +181,144 @@ defmodule Jidoka.RuntimeSessionTest do
     assert {:error, :session_turn_conflict} = Runtime.run_turn(id, saved, signal)
     assert {:error, :not_found} = Jido.resolve_agent(Jidoka.Jido, address)
     assert {:ok, ^saved} = Runtime.get_session(saved.id)
+  end
+
+  @tag mode: :ai, agent_id: "ai-session"
+  test "headless multipart saves an agent-scoped trace, and its stable ID deduplicates after restart",
+       %{id: id} do
+    parts = [%{type: :text, text: "first"}, %{type: :text, text: "second"}]
+    signal = request(:ai, parts)
+
+    assert {:ok,
+            %{"status" => "completed", "session_id" => session_id, "output" => "Saw: firstsecond"} =
+              outcome} =
+             Runtime.run_headless(id, signal)
+
+    restart_jido!()
+
+    assert {:ok, ^outcome} = Runtime.headless_outcome(id, signal.id)
+    assert {:ok, ^outcome} = Runtime.run_headless(id, signal)
+    assert {:ok, %{sessions: [%{id: ^session_id}], next: nil}} = Runtime.headless_sessions(id)
+    assert {:ok, %{entries: entries}} = Runtime.headless_trace(id, session_id)
+    assert Enum.any?(entries, &(&1.turn_id == signal.id))
+    refute inspect(entries) =~ "firstsecond"
+    assert {:error, :session_not_found} = Runtime.headless_trace("different-agent", session_id)
+  end
+
+  @tag mode: :ai, agent_id: "ai-session"
+  test "a background turn keeps the Agent busy until the saved result callback finishes",
+       %{id: id} do
+    Application.put_env(:jidoka, :headless_schedule_test_pid, self())
+    on_exit(fn -> Application.delete_env(:jidoka, :headless_schedule_test_pid) end)
+    test = self()
+
+    stub(ReqLLM, :generate_text, fn model, context, _options ->
+      send(test, {:inference, self()})
+
+      receive do
+        :finish -> :ok
+      end
+
+      {:ok,
+       %ReqLLM.Response{
+         id: Jido.Id.uuid7(),
+         model: model,
+         context: context,
+         finish_reason: :stop,
+         message: ReqLLM.Context.assistant("Done")
+       }}
+    end)
+
+    signal = request(:ai, "Wait for the fixture")
+
+    assert {:ok, %{turn_id: turn, replayed?: false}} =
+             Runtime.start_headless(id, signal, result: {__MODULE__, :hold_result})
+
+    assert_receive {:inference, worker}, 3_000
+    assert {:error, :session_not_found} = Runtime.headless_outcome(id, turn)
+    assert {:error, :busy} = Runtime.run_headless(id, request(:ai, "Overlap"))
+    [task] = Task.Supervisor.children(Jidoka.Runtime.HeadlessTasks)
+    monitor = Process.monitor(task)
+    send(worker, :finish)
+
+    assert_receive {:headless_result, ^task, %{"output" => "Done"} = result}, 5_000
+    assert {:ok, ^result} = Runtime.headless_outcome(id, turn)
+    assert :running = Runtime.headless_status(id)
+    assert {:error, :busy} = Runtime.start_headless(id, request(:ai, "Overlap callback"))
+
+    send(task, :finish)
+    assert_receive {:DOWN, ^monitor, :process, ^task, :normal}, 5_000
+    assert :ready = Runtime.headless_status(id)
+
+    assert {:ok, %{turn_id: ^turn, replayed?: true}} =
+             Runtime.start_headless(id, signal, result: {__MODULE__, :hold_result})
+
+    assert_receive {:headless_result, replay, ^result}, 5_000
+    refute_received {:inference, _worker}
+    replay_monitor = Process.monitor(replay)
+    send(replay, :finish)
+    assert_receive {:DOWN, ^replay_monitor, :process, ^replay, :normal}, 5_000
+  end
+
+  @tag mode: :action, agent_id: "action-session"
+  test "a restarted schedule uses the saved outcome for its current slot", %{id: id} do
+    Application.put_env(:jidoka, :headless_schedule_test_pid, self())
+    on_exit(fn -> Application.delete_env(:jidoka, :headless_schedule_test_pid) end)
+
+    schedule =
+      Runtime.headless_schedule(
+        id: "fixture",
+        agent: id,
+        interval: :timer.hours(24),
+        signal: {__MODULE__, :scheduled_request},
+        result: {__MODULE__, :scheduled_result}
+      )
+
+    start_supervised!(schedule)
+    assert_receive {:scheduled_result, first}, 5_000
+    assert first["output"] == "Saw: Scheduled"
+    assert :ok = stop_supervised(schedule.id)
+    start_supervised!(schedule)
+    assert_receive {:scheduled_result, ^first}, 5_000
+    assert {:ok, %{sessions: [_session], next: nil}} = Runtime.headless_sessions(id)
+  end
+
+  @tag mode: :action, agent_id: "action-session"
+  test "headless turns activate a replacement definition after a revision", %{id: id} do
+    assert {:ok, _first} = Runtime.run_headless(id, request(:action, "First"))
+    assert {:ok, %{stream_version: version, document: document}} = Jidoka.Agents.get(id)
+
+    assert {:ok, %{definition_version: 2}} =
+             Jidoka.revise_agent(id, %{document | "name" => "Revised"},
+               expected_stream_version: version
+             )
+
+    assert {:ok, %{"output" => "Saw: Revised"}} =
+             Runtime.run_headless(id, request(:action, "Revised"))
+
+    assert {:ok, %{definition_version: 2}} = Runtime.agent_status(id)
+  end
+
+  def hold_result(result) do
+    send(
+      Application.fetch_env!(:jidoka, :headless_schedule_test_pid),
+      {:headless_result, self(), result}
+    )
+
+    receive do
+      :finish -> :ok
+    end
+  end
+
+  def scheduled_request(id), do: {:ok, %{request(:action, "Scheduled") | id: id}}
+
+  def scheduled_result(result) do
+    send(
+      Application.fetch_env!(:jidoka, :headless_schedule_test_pid),
+      {:scheduled_result, result}
+    )
+
+    :ok
   end
 
   defp start_fixture_agent(id, address) do

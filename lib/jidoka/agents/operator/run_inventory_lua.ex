@@ -4,6 +4,7 @@ defmodule Jidoka.Agents.Operator.RunInventoryLua do
   alias Jido.Joi
   alias Jido.Signal
   alias Jido.Signal.Dispatch
+  alias Jidoka.Agents.LuaRunner
   alias Jidoka.Agents.Operator.{Recall, Remember}
 
   @script_bytes 4_096
@@ -73,24 +74,9 @@ defmodule Jidoka.Agents.Operator.RunInventoryLua do
   end
 
   defp evaluate_bounded(script, context) do
-    token = make_ref()
-
-    {worker, monitor} =
-      :erlang.spawn_opt(
-        fn -> exit({token, evaluate(script, context)}) end,
-        [:monitor, {:max_heap_size, %{size: @heap_words, kill: true, error_logger: false}}]
-      )
-
-    receive do
-      {:DOWN, ^monitor, :process, ^worker, {^token, result}} -> result
-      {:DOWN, ^monitor, :process, ^worker, :killed} -> {:error, :lua_memory_limit}
-      {:DOWN, ^monitor, :process, ^worker, _reason} -> {:error, :lua_execution_failed}
-    after
-      @timeout_ms ->
-        Process.exit(worker, :kill)
-        Process.demonitor(monitor, [:flush])
-        {:error, :lua_timeout}
-    end
+    LuaRunner.evaluate([timeout: @timeout_ms, heap_words: @heap_words], fn ->
+      evaluate(script, context)
+    end)
   end
 
   defp evaluate(script, context) do
@@ -98,13 +84,11 @@ defmodule Jidoka.Agents.Operator.RunInventoryLua do
     trace = Map.take(context, [:turn_id, :jido_tool_call_id])
 
     lua =
-      Lua.new(max_call_depth: 24, max_instructions: 50_000, max_string_bytes: @output_bytes)
-      |> remove_globals()
-      |> Lua.put_private(:host_calls, 0)
+      LuaRunner.new(@output_bytes)
       |> Lua.put_private(:note_directives, [])
       |> Lua.set!(:current_room, room)
       |> Lua.set!(:call, fn args, state ->
-        host_call(args, state, &link_call(&1, &2, room, trace))
+        LuaRunner.call(args, state, @call_limit, &link_call(&1, &2, room, trace))
       end)
       |> install_note_functions(context)
 
@@ -130,23 +114,6 @@ defmodule Jidoka.Agents.Operator.RunInventoryLua do
   defp check_output_size(text) when byte_size(text) <= @output_bytes, do: :ok
   defp check_output_size(_text), do: {:error, :lua_output_too_large}
 
-  defp remove_globals(lua) do
-    Enum.reduce(~w(os io file debug package require load loadfile loadstring dofile print
-                   collectgarbage getmetatable setmetatable pcall xpcall), lua, fn name, state ->
-      Lua.set!(state, name, nil)
-    end)
-  end
-
-  defp host_call(args, lua, function) do
-    used = Lua.get_private!(lua, :host_calls)
-
-    if used < @call_limit do
-      function.(args, Lua.put_private(lua, :host_calls, used + 1))
-    else
-      {[nil, "call_limit"], lua}
-    end
-  end
-
   defp link_call([operation, args], lua, room, trace) when is_binary(operation) do
     with true <- String.valid?(operation),
          {:ok, input} when is_map(input) <- json_value(Lua.decode!(lua, args)) do
@@ -167,10 +134,10 @@ defmodule Jidoka.Agents.Operator.RunInventoryLua do
        when is_binary(room) do
     lua
     |> Lua.set!(:remember_note, fn args, state ->
-      host_call(args, state, &remember_note(&1, &2, context))
+      LuaRunner.call(args, state, @call_limit, &remember_note(&1, &2, context))
     end)
     |> Lua.set!(:recall_note, fn args, state ->
-      host_call(args, state, &recall_note(&1, &2, context))
+      LuaRunner.call(args, state, @call_limit, &recall_note(&1, &2, context))
     end)
   end
 

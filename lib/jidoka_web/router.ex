@@ -18,7 +18,13 @@ defmodule JidokaWeb.Router do
   # Mount the admin spike and the development tools only when dev routes are enabled.
   if Application.compile_env(:jidoka, :dev_routes) do
     require JidokaAdmin.Routes
-    JidokaAdmin.Routes.admin_routes()
+
+    JidokaAdmin.Routes.admin_routes("/admin",
+      auth: :standalone_development,
+      studio: Code.ensure_loaded?(JidoStudio.Router)
+    )
+
+    JidokaAdmin.Routes.studio_routes()
 
     # If you want to use the LiveDashboard in production, you should put
     # it behind authentication and allow only admins to access it.

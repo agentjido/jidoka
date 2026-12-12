@@ -12,7 +12,11 @@ defmodule JidokaAdmin.TracePayload do
 
   @impl true
   def handle_event("load", _params, socket) do
-    {:noreply, assign(socket, :payload, load(socket.assigns.source))}
+    if JidokaAdmin.Auth.current?(socket.assigns[:access] || :standalone) do
+      {:noreply, assign(socket, :payload, load(socket.assigns.source))}
+    else
+      {:noreply, push_navigate(socket, to: "/")}
+    end
   end
 
   @impl true

@@ -140,6 +140,24 @@ defmodule Jidoka.Runtime.SessionStoreUnitTest do
     assert {:error, :session_not_found} = SessionStore.trace("different-agent", @id)
   end
 
+  test "tool trace summaries accept text output and omit private result fields", %{config: config} do
+    session =
+      Session.new(id: @id)
+      |> entry(:ai_tool_attempt, %{"output" => "private text"})
+      |> entry(:ai_tool_attempt, %{
+        "output" => %{
+          "lua_calls" => [%{"name" => "lookup", "status" => "ok", "result" => "private"}]
+        }
+      })
+
+    document = encode(config, %{"agent_id" => @agent, "session" => Session.encode(session)})
+    expect(Store, :read, fn _store, @head -> {:ok, document, @token} end)
+    assert {:ok, %{entries: [plain, lua]} = trace} = SessionStore.trace(@agent, @id)
+    assert is_nil(plain.details.lua_operations)
+    assert lua.details.lua_operations == "lookup (ok)"
+    refute inspect(trace) =~ "private"
+  end
+
   test "checks owner, closed state, caller history, and duplicate Turn before saving", %{
     config: config
   } do

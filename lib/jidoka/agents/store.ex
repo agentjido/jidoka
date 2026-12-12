@@ -7,6 +7,7 @@ defmodule Jidoka.Agents.Store do
   import Ecto.Query, only: [from: 2]
 
   @options [domain: Domain, authorize?: false]
+  @code_owner_key "_jidoka_code_owner"
 
   @doc "Writes the first definition revision for an Agent."
   def create(%{"id" => id} = document) do
@@ -22,6 +23,9 @@ defmodule Jidoka.Agents.Store do
     case head(id) do
       {:error, :agent_not_found} ->
         append(id, 1, document, nil, fn _, _ -> {:error, :agent_already_exists} end)
+
+      {:ok, %{code_owner: _owner}} ->
+        {:error, :code_owned_agent}
 
       {:ok, _current} ->
         {:error, :agent_already_exists}
@@ -86,7 +90,8 @@ defmodule Jidoka.Agents.Store do
 
   @doc "Writes a revision with a stream version check."
   def revise(id, document, expected, restored_from \\ nil) do
-    with {:ok, current} <- head(id) do
+    with {:ok, current} <- head(id),
+         :ok <- require_editable(current) do
       case current do
         %{stream_version: ^expected, document: ^document} ->
           {:ok, current}
@@ -114,7 +119,8 @@ defmodule Jidoka.Agents.Store do
 
   @doc "Appends the exact reviewed document only if the reviewed base is still current."
   def approve_change(id, document, expected) do
-    with {:ok, current} <- head(id) do
+    with {:ok, current} <- head(id),
+         :ok <- require_editable(current) do
       conflict = fn saved, _document ->
         {:error, {:agent_stream_conflict, saved.stream_version}}
       end
@@ -124,6 +130,40 @@ defmodule Jidoka.Agents.Store do
         else: conflict.(current, document)
     end
   end
+
+  def require_editable(%{code_owner: _owner}), do: {:error, :code_owned_agent}
+  def require_editable(_revision), do: :ok
+
+  @doc "Appends declarations after the caller has checked every existing head."
+  def write_declarations(owner, changes) do
+    if changes == [] do
+      :ok
+    else
+      repo = Jidoka.Storage.repo()
+
+      repo.transact(fn ->
+        Enum.reduce_while(changes, {:ok, :ok}, fn {id, version, document, module}, result ->
+          ownership = %{"app" => owner, "module" => Atom.to_string(module)}
+          document = Map.put(document, @code_owner_key, ownership)
+
+          case append(id, version, document, nil, &declaration_conflict/2) do
+            {:ok, _revision} -> {:cont, result}
+            {:error, reason} -> {:halt, {:error, {:agent_declaration_failed, id, reason}}}
+          end
+        end)
+      end)
+      |> case do
+        {:ok, :ok} -> :ok
+        {:error, _reason} = error -> error
+      end
+    end
+  rescue
+    _error in [Ecto.QueryError, DBConnection.ConnectionError, Postgrex.Error, Sediment.Error] ->
+      {:error, :agent_storage_error}
+  end
+
+  defp declaration_conflict(current, _document),
+    do: {:error, {:agent_stream_conflict, current.stream_version}}
 
   defp from_revisions do
     repo = Jidoka.Storage.repo()
@@ -172,10 +212,15 @@ defmodule Jidoka.Agents.Store do
     end
   end
 
+  defp create_result(%{code_owner: _owner}, _document), do: {:error, :code_owned_agent}
+
   defp create_result(%{stream_version: 1, document: document} = current, document),
     do: {:ok, current}
 
   defp create_result(_current, _document), do: {:error, :agent_already_exists}
+
+  defp change_result(%{code_owner: _owner}, _expected, _document, _restored_from),
+    do: {:error, :code_owned_agent}
 
   defp change_result(current, expected, document, restored_from) do
     if current.stream_version == expected + 1 and current.document == document and
@@ -187,13 +232,24 @@ defmodule Jidoka.Agents.Store do
   end
 
   defp public(revision) do
+    {owner, document} = Map.pop(revision.document, @code_owner_key)
+
     view = %{
       id: revision.agent_id,
-      document: revision.document,
+      document: document,
       stream_version: revision.version,
       definition_version: revision.version,
       created_at: revision.inserted_at
     }
+
+    view =
+      case owner do
+        %{"app" => app, "module" => module} ->
+          Map.merge(view, %{code_owner: app, code_module: module})
+
+        nil ->
+          view
+      end
 
     case revision.restored_from do
       nil -> view

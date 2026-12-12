@@ -22,7 +22,7 @@ defmodule Jidoka.Agents.Catalog do
                     signal_data signal_type source state timeout transport)a
 
   @doc "Builds the trusted catalog from the configured sources."
-  def open do
+  def open(extra_entries \\ Jidoka.Agents.Declarations.entries()) do
     entries =
       Enum.map(@providers, &plugin_entry/1) ++
         [
@@ -52,6 +52,7 @@ defmodule Jidoka.Agents.Catalog do
             Operator.RunLua,
             "Run Lua as a JidokaLink client"
           ),
+          entry("action", "jidoka/actions/run-lua", Jidoka.Agents.Actions.RunLua),
           entry("schema", "jidoka/schemas/empty-state", Jido.Joi.object(%{})),
           entry("atom", "jido.chat/commands/send-message", Jido.Chat.SendMessage),
           entry(
@@ -73,7 +74,7 @@ defmodule Jidoka.Agents.Catalog do
         connect_entries() ++
         Keyword.get(@settings, :entries, [])
 
-    registry =
+    manifest =
       [
         Operator.catalog_entry(),
         %{id: Operator.Memory.id(), vsn: 1, target: Operator.Memory},
@@ -81,9 +82,19 @@ defmodule Jidoka.Agents.Catalog do
         | Enum.map(entries, &Map.take(&1, [:id, :vsn, :target]))
       ]
       |> then(&Registry.Manifest.new!(__MODULE__, :jidoka, &1))
-      |> List.wrap()
-      |> Registry.new!()
 
+    builtin = Map.new(manifest.entries, &{{&1.id, &1.vsn}, &1.target})
+    builtin_targets = MapSet.new(Map.values(builtin))
+
+    extras =
+      Enum.reject(extra_entries, fn entry ->
+        case Map.fetch(builtin, {entry.id, entry.vsn}) do
+          {:ok, target} -> target == entry.target
+          :error -> not is_atom(entry.target) and MapSet.member?(builtin_targets, entry.target)
+        end
+      end)
+
+    registry = Registry.new!([manifest | extras])
     %{registry: registry, entries: Enum.sort_by(entries, &{&1.id, &1.vsn})}
   end
 

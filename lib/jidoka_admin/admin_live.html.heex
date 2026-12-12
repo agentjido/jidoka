@@ -1,4 +1,9 @@
-<Layouts.app flash={@flash} page={@live_action}>
+<Layouts.app
+  flash={@flash}
+  page={@live_action}
+  prefix={assigns[:admin_prefix]}
+  studio={assigns[:admin_studio]}
+>
   <UI.Layout.page_header id="admin-heading" title={@page_title}>
     <:meta :if={@live_action == :index}>
       <time datetime={DateTime.to_iso8601(@refreshed_at)}>
@@ -16,21 +21,25 @@
     <% :index -> %>
       <UI.Layout.panel id="admin-running-system" title="Running system">
         <UI.Data.metric_group label="Service status" class="jidoka-admin-overview-grid">
-          <UI.Data.metric label="Owner setup" value={@owner_setup} navigate="/admin/accounts" />
+          <UI.Data.metric
+            label="Owner setup"
+            value={@owner_setup}
+            navigate={JidokaAdmin.Routes.path(assigns, "/admin/accounts")}
+          />
           <UI.Data.metric
             label="Jido runtime"
             value={if(@runtime_running?, do: "Running", else: "Stopped")}
-            navigate="/admin/runtime"
+            navigate={JidokaAdmin.Routes.path(assigns, "/admin/runtime")}
           />
           <UI.Data.metric
             label="Chat reply worker"
             value={if(@reply_worker_running?, do: "Running", else: "Stopped")}
-            navigate="/admin/chat"
+            navigate={JidokaAdmin.Routes.path(assigns, "/admin/chat")}
           />
           <UI.Data.metric
             label="Upgrade checks"
             value={Phoenix.Naming.humanize(@upgrade_status)}
-            navigate="/admin/system"
+            navigate={JidokaAdmin.Routes.path(assigns, "/admin/system")}
           />
         </UI.Data.metric_group>
       </UI.Layout.panel>
@@ -43,28 +52,33 @@
                 <UI.Data.metric
                   label="Database target"
                   value={Phoenix.Naming.humanize(@storage_target)}
-                  navigate="/admin/storage"
+                  navigate={JidokaAdmin.Routes.path(assigns, "/admin/storage")}
                 />
                 <UI.Data.metric
                   label="Definition storage"
                   value="Readable"
-                  navigate="/admin/storage#admin-context-definition_health"
+                  navigate={
+                    JidokaAdmin.Routes.path(
+                      assigns,
+                      "/admin/storage#admin-context-definition_health"
+                    )
+                  }
                 />
                 <UI.Data.metric
                   label="Saved Agents"
                   value={counts.agent_count}
-                  navigate="/admin/agents"
+                  navigate={JidokaAdmin.Routes.path(assigns, "/admin/agents")}
                 />
                 <UI.Data.metric
                   label="Saved revisions"
                   value={counts.revision_count}
-                  navigate="/admin/agents"
+                  navigate={JidokaAdmin.Routes.path(assigns, "/admin/agents")}
                 />
               </UI.Data.metric_group>
             <% {:error, _reason} -> %>
               <UI.Feedback.alert id="admin-storage-status" tone="warning">
                 Definition storage is unavailable.
-                <UI.Navigation.link navigate="/admin/storage">View Storage</UI.Navigation.link>
+                <UI.Navigation.link navigate={JidokaAdmin.Routes.path(assigns, "/admin/storage")}>View Storage</UI.Navigation.link>
               </UI.Feedback.alert>
           <% end %>
         </div>

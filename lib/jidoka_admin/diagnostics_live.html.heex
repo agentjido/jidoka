@@ -1,15 +1,20 @@
-<Layouts.app flash={@flash} page={@live_action}>
+<Layouts.app
+  flash={@flash}
+  page={@live_action}
+  prefix={assigns[:admin_prefix]}
+  studio={assigns[:admin_studio]}
+>
   <UI.Layout.page_header id="admin-diagnostics-heading" title={@page_title}>
     <:actions>
       <UI.Navigation.link
         :if={@live_action == :traces and @mode != :list}
-        patch={Traces.path(:traces)}
+        patch={JidokaAdmin.Routes.path(assigns, Traces.path(:traces))}
         variant="secondary"
       >
         All recent Turns
       </UI.Navigation.link>
       <UI.Button.button
-        :if={@live_action in [:traces, :failures, :access]}
+        :if={@live_action in [:sessions, :traces, :failures, :access]}
         id="admin-diagnostics-refresh"
         phx-click="refresh"
         variant="secondary"
@@ -20,6 +25,39 @@
   </UI.Layout.page_header>
 
   <%= case @live_action do %>
+    <% :sessions -> %>
+      <nav id="admin-headless-agents" aria-label="Agents">
+        <UI.Navigation.link
+          :for={agent <- @session_agents}
+          patch={JidokaAdmin.Routes.path(assigns, Traces.path(:sessions, agent: agent))}
+          current={agent == @session_agent}
+        >
+          {agent}
+        </UI.Navigation.link>
+      </nav>
+      <ul id="admin-headless-sessions" phx-update="stream">
+        <li class="hidden only:block">No saved headless sessions.</li>
+        <li :for={{id, session} <- @streams.headless_sessions} id={id} class="my-3">
+          <UI.Navigation.link navigate={
+            JidokaAdmin.Routes.path(assigns, Traces.path(:traces, session: session.id))
+          }>
+            <code>{session.turn_id}</code>
+          </UI.Navigation.link>
+          <UI.Badge.badge>{session.status}</UI.Badge.badge>
+          <span>{time(session.updated_at)}</span>
+        </li>
+      </ul>
+      <UI.Navigation.link
+        :if={@session_next}
+        patch={
+          JidokaAdmin.Routes.path(
+            assigns,
+            Traces.path(:sessions, agent: @session_agent, after: @session_next)
+          )
+        }
+      >
+        Next page
+      </UI.Navigation.link>
     <% page when page in [:traces, :failures] -> %>
       <%= if @mode in [:turn, :session] do %>
         <%= case @trace do %>
@@ -34,17 +72,26 @@
                   <:item :if={work.reason} label="Reason">{label(work.reason)}</:item>
                   <:item :if={work.retry_at} label="Next retry">{time(work.retry_at)}</:item>
                   <:item label="Agent">
-                    <UI.Navigation.link navigate={Traces.path(:agents, agent: work.agent_id)}>
+                    <UI.Navigation.link navigate={
+                      JidokaAdmin.Routes.path(assigns, Traces.path(:agents, agent: work.agent_id))
+                    }>
                       {work.agent_id}
                     </UI.Navigation.link>
                   </:item>
                   <:item label="Room">
-                    <UI.Navigation.link navigate={Traces.path(:chat, room: work.room_id)}>
+                    <UI.Navigation.link navigate={
+                      JidokaAdmin.Routes.path(assigns, Traces.path(:chat, room: work.room_id))
+                    }>
                       <code class="break-all">{work.room_id}</code>
                     </UI.Navigation.link>
                   </:item>
                   <:item :if={work.session_id} label="Session">
-                    <UI.Navigation.link patch={Traces.path(:traces, session: work.session_id)}>
+                    <UI.Navigation.link patch={
+                      JidokaAdmin.Routes.path(
+                        assigns,
+                        Traces.path(:traces, session: work.session_id)
+                      )
+                    }>
                       <code class="break-all">{work.session_id}</code>
                     </UI.Navigation.link>
                   </:item>
@@ -53,7 +100,9 @@
                   </:item>
                 </UI.Data.facts>
                 <p :if={is_nil(session)}>No saved Session entries are available for this Turn.</p>
-                <UI.Navigation.link navigate={Traces.path(:diagnostics, turn: work.id)}>
+                <UI.Navigation.link navigate={
+                  JidokaAdmin.Routes.path(assigns, Traces.path(:diagnostics, turn: work.id))
+                }>
                   Preview redacted export
                 </UI.Navigation.link>
               </div>
@@ -65,17 +114,29 @@
                 <:item label="State">{label(session.status)}</:item>
                 <:item label="Updated">{time(session.updated_at)}</:item>
                 <:item label="Agent">
-                  <UI.Navigation.link navigate={Traces.path(:agents, agent: session.agent_id)}>
+                  <UI.Navigation.link navigate={
+                    JidokaAdmin.Routes.path(
+                      assigns,
+                      Traces.path(:agents, agent: session.agent_id)
+                    )
+                  }>
                     {session.agent_id}
                   </UI.Navigation.link>
                 </:item>
                 <:item :if={session.room_id} label="Room">
-                  <UI.Navigation.link navigate={Traces.path(:chat, room: session.room_id)}>
+                  <UI.Navigation.link navigate={
+                    JidokaAdmin.Routes.path(assigns, Traces.path(:chat, room: session.room_id))
+                  }>
                     <code class="break-all">{session.room_id}</code>
                   </UI.Navigation.link>
                 </:item>
                 <:item :if={session.previous_id} label="Previous Session">
-                  <UI.Navigation.link patch={Traces.path(:traces, session: session.previous_id)}>
+                  <UI.Navigation.link patch={
+                    JidokaAdmin.Routes.path(
+                      assigns,
+                      Traces.path(:traces, session: session.previous_id)
+                    )
+                  }>
                     <code class="break-all">{session.previous_id}</code>
                   </UI.Navigation.link>
                 </:item>
@@ -121,9 +182,17 @@
                 <tr id={id}>
                   <th scope="row">
                     <UI.Navigation.link
-                      patch={if(@live_action == :traces, do: Traces.path(:traces, turn: turn.id))}
+                      patch={
+                        if(@live_action == :traces,
+                          do:
+                            JidokaAdmin.Routes.path(assigns, Traces.path(:traces, turn: turn.id))
+                        )
+                      }
                       navigate={
-                        if(@live_action == :failures, do: Traces.path(:traces, turn: turn.id))
+                        if(@live_action == :failures,
+                          do:
+                            JidokaAdmin.Routes.path(assigns, Traces.path(:traces, turn: turn.id))
+                        )
                       }
                     >
                       <code class="break-all">{turn.id}</code>
@@ -160,9 +229,15 @@
             <li id="admin-trace-events-empty" class="hidden only:block">No recorded events.</li>
             <%= for {id, row} <- @streams.trace_events do %>
               <%= if row[:call] do %>
-                <.model_call id={id} row={row} />
+                <.model_call id={id} row={row} access={assigns[:admin_access] || :standalone} />
               <% else %>
-                <.trace_event id={id} event={row} mode={@mode} />
+                <.trace_event
+                  id={id}
+                  event={row}
+                  mode={@mode}
+                  prefix={assigns[:admin_prefix]}
+                  access={assigns[:admin_access] || :standalone}
+                />
               <% end %>
             <% end %>
           </UI.Activity.timeline>
@@ -190,7 +265,7 @@
           </p>
           <ul :if={@lookup != []} id="admin-find-results" class="jidoka-stack">
             <li :for={result <- @lookup}>
-              <UI.Navigation.link navigate={result.path}>
+              <UI.Navigation.link navigate={JidokaAdmin.Routes.path(assigns, result.path)}>
                 {result.kind} · <code class="break-all">{@lookup_id}</code>
               </UI.Navigation.link>
             </li>
@@ -278,7 +353,7 @@
           </.form>
           <.form
             for={@download_form}
-            action="/admin/diagnostics/download"
+            action={JidokaAdmin.Routes.path(assigns, "/admin/diagnostics/download")}
             method="post"
             id="admin-report-download-form"
           >

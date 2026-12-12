@@ -7,6 +7,8 @@ defmodule Jidoka do
       Accounts.Token,
       Accounts.User,
       Agents,
+      Agents.Actions.RunLua,
+      Agents.Declarations,
       Authentication,
       Chat,
       Inference,
@@ -35,6 +37,43 @@ defmodule Jidoka do
   """
 
   alias Jidoka.Onboarding
+
+  @doc "Returns the stable IDs and Jido Agent modules owned by this host."
+  @callback agents() :: [{String.t(), module()}]
+
+  @doc "Defines a host runtime child for the single embedded Jidoka instance."
+  defmacro __using__(opts) do
+    otp_app = Keyword.fetch!(opts, :otp_app)
+
+    unless is_atom(otp_app) and otp_app not in [nil, true, false] do
+      raise ArgumentError, "use Jidoka requires an atom for :otp_app"
+    end
+
+    quote do
+      @behaviour Jidoka
+
+      @impl Jidoka
+      def agents, do: []
+
+      defoverridable agents: 0
+
+      @doc false
+      def child_spec(opts) do
+        %{
+          id: __MODULE__,
+          start: {__MODULE__, :start_link, [opts]},
+          type: :supervisor
+        }
+      end
+
+      @doc "Starts Jidoka under the host supervisor."
+      def start_link(opts) do
+        Jidoka.Supervisor.start_link(
+          Keyword.put(opts, :host_declarations, {__MODULE__, unquote(otp_app)})
+        )
+      end
+    end
+  end
 
   @doc "Binds the authorized account of a Phoenix host to the owner."
   defdelegate bind_host_owner(namespace, subject, owner_email), to: Jidoka.Accounts
@@ -86,6 +125,12 @@ defmodule Jidoka do
 
   @doc "Reads the Agent's saved revision and current Runtime residency."
   defdelegate agent_runtime_status(id), to: Jidoka.Runtime, as: :agent_status
+
+  @doc "Lists the saved headless sessions for one Agent, newest first."
+  defdelegate list_headless_sessions(agent, opts), to: Jidoka.Runtime, as: :headless_sessions
+
+  @doc "Subscribes the caller to new saved headless runs for one Agent."
+  defdelegate subscribe_agent_runs(agent), to: Jidoka.Runtime, as: :subscribe_headless_runs
 
   @doc "Starts a test of a saved Agent revision. A retry reuses the stored input."
   def start_agent_test(caller, agent, request) do
