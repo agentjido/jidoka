@@ -1,5 +1,5 @@
 {
-  "assignee": "",
+  "assignee": "Mike Hostetler",
   "blocked_by": [
     "jidoka-y5c.1"
   ],
@@ -18,7 +18,7 @@
     }
   ],
   "priority": 2,
-  "status": "open",
+  "status": "in_progress",
   "title": "Recover strategy and UI planning documents",
   "type": "task",
   "updated_at": "2026-12-12T14:15:39Z"
