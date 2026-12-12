@@ -6,6 +6,7 @@
   "blocks": [
     "jidoka-e5x.8"
   ],
+  "closed_at": "2026-12-12T23:44:41Z",
   "created": "2026-12-12T23:18:35Z",
   "description": "Step 4. Validate complete pages. Preserve cursor and read-after-save behavior. Exercise one slot with repeat delivery, builder ID mismatch, missed slots and restart. Require one execution per matching request.",
   "id": "jidoka-e5x.4",
@@ -18,7 +19,7 @@
     }
   ],
   "priority": 2,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Make run history and scheduled delivery reliable",
   "type": "task",
   "updated_at": "2026-12-12T23:44:41Z"
