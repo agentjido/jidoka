@@ -1,5 +1,5 @@
 {
-  "assignee": "",
+  "assignee": "Mike Hostetler",
   "blocked_by": [
     "jidoka-e5x.1"
   ],
@@ -12,8 +12,8 @@
   "labels": [],
   "parent": "jidoka-e5x",
   "priority": 1,
-  "status": "open",
+  "status": "in_progress",
   "title": "Select the saved revision once for new work",
   "type": "task",
-  "updated_at": "2026-12-12T23:18:41Z"
+  "updated_at": "2026-12-12T23:38:03Z"
 }
