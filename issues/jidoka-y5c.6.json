@@ -1,0 +1,15 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-12T14:13:31Z",
+  "description": "Recover scheduling, scoped pagination, local Link subscriptions and Admin diagnostics. Check restart, duplicate suppression, trace privacy and cross-Agent isolation. See jidoka-ig1.",
+  "id": "jidoka-y5c.6",
+  "labels": [],
+  "parent": "jidoka-y5c",
+  "priority": 1,
+  "status": "open",
+  "title": "Integrate schedules, run history and notifications",
+  "type": "task",
+  "updated_at": "2026-12-12T14:13:31Z"
+}
