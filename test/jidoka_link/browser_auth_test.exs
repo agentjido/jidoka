@@ -31,6 +31,26 @@ defmodule JidokaLinkTest.BrowserAuthTest do
     %{owner: owner}
   end
 
+  test "denies embedded session failures without deleting host state", %{owner: owner} do
+    Mimic.stub(Helpers, :authenticate_resource_from_session, fn
+      _, %{"user_token" => "invalid"}, :jidoka, [] -> :invalid
+      _, %{"user_token" => "unavailable"}, :jidoka, [] -> {:error, :unavailable}
+    end)
+
+    for token <- ["invalid", "unavailable"] do
+      conn =
+        browser()
+        |> put_private(:jidoka_standalone, false)
+        |> put_session("user_token", "host-owned")
+        |> put_session(@session_key, token)
+
+      loaded = BrowserAuth.call(conn, :load_session)
+      assert loaded.assigns.jidoka_user == nil
+      assert get_session(loaded) == get_session(conn)
+      refute BrowserAuth.live_owner?(%{jidoka_user: owner, jidoka_session_token: token})
+    end
+  end
+
   test "loads a valid session, rechecks live owner identity, and accepts legacy sessions only standalone",
        %{owner: owner} do
     user_resource = BrowserAuth.user_resource()
