@@ -15,11 +15,15 @@
     {
       "text": "Keep current repair handoff and atomic index writes. Verify saved callback retries and per-Agent admission.",
       "timestamp": "2026-12-12T14:15:38Z"
+    },
+    {
+      "text": "2046d27 includes synchronous and asynchronous headless work. Tested callback failure and replay without resubmission. b38f3fe covers database restart synchronization.",
+      "timestamp": "2026-12-12T14:33:25Z"
     }
   ],
   "priority": 1,
   "status": "open",
   "title": "Integrate headless Agent execution",
   "type": "task",
-  "updated_at": "2026-12-12T14:15:38Z"
+  "updated_at": "2026-12-12T14:33:25Z"
 }
