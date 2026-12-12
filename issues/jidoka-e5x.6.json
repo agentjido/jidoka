@@ -6,6 +6,7 @@
   "blocks": [
     "jidoka-e5x.8"
   ],
+  "closed_at": "2026-12-12T23:49:11Z",
   "created": "2026-12-12T23:18:35Z",
   "description": "Step 6. Test exact note keys and live file handle rules. Compare Operator and standard ReAct behavior under synthetic permissions, limits, reviews and recovery. Retain saved module references.",
   "id": "jidoka-e5x.6",
@@ -18,7 +19,7 @@
     }
   ],
   "priority": 2,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Check tool effects, note limits and Realm permissions",
   "type": "task",
   "updated_at": "2026-12-12T23:49:11Z"
