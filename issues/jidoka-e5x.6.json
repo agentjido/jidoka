@@ -11,9 +11,15 @@
   "id": "jidoka-e5x.6",
   "labels": [],
   "parent": "jidoka-e5x",
+  "comments": [
+    {
+      "text": "Verified note boundaries, invalid UTF-8, room isolation, the ninth Lua call, 64-entry eviction, and live handles. Standard ReAct exposed a private tool in the shared context. Kept Operator reasoning and legacy Action identities. PostgreSQL passed all 28 checks. SQLite passed the initial 27 and both policy checks.",
+      "timestamp": "2026-12-12T23:49:11Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "Check tool effects, note limits and Realm permissions",
   "type": "task",
-  "updated_at": "2026-12-12T23:46:24Z"
+  "updated_at": "2026-12-12T23:49:11Z"
 }
