@@ -37,11 +37,15 @@
     {
       "text": "Verified Jido Chat v3 26dd6b8 with MDEx 0.15.1. Connect v3 requires an Arbor MCP pin update for JSV 0.28.3. Owner approved the Connect change. Ecto 3.15 changed join expressions and migration validation, causing 109 SQLite failures. Ecto SQL 3.14.0, Ecto 3.14.3 and Ash 3.40.1 passed 1053 SQLite and 1024 PostgreSQL cases with the other package upgrades.",
       "timestamp": "2026-12-12T20:30:46Z"
+    },
+    {
+      "text": "Jido Connect PR 148 merged on release/3.0 as d69c98f0. Jidoka PR 15 pins that tree and Chat v3 26dd6b8. Removed JSV and MDEx overrides and six redundant source overrides. No remaining Hex overrides. Both production target locks, precommit 1053, PostgreSQL 1024, unit 734, coverage, docs, audit and assets passed. Offline Maintainer passed 38 tests with the merged pin and again using the declared package files. Test copy aligned Ash 3.40, Ash SQLite 0.3, Jidoka UI v0.6.0 and Connect. No host source changes.",
+      "timestamp": "2026-12-12T20:43:01Z"
     }
   ],
   "priority": 2,
   "status": "in_progress",
   "title": "Verify Hex distribution readiness",
   "type": "task",
-  "updated_at": "2026-12-12T20:30:46Z"
+  "updated_at": "2026-12-12T20:43:01Z"
 }
