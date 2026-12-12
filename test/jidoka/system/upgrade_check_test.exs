@@ -106,7 +106,7 @@ defmodule Jidoka.System.UpgradeCheckTest do
   } do
     checker = start_supervised!({UpgradeCheck, options})
     {task, _conn} = request(checker)
-    ref = Process.monitor(task)
+    ref = monitor_request(task)
 
     assert :ok = Jidoka.set_automatic_upgrade_checks(false)
     assert_receive {:DOWN, ^ref, :process, ^task, :killed}
@@ -207,7 +207,7 @@ defmodule Jidoka.System.UpgradeCheckTest do
     assert :ok = Jidoka.set_automatic_upgrade_checks(false)
     flush_status()
     ref = :sys.get_state(checker).request.task.ref
-    monitor = Process.monitor(task)
+    monitor = monitor_request(task)
 
     send(checker, {:request_timeout, ref})
 
@@ -229,6 +229,14 @@ defmodule Jidoka.System.UpgradeCheckTest do
 
     assert %{status: :unavailable, update: nil} =
              respond(task, &Plug.Conn.send_resp(&1, 304, ""))
+  end
+
+  defp monitor_request(task) do
+    ref = Process.monitor(task)
+    # The checker sends the exit signal. Confirm the task has processed our monitor first.
+    assert {:monitored_by, monitors} = Process.info(task, :monitored_by)
+    assert self() in monitors
+    ref
   end
 
   defp request(checker) do
