@@ -1,6 +1,8 @@
 {
   "assignee": "",
-  "blocked_by": [],
+  "blocked_by": [
+    "jidoka-e5x.1"
+  ],
   "blocks": [],
   "created": "2026-12-12T23:18:36Z",
   "description": "Step 7. Separate warm validation, history selection, hashing, append and cold restore. Use the existing opt-in window and verify full transcript integrity. Require a measured benefit before a new index.",
@@ -11,5 +13,5 @@
   "status": "open",
   "title": "Measure and reduce the cost of one additional Turn",
   "type": "task",
-  "updated_at": "2026-12-12T23:18:36Z"
+  "updated_at": "2026-12-12T23:18:42Z"
 }
