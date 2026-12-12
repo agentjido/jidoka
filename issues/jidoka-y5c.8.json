@@ -1,5 +1,5 @@
 {
-  "assignee": "",
+  "assignee": "Mike Hostetler",
   "blocked_by": [
     "jidoka-y5c.6",
     "jidoka-y5c.7"
@@ -27,8 +27,8 @@
     }
   ],
   "priority": 1,
-  "status": "open",
+  "status": "in_progress",
   "title": "Verify embedded behavior with ReqLLM Maintainer",
   "type": "task",
-  "updated_at": "2026-12-12T14:42:06Z"
+  "updated_at": "2026-12-12T14:57:03Z"
 }
