@@ -141,11 +141,20 @@ defmodule JidokaWeb.OperatorInventoryLiveTest do
 
     assert_receive {:group_tools, ["run_lua"]}, 5_000
     assert_receive {:chat_changed, ^room_id}, 5_000
+
+    assert {:ok, %{messages: [%{id: message_id}, %{id: reply_id, author: %{id: "operator"}}]}} =
+             Link.chat({:history, owner, room_id, {:room, []}})
+
+    assert_push_event(
+      view,
+      "chat:updated",
+      %{room_id: ^room_id, last_message_id: ^reply_id},
+      5_000
+    )
+
+    assert has_element?(view, "#messages-#{reply_id}", "Group reply.")
     refute has_element?(view, "button[phx-click=show-lua-calls]")
     refute has_element?(view, "#chat-lua-calls")
-
-    assert {:ok, %{messages: [%{id: message_id} | _]}} =
-             Link.chat({:history, owner, room_id, {:room, []}})
 
     assert {:error, :room_not_found} =
              Link.chat({:operator_lua_calls, owner, room_id, message_id})
