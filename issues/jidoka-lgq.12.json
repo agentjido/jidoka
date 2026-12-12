@@ -1,0 +1,15 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-12T23:06:43Z",
+  "description": "Check the checkpoint adapter, transaction boundaries for Session head, block and headless index, stale tokens, reader compatibility after Jido #595, and SQLite/PostgreSQL differences. Propose a falsifiable test before any schema change. Local research only. Check current code and tests, exclude Chat and give acceptance criteria and recovery.",
+  "id": "jidoka-lgq.12",
+  "labels": [],
+  "parent": "jidoka-lgq",
+  "priority": 2,
+  "status": "open",
+  "title": "Review Storage and propose one independent improvement",
+  "type": "task",
+  "updated_at": "2026-12-12T23:06:43Z"
+}
