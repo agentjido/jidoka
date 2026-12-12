@@ -11,9 +11,15 @@
   "id": "jidoka-e5x.5",
   "labels": [],
   "parent": "jidoka-e5x",
+  "comments": [
+    {
+      "text": "Completed the conditional compatibility check. Each database passed 44 tests. The current Jido callbacks lack a trusted connection argument in buffered, streaming and restored tool requests. Named connections remain disabled. The local plan records a proposed upstream extension. New trace fields preserve unknown usage and keep counters.",
+      "timestamp": "2026-12-12T23:46:24Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "Keep inference selection and usage with the correct run",
   "type": "task",
-  "updated_at": "2026-12-12T23:44:41Z"
+  "updated_at": "2026-12-12T23:46:24Z"
 }
