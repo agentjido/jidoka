@@ -16,11 +16,15 @@
     {
       "text": "Use a private host copy with compatible Ash and UI versions. Verify fixture suite and record host revision or digest. Keep original host work intact.",
       "timestamp": "2026-12-12T14:15:39Z"
+    },
+    {
+      "text": "An isolated Maintainer copy used Ash 3.40.1 and Jidoka UI v0.6.0 with refreshed locks. Four showcase cases and all 38 offline tests passed after building assets. All 47 selected PostgreSQL tests passed four consecutive times.",
+      "timestamp": "2026-12-12T14:33:25Z"
     }
   ],
   "priority": 1,
   "status": "open",
   "title": "Verify embedded behavior with ReqLLM Maintainer",
   "type": "task",
-  "updated_at": "2026-12-12T14:15:39Z"
+  "updated_at": "2026-12-12T14:33:25Z"
 }
