@@ -2,6 +2,7 @@
   "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
+  "closed_at": "2026-12-12T23:12:54Z",
   "created": "2026-12-12T23:06:42Z",
   "description": "Examine the direct run_turn path after Jido #598. Separate prompt limits, submitted history and full transcript cost. Verify what still grows per Turn and how to measure it. Check failure, tool exchange and restore behavior before proposing an index. Local research only. Check current code and tests, exclude Chat and give acceptance criteria and recovery.",
   "id": "jidoka-lgq.4",
@@ -14,7 +15,7 @@
     }
   ],
   "priority": 2,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Review Sessions and context and propose one independent improvement",
   "type": "task",
   "updated_at": "2026-12-12T23:12:54Z"
