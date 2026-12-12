@@ -10,9 +10,15 @@
   "id": "jidoka-e5x.1",
   "labels": [],
   "parent": "jidoka-e5x",
+  "comments": [
+    {
+      "text": "Two new cold start tests failed before the API and passed after. SQLite ran 40 Runtime and orchestration tests with seed 572493. The host maps failure results to an error and rejects invalid routes before activation. Reuse Runtime directly for advanced callers.",
+      "timestamp": "2026-12-12T23:38:02Z"
+    }
+  ],
   "priority": 1,
   "status": "in_progress",
   "title": "Prove a single call runs a saved Agent",
   "type": "task",
-  "updated_at": "2026-12-12T23:34:26Z"
+  "updated_at": "2026-12-12T23:38:02Z"
 }
