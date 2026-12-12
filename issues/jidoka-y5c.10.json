@@ -1,0 +1,15 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-12T14:13:31Z",
+  "description": "Review dependency sources, overrides, license, packaged assets, and clean build requirements. Verify packaging within authorized limits. No registry publication.",
+  "id": "jidoka-y5c.10",
+  "labels": [],
+  "parent": "jidoka-y5c",
+  "priority": 2,
+  "status": "open",
+  "title": "Verify Hex distribution readiness",
+  "type": "task",
+  "updated_at": "2026-12-12T14:13:31Z"
+}
