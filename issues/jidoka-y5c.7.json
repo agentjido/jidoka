@@ -1,0 +1,15 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-12T14:13:31Z",
+  "description": "Recover catalog registration, runtime grants and Lua calls. Check malformed schemas, duplicate IDs, transport isolation, execution limits and Operator compatibility.",
+  "id": "jidoka-y5c.7",
+  "labels": [],
+  "parent": "jidoka-y5c",
+  "priority": 1,
+  "status": "open",
+  "title": "Integrate host Link operations and RunLua",
+  "type": "task",
+  "updated_at": "2026-12-12T14:13:31Z"
+}
