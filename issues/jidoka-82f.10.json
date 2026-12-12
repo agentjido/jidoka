@@ -6,6 +6,7 @@
   "blocks": [
     "jidoka-y5c.10"
   ],
+  "closed_at": "2026-12-12T14:57:04Z",
   "created": "2026-12-04T22:17:08Z",
   "description": "Tag an appropriate Jidoka UI release that contains the conversion components. Jidoka currently pins commit b891d530. Replace the commit pin in mix.exs with the release tag, update mix.lock, and run mix precommit with the tagged dependency. Record which other Jidoka UI hosts were tested.",
   "id": "jidoka-82f.10",
@@ -30,8 +31,8 @@
     }
   ],
   "priority": 1,
-  "status": "in_progress",
+  "status": "closed",
   "title": "U9: Release Jidoka UI and pin the tag",
   "type": "task",
-  "updated_at": "2026-12-12T14:57:03Z"
+  "updated_at": "2026-12-12T14:57:04Z"
 }
