@@ -45,11 +45,15 @@
     {
       "text": "mix hex.outdated --all shows no allowed upgrades. 38 Hex versions changed. mix hex.build now stops only on 13 Git dependencies. The public registry lacks seven packages. The six others have older releases than the selected source. Keep the source dependencies until versions with the required APIs ship.",
       "timestamp": "2026-12-12T20:43:01Z"
+    },
+    {
+      "text": "Delivered on Jidoka main e2ae7b65 in PR 15. Jidoka CI 49025763737 and Connect release/3.0 CI 49023456420 passed. Linux builds erlexec 2.6.8 from source for host libc compatibility. The tested branches were backed up and retired. All dependency conflicts are resolved. Remaining distribution work requires upstream Hex releases. The local Hex build excludes 13 Git dependencies and cannot create the registry package. No publication.",
+      "timestamp": "2026-12-12T21:12:49Z"
     }
   ],
   "priority": 2,
   "status": "in_progress",
   "title": "Verify Hex distribution readiness",
   "type": "task",
-  "updated_at": "2026-12-12T20:43:01Z"
+  "updated_at": "2026-12-12T21:12:49Z"
 }
