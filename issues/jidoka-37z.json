@@ -1,5 +1,5 @@
 {
-  "assignee": "",
+  "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
   "created": "2026-12-12T22:18:58Z",
@@ -7,8 +7,8 @@
   "id": "jidoka-37z",
   "labels": [],
   "priority": 2,
-  "status": "open",
+  "status": "in_progress",
   "title": "Prepare a local implementation plan for the core library",
   "type": "task",
-  "updated_at": "2026-12-12T22:18:58Z"
+  "updated_at": "2026-12-12T22:19:03Z"
 }
