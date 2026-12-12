@@ -1,0 +1,14 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-12T22:47:09Z",
+  "description": "Check Jido Flow and Session costs, update Jidoka to the verified upstream revision, and verify local recovery and bounded history with offline fixtures.",
+  "id": "jidoka-m28",
+  "labels": [],
+  "priority": 2,
+  "status": "open",
+  "title": "Integrate merged Jido Turn and Session resource fixes",
+  "type": "task",
+  "updated_at": "2026-12-12T22:47:09Z"
+}
