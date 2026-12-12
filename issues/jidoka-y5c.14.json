@@ -7,9 +7,15 @@
   "id": "jidoka-y5c.14",
   "labels": [],
   "parent": "jidoka-y5c",
+  "comments": [
+    {
+      "text": "Confirmed OperatorInventoryLiveTest group reply in the failing run. PR 14 merged as bf7e3c29. Verified exact reply ID and rendered message before checking that controls are hidden. 21 PostgreSQL repetitions and seed 811656 passed without the shutdown error. Full PostgreSQL 1024 and SQLite precommit 1053 passed. PR CI 48994491751 passed.",
+      "timestamp": "2026-12-12T16:08:26Z"
+    }
+  ],
   "priority": 1,
   "status": "in_progress",
   "title": "Stop Chat test activity before PostgreSQL sandbox teardown",
   "type": "bug",
-  "updated_at": "2026-12-12T15:55:07Z"
+  "updated_at": "2026-12-12T16:08:26Z"
 }
