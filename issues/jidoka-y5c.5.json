@@ -6,6 +6,7 @@
   "blocks": [
     "jidoka-y5c.6"
   ],
+  "closed_at": "2026-12-12T14:56:41Z",
   "created": "2026-12-12T14:13:31Z",
   "description": "Recover synchronous and background runs, saved outcomes, callbacks and per-Agent locking. Verify restart, duplicate signals, failures and revised definitions.",
   "id": "jidoka-y5c.5",
@@ -26,7 +27,7 @@
     }
   ],
   "priority": 1,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Integrate headless Agent execution",
   "type": "task",
   "updated_at": "2026-12-12T14:56:41Z"
