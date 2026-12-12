@@ -23,11 +23,15 @@
     {
       "text": "UI v0.6.0 resolves to a8daf71 on GitHub. UI passed 121 tests with warnings as errors. Jidoka pin a606901. Tested the Jidoka app and a separate Maintainer copy.",
       "timestamp": "2026-12-12T14:33:25Z"
+    },
+    {
+      "text": "Git tag v0.6.0 points to a8daf71. UI passed 121 tests. Jidoka at ec0a4a6 pins the tag and passed precommit and PostgreSQL tests. The offline Maintainer copy passed 38 tests.",
+      "timestamp": "2026-12-12T14:57:03Z"
     }
   ],
   "priority": 1,
   "status": "in_progress",
   "title": "U9: Release Jidoka UI and pin the tag",
   "type": "task",
-  "updated_at": "2026-12-12T14:33:25Z"
+  "updated_at": "2026-12-12T14:57:03Z"
 }
