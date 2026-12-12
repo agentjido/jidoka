@@ -1,0 +1,15 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-12T14:13:31Z",
+  "description": "Update only necessary dependencies. Require clean Hex audit, lock check, precommit and CI.",
+  "id": "jidoka-y5c.2",
+  "labels": [],
+  "parent": "jidoka-y5c",
+  "priority": 0,
+  "status": "open",
+  "title": "Resolve Hex advisories in decimal and hpax",
+  "type": "task",
+  "updated_at": "2026-12-12T14:13:31Z"
+}
