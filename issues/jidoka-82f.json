@@ -1,7 +1,9 @@
 {
   "assignee": "",
   "blocked_by": [],
-  "blocks": [],
+  "blocks": [
+    "jidoka-y5c.11"
+  ],
   "created": "2026-12-04T22:17:07Z",
   "description": "Render JidokaWeb with Jidoka UI components and defaults for radius, fonts, neutral colors, and status colors. Use the plum (#b04fa6) palette, add shared components where needed, and remove blue and amber accents. The conversion is on main. The remaining work is to release Jidoka UI and pin Jidoka to the release tag in jidoka-82f.10.",
   "id": "jidoka-82f",
@@ -11,5 +13,5 @@
   "status": "open",
   "title": "Convert Jidoka Web to Jidoka UI",
   "type": "epic",
-  "updated_at": "2026-12-12T14:13:31Z"
+  "updated_at": "2026-12-12T14:14:27Z"
 }
