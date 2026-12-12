@@ -11,11 +11,15 @@
     {
       "text": "PR 12 at dd7cb28. The test reproduced CaseClauseError before the fix. All 9 BrowserAuth tests passed afterward. SQLite precommit 1053 passed. PostgreSQL 1024 passed. The isolated Maintainer suite passed 38 cases plus a temporary malformed session test against the real rc.22 helper. No host project changes.",
       "timestamp": "2026-12-12T15:25:17Z"
+    },
+    {
+      "text": "Merged in 1b3fc02 after passing PR checks in 48991173673. The failure path returns nil for both new failure forms and the prior :error. HTTP load and LiveView rechecks now deny access without changing the host session.",
+      "timestamp": "2026-12-12T15:38:14Z"
     }
   ],
   "priority": 1,
   "status": "in_progress",
   "title": "Handle session failures in embedded Ash Authentication hosts",
   "type": "bug",
-  "updated_at": "2026-12-12T15:25:17Z"
+  "updated_at": "2026-12-12T15:38:14Z"
 }
