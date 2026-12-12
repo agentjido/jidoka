@@ -25,11 +25,15 @@
     {
       "text": "Readiness result for ec0a4a6 is NO. Apache-2.0 matches LICENSE. The source manifest includes generated assets and passed the offline Maintainer checks. Hex rejects the jsv override. arbor_mcp requires ~\u003e 0.25.0 while req_llm requires \u003e= 0.26.2. Other blockers include mdex constraints and Git dependencies including jidoka_ui. Retain the tested pins. Recheck with compatible upstream packages before distribution. No publication.",
       "timestamp": "2026-12-12T14:57:35Z"
+    },
+    {
+      "text": "Checked all 13 required source dependencies against public Hex. No package found for jido_workspace, jido_shell, jido_connect, jido_harness, jido_realm, jido_ui or jidoka_ui. Arbor MCP rc.10 supports JSV 0.28.1 but Jido Connect still requires ~\u003e 0.26.2. MDEx conflicts with Jido Chat. Isolated resolution showed the Zoi root override is redundant on both production targets, even testing without the Workspace override on host.",
+      "timestamp": "2026-12-12T15:18:13Z"
     }
   ],
   "priority": 2,
   "status": "in_progress",
   "title": "Verify Hex distribution readiness",
   "type": "task",
-  "updated_at": "2026-12-12T14:57:35Z"
+  "updated_at": "2026-12-12T15:18:13Z"
 }
