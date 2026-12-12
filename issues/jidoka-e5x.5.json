@@ -6,6 +6,7 @@
   "blocks": [
     "jidoka-e5x.8"
   ],
+  "closed_at": "2026-12-12T23:46:24Z",
   "created": "2026-12-12T23:18:35Z",
   "description": "Step 5. Use synthetic accounts to prove isolation for one model across requests, tool follow-ups, streaming and recovery. Distinguish missing usage from zero. Preserve direct credentials and avoid new routing services.",
   "id": "jidoka-e5x.5",
@@ -18,7 +19,7 @@
     }
   ],
   "priority": 2,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Keep inference selection and usage with the correct run",
   "type": "task",
   "updated_at": "2026-12-12T23:46:24Z"
