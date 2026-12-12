@@ -1,5 +1,5 @@
 {
-  "assignee": "",
+  "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
   "created": "2026-12-12T23:06:34Z",
@@ -7,8 +7,8 @@
   "id": "jidoka-lgq",
   "labels": [],
   "priority": 2,
-  "status": "open",
+  "status": "in_progress",
   "title": "Research independent improvements for the core Jidoka layers",
   "type": "epic",
-  "updated_at": "2026-12-12T23:06:34Z"
+  "updated_at": "2026-12-12T23:06:41Z"
 }
