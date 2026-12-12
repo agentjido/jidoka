@@ -10,9 +10,15 @@
   "id": "jidoka-y5c.1",
   "labels": [],
   "parent": "jidoka-y5c",
+  "comments": [
+    {
+      "text": "87 entries cover 79 paths. Both index parents are clean. Dec 10 has 34 unchanged bases, 15 new paths and two shared files (runtime.ex and mix.exs). Dec 7 has 14 exact matches, 17 later versions, a superseded DuckDB adapter and four local files. Seven original tips verified in private recovery pack. Both histories synchronized. Duplicate replay comment on znp retained.",
+      "timestamp": "2026-12-12T14:15:38Z"
+    }
+  ],
   "priority": 0,
   "status": "in_progress",
   "title": "Reconcile saved work and issue history",
   "type": "task",
-  "updated_at": "2026-12-12T14:14:26Z"
+  "updated_at": "2026-12-12T14:15:38Z"
 }
