@@ -6,9 +6,15 @@
   "description": "Build on jidoka-37z. Check the responsibilities and interfaces against the library. Prepare one local reference and an independent plan for each layer. Verify coverage, source references and tests. Documentation only.",
   "id": "jidoka-5w6",
   "labels": [],
+  "comments": [
+    {
+      "text": "Prepared local architecture documentation and separate proposals for 29 areas. Checked all 24 compiler boundaries, 109 functions and macros, 84 local Link selectors, 33 published operations and 903 local links. The standard precommit suite passed 1,053 tests. Documentation only. No implementation or publication.",
+      "timestamp": "2026-12-12T22:41:34Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "Document Jidoka layers and prepare independent improvement plans",
   "type": "task",
-  "updated_at": "2026-12-12T22:28:02Z"
+  "updated_at": "2026-12-12T22:41:34Z"
 }
