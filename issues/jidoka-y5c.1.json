@@ -1,0 +1,15 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-12T14:13:31Z",
+  "description": "Account for all 87 stash paths including untracked files, both worktrees and branch tips. Preserve original objects until verification. Reconcile both Beadwork histories and correct local-only delivery claims.",
+  "id": "jidoka-y5c.1",
+  "labels": [],
+  "parent": "jidoka-y5c",
+  "priority": 0,
+  "status": "open",
+  "title": "Reconcile saved work and issue history",
+  "type": "task",
+  "updated_at": "2026-12-12T14:13:31Z"
+}
