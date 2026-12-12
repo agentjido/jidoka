@@ -27,11 +27,15 @@
     {
       "text": "Use deterministic fixtures and production repair grants. Check denial outside the source Turn. Do not run paid calls or the larger benchmark.",
       "timestamp": "2026-12-12T14:15:39Z"
+    },
+    {
+      "text": "05cccf6 uses the production scoped evidence reader through an isolated test adapter. The fixture comparison passed for Operator and scoped evidence and correctly failed for summary only. One authorized read. Pilot and two production repair tests passed. No live run.",
+      "timestamp": "2026-12-12T14:33:25Z"
     }
   ],
   "priority": 2,
   "status": "in_progress",
   "title": "Run the JAZ handoff tracer and three-condition pilot",
   "type": "task",
-  "updated_at": "2026-12-12T14:15:39Z"
+  "updated_at": "2026-12-12T14:33:25Z"
 }
