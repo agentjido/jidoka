@@ -11,9 +11,15 @@
   "id": "jidoka-e5x.7",
   "labels": [],
   "parent": "jidoka-e5x",
+  "comments": [
+    {
+      "text": "Completed 40 offline next-Turn samples plus the full and bounded 16-Turn comparison. At Turn 16 writes fell from 3483471 to 493052 logical bytes. At 256 prior Turns selection took about 1.4 ms while decode and append each took about 58 ms. Retained validation. No cache or index. Results are in test/load/README.md.",
+      "timestamp": "2026-12-12T23:52:40Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "Measure and reduce the cost of one additional Turn",
   "type": "task",
-  "updated_at": "2026-12-12T23:49:11Z"
+  "updated_at": "2026-12-12T23:52:40Z"
 }
