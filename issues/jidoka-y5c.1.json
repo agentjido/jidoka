@@ -1,5 +1,5 @@
 {
-  "assignee": "",
+  "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
   "created": "2026-12-12T14:13:31Z",
@@ -8,8 +8,8 @@
   "labels": [],
   "parent": "jidoka-y5c",
   "priority": 0,
-  "status": "open",
+  "status": "in_progress",
   "title": "Reconcile saved work and issue history",
   "type": "task",
-  "updated_at": "2026-12-12T14:13:31Z"
+  "updated_at": "2026-12-12T14:13:32Z"
 }
