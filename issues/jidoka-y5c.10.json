@@ -21,6 +21,10 @@
     {
       "text": "Asset generation passed. Local mix hex.build stopped on the jsv override. Keep upstream Git pins and required version overrides until compatible releases exist. No Hex publication.",
       "timestamp": "2026-12-12T14:33:26Z"
+    },
+    {
+      "text": "Readiness result for ec0a4a6 is NO. Apache-2.0 matches LICENSE. The source manifest includes generated assets and passed the offline Maintainer checks. Hex rejects the jsv override. arbor_mcp requires ~\u003e 0.25.0 while req_llm requires \u003e= 0.26.2. Other blockers include mdex constraints and Git dependencies including jidoka_ui. Retain the tested pins. Recheck with compatible upstream packages before distribution. No publication.",
+      "timestamp": "2026-12-12T14:57:35Z"
     }
   ],
   "priority": 2,
