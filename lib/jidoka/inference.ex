@@ -23,6 +23,9 @@ defmodule Jidoka.Inference do
   @text_request_observer {__MODULE__, :text_request_observer}
 
   @doc false
+  defdelegate bind_context(agent, version, context), to: Jidoka.Inference.Connection
+
+  @doc false
   def observe_text_requests(observer) when is_function(observer, 3) do
     Process.put(@text_request_observer, observer)
   end

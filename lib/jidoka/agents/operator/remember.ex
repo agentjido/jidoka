@@ -15,9 +15,17 @@ defmodule Jidoka.Agents.Operator.Remember do
       })
 
   @impl Jido.Action
-  def run(%{key: key, text: text}, %{agent_id: "operator", jidoka_operator_dm_id: room}) do
-    {:ok, %{saved: true, key: key}, [Memory.remember(room, key, text)]}
+  def run(%{key: key, text: text}, %{agent_id: "operator", jidoka_operator_dm_id: room})
+      when is_binary(room) and room != "" do
+    if valid_bytes?(key, 80) and valid_bytes?(text, 2_000) do
+      {:ok, %{saved: true, key: key}, [Memory.remember(room, key, text)]}
+    else
+      {:error, :invalid_input}
+    end
   end
 
   def run(_params, _context), do: {:error, :operator_chat_required}
+
+  defp valid_bytes?(text, limit),
+    do: is_binary(text) and byte_size(text) in 1..limit and String.valid?(text)
 end

@@ -1,5 +1,3 @@
-Mimic.copy(Jido.Persistence)
-
 defmodule Jidoka.Runtime.OrchestrationTest do
   use ExUnit.Case, async: true
   use Mimic
@@ -627,18 +625,73 @@ defmodule Jidoka.Runtime.OrchestrationTest do
              Runtime.activate_agent(@agent, definition_version: 3)
   end
 
+  test "a review wait stays pending and only its saved terminal successor is acknowledged" do
+    address = address()
+    session = Session.new(id: Runtime.SessionStore.headless_id(@agent, @turn))
+    stub(Jido, :agent_address, fn @instance, @agent -> {:ok, address} end)
+
+    stub(Runtime.SessionStore, :headless_request, fn @agent, @turn, digest ->
+      {:pending, %{base: session, request: %{"digest" => digest}}}
+    end)
+
+    reject(&Jido.submit/4)
+    terminal = %{turn(address, :committed) | turn_id: "review-successor"}
+
+    expect(Jido, :turn_result, fn @instance, ^address, {:chain, @turn} ->
+      {:ok, turn(address, :waiting)}
+    end)
+
+    expect(Jido, :turn_result, 2, fn @instance, ^address, {:chain, @turn} -> {:ok, terminal} end)
+
+    expect(Runtime.SessionStore, :append, fn _, @turn, saved ->
+      assert saved.metadata["jidoka_headless"]["output"] == "Reviewed."
+      send(self(), :saved)
+      :ok
+    end)
+
+    expect(Jido, :acknowledge_turn_result, fn @instance, ^address, "review-successor" ->
+      assert_received :saved
+      :ok
+    end)
+
+    assert {:error, {:turn_outcome_unknown, @turn}} = Jidoka.run(@agent, request())
+    assert {:ok, %{"turn_id" => @turn, "output" => "Reviewed."}} = Jidoka.run(@agent, request())
+  end
+
+  test "failed delivery retries the saved slot without a new submission" do
+    signal = request()
+    stub(Jido, :agent_address, fn @instance, @agent -> {:ok, address()} end)
+    saved = %{"turn_id" => @turn, "status" => "completed"}
+    expect(Runtime.SessionStore, :headless_request, 2, fn @agent, @turn, _ -> {:ok, saved} end)
+    expect(Jido, :turn_result, 2, fn _, _, {:chain, @turn} -> {:error, :not_found} end)
+    reject(&Jido.submit/4)
+    opts = [host_run: :signal, result: {__MODULE__, :deliver}]
+    assert {:error, :retry} = Runtime.run_headless(@agent, signal, opts)
+    assert {:ok, ^saved} = Runtime.run_headless(@agent, signal, opts)
+    assert_received {:delivery, ^saved}
+    assert_received {:delivery, ^saved}
+  end
+
+  test "a terminal failure stays readable and is never returned as a success" do
+    stub(Jido, :agent_address, fn @instance, @agent -> {:ok, address()} end)
+    failure = %{"turn_id" => @turn, "status" => "failed", "output" => nil}
+    expect(Runtime.SessionStore, :headless_request, fn @agent, @turn, _ -> {:ok, failure} end)
+    expect(Jido, :turn_result, fn _, _, {:chain, @turn} -> {:error, :not_found} end)
+    assert {:error, {:run_failed, ^failure}} = Jidoka.run(@agent, request())
+  end
+
   test "persists a failed retained result and reports an acknowledgement failure" do
     address = address()
     stub(Jido, :agent_address, fn @instance, @agent -> {:ok, address} end)
     stub(Jido, :turn_result, fn @instance, ^address, @turn -> {:ok, turn(address, :failed)} end)
 
-    stub(Runtime.SessionStore, :headless_outcome, fn @agent, @turn ->
+    stub(Runtime.SessionStore, :headless_request, fn @agent, @turn, {:legacy, _} ->
       {:error, :session_not_found}
     end)
 
-    expect(Runtime.SessionStore, :prepare, fn @agent, _, @turn -> {:ok, :write} end)
+    expect(Runtime.SessionStore, :prepare, fn @agent, base, @turn -> {:ok, %{base: base}} end)
 
-    expect(Runtime.SessionStore, :append, fn :write, @turn, session ->
+    expect(Runtime.SessionStore, :append, fn %{base: %Session{}}, @turn, session ->
       assert session.status == :closed
       assert %{"status" => "failed", "output" => nil} = session.metadata["jidoka_headless"]
       :ok

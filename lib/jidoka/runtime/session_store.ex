@@ -18,16 +18,86 @@ defmodule Jidoka.Runtime.SessionStore do
   end
 
   def headless_outcome(agent, turn) do
+    headless_request(agent, turn, nil)
+  end
+
+  def headless_request(agent, turn, digest) do
     id = headless_id(agent, turn)
 
-    with {:ok, config} <- Config.open(Storage.checkpoint_adapter()),
-         {:ok, %{agent_id: ^agent, session: %{"metadata" => metadata}}, _token} <-
-           read_head(config, id),
-         %{"turn_id" => ^turn} = result <- metadata["jidoka_headless"] do
-      {:ok, result}
+    with {:ok, config} <- Config.open(Storage.checkpoint_adapter()) do
+      case read_head(config, id, :run) do
+        {:ok, %{agent_id: ^agent, session: %{"metadata" => metadata}}, _token} ->
+          with %{"turn_id" => ^turn} = result <- metadata["jidoka_headless"],
+               :ok <- match_request(metadata["jidoka_request"], digest) do
+            {:ok, result}
+          else
+            {:error, _} = error -> error
+            _ -> {:error, :session_not_found}
+          end
+
+        {:pending, %{agent_id: ^agent, turn_id: ^turn, request: request}, token} ->
+          with :ok <- match_request(request, digest) do
+            if is_binary(digest) do
+              {:pending,
+               %{
+                 config: config,
+                 agent_id: agent,
+                 base: Session.new(id: id),
+                 condition: token,
+                 previous: nil,
+                 request: request
+               }}
+            else
+              {:error, {:turn_outcome_unknown, turn}}
+            end
+          end
+
+        {:error, _} = error ->
+          error
+
+        _ ->
+          {:error, :session_not_found}
+      end
+    end
+  end
+
+  defp match_request(_, nil), do: :ok
+  defp match_request(nil, {:legacy, _}), do: :ok
+
+  defp match_request(request, {:legacy, signal}) do
+    with {:ok, digest} <- Jidoka.Runtime.Run.digest(signal), do: match_request(request, digest)
+  end
+
+  defp match_request(%{"digest" => digest}, digest), do: :ok
+  defp match_request(nil, _), do: {:error, :unverified_turn}
+  defp match_request(_, _), do: {:error, :turn_conflict}
+
+  # Use the future Session head as the reservation. The final append replaces
+  # it by token in the same transaction as the immutable block and run index.
+  def reserve_run(%{condition: :not_found} = write, turn, digest, version, connection \\ nil) do
+    request = %{"digest" => digest, "definition_version" => version, "phase" => "reserved"}
+    request = if connection, do: Map.put(request, "connection", connection), else: request
+    save_pending(write, turn, request)
+  end
+
+  # Only a successful conditional transition authorizes a submit. Older
+  # reservations have no phase and must be treated as possibly dispatched.
+  def begin_submission(%{request: %{"phase" => "reserved"} = request} = write, turn) do
+    save_pending(write, turn, Map.delete(request, "phase"))
+  end
+
+  defp save_pending(write, turn, request) do
+    id = write.base.id
+    pending = %{pending_session: id, agent_id: write.agent_id, turn_id: turn, request: request}
+
+    with {:ok, bytes} <- Config.encode(write.config, pending),
+         :ok <- commit(write, id, bytes, []),
+         {:pending, ^pending, token} <- read_head(write.config, id, :run) do
+      {:ok, Map.put(%{write | condition: token}, :request, request)}
     else
-      {:error, _reason} = error -> error
-      _invalid -> {:error, :session_not_found}
+      {:error, :session_conflict} -> {:error, :busy}
+      {:error, _} = error -> error
+      _ -> {:error, {:turn_outcome_unknown, turn}}
     end
   end
 
@@ -39,13 +109,8 @@ defmodule Jidoka.Runtime.SessionStore do
     with true <- is_integer(limit) and limit in 1..100,
          true <- is_nil(cursor) or (is_binary(cursor) and String.starts_with?(cursor, prefix)),
          {:ok, config} <- Config.open(Storage.checkpoint_adapter()),
-         {:ok, page, next} <- Storage.checkpoint_page(prefix, cursor, limit) do
-      rows =
-        for {_key, bytes} <- page,
-            {:ok, %{agent_id: ^agent} = row} <- [Config.decode(config, bytes)] do
-          row
-        end
-
+         {:ok, page, next} <- Storage.checkpoint_page(prefix, cursor, limit),
+         {:ok, rows} <- decode_page(config, agent, page, []) do
       {:ok, %{sessions: rows, next: next}}
     else
       false -> {:error, :invalid_session_page}
@@ -54,6 +119,19 @@ defmodule Jidoka.Runtime.SessionStore do
   end
 
   def list_headless(_agent, _opts), do: {:error, :invalid_agent_id}
+
+  defp decode_page(_, _, [], acc), do: {:ok, Enum.reverse(acc)}
+
+  defp decode_page(config, agent, [{key, bytes} | rest], acc) do
+    with {:ok, %{id: id, agent_id: ^agent, turn_id: turn, status: status, updated_at: time} = row}
+         when is_binary(turn) and byte_size(turn) in 1..255 and is_binary(status) and
+                status != "" and is_integer(time) and time >= 0 <- Config.decode(config, bytes),
+         true <- id == headless_id(agent, turn) and key == index_key(agent, id, time) do
+      decode_page(config, agent, rest, [row | acc])
+    else
+      _ -> {:error, :invalid_run_history}
+    end
+  end
 
   def subscribe_headless(agent) when is_binary(agent) and byte_size(agent) in 1..255,
     do: Phoenix.PubSub.subscribe(Jidoka.PubSub, headless_topic(agent))
@@ -144,6 +222,7 @@ defmodule Jidoka.Runtime.SessionStore do
       category: trace_identifier(outcome["category"]),
       retryable: trace_flag(outcome["retryable"]),
       accepted_output: trace_flag(payload["output_allowed"]),
+      usage_available: usage_available(outcome),
       input_tokens: trace_number(get_in(outcome, ["usage", "input_tokens"])),
       output_tokens: trace_number(get_in(outcome, ["usage", "output_tokens"])),
       total_tokens: trace_number(get_in(outcome, ["usage", "total_tokens"]))
@@ -174,6 +253,19 @@ defmodule Jidoka.Runtime.SessionStore do
   end
 
   defp trace_details(_kind, _payload, _outcome), do: %{}
+
+  # Jido can normalize missing usage to zero on an error. Numeric zero alone
+  # cannot distinguish an old normalized record from a provider measurement.
+  defp usage_available(%{"usage_available" => flag}) when is_boolean(flag), do: flag
+
+  defp usage_available(%{"usage" => usage}) when is_map(usage) do
+    if Enum.any?(~w(input_tokens output_tokens total_tokens), fn key ->
+         is_integer(usage[key]) and usage[key] > 0
+       end),
+       do: true
+  end
+
+  defp usage_available(_), do: nil
 
   defp lua_operations(%{"lua_calls" => calls}) when is_list(calls) do
     Enum.map_join(calls, ", ", fn
@@ -450,10 +542,7 @@ defmodule Jidoka.Runtime.SessionStore do
           updated_at: session.updated_at
         }
 
-        order =
-          Integer.to_string(9_999_999_999_999 - session.updated_at) |> String.pad_leading(13, "0")
-
-        key = headless_prefix(write.agent_id) <> order <> ":" <> session.id
+        key = index_key(write.agent_id, session.id, session.updated_at)
 
         with {:ok, bytes} <- Config.encode(write.config, row),
              do: {:ok, [{key, :not_found, bytes}]}
@@ -464,6 +553,11 @@ defmodule Jidoka.Runtime.SessionStore do
   end
 
   defp headless_prefix(agent), do: "jidoka:runtime:headless:v1:" <> key_part(agent) <> ":"
+
+  defp index_key(agent, id, time) do
+    order = Integer.to_string(9_999_999_999_999 - time) |> String.pad_leading(13, "0")
+    headless_prefix(agent) <> order <> ":" <> id
+  end
 
   defp headless_topic(agent), do: "agent_runs:" <> agent
 
@@ -515,10 +609,16 @@ defmodule Jidoka.Runtime.SessionStore do
     :crypto.hash(:sha256, :erlang.term_to_iovec(session.thread.entries, [:deterministic]))
   end
 
-  defp read_head(config, id) do
+  defp read_head(config, id, mode \\ :session) do
     case Store.read(config.store, @prefix <> id) do
       {:ok, bytes, condition} ->
         case Config.decode(config, bytes) do
+          {:ok, %{pending_session: ^id} = pending} when mode == :run ->
+            {:pending, pending, condition}
+
+          {:ok, %{pending_session: ^id}} ->
+            {:error, :session_not_found}
+
           {:ok,
            %{agent_id: agent_id, session: %{"id" => ^id}, last: _, history_hash: hash} = head}
           when is_binary(agent_id) and is_binary(hash) and byte_size(hash) == 32 ->

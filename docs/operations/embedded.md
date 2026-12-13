@@ -87,7 +87,7 @@ to the generated migration. Use the module name that Mix generates.
 defmodule Pickle.Repo.Migrations.InstallJidoka do
   use Ecto.Migration
 
-  def up, do: Jidoka.Migrator.up(version: 16)
+  def up, do: Jidoka.Migrator.up(version: 17)
   def down, do: Jidoka.Migrator.down(version: 1)
 end
 ```
@@ -98,12 +98,12 @@ Repo if necessary. Each database records its own history. If a deployment
 fails between the two databases, retry the same host migration. The Jidoka
 migration skips versions that it already applied.
 
-`Jidoka.Migrator.up(version: 16)` applies versions 1 through 16. These create
+`Jidoka.Migrator.up(version: 17)` applies versions 1 through 17. These create
 accounts, settings, credential and checkpoint storage, Agent revisions,
 drafts and revision proposals, inference usage, Chat, Realms, identity bindings,
-Link credentials, peer Chat, and searchable Turn history. Check
+Link credentials, peer Chat, searchable Turn history and connection references on usage records. Check
 `Jidoka.Migrator.current_version/0` before choosing the pinned version. If Pickle
-already installed version 12, add a new Pickle migration with `up(version: 16)`
+already installed version 12, add a new Pickle migration with `up(version: 17)`
 and `down(version: 13)`. This rollback leaves version 12. `down(version: 1)`
 removes the Jidoka schema and its data. Back up the Jidoka database before a
 rollback. Stop the application before a rollback and use the Jidoka package
@@ -183,6 +183,77 @@ revision before it reuses or replaces the checkpoint. A host that needs
 Studio-owned Agents can continue to register templates and save definitions
 through `Jidoka.create_agent/1`.
 
+### Run a saved Agent
+
+Use `Jidoka.run/2` in a trusted host after Jidoka starts. The Agent must
+already exist. For text, its definition must accept `jido.ai.request` and
+reply with `jido.ai.response`. Jidoka selects the saved revision, activates
+the Agent, runs one Turn and saves a closed Session.
+
+```elixir
+{:ok, %{"output" => answer}} =
+  Jidoka.run("pickle-research", "List the changes that need tests.")
+```
+
+Each call gets a new Turn ID. If the host can disconnect, save a job ID
+before the first call. Use the same ID and input for every retry.
+
+```elixir
+id = "pickle-research"
+job = "review-1042"
+prompt = "List the changes that need tests."
+
+case Jidoka.run(id, prompt, turn_id: job) do
+  {:ok, saved} -> {:done, saved["output"], saved["session_id"]}
+  {:error, {:run_failed, saved}} -> {:failed, saved["status"]}
+  {:error, {:turn_outcome_unknown, turn}} -> {:check_later, id, turn}
+  {:error, :busy} -> {:retry_later, job}
+  {:error, reason} -> {:stop, reason}
+end
+```
+
+Use a nonempty ID of at most 255 bytes. A matching retry can recover a
+saved result after a revision change. Different input with the same ID
+returns `:turn_conflict`. After an uncertain submission, check
+`Jidoka.Runtime.headless_outcome(id, job)` or repeat the original call
+to recover a retained result. Keep the ID if the result is still unknown.
+If a crash left a reservation before dispatch, one matching retry can
+claim it. The revision and connection must still match. After the dispatch
+marker, a missing result is inconclusive. Never use a timeout to clear the
+marker. A new ID starts new work and can repeat an external effect.
+
+For a custom Action, pass `Jidoka.run(id, signal)`. Supply one supported
+Signal with a text `input` and a reply route. The Signal ID is the Turn ID.
+For an old receipt without a request digest, the new API returns
+`:unverified_turn`. Read the original with `headless_outcome/2`.
+
+### Select an inference account
+
+The host can bind an Agent revision to a named connection for headless
+text requests and caller-owned Sessions. The following configuration
+allows revision 3 to use version 1 of the work account.
+
+```elixir
+config :jidoka,
+  inference_bindings: %{"pickle-research" => %{3 => {"work", 1}}},
+  inference_connections: %{
+    {"work", 1} => %{models: ["openai:gpt-5-mini"], api_key_env: "PICKLE_WORK_API_KEY"}
+  }
+```
+
+Keep the key in the host environment. The call stays the same. Grant each
+new revision separately. List each permitted fallback model. Bound calls
+reject transport overrides. The client reads the key on every model call,
+including the next call after tool approval. For review on a restored
+worker, supply `Jidoka.Inference.Client` as the Jido inference client.
+
+To revoke access, remove the connection and retain the Agent binding.
+Removing the Agent from `inference_bindings` selects the ordinary direct
+model policy for new work. Missing versions, revoked connections and
+empty keys prevent bound calls. A saved result remains readable.
+Migration 17 adds nullable connection IDs and versions to usage records.
+Old records and direct calls have no connection reference.
+
 ### Limit the history of a ReAct conversation
 
 For a long conversation, start with a new Session. Set both model context
@@ -218,7 +289,8 @@ or a list of text parts. The synchronous call can wait up to five minutes.
 Configure the Jido AgentServer turn budget separately if it must exceed its
 default. The background API returns the identifiers before model work
 completes. Read `headless_outcome(agent_id, turn_id)` for the saved output.
-Before a result is saved, this lookup returns `:session_not_found`.
+Before a result is saved, this lookup can return `:session_not_found` or
+`{:error, {:turn_outcome_unknown, turn_id}}` for a reserved request.
 
 Both functions accept `context: {module, function}` for trusted host data.
 The function receives the stable Agent ID and returns a map. Jidoka calls
@@ -239,7 +311,10 @@ saved headless sessions under **Headless sessions**.
 
 Add a child from `Jidoka.Runtime.headless_schedule/1` under the host
 supervisor to run headless Signals on a fixed interval. Use the stable slot
-ID as the Signal ID and make the result callback idempotent. The schedule
+ID as the Signal ID and make the result callback idempotent. By default,
+the scheduler rejects a different ID before submission. For a builder that
+still supplies its own ID, use `identity: :legacy` until you migrate it.
+Use the same identity policy for every attempt in a slot. The schedule
 accepts the same optional `:context` callback as a manual run. On restart the
 scheduler checks the current slot. It can redo the result callback from a
 saved turn. Slots that expired during downtime are skipped. The existing

@@ -1,0 +1,84 @@
+defmodule Jidoka.Runtime.Run do
+  @moduledoc false
+
+  alias Jido.Signal
+  alias Jidoka.Runtime
+
+  def run(id, input, opts) when is_binary(id) and byte_size(id) in 1..255 do
+    with {:ok, signal} <- request(input, opts),
+         mode = if(is_binary(input), do: :text, else: :signal),
+         {:ok, saved} <- Runtime.run_headless(id, signal, host_run: mode) do
+      case saved do
+        %{"status" => "completed"} -> {:ok, saved}
+        _ -> {:error, {:run_failed, saved}}
+      end
+    end
+  end
+
+  def run(_, _, _), do: {:error, :invalid_agent_id}
+
+  defp request(%Signal{type: "jido.ai.request", data: data}, [])
+       when is_map_key(data, :connection) or is_map_key(data, "connection") or
+              is_map_key(data, :connection_id) or is_map_key(data, "connection_id") or
+              is_map_key(data, :jido_ai_inference_binding) or
+              is_map_key(data, "jido_ai_inference_binding"),
+       do: {:error, :invalid_run_request}
+
+  defp request(%Signal{id: id, type: type, source: source} = signal, [])
+       when is_binary(id) and byte_size(id) in 1..255 and is_binary(type) and
+              is_binary(source) and source != "",
+       do: {:ok, signal}
+
+  defp request(text, []) when is_binary(text), do: request(text, turn_id: Jido.Id.uuid7())
+
+  defp request(text, turn_id: id)
+       when is_binary(text) and text != "" and is_binary(id) and byte_size(id) in 1..255 do
+    if String.valid?(text) and String.valid?(id) do
+      Signal.new("jido.ai.request", %{input: text, stream: false}, source: "/jidoka/run", id: id)
+    else
+      {:error, :invalid_run_request}
+    end
+  end
+
+  defp request(_, _), do: {:error, :invalid_run_request}
+
+  # The same JSON object may arrive with atom or string keys after restore.
+  # Reject aliases within a map rather than allowing one value to overwrite another.
+  def digest(%Signal{type: type, source: source, data: data}) do
+    bytes = :erlang.term_to_binary({1, type, source, canonical(data)}, [:deterministic])
+    {:ok, "v1:" <> Base.url_encode64(:crypto.hash(:sha256, bytes), padding: false)}
+  catch
+    :invalid_run_request -> {:error, :invalid_run_request}
+  end
+
+  defp canonical(map) when is_map(map) and not is_struct(map) do
+    Enum.reduce(map, %{}, fn {key, value}, acc ->
+      key = if is_atom(key), do: Atom.to_string(key), else: key
+      if not is_binary(key) or Map.has_key?(acc, key), do: throw(:invalid_run_request)
+      Map.put(acc, key, canonical(value))
+    end)
+  end
+
+  defp canonical(list) when is_list(list), do: Enum.map(list, &canonical/1)
+  defp canonical(v) when is_binary(v) or is_number(v) or is_atom(v), do: v
+  defp canonical(_), do: throw(:invalid_run_request)
+
+  def check_route(definition, signal, opts) do
+    case opts[:host_run] do
+      nil ->
+        :ok
+
+      mode ->
+        case {mode, Jido.Agent.Route.select(definition, signal.type)} do
+          {:text, {:ok, %{path: "jido.ai.request", reply: %{type: "jido.ai.response"}}}} ->
+            :ok
+
+          {:signal, {:ok, %{reply: %{}, handler: %{kind: kind}}}} when kind in [:action, :flow] ->
+            :ok
+
+          _ ->
+            {:error, :unsupported_run_route}
+        end
+    end
+  end
+end

@@ -52,11 +52,56 @@ Session writes stayed near 41 KB. The median Agent process sample fell from
 VM fell from 374,423,016 to 84,342,928 bytes. Garbage collection and other
 processes affect these samples. They do not measure peak memory.
 
-One additional run per database with a window wrote 492,447 logical bytes
-at both Turns 8 and 16 on SQLite and PostgreSQL. Both restored the transcript.
-These results measure the offline fixture.
+The final SQLite and PostgreSQL comparisons used `JIDOKA_LOAD_STORE=db`
+with the same 16-Turn command. PostgreSQL also used `MIX_TARGET=server`.
+Both wrote 3,483,504 logical bytes with full history at Turn 16. With the
+window both wrote 492,447 bytes at Turns 8 and 16. This is an 85.9%
+reduction at Turn 16 for this fixture. These figures compare two existing
+history modes.
+
+An earlier PostgreSQL restore returned `:storage_operation_failed`.
+The fixture now waits for Jido's checkpoint tasks before restarting the
+instance. Both modes restored all entries on both databases after this
+change. A second PostgreSQL window run also restored the full Session.
 The full transcript still grows. Checking it and computing the history hash
 still require work that grows with the Session.
+
+## Separate active history from inactive Sessions
+
+```sh
+ERL_FLAGS="+S 4:4" JIDOKA_LOAD=1 MIX_TEST_PARTITION=_e5xload mix test test/load/react_load_test.exs --only next_turn --seed 0
+```
+
+This ETS test copies one real offline tool exchange into a single seed block.
+It changes the entry IDs and run references. Each sample uses the same recent
+entries. It runs one new ReAct Turn, then reads the full Session from storage.
+Each inactive Session contains one exchange. The fixture verifies the selected
+entry IDs, the complete transcript and the tool results. It makes five trials
+per case. These restore times exclude process startup and many-block reads.
+
+Local results on 12 December 2026 use milliseconds and medians except for
+the next Turn p95, which is the maximum of five samples. Reductions are
+millions in the caller process. Reads and logical write bytes cover the
+whole next Turn. Validation, selection, hashing and append are separate
+probes. Do not add their times to the measured Turn.
+
+| Prior Turns | Inactive | Next | p95 | Restore | Validate | Select | Hash | Append | Reductions | Reads | Bytes |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 8 | 0 | 337.8 | 365.1 | 5.1 | 2.2 | 2.0 | 0.3 | 3.8 | 2.79 | 106 | 486241 |
+| 16 | 0 | 305.8 | 318.9 | 7.3 | 5.5 | 1.6 | 0.6 | 5.2 | 4.49 | 106 | 486241 |
+| 64 | 0 | 375.8 | 389.5 | 31.9 | 20.7 | 1.7 | 4.3 | 24.2 | 14.65 | 108 | 486963 |
+| 256 | 0 | 313.7 | 326.9 | 78.3 | 58.2 | 1.4 | 8.3 | 58.2 | 55.21 | 108 | 486963 |
+| 8 | 100 | 207.3 | 210.5 | 3.2 | 2.2 | 1.4 | 0.3 | 2.2 | 2.79 | 108 | 486867 |
+| 16 | 100 | 215.3 | 229.7 | 5.5 | 4.6 | 1.5 | 0.6 | 4.5 | 4.49 | 108 | 486867 |
+| 64 | 100 | 214.2 | 217.2 | 19.4 | 15.1 | 1.4 | 2.1 | 15.2 | 14.65 | 108 | 486897 |
+| 256 | 100 | 313.6 | 336.7 | 76.5 | 58.4 | 1.5 | 8.3 | 58.2 | 55.21 | 108 | 486897 |
+
+The caller used about 20 times as many reductions at 256 Turns as at 8.
+Selection stayed near 2 ms. Extra inactive Sessions had little effect on
+reads or reductions. Timing varied between cases. The measurements do
+not show a speed gain from inactive Sessions. Keep the current window and
+full validation. A new history index cannot remove the two full Thread
+checks in Jido's public decode and append operations.
 
 ## Compare changes
 

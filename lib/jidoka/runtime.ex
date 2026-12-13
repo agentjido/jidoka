@@ -236,6 +236,9 @@ defmodule Jidoka.Runtime do
     end
   end
 
+  @doc false
+  defdelegate run(agent_id, input, opts), to: Jidoka.Runtime.Run
+
   @doc """
   Runs one headless Signal and saves its closed Session. Repeat the same Agent
   and Signal ID to recover its saved result. The Signal ID is the stable Turn ID.
@@ -360,6 +363,8 @@ defmodule Jidoka.Runtime do
   and returns `:ok` on success. It must be safe to call again after restart.
   Pass the optional `:context` callback used by `run_headless/3`. The
   scheduler retries errors in the current slot and skips expired slots.
+  By default, a different Signal ID fails with `:schedule_id_mismatch`.
+  Use `identity: :legacy` only while migrating an existing builder.
   """
   def headless_schedule(opts), do: Jidoka.Runtime.HeadlessSchedule.child_spec(opts)
 
@@ -367,25 +372,30 @@ defmodule Jidoka.Runtime do
   def headless_task_child, do: HeadlessTasks
 
   defp run_headless_turn(address, signal, input, opts, admit) do
-    agent = address.id
-    id = SessionStore.headless_id(agent, signal.id)
-
-    case SessionStore.headless_outcome(agent, signal.id) do
+    case lookup_run(address.id, signal, opts) do
       {:ok, _result} = saved ->
         admit.({:ok, true})
-        with :ok <- acknowledge_headless(address, signal.id), do: saved
+        with :ok <- acknowledge_headless(address, signal.id, opts), do: saved
 
-      {:error, :session_not_found} ->
+      {:pending, %{request: %{"phase" => "reserved", "digest" => digest}} = write} ->
         admit.({:ok, false})
-        session = Session.new(id: id)
+        submit_headless(address, signal, input, opts, write, digest)
 
-        with {:ok, write} <- SessionStore.prepare(agent, session, signal.id),
-             {:ok, turn} <- headless_result(address, signal, session, opts),
-             {next, result} <- headless_session(session, signal, input, turn),
-             next = Session.put_metadata(next, %{"jidoka_headless" => result}),
-             :ok <- SessionStore.append(write, signal.id, Session.close(next)),
-             :ok <- acknowledge_headless(address, signal.id) do
-          {:ok, result}
+      {:pending, write} ->
+        admit.({:ok, true})
+
+        case Jido.turn_result(@instance, address, {:chain, signal.id}) do
+          {:ok, turn} -> finish_run(address, signal, input, opts, write, write.base, turn)
+          {:error, :not_found} -> {:error, {:turn_outcome_unknown, signal.id}}
+          error -> error
+        end
+
+      {:new, digest} ->
+        admit.({:ok, false})
+        session = Session.new(id: SessionStore.headless_id(address.id, signal.id))
+
+        with {:ok, write} <- SessionStore.prepare(address.id, session, signal.id) do
+          submit_headless(address, signal, input, opts, write, digest)
         end
 
       {:error, _reason} = error ->
@@ -394,21 +404,94 @@ defmodule Jidoka.Runtime do
     end
   end
 
-  defp headless_result(address, signal, session, opts) do
-    with {:error, :not_found} <- Jido.turn_result(@instance, address, signal.id),
-         {:ok, worker} <- activate_headless(address),
+  defp lookup_run(agent, signal, opts) do
+    if opts[:host_run] do
+      with {:ok, digest} <- Jidoka.Runtime.Run.digest(signal) do
+        case SessionStore.headless_request(agent, signal.id, digest) do
+          {:error, :session_not_found} -> {:new, digest}
+          result -> result
+        end
+      end
+    else
+      case SessionStore.headless_request(agent, signal.id, {:legacy, signal}) do
+        {:error, :session_not_found} -> {:new, nil}
+        result -> result
+      end
+    end
+  end
+
+  defp finish_run(_, signal, _, _, _, _, %TurnResult{status: status})
+       when status in [:waiting, :uncertain], do: {:error, {:turn_outcome_unknown, signal.id}}
+
+  defp finish_run(address, signal, input, opts, write, session, turn) do
+    # The saved Session belongs to the original request, even for a review successor.
+    {next, result} = headless_session(session, signal, input, %{turn | turn_id: signal.id})
+    metadata = %{"jidoka_headless" => result}
+
+    metadata =
+      case write do
+        %{request: request} -> Map.put(metadata, "jidoka_request", request)
+        _ -> metadata
+      end
+
+    closed = next |> Session.put_metadata(metadata) |> Session.close()
+
+    with :ok <- SessionStore.append(write, signal.id, closed),
+         :ok <- acknowledge_headless(address, signal.id, opts) do
+      {:ok, result}
+    else
+      {:error, _} = error ->
+        if opts[:host_run], do: {:error, {:turn_outcome_unknown, signal.id}}, else: error
+    end
+  end
+
+  defp submit_headless(address, signal, input, opts, write, digest) do
+    with {:ok, turn, claimed} <- headless_result(address, signal, write.base, opts, write, digest) do
+      finish_run(address, signal, input, opts, claimed, write.base, turn)
+    end
+  end
+
+  defp headless_result(address, signal, session, opts, write, digest) do
+    key = if digest, do: {:chain, signal.id}, else: signal.id
+
+    with {:error, :not_found} <- Jido.turn_result(@instance, address, key),
+         {:ok, worker, version} <- activate_headless(address, signal, opts, write),
          %AgentServer.Status{work_state: :idle, queue_depth: 0, admission: :open} <-
            AgentServer.status(worker),
-         {:error, :not_found} <- Jido.turn_result(@instance, address, signal.id),
+         {:error, :not_found} <- Jido.turn_result(@instance, address, key),
          {:ok, context} <- headless_context(address.id, Keyword.get(opts, :context)),
+         {:ok, context} <- Jidoka.Inference.bind_context(address.id, version, context),
+         {:ok, claimed} <- reserve_run(write, signal.id, digest, version, context),
          %Pending{} = pending <-
-           send_turn(address, signal, session, result_handoff: true, additional_context: context) do
-      await_turn(pending, signal.id, 300_000)
+           send_turn(address, signal, session, result_handoff: true, additional_context: context),
+         {:ok, turn} <- await_turn(pending, signal.id, 300_000) do
+      {:ok, turn, claimed}
     else
       %AgentServer.Status{} -> {:error, :busy}
+      {:ok, %TurnResult{} = retained} when is_nil(digest) -> {:ok, retained, write}
+      {:ok, %TurnResult{}} -> {:error, :unverified_turn}
       result -> result
     end
   end
+
+  defp reserve_run(write, _id, nil, _version, _context), do: {:ok, write}
+
+  defp reserve_run(%{request: request} = write, id, _, _, context) do
+    if request["connection"] == connection_ref(context),
+      do: SessionStore.begin_submission(write, id),
+      else: {:error, :inference_connection_changed}
+  end
+
+  defp reserve_run(write, id, digest, version, context) do
+    with {:ok, reserved} <-
+           SessionStore.reserve_run(write, id, digest, version, connection_ref(context)),
+         do: SessionStore.begin_submission(reserved, id)
+  end
+
+  defp connection_ref(%{jido_ai_inference_binding: {name, version}}),
+    do: %{"id" => name, "version" => version}
+
+  defp connection_ref(_), do: nil
 
   defp headless_context(_agent, nil), do: {:ok, %{}}
 
@@ -421,12 +504,21 @@ defmodule Jidoka.Runtime do
 
   defp headless_context(_agent, _invalid), do: {:error, :invalid_headless_context}
 
-  defp activate_headless(address) do
+  defp activate_headless(address, signal, opts, write) do
     with {:ok, %{definition_version: version}} <- Agents.runtime_revision(address.id),
-         :ok <- ensure_checkpoint(address, version, :replace_older) do
-      Jido.activate_agent(@instance, address)
+         :ok <- check_reserved_revision(write, version),
+         {:ok, definition} <- Agents.load_definition(address.id, version),
+         :ok <- Jidoka.Runtime.Run.check_route(definition, signal, opts),
+         :ok <- ensure_loaded_checkpoint(address, version, :replace_older, :allowed, definition),
+         {:ok, worker} <- Jido.activate_agent(@instance, address) do
+      {:ok, worker, version}
     end
   end
+
+  defp check_reserved_revision(%{request: %{"definition_version" => selected}}, current)
+       when selected != current, do: {:error, {:agent_stream_conflict, current}}
+
+  defp check_reserved_revision(_, _), do: :ok
 
   defp headless_session(session, signal, input, %TurnResult{status: :committed} = turn) do
     case SessionTurn.append(session, signal, input, turn) do
@@ -461,9 +553,11 @@ defmodule Jidoka.Runtime do
     %{"session_id" => session.id, "turn_id" => signal.id, "status" => status, "output" => output}
   end
 
-  defp acknowledge_headless(address, turn) do
-    case Jido.turn_result(@instance, address, turn) do
-      {:ok, _result} -> Jido.acknowledge_turn_result(@instance, address, turn)
+  defp acknowledge_headless(address, turn, opts) do
+    key = if opts[:host_run], do: {:chain, turn}, else: turn
+
+    case Jido.turn_result(@instance, address, key) do
+      {:ok, %{turn_id: terminal}} -> Jido.acknowledge_turn_result(@instance, address, terminal)
       {:error, :not_found} -> :ok
       {:error, _reason} = error -> error
     end
@@ -806,8 +900,24 @@ defmodule Jidoka.Runtime do
   end
 
   defp submit_turn(address, signal, session, opts) do
-    with %Pending{} = pending <- send_turn(address, signal, session, opts) do
+    with {:ok, context} <- session_inference_context(address),
+         %Pending{} = pending <-
+           send_turn(address, signal, session, Keyword.put(opts, :additional_context, context)) do
       await_turn(pending, signal.id)
+    end
+  end
+
+  defp session_inference_context(address) do
+    if Map.has_key?(Application.get_env(:jidoka, :inference_bindings, %{}), address.id) do
+      case resident_status(address) do
+        {:ok, %{definition_version: version}} ->
+          Jidoka.Inference.bind_context(address.id, version, %{})
+
+        _ ->
+          {:error, :inference_connection_unavailable}
+      end
+    else
+      {:ok, %{}}
     end
   end
 
@@ -883,39 +993,43 @@ defmodule Jidoka.Runtime do
 
   defp ensure_checkpoint(%Address{id: id} = address, version, policy, upgrade) do
     with {:ok, definition} <- Agents.load_definition(id, version) do
-      module = definition.module || Agent
+      ensure_loaded_checkpoint(address, version, policy, upgrade, definition)
+    end
+  end
 
-      case Jido.Persistence.load_agent_with_revision(@instance, module, id,
-             instance: @instance,
-             partition: address.partition
-           ) do
-        {:ok, %Agent{metadata: %{@definition_version => ^version}} = saved, _revision} ->
-          verify_code_checkpoint(id, saved, version, {:ok, definition})
+  defp ensure_loaded_checkpoint(%Address{id: id} = address, version, policy, upgrade, definition) do
+    module = definition.module || Agent
 
-        {:ok, %Agent{metadata: %{@definition_version => previous}} = saved, _revision}
-        when policy == :replace_older and previous < version ->
-          definition = %{definition | module: module}
+    case Jido.Persistence.load_agent_with_revision(@instance, module, id,
+           instance: @instance,
+           partition: address.partition
+         ) do
+      {:ok, %Agent{metadata: %{@definition_version => ^version}} = saved, _revision} ->
+        verify_code_checkpoint(id, saved, version, {:ok, definition})
 
-          with :ok <- verify_code_checkpoint(id, saved, previous, :load) do
-            replace_checkpoint(address, saved, definition, version)
-          end
+      {:ok, %Agent{metadata: %{@definition_version => previous}} = saved, _revision}
+      when policy == :replace_older and previous < version ->
+        definition = %{definition | module: module}
 
-        {:ok, _agent, _revision} ->
-          {:error, :instance_revision_conflict}
+        with :ok <- verify_code_checkpoint(id, saved, previous, :load) do
+          replace_checkpoint(address, saved, definition, version)
+        end
 
-        {:error, :not_found} ->
-          metadata = Map.put(definition.metadata, @definition_version, version)
-          definition = %{definition | module: module, metadata: metadata}
+      {:ok, _agent, _revision} ->
+        {:error, :instance_revision_conflict}
 
-          with {:ok, ^address} <- Jido.create_agent(@instance, address, definition), do: :ok
+      {:error, :not_found} ->
+        metadata = Map.put(definition.metadata, @definition_version, version)
+        definition = %{definition | module: module, metadata: metadata}
 
-        {:error, %{code: :changed_reference}} when upgrade == :allowed ->
-          with :ok <- upgrade_checkpoint(address, module),
-               do: ensure_checkpoint(address, version, policy, :done)
+        with {:ok, ^address} <- Jido.create_agent(@instance, address, definition), do: :ok
 
-        {:error, _reason} = error ->
-          error
-      end
+      {:error, %{code: :changed_reference}} when upgrade == :allowed ->
+        with :ok <- upgrade_checkpoint(address, module),
+             do: ensure_checkpoint(address, version, policy, :done)
+
+      {:error, _reason} = error ->
+        error
     end
   end
 

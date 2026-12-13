@@ -500,15 +500,15 @@ defmodule Jidoka.Agents do
   defp current_code_reference(revision, _catalog), do: revision.document["definition"]
 
   @doc false
-  def test_profile(%{
-        "id" => id,
-        "name" => name,
-        "definition" => %{"definition" => %{"plugins" => [plugin]}} = definition
-      }) do
-    with %{
-           "provider" => %{"id" => "jido.ai/agent", "vsn" => 1},
-           "data" => %{"tools" => [], "config" => %{"instructions" => prompt, "model" => model}}
-         } <- plugin,
+  def test_profile(
+        %{
+          "id" => id,
+          "name" => name,
+          "definition" => %{"definition" => %{"plugins" => [plugin]}} = definition
+        } = document
+      ) do
+    with %{"data" => %{"tools" => []}} <- plugin,
+         %{"instructions" => prompt, "model" => model} <- Definition.ai_config(document),
          {:ok, %{document: %{"definition" => ^definition}}} <-
            preview_chat(%{"id" => id, "name" => name, "prompt" => prompt, "model" => model}) do
       {:ok, %{prompt: prompt, model: model}}

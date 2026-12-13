@@ -64,7 +64,7 @@ defmodule Jidoka.StorageCase do
   end
 
   @doc "Waits for checkpoint cleanup before restarting the supervised Jido instance."
-  def restart_jido! do
+  def restart_jido!(opts \\ []) do
     # Stopping a task during a query disconnects the shared PostgreSQL sandbox.
     for pid <- Task.Supervisor.children(Jidoka.Jido.TaskSupervisor) do
       ref = Process.monitor(pid)
@@ -78,7 +78,7 @@ defmodule Jidoka.StorageCase do
     end
 
     :ok = ExUnit.Callbacks.stop_supervised(Jidoka.Jido)
-    ExUnit.Callbacks.start_supervised!(Jidoka.Jido)
+    ExUnit.Callbacks.start_supervised!({Jidoka.Jido, opts})
   end
 
   @doc "Starts the Agent runtime and the Chat reply worker for an integration test."

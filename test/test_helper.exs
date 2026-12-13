@@ -19,6 +19,7 @@ for dependency <- [
       Exqlite.Sqlite3,
       Jido,
       Jido.AgentServer,
+      Jido.Persistence,
       Jido.Persistence.Store,
       Jido.Realm.Host,
       Jidoka,

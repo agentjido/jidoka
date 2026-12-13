@@ -120,6 +120,17 @@ defmodule Jidoka do
   @doc "Builds and stores the first revision of a basic chat Agent."
   defdelegate create_chat_agent(fields), to: Jidoka.Agents, as: :create_chat
 
+  @doc """
+  Runs one saved Agent and returns the committed outcome.
+
+  Text uses the Agent's AI request route. Each call starts a fresh Session.
+  Pass the same `turn_id: id` and text to recover a previous request.
+  A custom Jido Signal supplies its own ID and requires a reply route.
+  """
+  @spec run(String.t(), String.t() | Jido.Signal.t(), keyword()) ::
+          {:ok, map()} | {:error, term()}
+  defdelegate run(agent_id, input, opts \\ []), to: Jidoka.Runtime
+
   @doc "Starts a saved Agent revision and waits for Runtime readiness."
   defdelegate activate_agent(id, opts), to: Jidoka.Runtime
 

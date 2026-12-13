@@ -3,9 +3,85 @@ defmodule Jidoka.OperatorRunLuaTest do
 
   @moduletag :unit
 
-  alias Jidoka.Agents.Operator.RunLua
+  alias Jidoka.Agents.Operator.{Memory, Recall, Remember, RunLua}
 
   @dm %{agent_id: "operator", jidoka_operator_dm_id: "private-room"}
+
+  test "direct and Lua writes share UTF-8 byte limits and never emit a denied directive" do
+    for {key, text, valid} <- [
+          {String.duplicate("a", 79), String.duplicate("b", 1999), true},
+          {String.duplicate("é", 40), String.duplicate("é", 1000), true},
+          {String.duplicate("a", 81), "test", false},
+          {String.duplicate("é", 41), "test", false},
+          {"test", String.duplicate("b", 2001), false}
+        ] do
+      script = ~s|local result, err = remember_note("#{key}", "#{text}"); return err or "saved"|
+      direct = Remember.run(%{key: key, text: text}, @dm)
+      lua = RunLua.run(%{script: script}, @dm)
+
+      if valid do
+        assert {:ok, _, [directive]} = direct
+        assert {:ok, %{"text" => "saved"}, [^directive]} = lua
+      else
+        assert {:error, :invalid_input} = direct
+        assert {:ok, %{"text" => "invalid_input"}} = lua
+      end
+    end
+
+    assert {:error, :invalid_input} = Remember.run(%{key: <<255>>, text: "x"}, @dm)
+    assert {:error, :invalid_input} = Remember.run(%{key: "x", text: <<255>>}, @dm)
+
+    assert {:ok, %{"text" => "invalid_input"}} =
+             RunLua.run(
+               %{script: ~s|local _, err = remember_note("x", string.char(255)); return err|},
+               @dm
+             )
+  end
+
+  test "a restored multibyte key remains readable only in its original room" do
+    key = String.duplicate("é", 41)
+    stored = Memory.remember("private-room", key, "stored")
+    context = Map.put(@dm, :agent_state, %{memory: %{notes: [stored]}})
+    assert {:ok, %{found: true, text: "stored"}} = Recall.run(%{key: key}, context)
+
+    assert {:ok, %{found: false}} =
+             Recall.run(%{key: key}, %{context | jidoka_operator_dm_id: "other"})
+
+    assert {:ok, %{"text" => "stored"}} =
+             RunLua.run(%{script: ~s|return recall_note("#{key}").text|}, context)
+  end
+
+  test "the ninth Lua request has no effect and the collection keeps the 64 newest notes" do
+    script =
+      ~s|local err; for i=1,9 do local _,e = remember_note(tostring(i),"v"); err=e end; return err|
+
+    assert {:ok, %{"text" => "call_limit"}, directives} = RunLua.run(%{script: script}, @dm)
+    assert length(directives) == 8
+
+    reduction = %Jido.Agent.Plugin.Reduction{
+      plugin: Memory,
+      agent_id: "operator",
+      agent_module: Jido.Agent,
+      signal: Jido.Signal.new!("test.notes", %{}, source: "/test"),
+      state_before: %{},
+      candidate_state: %{},
+      prepared_input: %{},
+      plugin_state: %{notes: []},
+      directives: for(i <- 1..64, do: Memory.remember("private-room", to_string(i), "v"))
+    }
+
+    assert {:ok, memory} = Memory.reduce(reduction, [])
+    assert length(memory.notes) == 64
+    assert Memory.recall(memory.notes, "private-room", "1").found
+    newest = Memory.remember("private-room", "65", "v")
+
+    assert {:ok, updated} =
+             Memory.reduce(%{reduction | plugin_state: memory, directives: [newest]}, [])
+
+    assert length(updated.notes) == 64
+    refute Memory.recall(updated.notes, "private-room", "1").found
+    assert Memory.recall(updated.notes, "private-room", "65").found
+  end
 
   test "each script starts with a fresh VM and the Link host function" do
     script = """

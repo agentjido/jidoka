@@ -114,11 +114,19 @@ defmodule Jidoka.Agents.Definition do
     end
   end
 
-  defp ai_config(document) do
-    document["definition"]["definition"]["plugins"]
-    |> Enum.find(&(&1["provider"] == @ai_provider))
-    |> get_in(["data", "config"])
+  @doc false
+  def ai_config(%{"definition" => %{"definition" => %{"plugins" => plugins}}})
+      when is_list(plugins) do
+    Enum.find_value(plugins, fn
+      %{"provider" => @ai_provider} = plugin -> plugin_config(plugin)
+      _ -> nil
+    end)
   end
+
+  def ai_config(_), do: nil
+
+  @doc false
+  def plugin_config(plugin), do: get_in(plugin, ["data", "config"])
 
   @doc "Validates a document against the trusted catalog."
   def validate(document, catalog) do

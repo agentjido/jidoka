@@ -150,6 +150,18 @@ defmodule Jidoka.Agents.RevisionsUnitTest do
     assert {:ok, %{document: document}} = Agents.create_chat(@fields)
     assert {:ok, %{prompt: "Review releases.", model: @model}} = Agents.test_profile(document)
 
+    path = ["definition", "definition", "plugins"]
+    [plugin] = get_in(document, path)
+
+    for plugins <- [
+          [%{"provider" => %{"id" => "extra"}}, plugin],
+          [put_in(plugin, ["data", "tools"], [%{"id" => "tool"}])]
+        ] do
+      candidate = put_in(document, path, plugins)
+      assert %{"model" => @model} = Agents.Definition.model_config(candidate)
+      assert {:error, :unsupported_test_agent} = Agents.test_profile(candidate)
+    end
+
     assert {:error, :unsupported_test_agent} =
              Agents.test_profile(DefinitionFixtures.document(@agent, "Other"))
 

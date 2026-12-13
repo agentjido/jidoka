@@ -92,20 +92,39 @@ defmodule Jidoka.RealmTest do
     assert {:ok, [root: ^root, grants: [:read, :write]]} = Realm.binding(id)
   end
 
+  test "a profile edit restricts new opens while an existing grant lasts until close", %{id: id} do
+    assert {:ok, _} =
+             Jidoka.create_realm_profile("edit", "Edit", "local", %{"access" => "read_write"})
+
+    assert {:ok, _} = Jidoka.create_realm(id, %{}, profile_id: "edit")
+    assert {:ok, writer} = Realm.open(id)
+    assert {:ok, _} = Jidoka.update_realm_profile("edit", "Read", %{"access" => "read_only"})
+    assert {:ok, [root: _, grants: [:read]]} = Realm.binding(id)
+    assert {:ok, reader} = Realm.open(id)
+    assert :ok = Realm.write(writer, "/grants.txt", "existing handle")
+
+    assert {:error, %Jido.Realm.Host.Error{code: :policy_denied}} =
+             Realm.write(reader, "/grants.txt", "changed")
+
+    assert {:ok, "existing handle"} = Realm.read(reader, "/grants.txt")
+    assert :ok = Realm.close(writer)
+    assert :ok = Realm.close(reader)
+  end
+
   test "archives and restores access without removing files", %{id: id} do
     assert {:ok, _} = Jidoka.create_realm(id)
     assert {:ok, writer} = Realm.open(id)
     assert :ok = Realm.write(writer, "/input.txt", "hello")
-    assert :ok = Realm.close(writer)
-
     assert {:ok, %{archived: true}} = Jidoka.archive_realm(id)
     assert {:ok, [%{id: ^id, archived: true}]} = Jidoka.list_realms()
     assert {:error, :realm_archived} = Realm.open(id)
     assert {:error, :realm_archived} = Realm.binding(id)
+    assert :ok = Realm.write(writer, "/input.txt", "saved after archive")
+    assert :ok = Realm.close(writer)
 
     assert {:ok, %{archived: false}} = Jidoka.restore_realm(id)
     assert {:ok, reader} = Realm.open(id)
-    assert {:ok, "hello"} = Realm.read(reader, "/input.txt")
+    assert {:ok, "saved after archive"} = Realm.read(reader, "/input.txt")
     assert :ok = Realm.close(reader)
   end
 

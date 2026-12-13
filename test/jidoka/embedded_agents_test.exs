@@ -131,6 +131,10 @@ defmodule Jidoka.EmbeddedAgentsTest do
     assert current.definition_version == 2
     assert current.document["name"] == "action_session"
 
+    signal = request("new code")
+    assert {:ok, %{"output" => "Saw: new code"} = saved} = Jidoka.run(@maintainer, signal)
+    assert {:ok, ^saved} = Jidoka.run(@maintainer, signal)
+
     assert {:ok, %{definition_version: 2}} =
              Jidoka.activate_agent(@maintainer, definition_version: 2)
   end

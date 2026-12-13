@@ -44,7 +44,8 @@ defmodule Jidoka.Release.Schema do
       @desktop_realm_profiles_migration,
       @desktop_auth_migration,
       @desktop_turn_payload_migration,
-      @desktop_turn_history_migration
+      @desktop_turn_history_migration,
+      20_261_213_005_754
     ],
     server: [
       @server_migration,
@@ -55,7 +56,8 @@ defmodule Jidoka.Release.Schema do
       @server_auth_migration,
       @server_turn_payload_migration,
       @server_turn_history_migration,
-      @server_recent_history_migration
+      @server_recent_history_migration,
+      20_261_213_005_757
     ]
   }
 
@@ -87,7 +89,7 @@ defmodule Jidoka.Release.Schema do
     "jidoka_chat_rooms" =>
       ~w(id owner_user_id title status members metadata inserted_at updated_at),
     "jidoka_inference_usage" =>
-      ~w(id operation provider model status duration_us input_tokens output_tokens total_tokens cache_read_tokens cache_write_tokens reasoning_tokens total_cost inserted_at),
+      ~w(id operation provider model status duration_us input_tokens output_tokens total_tokens cache_read_tokens cache_write_tokens reasoning_tokens total_cost inserted_at connection_id connection_version),
     "jidoka_provider_credentials" => ~w(provider encrypted_api_key inserted_at updated_at),
     "jidoka_storage_credentials" =>
       ~w(name encrypted_access_key_id encrypted_secret_access_key encrypted_session_token inserted_at updated_at),
@@ -103,6 +105,8 @@ defmodule Jidoka.Release.Schema do
         "operation" => ["text"],
         "provider" => ["text"],
         "model" => ["text"],
+        "connection_id" => ["text"],
+        "connection_version" => ["integer"],
         "status" => ["text"],
         "duration_us" => ["integer"],
         "input_tokens" => ["integer"],
@@ -203,6 +207,8 @@ defmodule Jidoka.Release.Schema do
         "operation" => ["text"],
         "provider" => ["text"],
         "model" => ["text"],
+        "connection_id" => ["text"],
+        "connection_version" => ["integer"],
         "status" => ["text"],
         "duration_us" => ["bigint"],
         "input_tokens" => ["bigint"],
@@ -322,6 +328,8 @@ defmodule Jidoka.Release.Schema do
   @nullable_columns MapSet.new([
                       {"jidoka_agent_revision", "restored_from"},
                       {"jidoka_inference_usage", "provider"},
+                      {"jidoka_inference_usage", "connection_id"},
+                      {"jidoka_inference_usage", "connection_version"},
                       {"jidoka_inference_usage", "model"},
                       {"jidoka_inference_usage", "input_tokens"},
                       {"jidoka_inference_usage", "output_tokens"},

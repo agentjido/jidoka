@@ -31,6 +31,8 @@ defmodule Jidoka.Inference.Usage.Request do
         :id,
         :operation,
         :provider,
+        :connection_id,
+        :connection_version,
         :model,
         :status,
         :duration_us,
@@ -52,6 +54,8 @@ defmodule Jidoka.Inference.Usage.Request do
     attribute :id, :uuid, primary_key?: true, allow_nil?: false
     attribute :operation, :string, allow_nil?: false
     attribute :provider, :string
+    attribute :connection_id, :string
+    attribute :connection_version, :integer
     attribute :model, :string
     attribute :status, :atom, allow_nil?: false, constraints: [one_of: [:ok, :error, :cancelled]]
     attribute :duration_us, :integer, allow_nil?: false
