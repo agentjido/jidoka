@@ -1,0 +1,15 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-13T02:22:12Z",
+  "description": "Run SQLite and PostgreSQL, verify docs, precommit and GitHub checks. Keep the PR in draft.",
+  "id": "jidoka-s51.6",
+  "labels": [],
+  "parent": "jidoka-s51",
+  "priority": 1,
+  "status": "open",
+  "title": "Verify core consolidation and deliver a Jidoka draft PR",
+  "type": "task",
+  "updated_at": "2026-12-13T02:22:12Z"
+}
