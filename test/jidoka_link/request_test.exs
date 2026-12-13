@@ -202,6 +202,20 @@ defmodule JidokaLinkTest.RequestTest do
              JidokaLink.handle({:in_process, Process.whereis(:init)}, decoded)
   end
 
+  test "remote callers cannot manage owner accounts, even with a matching operation name" do
+    for name <- ~w(connections create_connection rotate_connection revoke_connection) do
+      operation = "inference." <> name
+      ctx = context([{operation, "link-client"}])
+      assert error_code(json_result(ctx, "command", operation, %{})) == "unknown_operation"
+      assert %{"items" => []} = success(ctx, "query", "catalog.search", %{"text" => operation})
+    end
+
+    assert {:error, :forbidden} = JidokaLink.inference({:connections, nil})
+    assert {:error, :forbidden} = JidokaLink.inference({:create_connection, nil, %{}})
+    assert {:error, :forbidden} = JidokaLink.inference({:rotate_connection, nil, "id", "key"})
+    assert {:error, :forbidden} = JidokaLink.inference({:revoke_connection, nil, "id"})
+  end
+
   test "the local catalog checks operation names and argument counts" do
     assert {:error, %{"code" => "unknown_operation"}} = JidokaLink.agents({:get, "one"})
     assert {:error, %{"code" => "invalid_input"}} = JidokaLink.inference(:scan)

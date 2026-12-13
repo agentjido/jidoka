@@ -232,7 +232,13 @@ For an old receipt without a request digest, the new API returns
 
 Migration 18 adds encrypted accounts and an optional account ID to each
 Agent revision. The owner can create an account for one provider-qualified
-model. A revision stores only the account ID. The portable document cannot
+model. Open **Settings → Agent accounts**, enter a name, model ID and API
+key, then select **Add account**. In the Agent editor, select the account
+and save the revision. Select **Default model credentials** to clear it.
+This selection applies to headless text runs, caller-owned Sessions and
+workbench test runs. The Agent must have an editable model.
+
+A revision stores only the account ID. The portable document cannot
 grant access to a key. A restore copies the original selection. A new key
 for the same account takes effect on the next request. Revocation also
 affects existing revisions. A new account with the same name has a new ID.

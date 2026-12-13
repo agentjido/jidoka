@@ -335,6 +335,84 @@
     </.settings_section>
 
     <.settings_section
+      id="inference-connections"
+      title="Agent accounts"
+      description="Save an encrypted key for one model. Select the account when you edit an Agent."
+    >
+      <p :if={@connection_error?} role="alert">Accounts are unavailable.</p>
+      <div id="inference-account-list" class="jidoka-settings-list" phx-update="stream">
+        <article :for={{dom_id, account} <- @streams.connections} id={dom_id} class="jidoka-stack">
+          <div class="jidoka-settings-row">
+            <div>
+              <h3>{account.name}</h3>
+              <code>{account.model}</code>
+              <span class="jidoka-settings-note"> · {String.slice(account.id, -8..-1)}</span>
+            </div>
+            <UI.Button.button
+              id={"#{dom_id}-revoke"}
+              variant="danger-outline"
+              phx-click="revoke-connection"
+              phx-value-id={account.id}
+              data-confirm={"Revoke #{account.name}? Saved revisions that use this account will stop until you select another account."}
+            >
+              Revoke
+            </UI.Button.button>
+          </div>
+          <.form
+            for={account.form}
+            id={"#{dom_id}-rotate"}
+            class="flex flex-wrap items-end gap-3"
+            phx-submit="rotate-connection"
+          >
+            <input type="hidden" name={account.form[:id].name} value={account.id} />
+            <.input
+              field={account.form[:api_key]}
+              id={"#{dom_id}-key"}
+              type="password"
+              label="Replacement API key"
+              autocomplete="new-password"
+              required
+            />
+            <UI.Button.button variant="secondary" type="submit" phx-disable-with="Replacing…">Replace key</UI.Button.button>
+          </.form>
+        </article>
+      </div>
+      <.form
+        for={@connection_form}
+        id="create-inference-connection"
+        class="jidoka-stack"
+        phx-submit="create-connection"
+      >
+        <div class="grid gap-3 sm:grid-cols-2">
+          <.input
+            field={@connection_form[:name]}
+            label="Account name"
+            placeholder="Research"
+            maxlength="80"
+            required
+          />
+          <.input
+            field={@connection_form[:model]}
+            label="Model ID"
+            placeholder="openai:gpt-5-mini"
+            maxlength="255"
+            required
+          />
+        </div>
+        <.input
+          field={@connection_form[:api_key]}
+          type="password"
+          label="API key"
+          autocomplete="new-password"
+          required
+        />
+        <div class="jidoka-actions">
+          <UI.Button.button type="submit" phx-disable-with="Saving…">Add account</UI.Button.button>
+        </div>
+      </.form>
+    </.settings_section>
+
+    <.settings_section
       id="provider-keys"
       title="Provider keys and tokens"
       description="Saved keys are encrypted and are not shown again."

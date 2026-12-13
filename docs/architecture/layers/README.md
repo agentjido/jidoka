@@ -16,7 +16,7 @@ not a second assignment.
 
 | Area | Owner and current contract | Evidence or remaining check |
 | --- | --- | --- |
-| 1. Inference | [Inference](../../../lib/jidoka/inference.ex) resolves an approved model and account. Only the client receives the key. | [Request checks](../../../test/jidoka/inference/bound_request_test.exs). Owner management belongs to `jidoka-s51.3` and `.4`. A separate service and automatic routing remain proposals. |
+| 1. Inference | [Inference](../../../lib/jidoka/inference.ex) resolves an approved model and account. Only the client receives the key. | [Request checks](../../../test/jidoka/inference/bound_request_test.exs). [Settings and revision selection](../../../test/jidoka_web/live/settings_live_test.exs) use owner-only operations. A separate service and automatic routing remain proposals. |
 | 2. Definitions | [Agents](../../../lib/jidoka/agents.ex) validates a document and appends a revision. | [Revisions](../../../test/jidoka/agents/revisions_test.exs). Restoring a definition creates a revision when the effective selection changes. |
 | 3. Execution | [Runtime](../../../lib/jidoka/runtime.ex) checks admission before sending a Turn. | [Restart and retry](../../../test/jidoka/runtime_session_test.exs). Recover only a reservation that is still safe to submit. |
 | 4. Sessions | [SessionTurn](../../../lib/jidoka/runtime/session_turn.ex) limits the submitted window and preserves complete tool exchanges. | [Load tests](../../../test/load/README.md). Full transcript validation still grows with history. Measure before adding an index. |
@@ -28,7 +28,7 @@ not a second assignment.
 | 10. Turns, traces and history | [SessionStore](../../../lib/jidoka/runtime/session_store.ex) indexes saved outcomes. Attempt records distinguish measured zero from missing usage. | [Turns](../../plans/core/turns.md), [traces](../../plans/core/traces.md) and [history](../../plans/core/history.md). Old counters can have unknown availability. |
 | 11. Storage | [Storage](../../../lib/jidoka/storage.ex) commits the Session head, block and index together. | [Session persistence](../../../test/jidoka/runtime_session_store_test.exs). Keep tests on both adapters. |
 | 12. Public API | [Jidoka](../../../lib/jidoka.ex) accepts text or a Signal without a transport. | [Host contract](../../operations/embedded.md). Use a stable Turn ID when recovery matters. |
-| 13. Link | [Catalog](../../../lib/jidoka_link/catalog.ex) separates local selectors from published Signals. Discovery checks transport and grants. Execution checks the actual target. | [Link tests](../../../test/jidoka_link). The current audit is `jidoka-s51.2`. |
+| 13. Link | [Catalog](../../../lib/jidoka_link/catalog.ex) separates local selectors from published Signals. Discovery checks transport and grants. Execution checks the actual target. | [Link tests](../../../test/jidoka_link). [Discovery](../../../test/jidoka_link/request_test.exs) checks each grant with and without an event stream. |
 
 ## Host and operations
 

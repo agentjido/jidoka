@@ -25,6 +25,43 @@ defmodule Jidoka.AgentTestRunTest do
     %{owner: owner, request: %{id: Jido.Id.uuid7(), revision: 1, input: @input}}
   end
 
+  test "workbench tests use the selected key and stop if the account is revoked", %{
+    owner: owner,
+    request: request
+  } do
+    attrs = %{"name" => "Checks", "model" => @model, "api_key" => "fixture-workbench"}
+    assert {:ok, %{id: id}} = Jidoka.create_inference_connection(owner, attrs)
+
+    assert {:ok, %{definition_version: 2}} =
+             Jidoka.revise_agent_fields(owner, @agent, 1, %{"inference_connection_id" => id})
+
+    parent = self()
+
+    Mimic.expect(ReqLLM, :generate_text, fn @model, context, opts ->
+      send(parent, {:test_request, opts[:api_key]})
+
+      {:ok,
+       %ReqLLM.Response{
+         id: Jido.Id.uuid7(),
+         model: @model,
+         context: context,
+         finish_reason: :stop,
+         message: Context.assistant("Checked.")
+       }}
+    end)
+
+    assert {:ok, _} = Jidoka.start_agent_test(owner, @agent, %{request | revision: 2})
+    assert_receive {:test_request, "fixture-workbench"}, 5_000
+    await_workers()
+    assert {:ok, %{status: :succeeded}} = Jidoka.get_agent_test(owner, @agent, request.id)
+    assert :ok = Jidoka.revoke_inference_connection(owner, id)
+    Mimic.reject(ReqLLM, :generate_text, 3)
+    retry = %{request | revision: 2, id: Jido.Id.uuid7()}
+    assert {:ok, _} = Jidoka.start_agent_test(owner, @agent, retry)
+    await_workers()
+    assert {:ok, %{status: :failed}} = Jidoka.get_agent_test(owner, @agent, retry.id)
+  end
+
   test "admits one worker per request and scopes results to the owner and Agent", %{
     owner: owner,
     request: request

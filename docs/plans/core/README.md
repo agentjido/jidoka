@@ -52,7 +52,7 @@ All eight steps are closed. The dependencies below explain the original order.
 
 - **Recover before selecting a new revision.** A retry of a saved request reads its original result even after an edit. New work uses the latest saved revision at admission. Never replace a busy worker.
 - **Give each fact one owner.** Jido executes the Turn. Runtime coordinates recovery. SessionStore commits the transcript, outcome and index. History, callbacks and traces consume those records. Keep a single execution path and run index.
-- **Keep optional features optional.** Direct models still work. A trusted host can [select a named account](../../operations/embedded.md#select-an-inference-account) for a specific revision.
+- **Keep optional features optional.** Direct models still work. The owner or a trusted host can [select a named account](../../operations/embedded.md#select-an-inference-account) for a specific revision.
 
 ## Local verification
 

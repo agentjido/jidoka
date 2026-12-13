@@ -177,6 +177,7 @@
             for={@edit_form}
             id="agent-revision-form"
             class="jidoka-stack"
+            phx-change="select-connection"
             phx-submit="save-agent-revision"
           >
             <UI.Data.facts>
@@ -212,12 +213,27 @@
 
             <.input field={@edit_form[:name]} label="Name" required />
             <.input field={@edit_form[:description]} label="Description" type="textarea" rows="2" />
-            <.input
-              :if={Map.has_key?(@editor.fields, "model")}
-              field={@edit_form[:model]}
-              label="Model"
-              required
-            />
+            <div :if={Map.has_key?(@editor.fields, "model")} class="jidoka-stack">
+              <.input
+                id="agent-account"
+                type="select"
+                field={@edit_form[:inference_connection_id]}
+                label="Inference account"
+                options={account_options(@accounts, @edit_form[:inference_connection_id].value)}
+              />
+              <UI.Navigation.link
+                id="manage-agent-accounts"
+                href={JidokaWeb.path(assigns, "/settings#inference-connections")}
+              >
+                Manage accounts in Settings
+              </UI.Navigation.link>
+              <.input
+                field={@edit_form[:model]}
+                label="Model"
+                readonly={@edit_form[:inference_connection_id].value not in [nil, ""]}
+                required
+              />
+            </div>
             <.input
               :if={Map.has_key?(@editor.fields, "prompt")}
               field={@edit_form[:prompt]}

@@ -104,6 +104,31 @@ defmodule Jidoka.Agents.RevisionsUnitTest do
              Agents.revise_fields(@agent, 2, %{"name" => "Edited"})
   end
 
+  test "a saved account stays outside the document and cannot follow a different model" do
+    doc = chat_document()
+    bound = %{revision(doc, 2) | inference_connection_id: "owner:research"}
+    read(bound)
+
+    assert {:ok, %{fields: %{"inference_connection_id" => "owner:research"}}} =
+             Agents.editor(@agent)
+
+    read(bound)
+
+    assert {:error, :inference_connection_denied} =
+             Agents.revise(@agent, doc, expected_stream_version: 2)
+
+    read(bound)
+
+    assert {:error, :inference_connection_denied} =
+             Agents.revise_fields(@agent, 2, %{"model" => "openai:gpt-4o"})
+
+    read(bound)
+    read(bound)
+
+    assert {:ok, %{stream_version: 2, inference_connection_id: "owner:research", document: ^doc}} =
+             Agents.revise_fields(@agent, 2, %{"model" => @model})
+  end
+
   test "returns public history and trusted definition inspection for an exact version" do
     document = DefinitionFixtures.document(@agent, "Reviewer")
     first = revision(document, 1)

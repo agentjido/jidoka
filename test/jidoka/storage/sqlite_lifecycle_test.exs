@@ -46,6 +46,24 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
       {:ok, root: root, database: database, backup: backup}
     end
 
+    test "the account migration preserves the direct model on an existing revision", context do
+      start_repo!(context.database)
+      unload_packaged_migration()
+      migrate!(to: 20_261_213_005_754)
+
+      query!("""
+      INSERT INTO jidoka_agent_revision (agent_id, version, document, inserted_at)
+      VALUES ('saved', 1, '{"name":"Saved"}', '2026-12-12 12:00:00.000000')
+      """)
+
+      assert [20_261_213_022_752] = migrate!()
+
+      assert %{rows: [["saved", "Saved", nil]]} =
+               query!(
+                 "SELECT agent_id, json_extract(document, '$.name'), inference_connection_id FROM jidoka_agent_revision"
+               )
+    end
+
     test "fresh install, restart, backup, restore, and checkpoint recovery", context do
       start_repo!(context.database)
       unload_packaged_migration()

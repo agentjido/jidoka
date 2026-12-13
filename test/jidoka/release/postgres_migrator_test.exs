@@ -88,6 +88,39 @@ if Application.compile_env!(:jidoka, :storage).target == :server do
                )
     end
 
+    test "the account migration preserves existing direct revisions through upgrade and rollback" do
+      path = Jidoka.Storage.migration_path()
+      assert length(Jidoka.Migrator.migrate_postgres(MigrationRepo, path, :up, 17)) == 17
+
+      Ecto.Adapters.SQL.query!(
+        MigrationRepo,
+        """
+        INSERT INTO jidoka_agent_revision (agent_id, version, document, inserted_at)
+        VALUES ('saved', 1, '{"name":"Saved"}', NOW())
+        """,
+        []
+      )
+
+      assert {:ok, %{migrated_versions: [20_261_213_022_809]}} = Migrator.run(repo: MigrationRepo)
+
+      assert %{rows: [["saved", "Saved", nil]]} =
+               Ecto.Adapters.SQL.query!(
+                 MigrationRepo,
+                 "SELECT agent_id, document->>'name', inference_connection_id FROM jidoka_agent_revision",
+                 []
+               )
+
+      assert [20_261_213_022_809] =
+               Jidoka.Migrator.migrate_postgres(MigrationRepo, path, :down, 18)
+
+      assert %{rows: [["saved", "Saved"]]} =
+               Ecto.Adapters.SQL.query!(
+                 MigrationRepo,
+                 "SELECT agent_id, document->>'name' FROM jidoka_agent_revision",
+                 []
+               )
+    end
+
     test "an upgrade from version 12 preserves checkpoint data and runs only once" do
       path = Jidoka.Storage.migration_path()
 

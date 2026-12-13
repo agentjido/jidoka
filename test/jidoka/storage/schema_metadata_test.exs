@@ -7,7 +7,7 @@ defmodule Jidoka.Storage.SchemaMetadataTest do
   alias Jidoka.Accounts.Domain, as: AccountsDomain
 
   alias Jidoka.Agents.{Domain, Revision}
-  alias Jidoka.Inference.Credentials.ProviderCredential
+  alias Jidoka.Inference.Credentials.{Account, ProviderCredential}
   alias Jidoka.Inference.Credentials.Domain, as: CredentialsDomain
   alias Jidoka.Settings.Setting
   alias Jidoka.Settings.Domain, as: SettingsDomain
@@ -22,18 +22,19 @@ defmodule Jidoka.Storage.SchemaMetadataTest do
     assert AshSqlite.DataLayer.Info.table(Revision) == "jidoka_agent_revision"
   end
 
-  test "the provider credential resource uses the selected encrypted data layer" do
-    assert Ash.Domain.Info.resources(CredentialsDomain) == [ProviderCredential]
-    assert Ash.DataLayer.data_layer(ProviderCredential) == Jidoka.Storage.data_layer()
+  test "provider credentials and owner accounts encrypt keys on both targets" do
+    assert Ash.Domain.Info.resources(CredentialsDomain) == [Account, ProviderCredential]
 
-    assert AshPostgres.DataLayer.Info.table(ProviderCredential) ==
-             "jidoka_provider_credentials"
-
-    assert AshSqlite.DataLayer.Info.table(ProviderCredential) ==
-             "jidoka_provider_credentials"
-
-    assert Ash.Resource.Info.attribute(ProviderCredential, :encrypted_api_key).sensitive?
-    assert Ash.Resource.Info.calculation(ProviderCredential, :api_key).sensitive?
+    for {resource, table} <- [
+          {Account, "jidoka_inference_connections"},
+          {ProviderCredential, "jidoka_provider_credentials"}
+        ] do
+      assert Ash.DataLayer.data_layer(resource) == Jidoka.Storage.data_layer()
+      assert AshPostgres.DataLayer.Info.table(resource) == table
+      assert AshSqlite.DataLayer.Info.table(resource) == table
+      assert Ash.Resource.Info.attribute(resource, :encrypted_api_key).sensitive?
+      assert Ash.Resource.Info.calculation(resource, :api_key).sensitive?
+    end
   end
 
   test "the storage credential resource uses the selected encrypted data layer" do
