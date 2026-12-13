@@ -1,5 +1,7 @@
 # Rebuild the Agent Runtime through executable examples
 
+> **Archived.** See the [plan index](README.md#archive) for current work and original scope.
+
 Keep `Jidoka.Jido` as the single Jido instance. Replace the current `Jidoka.Runtime` execution path in a test-first change. Start with one saved Agent, one input, one durable Thread, and an explicit end to the run. Add each runtime capability when a failing example shows which behavior is missing.
 
 This is the proposed implementation order. The earlier cutover plan remains a source for compatibility, migration, and webhook requirements. Its table rename and webhook work follow the execution examples in this approach. [Inbox cutover plan](2026-11-23-2103-runtime-inbox-cutover-plan.md)

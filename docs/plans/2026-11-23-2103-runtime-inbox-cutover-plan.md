@@ -12,6 +12,8 @@ product_contract_source: direct-request
 
 # Cut Over the Agent Inbox and Extend the Runtime
 
+> **Archived.** See the [plan index](README.md#archive) for current work and original scope.
+
 ## Goal Capsule
 
 - **Objective** An Agent has one Runtime instance and one durable Inbox. Webhook senders can submit Signals to the correct Inbox and recover their receipts. The same Runtime can host schedules, waits, and Agent topologies.

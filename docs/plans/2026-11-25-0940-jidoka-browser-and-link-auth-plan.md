@@ -12,6 +12,8 @@ product_contract_source: direct-request
 
 # Jidoka browser and Link authentication
 
+> **Archived.** See the [plan index](README.md#archive) for current work and original scope.
+
 ## Goal Capsule
 
 - Let the Jidoka owner sign in with GitHub, Google, Magic Link, or a trusted Phoenix host. Let that owner authorize a client to work through JidokaLink.

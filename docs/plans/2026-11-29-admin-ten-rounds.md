@@ -1,5 +1,7 @@
 # Ten rounds of Jidoka Admin improvements
 
+> **Archived.** See the [plan index](README.md#archive) for current work and original scope.
+
 Mike Hostetler owns the goal and accepts the result. Codex implements and checks the changes in the current workspace. Deliver through the local Phoenix application. Use Jidoka UI and keep all new controls read-only. Local Beadwork epic `jidoka-4gm` tracks the work.
 
 | Round | Result | Check |

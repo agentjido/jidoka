@@ -12,6 +12,8 @@ product_contract_source: direct-request
 
 # Converge the Capability and Operation Catalogs
 
+> **Archived.** See the [plan index](README.md#archive) for current work and original scope.
+
 ## Goal Capsule
 
 - **Objective:** Use one trusted source for versioned executable references while keeping machine-surface authorization in JidokaOps.

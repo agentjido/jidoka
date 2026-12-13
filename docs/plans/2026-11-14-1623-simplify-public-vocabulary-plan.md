@@ -12,6 +12,8 @@ product_contract_source: direct-request
 
 # Simplify Jidoka Public Vocabulary
 
+> **Archived.** See the [plan index](README.md#archive) for current work and original scope.
+
 ## Goal Capsule
 
 - **Objective:** Give each public product concept one distinct name and remove terms that require repeated qualification.

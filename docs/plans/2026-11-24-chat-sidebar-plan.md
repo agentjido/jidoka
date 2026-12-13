@@ -6,6 +6,8 @@ artifact_readiness: implementation-ready
 
 # Chat sidebar for rooms and Agent direct messages
 
+> **Archived.** See the [plan index](README.md#archive) for current work and original scope.
+
 ## Goal Capsule
 
 Give the owner one place to open Chat rooms, start a direct message with

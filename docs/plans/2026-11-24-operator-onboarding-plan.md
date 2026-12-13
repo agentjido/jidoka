@@ -1,5 +1,7 @@
 # Operator onboarding implementation plan
 
+> **Archived.** See the [plan index](README.md#archive) for current work and original scope.
+
 Status: implemented
 
 ## Product contract

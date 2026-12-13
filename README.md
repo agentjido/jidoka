@@ -42,6 +42,8 @@ the browser. Sign-in links use the selected port.
 Run `mix precommit` before you finish a change. See the
 [contribution guide](CONTRIBUTING.md) for quality checks and the release process.
 
+See the [plan index](docs/plans/README.md) for current checks and historical decisions.
+
 ## Work with Agents
 
 - **Chat.** A chat is a direct message with one Agent or a room with several

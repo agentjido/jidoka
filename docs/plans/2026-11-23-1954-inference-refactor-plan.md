@@ -12,6 +12,8 @@ product_contract_source: direct-request
 
 # Simplify Jidoka Inference
 
+> **Archived.** See the [plan index](README.md#archive) for current work and original scope.
+
 ## Goal Capsule
 
 - **Objective** Give Jidoka callers a smaller Inference API. Then shorten the code paths behind it and keep database usage tracking inside Inference.

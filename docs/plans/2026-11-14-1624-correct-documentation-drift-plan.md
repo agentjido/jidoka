@@ -12,6 +12,8 @@ product_contract_source: direct-request
 
 # Correct Jidoka Documentation Drift
 
+> **Archived.** See the [plan index](README.md#archive) for current work and original scope.
+
 ## Goal Capsule
 
 - **Objective:** Make active Jidoka documentation describe the implemented Jido v3 behavior and the approved public vocabulary.

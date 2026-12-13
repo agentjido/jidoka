@@ -1,5 +1,7 @@
 # Create, test, and improve an Agent in Operator Chat
 
+> **Archived.** See the [plan index](README.md#archive) for current work and original scope.
+
 The owner can describe a basic Jido Agent, approve its exact definition,
 test a saved revision, and approve a correction in one private Operator
 Chat. An isolated rerun keeps the original input and expected text. Both

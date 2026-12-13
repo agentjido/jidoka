@@ -12,6 +12,8 @@ implemented: 2026-10-06
 
 # Migrate Jidoka to Ash Dual Storage - Plan
 
+> **Archived.** See the [plan index](README.md#archive) for current work and original scope.
+
 ## Goal Capsule
 
 - **Objective:** Move Jidoka-owned Agent persistence to Ash. Ship a Desktop artifact with SQLite and a Server artifact with PostgreSQL.

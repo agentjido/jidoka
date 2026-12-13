@@ -12,6 +12,8 @@ product_contract_source: direct-request
 
 # Define One Durable Agent Work Contract
 
+> **Archived.** See the [plan index](README.md#archive) for current work and original scope.
+
 ## Goal Capsule
 
 - **Objective:** Make Agent Operation the only product path for work that can change durable Agent state.

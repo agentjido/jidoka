@@ -11,6 +11,8 @@ execution: code
 
 # Actor Activity Domain - Plan
 
+> **Archived.** See the [plan index](README.md#archive) for current work and original scope.
+
 ## Goal Capsule
 
 - **Objective:** Add a Jidoka-owned Actor Activity journal, durable Turn and Trace projections, Broadway projection pipelines, and a separate live model-output path. Keep Jido as the execution authority.
