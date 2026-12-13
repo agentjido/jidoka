@@ -1,5 +1,5 @@
 {
-  "assignee": "",
+  "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
   "created": "2026-12-13T02:21:26Z",
@@ -7,8 +7,8 @@
   "id": "jidoka-s51",
   "labels": [],
   "priority": 1,
-  "status": "open",
+  "status": "in_progress",
   "title": "Consolidate core plans and complete owner inference management",
   "type": "epic",
-  "updated_at": "2026-12-13T02:21:26Z"
+  "updated_at": "2026-12-13T02:22:11Z"
 }
