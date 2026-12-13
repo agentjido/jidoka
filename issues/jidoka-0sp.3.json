@@ -1,7 +1,9 @@
 {
   "assignee": "",
   "blocked_by": [],
-  "blocks": [],
+  "blocks": [
+    "jidoka-0sp.5"
+  ],
   "created": "2026-12-13T03:34:04Z",
   "description": "",
   "id": "jidoka-0sp.3",
@@ -11,5 +13,5 @@
   "status": "open",
   "title": "Measure and reduce repeated work for long Sessions and Turns",
   "type": "task",
-  "updated_at": "2026-12-13T03:34:04Z"
+  "updated_at": "2026-12-13T03:34:05Z"
 }
