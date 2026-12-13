@@ -2,6 +2,8 @@
   "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
+  "closed_at": "2026-12-13T03:50:17Z",
+  "close_reason": "Local delivery and verification finished. Owner review remains separate.",
   "created": "2026-12-13T03:33:49Z",
   "description": "Retire only the verified branches for PRs 16 and 17. Index historical plans. Measure and reduce the cost of a Turn in a long Session. Check Link recovery, authorization and replay. Verify the integrated local work on SQLite and PostgreSQL. Preserve work outside this scope.",
   "id": "jidoka-0sp",
@@ -17,7 +19,7 @@
     }
   ],
   "priority": 0,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Consolidate Jidoka plans and verify Session and Link reliability locally",
   "type": "epic",
   "updated_at": "2026-12-13T03:50:17Z"
