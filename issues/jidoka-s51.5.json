@@ -3,7 +3,9 @@
   "blocked_by": [
     "jidoka-s51.1"
   ],
-  "blocks": [],
+  "blocks": [
+    "jidoka-s51.6"
+  ],
   "created": "2026-12-13T02:22:12Z",
   "description": "Read-only comparison of performance tests, clustering and saved changes against main. Recommend independent next steps.",
   "id": "jidoka-s51.5",
@@ -13,5 +15,5 @@
   "status": "open",
   "title": "Review retained Jido changes and identify unmerged work",
   "type": "task",
-  "updated_at": "2026-12-13T02:22:13Z"
+  "updated_at": "2026-12-13T02:22:14Z"
 }

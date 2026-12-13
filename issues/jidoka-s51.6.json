@@ -1,7 +1,8 @@
 {
   "assignee": "",
   "blocked_by": [
-    "jidoka-s51.4"
+    "jidoka-s51.4",
+    "jidoka-s51.5"
   ],
   "blocks": [],
   "created": "2026-12-13T02:22:12Z",
@@ -13,5 +14,5 @@
   "status": "open",
   "title": "Verify core consolidation and deliver a Jidoka draft PR",
   "type": "task",
-  "updated_at": "2026-12-13T02:22:13Z"
+  "updated_at": "2026-12-13T02:22:14Z"
 }
