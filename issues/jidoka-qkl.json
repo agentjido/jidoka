@@ -1,0 +1,14 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-13T19:28:21Z",
+  "description": "",
+  "id": "jidoka-qkl",
+  "labels": [],
+  "priority": 2,
+  "status": "open",
+  "title": "Migrate Jidoka to the single Jidoka UI namespace",
+  "type": "task",
+  "updated_at": "2026-12-13T19:28:21Z"
+}
