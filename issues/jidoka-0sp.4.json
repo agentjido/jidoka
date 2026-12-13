@@ -4,6 +4,7 @@
   "blocks": [
     "jidoka-0sp.5"
   ],
+  "closed_at": "2026-12-13T03:46:31Z",
   "created": "2026-12-13T03:34:04Z",
   "description": "",
   "id": "jidoka-0sp.4",
@@ -16,7 +17,7 @@
     }
   ],
   "priority": 2,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Check Link retries, reconnects, restart and credential isolation",
   "type": "task",
   "updated_at": "2026-12-13T03:46:31Z"
