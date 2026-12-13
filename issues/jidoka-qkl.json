@@ -2,6 +2,7 @@
   "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
+  "closed_at": "2026-12-13T19:37:12Z",
   "created": "2026-12-13T19:28:21Z",
   "description": "",
   "id": "jidoka-qkl",
@@ -17,8 +18,8 @@
     }
   ],
   "priority": 2,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Migrate Jidoka to the single Jidoka UI namespace",
   "type": "task",
-  "updated_at": "2026-12-13T19:36:44Z"
+  "updated_at": "2026-12-13T19:37:12Z"
 }
