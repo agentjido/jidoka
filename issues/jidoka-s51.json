@@ -6,9 +6,15 @@
   "description": "A trusted host runs a saved Agent by ID. Reconcile the 29 area plans and Link grants, preserve the saved revision account, manage connections through local Settings, and review remaining Jido work. Mike reviews delivery. Keep Chat, Apps, publishing, remote operations and automatic routing separate. Verify both databases and offline requests.",
   "id": "jidoka-s51",
   "labels": [],
+  "comments": [
+    {
+      "text": "Returned for owner review in draft https://github.com/agentjido/jidoka/pull/17 at f8fa1f4d. All six tasks delivered. Embedded hosts need migration 18. Jido stayed read-only. No paid calls.",
+      "timestamp": "2026-12-13T02:54:19Z"
+    }
+  ],
   "priority": 1,
   "status": "in_progress",
   "title": "Consolidate core plans and complete owner inference management",
   "type": "epic",
-  "updated_at": "2026-12-13T02:22:11Z"
+  "updated_at": "2026-12-13T02:54:19Z"
 }
