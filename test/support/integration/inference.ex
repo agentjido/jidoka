@@ -21,19 +21,23 @@ defmodule JidokaTest.Integration.Inference do
 
   defp setup_fixture(tags) do
     replies = Map.fetch!(tags, :model_replies)
+    calls = :counters.new(1, [])
     Mimic.set_mimic_global(tags)
 
     Mimic.stub(ReqLLM, :generate_text, fn model, context, _options ->
+      :counters.add(calls, 1, 1)
       fixture_reply(model, context, replies)
     end)
 
     Mimic.stub(ReqLLM, :stream_text, fn model, context, _options ->
+      :counters.add(calls, 1, 1)
+
       with {:ok, reply} <- fixture_reply(model, context, replies) do
         JidokaTest.InferenceStream.reply(model, context, reply.finish_reason, reply.message)
       end
     end)
 
-    %{model: @fixture_model, event_timeout: 5_000}
+    %{model: @fixture_model, event_timeout: 5_000, calls: fn -> :counters.get(calls, 1) end}
   end
 
   defp setup_live(model) do
