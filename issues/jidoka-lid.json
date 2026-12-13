@@ -2,6 +2,7 @@
   "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
+  "closed_at": "2026-12-13T02:13:51Z",
   "created": "2026-12-13T02:10:19Z",
   "description": "Fetch both main branches, preserve existing work and verify the local main revisions against GitHub.",
   "id": "jidoka-lid",
@@ -13,7 +14,7 @@
     }
   ],
   "priority": 1,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Sync local Jidoka and Jido main branches after the core merges",
   "type": "task",
   "updated_at": "2026-12-13T02:13:51Z"
