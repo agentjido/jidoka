@@ -11,9 +11,15 @@
   "id": "jidoka-s51.2",
   "labels": [],
   "parent": "jidoka-s51",
+  "comments": [
+    {
+      "text": "Fixed catalog search for union arguments. Tested discovery per grant with and without streams. SQLite Link, host, run, migration and release tests passed (178).",
+      "timestamp": "2026-12-13T02:30:07Z"
+    }
+  ],
   "priority": 1,
   "status": "in_progress",
   "title": "Verify local and published Link operations, grants, targets and revocation",
   "type": "task",
-  "updated_at": "2026-12-13T02:23:50Z"
+  "updated_at": "2026-12-13T02:30:07Z"
 }
