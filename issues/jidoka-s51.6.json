@@ -14,11 +14,15 @@
     {
       "text": "Draft https://github.com/agentjido/jidoka/pull/17 at 1830d185. Precommit passed with 1102 SQLite tests and 1073 PostgreSQL tests passed. Verified existing data through migration on both targets and through rollback on PostgreSQL. Credo passed and each namespace exceeded 90 percent unit coverage. GitHub CI started.",
       "timestamp": "2026-12-13T02:44:57Z"
+    },
+    {
+      "text": "Final head f8fa1f4d on draft PR 17. A regression test reproduced an older active worker using a newer account. Runtime now checks and replaces an older idle worker before Session submission. All 56 focused tests passed. Repeated precommit (1102 SQLite), PostgreSQL (1073) and unit checks (757) passed. Coverage was 90.23 percent in Jidoka, 95.24 in Admin, 91.30 in Link and 90.50 in Web. GitHub Actions run 49058243201 passed on both supported versions. PR checks show 17 successful, 3 skipped. No merge or publication.",
+      "timestamp": "2026-12-13T02:54:18Z"
     }
   ],
   "priority": 1,
   "status": "in_progress",
   "title": "Verify core consolidation and deliver a Jidoka draft PR",
   "type": "task",
-  "updated_at": "2026-12-13T02:44:57Z"
+  "updated_at": "2026-12-13T02:54:18Z"
 }
