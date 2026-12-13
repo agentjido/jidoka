@@ -2,6 +2,7 @@
   "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
+  "closed_at": "2026-12-13T00:01:52Z",
   "created": "2026-12-12T23:18:19Z",
   "description": "Implementation backlog prepared under jidoka-37z from the 12 closed jidoka-lgq reviews. Deliver one trusted local run path with clear outcomes, safe retries and coverage on both stores. Reuse the existing Runtime. Exclude Chat. Start implementation only when requested.",
   "id": "jidoka-e5x",
@@ -17,7 +18,7 @@
     }
   ],
   "priority": 1,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Run a saved Agent through one core Jidoka entry point",
   "type": "epic",
   "updated_at": "2026-12-13T00:01:52Z"
