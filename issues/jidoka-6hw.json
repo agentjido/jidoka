@@ -2,6 +2,7 @@
   "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
+  "closed_at": "2026-12-13T02:06:52Z",
   "created": "2026-12-13T01:45:07Z",
   "description": "Land Jido #599, pin the verified main commit in Jidoka #16, verify migration order, run database checks and confirm the main branch checks in each repository.",
   "id": "jidoka-6hw",
@@ -17,7 +18,7 @@
     }
   ],
   "priority": 1,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Ship the verified Jido and Jidoka core changes",
   "type": "task",
   "updated_at": "2026-12-13T02:06:52Z"
