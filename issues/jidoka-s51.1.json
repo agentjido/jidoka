@@ -6,6 +6,7 @@
     "jidoka-s51.3",
     "jidoka-s51.5"
   ],
+  "closed_at": "2026-12-13T02:23:50Z",
   "created": "2026-12-13T02:22:11Z",
   "description": "Map historical plans to live modules, tests, and delivery evidence. Keep deferred work separate.",
   "id": "jidoka-s51.1",
@@ -18,7 +19,7 @@
     }
   ],
   "priority": 1,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Reconcile the 29 areas with shipped code and classify remaining proposals",
   "type": "task",
   "updated_at": "2026-12-13T02:23:50Z"
