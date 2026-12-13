@@ -6,6 +6,7 @@
   "blocks": [
     "jidoka-0sp.5"
   ],
+  "closed_at": "2026-12-13T03:38:57Z",
   "created": "2026-12-13T03:34:04Z",
   "description": "",
   "id": "jidoka-0sp.2",
@@ -18,7 +19,7 @@
     }
   ],
   "priority": 1,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Consolidate plans and archive superseded instructions",
   "type": "task",
   "updated_at": "2026-12-13T03:38:57Z"
