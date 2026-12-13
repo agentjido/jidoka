@@ -10,11 +10,15 @@
     {
       "text": "Work order\n```mermaid\ngraph LR\n  A[Verify and retire] --\u003e B[Plan index]\n  B --\u003e E[Integrated tests]\n  C[Session performance] --\u003e E\n  D[Link recovery] --\u003e E\n```",
       "timestamp": "2026-12-13T03:34:05Z"
+    },
+    {
+      "text": "Returned the verified local changes for owner review. Three local commits cover the plan index, Link tests and Session cost. No implementation branch was published. The prior delivery epic retains its separate distribution dependency.",
+      "timestamp": "2026-12-13T03:50:17Z"
     }
   ],
   "priority": 0,
   "status": "in_progress",
   "title": "Consolidate Jidoka plans and verify Session and Link reliability locally",
   "type": "epic",
-  "updated_at": "2026-12-13T03:34:05Z"
+  "updated_at": "2026-12-13T03:50:17Z"
 }
