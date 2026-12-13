@@ -1,6 +1,8 @@
 {
   "assignee": "",
-  "blocked_by": [],
+  "blocked_by": [
+    "jidoka-0sp.2"
+  ],
   "blocks": [],
   "created": "2026-12-13T03:34:04Z",
   "description": "",
@@ -11,5 +13,5 @@
   "status": "open",
   "title": "Check all changes on both local stores and record the result",
   "type": "task",
-  "updated_at": "2026-12-13T03:34:04Z"
+  "updated_at": "2026-12-13T03:34:05Z"
 }

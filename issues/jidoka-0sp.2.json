@@ -3,7 +3,9 @@
   "blocked_by": [
     "jidoka-0sp.1"
   ],
-  "blocks": [],
+  "blocks": [
+    "jidoka-0sp.5"
+  ],
   "created": "2026-12-13T03:34:04Z",
   "description": "",
   "id": "jidoka-0sp.2",
