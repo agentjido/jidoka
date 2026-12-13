@@ -45,6 +45,44 @@ defmodule JidokaLinkTest.RequestTest do
              success(context([]), "query", "catalog.search", %{})
   end
 
+  test "each grant exposes only its operations, with a stream for subscriptions" do
+    for grant <- JidokaLink.inspect_grant_operations(), stream <- [nil, self()] do
+      ctx = context([{grant, "link-client"}])
+      ctx = if stream, do: Map.put(ctx, :event_stream, stream), else: ctx
+      %{"items" => items} = success(ctx, "query", "catalog.search", %{})
+
+      ids =
+        for item <- items do
+          id = item["id"]
+          assert item["dataschema"] == "urn:jidoka:link:#{id}:1"
+          assert item["type"] == "jidoka.link.#{item["kind"]}.#{id}"
+          id
+        end
+
+      allowed =
+        case grant do
+          "chat.post.approved" -> []
+          "subscriptions.subscribe" when is_nil(stream) -> []
+          "chat.turn" when is_pid(stream) -> [grant, "subscriptions.subscribe"]
+          _ -> [grant]
+        end
+
+      base = if stream, do: ~w(catalog.search subscriptions.unsubscribe), else: ~w(catalog.search)
+      assert Enum.sort(ids) == Enum.sort(base ++ allowed)
+    end
+  end
+
+  test "subscription search includes variant fields and only common requirements" do
+    ctx = Map.put(context([{"subscriptions.subscribe", "room"}]), :event_stream, self())
+
+    assert %{"items" => [summary]} =
+             success(ctx, "query", "catalog.search", %{"detail" => "summary", "text" => "turn_id"})
+
+    assert summary["id"] == "subscriptions.subscribe"
+    assert summary["required"] == ~w(event target)
+    assert summary["arguments"] == Map.new(~w(event target room_id turn_id), &{&1, "string"})
+  end
+
   test "inventory requires a grant for the caller" do
     without_grant = %{principal: {:agent, "operator"}, grants: MapSet.new()}
     wrong_target = %{without_grant | grants: MapSet.new([{"system.inventory", "other"}])}

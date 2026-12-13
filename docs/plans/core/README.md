@@ -1,6 +1,9 @@
 # Run a saved Agent
 
-**Local implementation · 12 December 2026 · Beadwork `jidoka-e5x`**
+**Delivered in [Jidoka #16](https://github.com/agentjido/jidoka/pull/16) · Beadwork `jidoka-e5x` and `jidoka-5s4`**
+
+See the [29-area index](../../architecture/layers/README.md) for current ownership,
+remaining proposals and the follow-up work in `jidoka-s51`.
 
 A host supplies the ID of a saved Agent and the work to do. Jidoka selects the revision, runs the Agent and saves the outcome. The host needs no worker, Session, model name or storage configuration for each call.
 
@@ -32,7 +35,7 @@ Use this call from a trusted Elixir host with a configured Jidoka instance. [Jid
 
 ## Implementation order
 
-Each step matches a ticket in `jidoka-e5x`. Complete the steps in “Needs” first. If several tasks are ready, take the lowest step number.
+All eight steps are closed. The dependencies below explain the original order.
 
 | Step | Needs | Deliverable | Evidence to finish |
 | ---: | --- | --- | --- |
