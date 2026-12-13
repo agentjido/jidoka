@@ -1,6 +1,8 @@
 {
   "assignee": "",
-  "blocked_by": [],
+  "blocked_by": [
+    "jidoka-s51.1"
+  ],
   "blocks": [],
   "created": "2026-12-13T02:22:11Z",
   "description": "Compare discovery with dispatch and fail closed on invalid scope, target or registration. Keep credentials local.",
@@ -11,5 +13,5 @@
   "status": "open",
   "title": "Verify local and published Link operations, grants, targets and revocation",
   "type": "task",
-  "updated_at": "2026-12-13T02:22:11Z"
+  "updated_at": "2026-12-13T02:22:13Z"
 }
