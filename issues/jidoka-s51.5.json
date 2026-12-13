@@ -11,9 +11,15 @@
   "id": "jidoka-s51.5",
   "labels": [],
   "parent": "jidoka-s51",
+  "comments": [
+    {
+      "text": "Read-only review against Jido a21ecae7 complete. Preserve the checkout and stash. Main includes the Flow cost checks. Review the fixed-home change with recovery tests, then port only the new Turn load measurement to the current runner. Do not replay the older benchmark files over main.",
+      "timestamp": "2026-12-13T02:34:17Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "Review retained Jido changes and identify unmerged work",
   "type": "task",
-  "updated_at": "2026-12-13T02:30:07Z"
+  "updated_at": "2026-12-13T02:34:17Z"
 }
