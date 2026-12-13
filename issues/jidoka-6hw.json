@@ -6,9 +6,15 @@
   "description": "Land Jido #599, pin the verified main commit in Jidoka #16, verify migration order, run database checks and confirm the main branch checks in each repository.",
   "id": "jidoka-6hw",
   "labels": [],
+  "comments": [
+    {
+      "text": "Jido #599 merged at a21ecae7. Its Git tree matches 97c84276 exactly. Updated Jidoka #16 at 61c81fa2. The lock check passed, as did mix precommit (1088) and the PostgreSQL suite (1059). Tested upgrade from the prior schema and rollback on both databases. The original usage value survived. Host migration 17 belongs to inference.",
+      "timestamp": "2026-12-13T01:51:12Z"
+    }
+  ],
   "priority": 1,
   "status": "in_progress",
   "title": "Ship the verified Jido and Jidoka core changes",
   "type": "task",
-  "updated_at": "2026-12-13T01:45:16Z"
+  "updated_at": "2026-12-13T01:51:12Z"
 }
