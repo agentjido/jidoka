@@ -10,11 +10,15 @@
     {
       "text": "The local work order and goal prompt are in docs/plans/core/README.md. Use the ticket suffix as the step number. Take the lowest available number first. Start with jidoka-e5x.1 when implementation is requested. The 12 local reviews are the acceptance checks. Keep the existing Runtime path and use offline fixtures.",
       "timestamp": "2026-12-12T23:27:20Z"
+    },
+    {
+      "text": "Returned the local implementation and evidence for all 12 reviews in docs/plans/core/README.md. The host API is documented in docs/operations/embedded.md. The inference compatibility check requires an upstream trusted callback before named connections can be enabled. Direct models and the Operator policy remain in service. No application commit or publication.",
+      "timestamp": "2026-12-13T00:01:52Z"
     }
   ],
   "priority": 1,
   "status": "in_progress",
   "title": "Run a saved Agent through one core Jidoka entry point",
   "type": "epic",
-  "updated_at": "2026-12-12T23:34:26Z"
+  "updated_at": "2026-12-13T00:01:52Z"
 }
