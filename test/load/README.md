@@ -98,10 +98,50 @@ probes. Do not add their times to the measured Turn.
 
 The caller used about 20 times as many reductions at 256 Turns as at 8.
 Selection stayed near 2 ms. Extra inactive Sessions had little effect on
-reads or reductions. Timing varied between cases. The measurements do
-not show a speed gain from inactive Sessions. Keep the current window and
-full validation. A new history index cannot remove the two full Thread
-checks in Jido's public decode and append operations.
+reads or reductions. At that revision, Jido checked each entry twice, once
+when decoding the caller's Session and once when appending the result.
+
+## Reuse the saved transcript check
+
+On 12 December 2026 the same command above compared main `1b0825bf` with
+`jidoka-0sp.3`. Both used Jido `a21ecae7`, four schedulers and the offline
+ETS fixture. Each case uses five trials per revision. The primary measure is
+the caller's median reductions for one more Turn, in millions. This counts
+work in the calling process. Other processes also contribute to elapsed time.
+
+| Prior Turns | Inactive | Main | Updated | Main median / p95 (ms) | Updated median / p95 (ms) | Updated restore (ms) | Reads | Logical bytes |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 8 | 0 | 2.636 | 1.906 | 287 / 353 | 372 / 389 | 8.5 | 106 | 487159 |
+| 16 | 0 | 4.233 | 2.769 | 299 / 303 | 349 / 359 | 8.5 | 106 | 487159 |
+| 64 | 0 | 13.757 | 7.924 | 347 / 362 | 425 / 430 | 34.2 | 108 | 487902 |
+| 256 | 0 | 51.808 | 28.525 | 292 / 514 | 291 / 534 | 84.8 | 108 | 487881 |
+| 8 | 100 | 2.633 | 1.904 | 163 / 168 | 192 / 200 | 4.5 | 108 | 487785 |
+| 16 | 100 | 4.233 | 2.771 | 166 / 168 | 198 / 236 | 5.7 | 108 | 487785 |
+| 64 | 100 | 13.757 | 7.924 | 192 / 194 | 224 / 227 | 21.3 | 108 | 487815 |
+| 256 | 100 | 51.808 | 28.525 | 299 / 342 | 291 / 336 | 85.6 | 108 | 487815 |
+
+At depth 256, caller reductions fell by 44.9% with each inactive count.
+The first comparison gave a similar drop from 51.79 to 28.52 million.
+All 40 continuations on each revision restored the complete transcript
+and retained the same selected exchanges. At 256 Turns both revisions
+made 108 reads and wrote the same number of logical bytes.
+
+The two comparisons varied in elapsed time. In the repeat shown here, the
+shorter cases took longer and the 256-Turn median barely changed. The results
+establish a reduction in caller work. They do not establish a latency gain.
+
+For an open Session struct, Runtime checks the header, revision and entry
+count. SessionStore compares the saved header and the SHA-256 digest of the
+entire transcript before the Agent runs. Matching entries have already been
+validated. New histories and mismatches still go through Jido's decoder.
+Jido checks the full Thread on append. That check and the history hash
+still grow with depth. The window, storage format and restore path did
+not change.
+
+The 16-Turn database test also restored every exchange on both stores.
+It used `JIDOKA_LOAD_STORE=db` and the default window. SQLite wrote
+493,365 logical bytes at Turns 8 and 16. PostgreSQL wrote 493,365 and
+493,311 bytes. Both passed the existing per-family growth limits.
 
 ## Compare changes
 

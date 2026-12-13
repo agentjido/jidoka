@@ -954,6 +954,29 @@ defmodule Jidoka.Runtime do
     end
   end
 
+  # A continuation can reuse the validation of its committed entries. Check
+  # the header here. SessionStore.prepare/3 must verify the transcript before
+  # any projection, activation or submission.
+  defp open_session(
+         %Session{
+           status: :open,
+           rev: rev,
+           thread:
+             %Jido.Thread{
+               entries: [_ | _] = entries,
+               rev: count,
+               stats: %{entry_count: count} = stats
+             } = thread
+         } = session
+       )
+       when map_size(stats) == 1 and count === length(entries) and rev >= count do
+    empty = %{thread | entries: [], rev: 0, stats: %{entry_count: 0}}
+
+    with {:ok, _header} <- Session.decode(%{session | thread: empty}) do
+      {:ok, session}
+    end
+  end
+
   defp open_session(session) do
     case Session.decode(session) do
       {:ok, %Session{status: :closed}} -> {:error, :session_closed}

@@ -484,15 +484,18 @@ defmodule Jidoka.Runtime.SessionStore do
         {:error, :session_closed}
 
       {:ok, %{agent_id: ^agent_id} = head, condition} ->
-        if matches?(head, session),
-          do: {:ok, Map.get(head, :last), condition},
-          else: {:error, :session_conflict}
+        if matches?(head, session) do
+          {:ok, Map.get(head, :last), condition}
+        else
+          with {:ok, _} <- Session.decode(session), do: {:error, :session_conflict}
+        end
 
       {:ok, _head, _condition} ->
         {:error, :session_agent_mismatch}
 
       {:error, :session_not_found} ->
-        {:ok, nil, :not_found}
+        # No committed digest can vouch for the caller's seed entries.
+        with {:ok, _} <- Session.decode(session), do: {:ok, nil, :not_found}
 
       {:error, _reason} = error ->
         error
@@ -504,7 +507,7 @@ defmodule Jidoka.Runtime.SessionStore do
 
   # Compare caller-supplied history without reading the saved blocks.
   defp matches?(head, session),
-    do: head.session == session_header(session) and head.history_hash == history_hash(session)
+    do: head.session === session_header(session) and head.history_hash == history_hash(session)
 
   defp check_turn_id(_config, _id, nil), do: :ok
 

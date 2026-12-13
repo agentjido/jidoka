@@ -4,8 +4,22 @@
 
 **Measure the next Turn separately from a cold restore.**
 
-The simple run starts a fresh Session. Continued work uses [Runtime.run_turn/4](../../../lib/jidoka/runtime.ex). The [existing window](../../../lib/jidoka/runtime/session_turn.ex#L50) limits submitted history. [Prior measurements](../../../test/load/README.md#measure-the-next-react-turn) put logical writes near 492 KB at Turns 8 and 16. Full validation, reversal and [hashing](../../../lib/jidoka/runtime/session_store.ex#L597) still scale with the transcript.
+A new job starts a fresh Session. For continued work, pass the last saved
+Session to [Runtime.run_turn/4](../../../lib/jidoka/runtime.ex). The optional
+[window](../../../lib/jidoka/runtime/session_turn.ex) limits what the Agent
+receives. The caller and the store retain every exchange.
 
-**Check** the [restore test](../../../test/jidoka/runtime_session_test.exs#L315). Extend the [load test](../../../test/load/react_load_test.exs) to 8, 16, 64 and 256 previous Turns with identical selected exchanges and 0 or 100 inactive Sessions. Separate warm selection, validation, hashing and append. Record reductions, median and p95 duration, bytes and reads.
+## Verified behavior
 
-**Pass** when tool pairs, errors, IDs and complete restored history match. Keep the write budget. Change only a measured bottleneck. Reject an index or cache without a repeatable end-to-end gain. Keep full history and the opt-in window available.
+- Runtime checks the open Session header, revision and Thread count.
+  [SessionStore](../../../lib/jidoka/runtime/session_store.ex) compares the
+  caller's complete history with the saved digest before activation.
+  A changed entry outside the window still invalidates the request.
+- The [Session tests](../../../test/jidoka/runtime_session_test.exs) cover
+  malformed seeds, stale or changed history, portable documents, complete
+  restore and the order of entries after restart.
+- The [load test](../../../test/load/react_load_test.exs) checks 8, 16, 64 and
+  256 prior Turns with 0 and 100 idle Sessions. The
+  [comparison](../../../test/load/README.md#reuse-the-saved-transcript-check)
+  records lower caller work and variable response times. Hashing and Jido's
+  append check still grow with the transcript. No new index is required.
