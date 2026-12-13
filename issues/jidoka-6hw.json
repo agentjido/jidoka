@@ -1,5 +1,5 @@
 {
-  "assignee": "",
+  "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
   "created": "2026-12-13T01:45:07Z",
@@ -7,8 +7,8 @@
   "id": "jidoka-6hw",
   "labels": [],
   "priority": 1,
-  "status": "open",
+  "status": "in_progress",
   "title": "Ship the verified Jido and Jidoka core changes",
   "type": "task",
-  "updated_at": "2026-12-13T01:45:07Z"
+  "updated_at": "2026-12-13T01:45:16Z"
 }
