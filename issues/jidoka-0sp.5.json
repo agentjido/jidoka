@@ -1,5 +1,5 @@
 {
-  "assignee": "",
+  "assignee": "Mike Hostetler",
   "blocked_by": [
     "jidoka-0sp.2",
     "jidoka-0sp.3",
@@ -12,8 +12,8 @@
   "labels": [],
   "parent": "jidoka-0sp",
   "priority": 2,
-  "status": "open",
+  "status": "in_progress",
   "title": "Check all changes on both local stores and record the result",
   "type": "task",
-  "updated_at": "2026-12-13T03:34:05Z"
+  "updated_at": "2026-12-13T03:49:58Z"
 }
