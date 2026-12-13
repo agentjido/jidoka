@@ -12,9 +12,15 @@
   "id": "jidoka-e5x.8",
   "labels": [],
   "parent": "jidoka-e5x",
+  "comments": [
+    {
+      "text": "Verified cold and repeated calls, competing callers, restart, history and host documentation locally. Final mix precommit passed 1078 SQLite tests. Server passed 1049 PostgreSQL tests. Both skipped eight separate Apps tests. The load fixture now waits for checkpoint cleanup before restart. Both database comparisons and a repeat PostgreSQL restore passed. The bounded mode wrote 492447 bytes at Turn 16 compared with 3483504 for full history.",
+      "timestamp": "2026-12-13T00:01:52Z"
+    }
+  ],
   "priority": 1,
   "status": "in_progress",
   "title": "Verify the complete saved Agent workflow",
   "type": "task",
-  "updated_at": "2026-12-12T23:52:40Z"
+  "updated_at": "2026-12-13T00:01:52Z"
 }
