@@ -19,11 +19,15 @@
     {
       "text": "Final head f8fa1f4d on draft PR 17. A regression test reproduced an older active worker using a newer account. Runtime now checks and replaces an older idle worker before Session submission. All 56 focused tests passed. Repeated precommit (1102 SQLite), PostgreSQL (1073) and unit checks (757) passed. Coverage was 90.23 percent in Jidoka, 95.24 in Admin, 91.30 in Link and 90.50 in Web. GitHub Actions run 49058243201 passed on both supported versions. PR checks show 17 successful, 3 skipped. No merge or publication.",
       "timestamp": "2026-12-13T02:54:18Z"
+    },
+    {
+      "text": "Merged Jidoka #17 with owner approval. Squash commit 1b0825bf has the same tree as tested revision f8fa1f4d. Local main fast-forwarded to GitHub main and is clean. Post-merge CI 49058890980 passed on Elixir 1.19 and 1.20.",
+      "timestamp": "2026-12-13T03:01:44Z"
     }
   ],
   "priority": 1,
   "status": "closed",
   "title": "Verify core consolidation and deliver a Jidoka draft PR",
   "type": "task",
-  "updated_at": "2026-12-13T02:54:19Z"
+  "updated_at": "2026-12-13T03:01:44Z"
 }
