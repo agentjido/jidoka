@@ -6,9 +6,15 @@
   "description": "Retire only the verified branches for PRs 16 and 17. Index historical plans. Measure and reduce the cost of a Turn in a long Session. Check Link recovery, authorization and replay. Verify the integrated local work on SQLite and PostgreSQL. Preserve work outside this scope.",
   "id": "jidoka-0sp",
   "labels": [],
+  "comments": [
+    {
+      "text": "Work order\n```mermaid\ngraph LR\n  A[Verify and retire] --\u003e B[Plan index]\n  B --\u003e E[Integrated tests]\n  C[Session performance] --\u003e E\n  D[Link recovery] --\u003e E\n```",
+      "timestamp": "2026-12-13T03:34:05Z"
+    }
+  ],
   "priority": 0,
   "status": "in_progress",
   "title": "Consolidate Jidoka plans and verify Session and Link reliability locally",
   "type": "epic",
-  "updated_at": "2026-12-13T03:34:04Z"
+  "updated_at": "2026-12-13T03:34:05Z"
 }
