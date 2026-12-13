@@ -114,6 +114,7 @@ defmodule Jidoka.StorageCase do
           "jidoka_chat_messages",
           "jidoka_chat_rooms",
           "jidoka_storage_credentials",
+          "jidoka_inference_connections",
           "jidoka_provider_credentials",
           "jidoka_inference_usage",
           "jidoka_agent_drafts",

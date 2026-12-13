@@ -455,12 +455,13 @@ defmodule Jidoka.Runtime do
     key = if digest, do: {:chain, signal.id}, else: signal.id
 
     with {:error, :not_found} <- Jido.turn_result(@instance, address, key),
-         {:ok, worker, version} <- activate_headless(address, signal, opts, write),
+         {:ok, worker, %{definition_version: version} = revision} <-
+           activate_headless(address, signal, opts, write),
          %AgentServer.Status{work_state: :idle, queue_depth: 0, admission: :open} <-
            AgentServer.status(worker),
          {:error, :not_found} <- Jido.turn_result(@instance, address, key),
          {:ok, context} <- headless_context(address.id, Keyword.get(opts, :context)),
-         {:ok, context} <- Jidoka.Inference.bind_context(address.id, version, context),
+         {:ok, context} <- bind_revision(address.id, revision, context),
          {:ok, claimed} <- reserve_run(write, signal.id, digest, version, context),
          %Pending{} = pending <-
            send_turn(address, signal, session, result_handoff: true, additional_context: context),
@@ -505,13 +506,13 @@ defmodule Jidoka.Runtime do
   defp headless_context(_agent, _invalid), do: {:error, :invalid_headless_context}
 
   defp activate_headless(address, signal, opts, write) do
-    with {:ok, %{definition_version: version}} <- Agents.runtime_revision(address.id),
+    with {:ok, %{definition_version: version} = revision} <- Agents.runtime_revision(address.id),
          :ok <- check_reserved_revision(write, version),
          {:ok, definition} <- Agents.load_definition(address.id, version),
          :ok <- Jidoka.Runtime.Run.check_route(definition, signal, opts),
          :ok <- ensure_loaded_checkpoint(address, version, :replace_older, :allowed, definition),
          {:ok, worker} <- Jido.activate_agent(@instance, address) do
-      {:ok, worker, version}
+      {:ok, worker, revision}
     end
   end
 
@@ -885,9 +886,11 @@ defmodule Jidoka.Runtime do
   defp execute_turn(address, session, signal, input, status, opts) do
     with {:ok, write} <- SessionStore.prepare(address.id, session, signal.id),
          {:ok, submitted} <- SessionTurn.for_submission(session, signal, opts),
-         {:ok, worker} <- activate_current(address),
+         {:ok, revision} <- Agents.runtime_revision(address.id),
+         {:ok, context} <- bind_revision(address.id, revision, %{}),
+         {:ok, worker} <- activate_current(address, revision),
          {:ok, %TurnResult{status: :committed} = turn} <-
-           submit_turn(address, signal, submitted, Keyword.take(opts, [:action_history])),
+           submit_turn(address, signal, submitted, Keyword.take(opts, [:action_history]), context),
          {:ok, next} <- SessionTurn.append(session, signal, input, turn, submitted),
          saved = close(next, status),
          :ok <- SessionStore.append(write, signal.id, saved),
@@ -899,26 +902,20 @@ defmodule Jidoka.Runtime do
     end
   end
 
-  defp submit_turn(address, signal, session, opts) do
-    with {:ok, context} <- session_inference_context(address),
-         %Pending{} = pending <-
+  defp submit_turn(address, signal, session, opts, context) do
+    with %Pending{} = pending <-
            send_turn(address, signal, session, Keyword.put(opts, :additional_context, context)) do
       await_turn(pending, signal.id)
     end
   end
 
-  defp session_inference_context(address) do
-    if Map.has_key?(Application.get_env(:jidoka, :inference_bindings, %{}), address.id) do
-      case resident_status(address) do
-        {:ok, %{definition_version: version}} ->
-          Jidoka.Inference.bind_context(address.id, version, %{})
-
-        _ ->
-          {:error, :inference_connection_unavailable}
-      end
-    else
-      {:ok, %{}}
-    end
+  defp bind_revision(agent, revision, context) do
+    Jidoka.Inference.bind_context(
+      agent,
+      revision.definition_version,
+      context,
+      Map.get(revision, :inference_connection_id)
+    )
   end
 
   defp send_turn(address, signal, session, opts) do
@@ -978,14 +975,17 @@ defmodule Jidoka.Runtime do
   end
 
   defp activate_current(address) do
-    with {:ok, %{definition_version: version} = revision} <- Agents.runtime_revision(address.id) do
-      if Map.has_key?(revision, :code_owner) or
-           (address.id == Agents.operator_id() and version > 1) do
-        with :ok <- ensure_checkpoint(address, version, :replace_older),
-             do: Jido.activate_agent(@instance, address)
-      else
-        activate(address, version)
-      end
+    with {:ok, revision} <- Agents.runtime_revision(address.id),
+         do: activate_current(address, revision)
+  end
+
+  defp activate_current(address, %{definition_version: version} = revision) do
+    if Map.has_key?(revision, :code_owner) or
+         (address.id == Agents.operator_id() and version > 1) do
+      with :ok <- ensure_checkpoint(address, version, :replace_older),
+           do: Jido.activate_agent(@instance, address)
+    else
+      activate(address, version)
     end
   end
 

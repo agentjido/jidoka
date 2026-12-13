@@ -142,7 +142,8 @@ defmodule Jidoka.Runtime.TestRuns do
   defp rerun_source(config, owner, _agent, id, room), do: owned_chat_run(config, owner, room, id)
 
   defp reserve(config, id, request) do
-    with {:ok, %{definition_version: version, document: document}} <- Agents.get(request.agent_id),
+    with {:ok, %{definition_version: version, document: document} = revision} <-
+           Agents.get(request.agent_id),
          :ok <- verify_revision(version, request.revision),
          {:ok, %{model: model}} <- Agents.test_profile(document) do
       run =
@@ -156,7 +157,7 @@ defmodule Jidoka.Runtime.TestRuns do
         })
 
       case write(config, run, :not_found) do
-        :ok -> launch(config, run)
+        :ok -> launch(config, run, Map.get(revision, :inference_connection_id))
         {:error, :conflict} -> repeat(config, id, request)
         {:error, _reason} = error -> error
       end
@@ -166,8 +167,10 @@ defmodule Jidoka.Runtime.TestRuns do
   defp verify_revision(version, version), do: :ok
   defp verify_revision(current, _selected), do: {:error, {:agent_stream_conflict, current}}
 
-  defp launch(config, run) do
-    case Task.Supervisor.start_child(__MODULE__, fn -> finish(config, run, execute(run)) end) do
+  defp launch(config, run, selected) do
+    case Task.Supervisor.start_child(__MODULE__, fn ->
+           finish(config, run, execute(run, selected))
+         end) do
       {:ok, _pid} ->
         {:ok, public(run)}
 
@@ -178,7 +181,7 @@ defmodule Jidoka.Runtime.TestRuns do
     :exit, _reason -> finish(config, run, failed(:runtime, "Jidoka could not start the test."))
   end
 
-  defp execute(run) do
+  defp execute(run, selected) do
     with {:ok, definition} <- Agents.load_definition(run.agent_id, run.revision),
          {:ok, agent} <- Agent.instantiate(definition, id: "test-run-" <> run.turn_id),
          {:ok, worker} <-
@@ -188,7 +191,7 @@ defmodule Jidoka.Runtime.TestRuns do
              idle_policy: :stop
            ) do
       try do
-        run_turn(worker, run)
+        run_turn(worker, run, selected)
       after
         AgentServer.cancel_turn(worker, run.turn_id)
         Jido.stop_agent(@instance, worker)
@@ -202,7 +205,7 @@ defmodule Jidoka.Runtime.TestRuns do
     :exit, _reason -> unknown()
   end
 
-  defp run_turn(worker, run) do
+  defp run_turn(worker, run, selected) do
     session = Session.new(id: run.session_id)
 
     signal =
@@ -219,7 +222,9 @@ defmodule Jidoka.Runtime.TestRuns do
         Application.get_env(:jidoka, :inference_client, Jidoka.Inference.Client)
       )
 
-    with :ok <- AgentServer.await_ready(worker),
+    with {:ok, context} <-
+           Jidoka.Inference.bind_context(run.agent_id, run.revision, context, selected),
+         :ok <- AgentServer.await_ready(worker),
          %Pending{} = pending <-
            AgentServer.submit(worker, signal, turn_id: run.turn_id, context: context) do
       outcome(AgentServer.await(pending, @turn_timeout), run)

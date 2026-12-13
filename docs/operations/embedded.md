@@ -87,7 +87,7 @@ to the generated migration. Use the module name that Mix generates.
 defmodule Pickle.Repo.Migrations.InstallJidoka do
   use Ecto.Migration
 
-  def up, do: Jidoka.Migrator.up(version: 17)
+  def up, do: Jidoka.Migrator.up(version: 18)
   def down, do: Jidoka.Migrator.down(version: 1)
 end
 ```
@@ -98,12 +98,13 @@ Repo if necessary. Each database records its own history. If a deployment
 fails between the two databases, retry the same host migration. The Jidoka
 migration skips versions that it already applied.
 
-`Jidoka.Migrator.up(version: 17)` applies versions 1 through 17. These create
+`Jidoka.Migrator.up(version: 18)` applies versions 1 through 18. These create
 accounts, settings, credential and checkpoint storage, Agent revisions,
 drafts and revision proposals, inference usage, Chat, Realms, identity bindings,
-Link credentials, peer Chat, searchable Turn history and connection references on usage records. Check
+Link credentials, peer Chat, searchable Turn history, connection references on usage records,
+and encrypted inference accounts with revision selections. Check
 `Jidoka.Migrator.current_version/0` before choosing the pinned version. If Pickle
-already installed version 12, add a new Pickle migration with `up(version: 17)`
+already installed version 12, add a new Pickle migration with `up(version: 18)`
 and `down(version: 13)`. This rollback leaves version 12. `down(version: 1)`
 removes the Jidoka schema and its data. Back up the Jidoka database before a
 rollback. Stop the application before a rollback and use the Jidoka package
@@ -229,6 +230,14 @@ For an old receipt without a request digest, the new API returns
 
 ### Select an inference account
 
+Migration 18 adds encrypted accounts and an optional account ID to each
+Agent revision. The owner can create an account for one provider-qualified
+model. A revision stores only the account ID. The portable document cannot
+grant access to a key. A restore copies the original selection. A new key
+for the same account takes effect on the next request. Revocation also
+affects existing revisions. A new account with the same name has a new ID.
+Usage records keep the ID and model policy version (1) across key changes.
+
 The host can bind an Agent revision to a named connection for headless
 text requests and caller-owned Sessions. The following configuration
 allows revision 3 to use version 1 of the work account.
@@ -241,6 +250,8 @@ config :jidoka,
   }
 ```
 
+Reserve IDs that start with `owner:` for saved accounts. Do not configure a
+host binding on an Agent with a saved account. Jidoka rejects that conflict.
 Keep the key in the host environment. The call stays the same. Grant each
 new revision separately. List each permitted fallback model. Bound calls
 reject transport overrides. The client reads the key on every model call,

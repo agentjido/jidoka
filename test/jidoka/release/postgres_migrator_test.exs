@@ -10,7 +10,8 @@ if Application.compile_env!(:jidoka, :storage).target == :server do
       20_261_129_205_530,
       20_261_207_132_716,
       20_261_207_144_451,
-      20_261_213_005_757
+      20_261_213_005_757,
+      20_261_213_022_809
     ]
 
     setup do
@@ -31,7 +32,7 @@ if Application.compile_env!(:jidoka, :storage).target == :server do
       assert {:ok, %{target: :server, migrated_versions: versions, backup: nil}} =
                Migrator.run(repo: MigrationRepo)
 
-      assert Enum.take(versions, -5) == @turn_versions
+      assert Enum.take(versions, -6) == @turn_versions
       assert :ok = Migrator.schema_check(repo: MigrationRepo)
 
       assert %{rows: [[0]]} =
@@ -54,7 +55,8 @@ if Application.compile_env!(:jidoka, :storage).target == :server do
 
       assert %{num_rows: 1} = Ecto.Adapters.SQL.query!(MigrationRepo, sql, [])
 
-      assert {:ok, %{migrated_versions: [20_261_207_144_451, 20_261_213_005_757]}} =
+      assert {:ok,
+              %{migrated_versions: [20_261_207_144_451, 20_261_213_005_757, 20_261_213_022_809]}} =
                Migrator.run(repo: MigrationRepo)
 
       assert %{rows: indexes} =

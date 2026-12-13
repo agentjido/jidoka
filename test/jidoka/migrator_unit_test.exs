@@ -56,7 +56,7 @@ defmodule Jidoka.MigratorUnitTest do
       [@last_v16_id]
     end)
 
-    assert Migrator.current_version() == 17
+    assert Migrator.current_version() == 18
     assert Migrator.migrated_version() == 14
     assert Migrator.migrated_version() == 1
     assert Migrator.migrated_version() == 0

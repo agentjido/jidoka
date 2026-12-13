@@ -175,6 +175,7 @@ defmodule Jidoka.Agents do
           required(:stream_version) => pos_integer(),
           required(:definition_version) => pos_integer(),
           required(:created_at) => DateTime.t(),
+          optional(:inference_connection_id) => String.t(),
           optional(:code_owner) => String.t(),
           optional(:code_module) => String.t(),
           optional(:restored_from_definition_version) => pos_integer()
@@ -432,22 +433,46 @@ defmodule Jidoka.Agents do
        %{
          definition_version: revision.definition_version,
          stream_version: revision.stream_version,
-         fields: Definition.editor_fields(revision.document)
+         fields: editor_fields(revision)
        }}
     end
   end
 
-  def revise_fields(id, version, fields) do
+  defp editor_fields(revision) do
+    fields = Definition.editor_fields(revision.document)
+
+    case Map.get(revision, :inference_connection_id) do
+      nil -> fields
+      id -> Map.put(fields, "inference_connection_id", id)
+    end
+  end
+
+  def revise_fields(id, version, fields, account \\ :keep) do
     with {:ok, id} <- Definition.identity(id),
          :ok <- authorable_id(id),
          {:ok, expected} <- expected_version(expected_stream_version: version),
          {:ok, base} <- Store.revision(id, expected),
          :ok <- Store.require_editable(base),
          {:ok, document, _capabilities} <-
-           Definition.edit_fields(base.document, fields, Catalog.open()) do
-      revise(id, document, expected_stream_version: expected)
+           Definition.edit_fields(base.document, fields, Catalog.open()),
+         :ok <- same_identity(id, document["id"]),
+         :ok <- authorable_document(document),
+         {:ok, connection} <- connection_id(account, base, document) do
+      Store.revise(id, document, expected, nil, connection)
     end
   end
+
+  defp connection_id(:keep, %{inference_connection_id: id, document: old}, document) do
+    connection_id(%{id: id, model: Definition.editor_fields(old)["model"]}, nil, document)
+  end
+
+  defp connection_id(%{id: id, model: model}, _, document) do
+    if Definition.editor_fields(document)["model"] == model,
+      do: {:ok, id},
+      else: {:error, :inference_connection_denied}
+  end
+
+  defp connection_id(_, _, _), do: {:ok, nil}
 
   @doc "Saves a prior definition as a new revision."
   def restore(id, version, opts) when is_integer(version) and version > 0 do

@@ -3,6 +3,76 @@ defmodule Jidoka.Inference.BoundRequestTest do
 
   alias Jidoka.Inference
 
+  test "owner selection survives restart, rotates in place and stops both entry points after revocation" do
+    owner = create_test_owner!()
+    start_supervised!(Jidoka.Jido)
+    start_supervised!(Jidoka.Runtime.headless_task_child())
+    configure(:req, :default_options, Keyword.put(Req.default_options(), :plug, __MODULE__))
+
+    agent = "saved-account"
+    template = %{"id" => "fixture/ai-session", "vsn" => 1}
+    doc = JidokaTest.DefinitionFixtures.document(agent, "Saved", template)
+    assert {:ok, _} = Jidoka.create_agent(doc)
+    attrs = %{"name" => "Research", "model" => "openai:gpt-5-mini", "api_key" => "fixture-first"}
+    assert {:ok, %{id: id} = account} = Jidoka.create_inference_connection(owner, attrs)
+    assert Map.keys(account) |> Enum.sort() == [:id, :model, :name]
+    assert {:ok, [^account]} = Jidoka.inference_connections(owner)
+
+    assert [[encrypted]] =
+             Repo.query!("SELECT encrypted_api_key FROM jidoka_inference_connections").rows
+
+    assert :binary.match(encrypted, "fixture-first") == :nomatch
+
+    fields = %{"inference_connection_id" => id}
+
+    assert {:ok, %{stream_version: 2, document: ^doc} = bound} =
+             Jidoka.revise_agent_fields(owner, agent, 1, fields)
+
+    assert {:ok, ^bound} = Jidoka.revise_agent_fields(owner, agent, 1, fields)
+
+    assert {:ok, %{fields: %{"inference_connection_id" => ^id}}} =
+             Jidoka.agent_editor(owner, agent)
+
+    assert {:error, :inference_connection_denied} =
+             Jidoka.revise_agent(agent, doc, expected_stream_version: 2)
+
+    assert {:error, :inference_connection_denied} =
+             Jidoka.revise_agent_fields(owner, agent, 2, %{"model" => "openai:gpt-4o"})
+
+    assert {:error, {:agent_stream_conflict, 2}} =
+             Jidoka.revise_agent_fields(owner, agent, 1, %{"inference_connection_id" => ""})
+
+    assert {:ok, ^account} = Jidoka.rotate_inference_connection(owner, id, "fixture-work")
+    restart_jido!()
+    assert {:ok, %{"output" => "buffered"}} = Jidoka.run(agent, "hi")
+
+    signal =
+      Jido.Signal.new!("jido.ai.request", %{input: "hi", stream: false}, source: "/fixture")
+
+    assert {:ok, _} = Jidoka.Runtime.run_turn(agent, Jido.Session.new(), signal)
+    assert {:ok, records} = Inference.list_usage()
+    assert [^id, ^id] = Enum.map(records, & &1.connection_id)
+    refute inspect(records) =~ "fixture-work"
+    assert :ok = Jidoka.revoke_inference_connection(owner, id)
+    assert {:ok, []} = Jidoka.inference_connections(owner)
+    assert {:ok, replacement} = Jidoka.create_inference_connection(owner, attrs)
+    assert replacement.id != id
+    assert {:error, :inference_connection_unavailable} = Jidoka.run(agent, "again")
+
+    assert {:error, :inference_connection_unavailable} =
+             Jidoka.Runtime.run_turn(agent, Jido.Session.new(), signal)
+
+    assert {:ok, %{stream_version: 3} = direct} =
+             Jidoka.revise_agent_fields(owner, agent, 2, %{"inference_connection_id" => ""})
+
+    refute Map.has_key?(direct, :inference_connection_id)
+
+    assert {:ok, %{stream_version: 4, inference_connection_id: ^id}} =
+             Jidoka.restore_agent(agent, 2, expected_stream_version: 3)
+
+    assert {:error, :inference_connection_unavailable} = Jidoka.run(agent, "restored")
+  end
+
   test "ReqLLM sends the bound key and attributes both buffered and streaming responses" do
     start_supervised!(Jidoka.Jido)
     start_supervised!(Jidoka.Runtime.headless_task_child())
