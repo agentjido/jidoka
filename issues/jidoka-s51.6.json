@@ -5,6 +5,7 @@
     "jidoka-s51.5"
   ],
   "blocks": [],
+  "closed_at": "2026-12-13T02:54:19Z",
   "created": "2026-12-13T02:22:12Z",
   "description": "Run SQLite and PostgreSQL, verify docs, precommit and GitHub checks. Keep the PR in draft.",
   "id": "jidoka-s51.6",
@@ -21,8 +22,8 @@
     }
   ],
   "priority": 1,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Verify core consolidation and deliver a Jidoka draft PR",
   "type": "task",
-  "updated_at": "2026-12-13T02:54:18Z"
+  "updated_at": "2026-12-13T02:54:19Z"
 }
