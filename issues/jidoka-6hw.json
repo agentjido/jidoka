@@ -1,0 +1,14 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-13T01:45:07Z",
+  "description": "Land Jido #599, pin the verified main commit in Jidoka #16, verify migration order, run database checks and confirm the main branch checks in each repository.",
+  "id": "jidoka-6hw",
+  "labels": [],
+  "priority": 1,
+  "status": "open",
+  "title": "Ship the verified Jido and Jidoka core changes",
+  "type": "task",
+  "updated_at": "2026-12-13T01:45:07Z"
+}
