@@ -11,9 +11,15 @@
   "id": "jidoka-0sp.2",
   "labels": [],
   "parent": "jidoka-0sp",
+  "comments": [
+    {
+      "text": "Indexed all 41 dated plans and checked links to all 12 core topics. Marked 34 historical plans in place to retain existing links. Removed the deferred review from delivery requirements. Verified 57 local links and anchors.",
+      "timestamp": "2026-12-13T03:38:57Z"
+    }
+  ],
   "priority": 1,
   "status": "in_progress",
   "title": "Consolidate plans and archive superseded instructions",
   "type": "task",
-  "updated_at": "2026-12-13T03:37:14Z"
+  "updated_at": "2026-12-13T03:38:57Z"
 }
