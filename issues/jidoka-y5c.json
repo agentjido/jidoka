@@ -22,11 +22,15 @@
     {
       "text": "Delivered PR 11 and verified main CI 48988248081, UI tag v0.6.0 and local Chat after restart. Remaining work is tracked in jidoka-9l7 and jidoka-y5c.10. Final acceptance depends on both.",
       "timestamp": "2026-12-12T15:15:49Z"
+    },
+    {
+      "text": "The owner removed Multiplayer and Jidoka Apps from this delivery. Keep both proposals for later. Neither is a condition for final acceptance. This replaces the earlier requirement to review jidoka-9l7.",
+      "timestamp": "2026-12-13T03:32:34Z"
     }
   ],
   "priority": 0,
   "status": "in_progress",
   "title": "Integrate the Jidoka backlog and verify GitHub delivery",
   "type": "epic",
-  "updated_at": "2026-12-12T15:15:49Z"
+  "updated_at": "2026-12-13T03:32:34Z"
 }
