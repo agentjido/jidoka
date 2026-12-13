@@ -10,11 +10,15 @@
     {
       "text": "Pinned jidoka_ui at 9b683654ddd866cb4c8d575aed03ba65ae54b2c0 and removed jido_ui. Clean test compilation and both v1 fixture checks passed. Rechecking two Lua timeouts from the first full run.",
       "timestamp": "2026-12-13T19:34:27Z"
+    },
+    {
+      "text": "Both original v1 tests, 58 focused chat and Lua tests, all 1102 precommit tests, and the asset build passed. Reran at lower concurrency with the original Lua limits.",
+      "timestamp": "2026-12-13T19:36:44Z"
     }
   ],
   "priority": 2,
   "status": "in_progress",
   "title": "Migrate Jidoka to the single Jidoka UI namespace",
   "type": "task",
-  "updated_at": "2026-12-13T19:34:27Z"
+  "updated_at": "2026-12-13T19:36:44Z"
 }
