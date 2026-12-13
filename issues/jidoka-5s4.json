@@ -1,0 +1,14 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-13T00:48:57Z",
+  "description": "",
+  "id": "jidoka-5s4",
+  "labels": [],
+  "priority": 0,
+  "status": "open",
+  "title": "Finish core recovery, inference and end-to-end verification on both stores",
+  "type": "task",
+  "updated_at": "2026-12-13T00:48:57Z"
+}
