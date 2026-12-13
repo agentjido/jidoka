@@ -236,7 +236,9 @@ model. Open **Settings → Agent accounts**, enter a name, model ID and API
 key, then select **Add account**. In the Agent editor, select the account
 and save the revision. Select **Default model credentials** to clear it.
 This selection applies to headless text runs, caller-owned Sessions and
-workbench test runs. The Agent must have an editable model.
+workbench test runs. The Agent must have an editable model. A new Session
+Turn checks the saved revision before it uses the account. If an older
+worker is idle, Runtime replaces it before submission.
 
 A revision stores only the account ID. The portable document cannot
 grant access to a key. A restore copies the original selection. A new key

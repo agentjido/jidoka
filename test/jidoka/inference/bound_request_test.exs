@@ -44,12 +44,14 @@ defmodule Jidoka.Inference.BoundRequestTest do
 
     assert {:ok, ^account} = Jidoka.rotate_inference_connection(owner, id, "fixture-work")
     restart_jido!()
-    assert {:ok, %{"output" => "buffered"}} = Jidoka.run(agent, "hi")
+    assert {:ok, %{definition_version: 1}} = Jidoka.activate_agent(agent, definition_version: 1)
 
     signal =
       Jido.Signal.new!("jido.ai.request", %{input: "hi", stream: false}, source: "/fixture")
 
     assert {:ok, _} = Jidoka.Runtime.run_turn(agent, Jido.Session.new(), signal)
+    assert {:ok, %{definition_version: 2}} = Jidoka.agent_runtime_status(agent)
+    assert {:ok, %{"output" => "buffered"}} = Jidoka.run(agent, "hi")
     assert {:ok, records} = Inference.list_usage()
     assert [^id, ^id] = Enum.map(records, & &1.connection_id)
     refute inspect(records) =~ "fixture-work"

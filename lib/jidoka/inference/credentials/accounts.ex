@@ -1,5 +1,5 @@
 defmodule Jidoka.Inference.Credentials.Accounts do
-  @moduledoc false
+  @moduledoc "Stores encrypted inference accounts and resolves a key for one approved model."
 
   alias Jidoka.Inference.Configuration
   alias Jidoka.Inference.Credentials.{Account, Domain}
@@ -8,6 +8,11 @@ defmodule Jidoka.Inference.Credentials.Accounts do
   @unavailable {:error, :inference_connection_unavailable}
   @invalid {:error, :invalid_inference_connection}
 
+  @type summary :: %{id: String.t(), name: String.t(), model: String.t()}
+  @type failure :: {:error, :invalid_inference_connection | :inference_connection_unavailable}
+
+  @doc "Lists account names, IDs and models without loading keys."
+  @spec list() :: {:ok, [summary()]} | failure()
   def list do
     case Ash.read(Account, @options) do
       {:ok, records} -> {:ok, records |> Enum.map(&summary/1) |> Enum.sort_by(&{&1.name, &1.id})}
@@ -15,6 +20,8 @@ defmodule Jidoka.Inference.Credentials.Accounts do
     end
   end
 
+  @doc "Creates an account with a new ID and a fixed model."
+  @spec create(map()) :: {:ok, summary()} | failure()
   def create(%{"name" => name, "model" => model, "api_key" => key})
       when is_binary(name) and is_binary(model) and is_binary(key) do
     with true <- valid?(name, 80) and valid?(model, 255) and valid?(key, 16_384),
@@ -37,6 +44,8 @@ defmodule Jidoka.Inference.Credentials.Accounts do
 
   def create(_), do: @invalid
 
+  @doc "Replaces the encrypted key for all revisions that select this account."
+  @spec rotate(String.t(), String.t()) :: {:ok, summary()} | failure()
   def rotate(id, key) do
     with true <- valid?(key, 16_384),
          {:ok, record} <- fetch(id),
@@ -53,6 +62,8 @@ defmodule Jidoka.Inference.Credentials.Accounts do
     end
   end
 
+  @doc "Deletes the account without clearing references from saved revisions."
+  @spec revoke(String.t()) :: :ok | failure()
   def revoke(id) do
     with {:ok, record} <- fetch(id), :ok <- Ash.destroy(record, @options) do
       :ok
@@ -61,6 +72,9 @@ defmodule Jidoka.Inference.Credentials.Accounts do
     end
   end
 
+  @doc "Checks an editor selection against host grants. An empty value clears the selection."
+  @spec selection(String.t(), String.t() | :keep) ::
+          {:ok, summary() | nil | :keep} | failure() | {:error, :inference_connection_denied}
   def selection(_agent, ""), do: {:ok, nil}
   def selection(_agent, :keep), do: {:ok, :keep}
 
@@ -74,6 +88,8 @@ defmodule Jidoka.Inference.Credentials.Accounts do
     end
   end
 
+  @doc "Loads the model and current key for one request. Never persist the result."
+  @spec resolve(String.t()) :: {:ok, [String.t()], String.t()} | failure()
   def resolve(id) do
     with {:ok, record} <- fetch(id),
          {:ok, %{api_key: key}} when is_binary(key) and key != "" <-

@@ -199,6 +199,9 @@ defmodule Jidoka.Runtime do
   by default. Pass `action_history: :none` for an Action that does not use the
   Session. Runtime still saves the full Session.
 
+  A revised definition and its account take effect together. Runtime
+  replaces an older idle worker before submitting the next Turn.
+
   An AI request uses the full Session by default. For a long ReAct conversation,
   set `context: %{max_messages: n, max_bytes: bytes}` in the request and pass
   `max_session_bytes: limit` to this function. Jido selects complete exchanges
@@ -888,7 +891,7 @@ defmodule Jidoka.Runtime do
          {:ok, submitted} <- SessionTurn.for_submission(session, signal, opts),
          {:ok, revision} <- Agents.runtime_revision(address.id),
          {:ok, context} <- bind_revision(address.id, revision, %{}),
-         {:ok, worker} <- activate_current(address, revision),
+         {:ok, worker} <- activate_session(address, revision, context),
          {:ok, %TurnResult{status: :committed} = turn} <-
            submit_turn(address, signal, submitted, Keyword.take(opts, [:action_history]), context),
          {:ok, next} <- SessionTurn.append(session, signal, input, turn, submitted),
@@ -974,19 +977,30 @@ defmodule Jidoka.Runtime do
     end
   end
 
+  # A saved account must never run on an older worker. A switch back to
+  # direct credentials also requires the new definition.
+  defp activate_session(address, %{definition_version: 1} = revision, context)
+       when not is_map_key(revision, :code_owner) and
+              not is_map_key(context, :jido_ai_inference_binding),
+       do: activate(address, 1)
+
+  defp activate_session(address, revision, _context),
+    do: activate_saved(address, revision.definition_version)
+
   defp activate_current(address) do
-    with {:ok, revision} <- Agents.runtime_revision(address.id),
-         do: activate_current(address, revision)
+    with {:ok, %{definition_version: version} = revision} <- Agents.runtime_revision(address.id) do
+      if Map.has_key?(revision, :code_owner) or
+           (address.id == Agents.operator_id() and version > 1) do
+        activate_saved(address, version)
+      else
+        activate(address, version)
+      end
+    end
   end
 
-  defp activate_current(address, %{definition_version: version} = revision) do
-    if Map.has_key?(revision, :code_owner) or
-         (address.id == Agents.operator_id() and version > 1) do
-      with :ok <- ensure_checkpoint(address, version, :replace_older),
-           do: Jido.activate_agent(@instance, address)
-    else
-      activate(address, version)
-    end
+  defp activate_saved(address, version) do
+    with :ok <- ensure_checkpoint(address, version, :replace_older),
+         do: Jido.activate_agent(@instance, address)
   end
 
   defp ensure_checkpoint(address, version, policy \\ :exact, upgrade \\ :allowed)
