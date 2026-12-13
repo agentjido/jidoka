@@ -4,6 +4,7 @@
   "blocks": [
     "jidoka-0sp.5"
   ],
+  "closed_at": "2026-12-13T03:49:58Z",
   "created": "2026-12-13T03:34:04Z",
   "description": "",
   "id": "jidoka-0sp.3",
@@ -16,7 +17,7 @@
     }
   ],
   "priority": 1,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Measure and reduce repeated work for long Sessions and Turns",
   "type": "task",
   "updated_at": "2026-12-13T03:49:58Z"
