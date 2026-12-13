@@ -9,9 +9,15 @@
   "id": "jidoka-0sp.3",
   "labels": [],
   "parent": "jidoka-0sp",
+  "comments": [
+    {
+      "text": "Repeated the same 40-trial offline next-Turn test on main and the candidate. At depth 256 the caller used 28.525M reductions compared with 51.808M on main, 44.9% less. Read count and bytes matched at this depth. Elapsed time varied. Both databases restored 16 tool exchanges and passed the existing write limits. Malformed input, saved conflicts and restart checks passed.",
+      "timestamp": "2026-12-13T03:49:58Z"
+    }
+  ],
   "priority": 1,
   "status": "in_progress",
   "title": "Measure and reduce repeated work for long Sessions and Turns",
   "type": "task",
-  "updated_at": "2026-12-13T03:37:14Z"
+  "updated_at": "2026-12-13T03:49:58Z"
 }
