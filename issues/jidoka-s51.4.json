@@ -1,6 +1,8 @@
 {
   "assignee": "",
-  "blocked_by": [],
+  "blocked_by": [
+    "jidoka-s51.3"
+  ],
   "blocks": [],
   "created": "2026-12-13T02:22:12Z",
   "description": "Use local Link operations. Test settings, edit, restore, denied access and masked credentials.",
@@ -11,5 +13,5 @@
   "status": "open",
   "title": "Manage connections from Settings and choose an account for a saved Agent",
   "type": "task",
-  "updated_at": "2026-12-13T02:22:12Z"
+  "updated_at": "2026-12-13T02:22:13Z"
 }
