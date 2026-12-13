@@ -14,11 +14,15 @@
     {
       "text": "Final Jidoka draft revision 80b71e5e passed 17 active GitHub checks. Both supported CI lanes passed 1088 tests plus 747 unit tests above the 90% threshold per namespace. Local SQLite precommit passed 1088 and PostgreSQL passed 1059. Real ReqLLM encoding and stream parsing used local responses and fixture keys. Both databases restored 16 Turns and wrote 493365 logical bytes at Turn 16. Additional local OTP 28 verification in progress.",
       "timestamp": "2026-12-13T01:34:38Z"
+    },
+    {
+      "text": "Delivery for review: drafts agentjido/jido#599 at 97c84276 and agentjido/jidoka#16 at 80b71e5e. All active GitHub checks passed. Extra local Elixir 1.19 coverage passed 1088/1088 at 94.4% with seed 594929 after isolating OTP 28 native code and running serially. Next-Turn caller reductions fell 6.2% at 256 prior Turns, without consistent elapsed time gains. Drafts remain open. Coordinate migration 17 before combining with other schema work.",
+      "timestamp": "2026-12-13T01:39:07Z"
     }
   ],
   "priority": 0,
   "status": "in_progress",
   "title": "Finish core recovery, inference and end-to-end verification on both stores",
   "type": "task",
-  "updated_at": "2026-12-13T01:34:38Z"
+  "updated_at": "2026-12-13T01:39:07Z"
 }
