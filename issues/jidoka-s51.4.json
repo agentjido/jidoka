@@ -12,9 +12,15 @@
   "id": "jidoka-s51.4",
   "labels": [],
   "parent": "jidoka-s51",
+  "comments": [
+    {
+      "text": "Settings and Agent editing use four in-process operations. Verified owner access, key replacement and removal, unavailable account selection, explicit return to the default, and remote denial. All 140 focused checks and 757 unit tests passed. Each unit namespace passed the 90 percent limit.",
+      "timestamp": "2026-12-13T02:43:25Z"
+    }
+  ],
   "priority": 1,
   "status": "in_progress",
   "title": "Manage connections from Settings and choose an account for a saved Agent",
   "type": "task",
-  "updated_at": "2026-12-13T02:36:00Z"
+  "updated_at": "2026-12-13T02:43:25Z"
 }
