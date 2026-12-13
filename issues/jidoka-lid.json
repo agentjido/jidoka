@@ -6,9 +6,15 @@
   "description": "Fetch both main branches, preserve existing work and verify the local main revisions against GitHub.",
   "id": "jidoka-lid",
   "labels": [],
+  "comments": [
+    {
+      "text": "Both primary folders now point to GitHub main. Jidoka f196fd85 and Jido a21ecae7 each have zero commits ahead or behind and clean Git status. Verified independent worktrees against the original file and change lists. Synced locked dependencies without modifying either lock file.",
+      "timestamp": "2026-12-13T02:13:51Z"
+    }
+  ],
   "priority": 1,
   "status": "in_progress",
   "title": "Sync local Jidoka and Jido main branches after the core merges",
   "type": "task",
-  "updated_at": "2026-12-13T02:10:30Z"
+  "updated_at": "2026-12-13T02:13:51Z"
 }
