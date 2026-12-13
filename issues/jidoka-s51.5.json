@@ -1,5 +1,5 @@
 {
-  "assignee": "",
+  "assignee": "Mike Hostetler",
   "blocked_by": [
     "jidoka-s51.1"
   ],
@@ -12,8 +12,8 @@
   "labels": [],
   "parent": "jidoka-s51",
   "priority": 2,
-  "status": "open",
+  "status": "in_progress",
   "title": "Review retained Jido changes and identify unmerged work",
   "type": "task",
-  "updated_at": "2026-12-13T02:22:14Z"
+  "updated_at": "2026-12-13T02:30:07Z"
 }
