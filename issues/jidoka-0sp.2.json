@@ -1,6 +1,8 @@
 {
   "assignee": "",
-  "blocked_by": [],
+  "blocked_by": [
+    "jidoka-0sp.1"
+  ],
   "blocks": [],
   "created": "2026-12-13T03:34:04Z",
   "description": "",
@@ -11,5 +13,5 @@
   "status": "open",
   "title": "Consolidate plans and archive superseded instructions",
   "type": "task",
-  "updated_at": "2026-12-13T03:34:04Z"
+  "updated_at": "2026-12-13T03:34:05Z"
 }
