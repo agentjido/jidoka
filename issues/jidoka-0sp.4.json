@@ -9,9 +9,15 @@
   "id": "jidoka-0sp.4",
   "labels": [],
   "parent": "jidoka-0sp",
+  "comments": [
+    {
+      "text": "Both local stores passed all 127 Link and integration tests. Eight new cases exercise in-process and loopback WebSocket retry, one provider call after a queued restart, active and queued cancellation, and isolation of two credentials on one listener. Replay preserves the saved reply ID.",
+      "timestamp": "2026-12-13T03:46:31Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "Check Link retries, reconnects, restart and credential isolation",
   "type": "task",
-  "updated_at": "2026-12-13T03:37:14Z"
+  "updated_at": "2026-12-13T03:46:31Z"
 }
