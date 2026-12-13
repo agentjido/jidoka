@@ -1,0 +1,15 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-13T03:34:04Z",
+  "description": "",
+  "id": "jidoka-0sp.4",
+  "labels": [],
+  "parent": "jidoka-0sp",
+  "priority": 2,
+  "status": "open",
+  "title": "Check Link retries, reconnects, restart and credential isolation",
+  "type": "task",
+  "updated_at": "2026-12-13T03:34:04Z"
+}
