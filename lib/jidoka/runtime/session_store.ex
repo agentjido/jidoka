@@ -21,6 +21,7 @@ defmodule Jidoka.Runtime.SessionStore do
     headless_request(agent, turn, nil)
   end
 
+  @doc "Checks request identity before a caller can recover a saved result or reservation."
   def headless_request(agent, turn, digest) do
     id = headless_id(agent, turn)
 
@@ -72,16 +73,20 @@ defmodule Jidoka.Runtime.SessionStore do
   defp match_request(nil, _), do: {:error, :unverified_turn}
   defp match_request(_, _), do: {:error, :turn_conflict}
 
-  # Use the future Session head as the reservation. The final append replaces
-  # it by token in the same transaction as the immutable block and run index.
+  @doc """
+  Reserves the Session head for one request, Agent revision and account.
+  The final append replaces the head in the transaction that saves the block and index.
+  """
   def reserve_run(%{condition: :not_found} = write, turn, digest, version, connection \\ nil) do
     request = %{"digest" => digest, "definition_version" => version, "phase" => "reserved"}
     request = if connection, do: Map.put(request, "connection", connection), else: request
     save_pending(write, turn, request)
   end
 
-  # Only a successful conditional transition authorizes a submit. Older
-  # reservations have no phase and must be treated as possibly dispatched.
+  @doc """
+  Grants one caller permission to submit a reserved Turn.
+  A record without a phase can already be in flight. Never submit it again.
+  """
   def begin_submission(%{request: %{"phase" => "reserved"} = request} = write, turn) do
     save_pending(write, turn, Map.delete(request, "phase"))
   end

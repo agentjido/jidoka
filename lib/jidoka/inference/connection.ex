@@ -1,8 +1,14 @@
 defmodule Jidoka.Inference.Connection do
   @moduledoc false
 
-  # Only host configuration grants an Agent revision access to an account.
-  # Connections are keyed independently so removal revokes all their grants.
+  @doc """
+  Selects the account that the host grants to this Agent revision.
+
+  Discards any binding from the caller. An Agent with grants must have a
+  grant for this exact revision. Other Agents keep the default client.
+  """
+  @spec bind_context(String.t(), pos_integer() | nil, map()) ::
+          {:ok, map()} | {:error, :inference_connection_unavailable}
   def bind_context(agent, version, context) do
     grants = Application.get_env(:jidoka, :inference_bindings, %{})
     context = Map.delete(context, :jido_ai_inference_binding)
@@ -27,12 +33,19 @@ defmodule Jidoka.Inference.Connection do
     end
   end
 
-  # A bound model cannot override transport settings or use a provider's
-  # default credential. Resolve the secret again after every wait or retry.
   @options ~w(telemetry tools tool_choice temperature max_tokens max_completion_tokens top_p
     stop seed presence_penalty frequency_penalty reasoning_effort total_timeout
     receive_timeout output output_schema output_validation response_format)a
 
+  @doc """
+  Checks the model and request options and reads the current key for one attempt.
+
+  Resolve the key after each wait or retry. Pass the result directly to ReqLLM.
+  Never save the options in the Turn or include them in a trace.
+  """
+  @spec options({String.t(), pos_integer()}, term(), keyword()) ::
+          {:ok, keyword()}
+          | {:error, :inference_connection_denied | :inference_connection_unavailable}
   def options(ref, model, opts) do
     with {:ok, allowed, key} <- resolve(ref),
          true <- is_binary(model) and model in allowed,

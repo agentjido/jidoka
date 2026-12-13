@@ -4,6 +4,8 @@ defmodule Jidoka.Runtime.Run do
   alias Jido.Signal
   alias Jidoka.Runtime
 
+  @doc "Runs one text request or Signal and returns its saved outcome."
+  @spec run(String.t(), String.t() | Signal.t(), keyword()) :: {:ok, map()} | {:error, term()}
   def run(id, input, opts) when is_binary(id) and byte_size(id) in 1..255 do
     with {:ok, signal} <- request(input, opts),
          mode = if(is_binary(input), do: :text, else: :signal),
@@ -42,8 +44,13 @@ defmodule Jidoka.Runtime.Run do
 
   defp request(_, _), do: {:error, :invalid_run_request}
 
-  # The same JSON object may arrive with atom or string keys after restore.
-  # Reject aliases within a map rather than allowing one value to overwrite another.
+  @doc """
+  Identifies the work for a retry under the same Agent and Turn ID.
+
+  Atom and string keys have the same meaning after restore. Reject a map
+  that contains both forms of the same key.
+  """
+  @spec digest(Signal.t()) :: {:ok, String.t()} | {:error, :invalid_run_request}
   def digest(%Signal{type: type, source: source, data: data}) do
     bytes = :erlang.term_to_binary({1, type, source, canonical(data)}, [:deterministic])
     {:ok, "v1:" <> Base.url_encode64(:crypto.hash(:sha256, bytes), padding: false)}
@@ -63,6 +70,8 @@ defmodule Jidoka.Runtime.Run do
   defp canonical(v) when is_binary(v) or is_number(v) or is_atom(v), do: v
   defp canonical(_), do: throw(:invalid_run_request)
 
+  @doc "Checks that the saved route can return a reply for this host request."
+  @spec check_route(map(), Signal.t(), keyword()) :: :ok | {:error, :unsupported_run_route}
   def check_route(definition, signal, opts) do
     case opts[:host_run] do
       nil ->
