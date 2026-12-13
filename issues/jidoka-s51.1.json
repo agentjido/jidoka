@@ -2,7 +2,8 @@
   "assignee": "",
   "blocked_by": [],
   "blocks": [
-    "jidoka-s51.2"
+    "jidoka-s51.2",
+    "jidoka-s51.3"
   ],
   "created": "2026-12-13T02:22:11Z",
   "description": "Map historical plans to live modules, tests, and delivery evidence. Keep deferred work separate.",
