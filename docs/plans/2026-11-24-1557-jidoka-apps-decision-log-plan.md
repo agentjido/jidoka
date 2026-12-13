@@ -12,6 +12,10 @@ product_contract_source: direct-request
 
 # Jidoka.Apps decision log pilot
 
+> Implementation update, 2026-12-13. Use `Jidoka.UI` from `jidoka_ui`.
+> Use `Jidoka.UI.SurfaceCatalog` for schemas and capabilities. The links
+> below record the original design. See the [migration guide](https://github.com/agentjido/jidoka_ui/blob/9b683654ddd866cb4c8d575aed03ba65ae54b2c0/docs/guides/programmable-ui.md#choose-a-provider).
+
 ## Goal Capsule
 
 Use `Jidoka.Apps` to build a decision log from an Agent-generated definition in
@@ -136,7 +140,7 @@ ownership, room scope, and request identity from trusted context.
    app Agent address and revision. LiveView renders the resulting Surface
    with the Jidoka component set.
 3. **Save.** LiveView sends the interaction to the backend, where
-   `Jido.UI.Interaction.route/3` checks it against the server-held Surface.
+   `Jidoka.UI.Interaction.route/3` checks it against the server-held Surface.
    The app Agent receives the trusted Signal. Its Action calls `Jidoka.Apps`
    to check access, validate values, and commit the write. Reload the Surface
    from Ash after success. Preserve form input on validation failure. On a

@@ -500,7 +500,7 @@ config :llm_db,
 
 - Publish Hex versions that contain the pinned source for `jido`, `jido_vfs`,
   `jido_workspace`, `jido_shell`, `jido_chat`, `jido_browser`, `jido_connect`,
-  `jido_harness`, `jido_realm`, `jido_ui`, `jidoka_ui`, `jido_memory`, and `ash_jido`.
+  `jido_harness`, `jido_realm`, `jidoka_ui`, `jido_memory`, and `ash_jido`.
   Use their Hex requirements in `mix.exs` after those releases are ready.
 - Check that the new releases accept the same versions of `mdex`, `jsv`,
   `arbor_mcp`, and `zoi` without Hex dependency overrides.

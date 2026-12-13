@@ -191,7 +191,6 @@ defmodule Jidoka.MixProject do
        github: "agentjido/jido_harness", ref: "20fe00f7e954b8634b5ca73fc8cb7ee55230de24"},
       {:jido_realm,
        github: "agentjido/jido_realm", ref: "6240931034ee4f68b72bd27f2007d14989e6aeb7"},
-      {:jido_ui, github: "agentjido/jido_ui", ref: "6cce8e7f6c852e03366a8c7cd39dcdd346e3126b"},
       jidoka_ui_dependency(),
       {:jido_studio,
        github: "agentjido/jido_studio",
@@ -292,7 +291,8 @@ defmodule Jidoka.MixProject do
         {:jidoka_ui, path: path, override: true}
 
       _ ->
-        {:jidoka_ui, github: "agentjido/jidoka_ui", tag: "v0.6.0"}
+        {:jidoka_ui,
+         github: "agentjido/jidoka_ui", ref: "9b683654ddd866cb4c8d575aed03ba65ae54b2c0"}
     end
   end
 

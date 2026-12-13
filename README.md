@@ -135,7 +135,7 @@ See the [storage operations guide](docs/operations/storage.md) and the
 | `jido_connect` | Actions from trusted connector packages |
 | `jido_harness` | Local model connection detection |
 | `jido_realm` | Realm host services. Trusted host code selects the provider and policy for each Realm. |
-| `jido_ui` | UI definitions and LiveView rendering for use by host screens |
+| `jidoka_ui` | Jidoka.UI components, programmable definitions, and LiveView rendering |
 | `jido_memory` | Memory collections for Agents that declare `Jido.Memory.Plugin` |
 
 `jido_studio` needs a Jido v3 port before Jidoka can load it. Studio 1.0

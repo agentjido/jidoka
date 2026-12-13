@@ -75,10 +75,13 @@ sections. Restore the shared changelog guard after the initial import.
 
 The shared CI Hex check is deferred while the runtime dependencies still
 use Git pins. As of 2026-11-28, Hex has no packages for `jido_connect`,
-`jido_harness`, `jido_realm`, `jido_shell`, `jido_ui`, or
+`jido_harness`, `jido_realm`, `jido_shell`, or
 `jido_workspace`. The current dependency constraints also require overrides
 for `jsv` and `zoi`. Use compatible Hex releases and remove the overrides
 before enabling the shared CI Hex check.
+
+Jidoka pins `jidoka_ui` by Git revision for components and programmable UI.
+Use `Jidoka.UI` for both. The `v0.6.0` tag predates the combined API.
 
 The release preflight checks dependency advisories and retirements, builds
 the Phoenix assets, and runs `mix hex.build`.
