@@ -1,0 +1,15 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-13T02:22:11Z",
+  "description": "Encrypt keys, limit each connection to the approved model, support rotation and revocation, and enforce trusted bindings on both databases. Keep host setup and direct models working.",
+  "id": "jidoka-s51.3",
+  "labels": [],
+  "parent": "jidoka-s51",
+  "priority": 1,
+  "status": "open",
+  "title": "Persist owner-managed inference accounts and enforce revision selection",
+  "type": "task",
+  "updated_at": "2026-12-13T02:22:11Z"
+}
