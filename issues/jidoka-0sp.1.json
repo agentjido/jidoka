@@ -9,9 +9,15 @@
   "id": "jidoka-0sp.1",
   "labels": [],
   "parent": "jidoka-0sp",
+  "comments": [
+    {
+      "text": "GitHub confirms both PRs merged. Restored both branch tips in a private bare repository, ran git fsck, compared them with the exact merge trees and verified 89529 ignored entries plus SHA-256 checksums. Removed only the two worktrees and corresponding local and remote refs with exact revision checks.",
+      "timestamp": "2026-12-13T03:37:13Z"
+    }
+  ],
   "priority": 0,
   "status": "in_progress",
   "title": "Restore both merged tips from a private backup and retire redundant Git state",
   "type": "task",
-  "updated_at": "2026-12-13T03:34:05Z"
+  "updated_at": "2026-12-13T03:37:13Z"
 }
