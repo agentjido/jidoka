@@ -11,9 +11,15 @@
   "id": "jidoka-s51.3",
   "labels": [],
   "parent": "jidoka-s51",
+  "comments": [
+    {
+      "text": "SQLite 124 tests, PostgreSQL 127 tests, and four isolated account tests passed. Verified encrypted storage, actual ReqLLM authorization through a local plug, restart, session dispatch, rotation, usage, revocation and restore. Embedded hosts must migrate to version 18.",
+      "timestamp": "2026-12-13T02:36:00Z"
+    }
+  ],
   "priority": 1,
   "status": "in_progress",
   "title": "Persist owner-managed inference accounts and enforce revision selection",
   "type": "task",
-  "updated_at": "2026-12-13T02:30:07Z"
+  "updated_at": "2026-12-13T02:36:00Z"
 }
