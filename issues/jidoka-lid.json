@@ -1,0 +1,14 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-13T02:10:19Z",
+  "description": "Fetch both main branches, preserve existing work and verify the local main revisions against GitHub.",
+  "id": "jidoka-lid",
+  "labels": [],
+  "priority": 1,
+  "status": "open",
+  "title": "Sync local Jidoka and Jido main branches after the core merges",
+  "type": "task",
+  "updated_at": "2026-12-13T02:10:19Z"
+}
