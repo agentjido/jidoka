@@ -6,6 +6,7 @@
     "jidoka-0sp.4"
   ],
   "blocks": [],
+  "closed_at": "2026-12-13T03:50:17Z",
   "created": "2026-12-13T03:34:04Z",
   "description": "",
   "id": "jidoka-0sp.5",
@@ -18,7 +19,7 @@
     }
   ],
   "priority": 2,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Check all changes on both local stores and record the result",
   "type": "task",
   "updated_at": "2026-12-13T03:50:17Z"
