@@ -17,6 +17,7 @@ defmodule Jidoka.Runtime.HeadlessSchedule do
   def init(opts) do
     interval = Keyword.fetch!(opts, :interval)
     true = is_integer(interval) and interval >= @poll
+    true = Keyword.get(opts, :identity, :slot) in [:slot, :legacy]
     send(self(), :poll)
 
     {:ok, %{opts: opts, interval: interval, done_slot: nil, task: nil}}
@@ -50,9 +51,13 @@ defmodule Jidoka.Runtime.HeadlessSchedule do
         {module, function} = Keyword.fetch!(opts, :signal)
         id = "schedule/#{Keyword.fetch!(opts, :id)}/#{slot * state.interval}"
 
+        legacy = Keyword.get(opts, :identity, :slot) == :legacy
+
         with {:ok, %Jido.Signal{} = signal} <- apply(module, function, [id]),
+             :ok <- validate_slot(signal.id, id, legacy),
              {:ok, _outcome} <-
                Runtime.run_headless(Keyword.fetch!(opts, :agent), signal,
+                 host_run: if(legacy, do: nil, else: :signal),
                  context: Keyword.get(opts, :context),
                  result: Keyword.fetch!(opts, :result)
                ) do
@@ -62,4 +67,8 @@ defmodule Jidoka.Runtime.HeadlessSchedule do
 
     %{state | task: {task.ref, slot}}
   end
+
+  defp validate_slot(id, id, _), do: :ok
+  defp validate_slot(_, _, true), do: :ok
+  defp validate_slot(_, _, false), do: {:error, :schedule_id_mismatch}
 end

@@ -143,24 +143,22 @@ defmodule Jidoka.Agents.Operator.RunInventoryLua do
 
   defp install_note_functions(lua, _context), do: lua
 
-  defp remember_note([key, text], lua, context)
-       when is_binary(key) and byte_size(key) in 1..80 and is_binary(text) and
-              byte_size(text) in 1..2_000 do
-    if String.valid?(key) and String.valid?(text) do
-      {:ok, saved, [directive]} = Remember.run(%{key: key, text: text}, context)
+  defp remember_note([key, text], lua, context) do
+    with {:ok, saved, [directive]} <- Remember.run(%{key: key, text: text}, context) do
       directives = Lua.get_private!(lua, :note_directives)
 
       lua = Lua.put_private(lua, :note_directives, [directive | directives])
       host_result({:ok, saved}, lua)
     else
-      {[nil, "invalid_input"], lua}
+      {:error, _} -> {[nil, "invalid_input"], lua}
     end
   end
 
   defp remember_note(_args, lua, _context), do: {[nil, "invalid_input"], lua}
 
-  defp recall_note([key], lua, context) when is_binary(key) and byte_size(key) in 1..80 do
-    if String.valid?(key) do
+  defp recall_note([key], lua, context) when is_binary(key) do
+    # Older Actions accepted up to 80 characters, including multibyte keys.
+    if String.valid?(key) and String.length(key) in 1..80 do
       host_result(Recall.run(%{key: key}, context), lua)
     else
       {[nil, "invalid_input"], lua}

@@ -1,5 +1,7 @@
 defmodule Jidoka.OperatorProcedureTest do
-  use ExUnit.Case, async: true
+  # The real Lua worker has a two-second limit, including module loading.
+  # Keep the proof independent of concurrent coverage and compilation work.
+  use ExUnit.Case, async: false
 
   alias JidokaTest.OperatorArithmeticProcedure, as: Procedure
 
@@ -18,10 +20,11 @@ defmodule Jidoka.OperatorProcedureTest do
   end
 
   test "does not run addition after a missing, wrong, or invalid product" do
-    for result <- [
-          {:error, :lua_execution_failed},
-          {:ok, %{"text" => "90"}},
-          {:ok, %{"text" => "91.0"}}
+    for {result, reason} <- [
+          {{:error, :lua_execution_failed}, :lua_execution_failed},
+          {{:error, :lua_timeout}, :lua_timeout},
+          {{:ok, %{"text" => "90"}}, :unverified_arithmetic_step},
+          {{:ok, %{"text" => "91.0"}}, :unverified_arithmetic_step}
         ] do
       test = self()
 
@@ -30,7 +33,7 @@ defmodule Jidoka.OperatorProcedureTest do
         result
       end
 
-      assert {:error, _reason} =
+      assert {:error, %{details: %{reason: ^reason}}} =
                Jido.Exec.run(Procedure, @input, Map.put(@context, :lua_runner, run))
 
       assert_received {:lua_script, "return 13 * 7"}

@@ -15,7 +15,17 @@ defmodule Jidoka.Inference.Usage do
     :reasoning_tokens,
     :total_cost
   ]
-  @record_fields [:id, :operation, :provider, :model, :status, :duration_us, :inserted_at] ++
+  @record_fields [
+                   :id,
+                   :operation,
+                   :provider,
+                   :model,
+                   :connection_id,
+                   :connection_version,
+                   :status,
+                   :duration_us,
+                   :inserted_at
+                 ] ++
                    @usage_fields
 
   @doc "Lists the most recent usage records."
@@ -60,35 +70,35 @@ defmodule Jidoka.Inference.Usage do
   end
 
   @doc "Runs a request and records its result."
-  def observe(operation, model, request) do
+  def observe(operation, model, request, ref \\ nil) do
     started_at = System.monotonic_time()
     result = request.()
-    complete_result(Ecto.UUID.generate(), operation, model, result, started_at)
+    complete_result(Ecto.UUID.generate(), operation, model, result, started_at, ref)
     result
   end
 
   @doc "Records usage from an inference result."
-  def complete_result(id, operation, model, result, started_at) do
+  def complete_result(id, operation, model, result, started_at, ref \\ nil) do
     duration = System.monotonic_time() - started_at
 
     case result do
       {:ok, %{call_metadata: metadata}} when is_map(metadata) ->
         identity = resolved_identity(metadata) || model
-        complete(id, operation, identity, :ok, metadata[:usage], duration)
+        complete(id, operation, identity, :ok, metadata[:usage], duration, ref)
 
       {:ok, %{usage: usage} = response} ->
-        complete(id, operation, resolved_identity(response) || model, :ok, usage, duration)
+        complete(id, operation, resolved_identity(response) || model, :ok, usage, duration, ref)
 
       {:ok, _value} ->
-        complete(id, operation, model, :ok, nil, duration)
+        complete(id, operation, model, :ok, nil, duration, ref)
 
       _error ->
-        complete(id, operation, model, :error, nil, duration)
+        complete(id, operation, model, :error, nil, duration, ref)
     end
   end
 
   @doc "Records telemetry and usage for a completed request."
-  def complete(id, operation, model, status, usage, duration) do
+  def complete(id, operation, model, status, usage, duration, ref \\ nil) do
     {model, provider} = model_metadata(model)
     usage = normalize_usage(usage)
     metadata = %{operation: operation, model: model, provider: provider, status: status}
@@ -110,7 +120,13 @@ defmodule Jidoka.Inference.Usage do
         duration_us: System.convert_time_unit(duration, :native, :microsecond)
       })
 
-    persist(attrs)
+    case ref do
+      nil ->
+        persist(attrs)
+
+      {name, version} ->
+        persist(Map.merge(attrs, %{connection_id: name, connection_version: version}))
+    end
   end
 
   defp persist(attrs) do

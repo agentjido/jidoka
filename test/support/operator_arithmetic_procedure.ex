@@ -54,6 +54,7 @@ defmodule JidokaTest.OperatorArithmeticProcedure do
          {^expected, ""} <- Integer.parse(text) do
       {:ok, %{status: :ok, script: script, output: text, value: expected}}
     else
+      {:error, reason} -> {:error, reason}
       _invalid -> {:error, :unverified_arithmetic_step}
     end
   end

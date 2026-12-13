@@ -26,14 +26,14 @@ defmodule Jidoka.Inference.Usage.StreamTracker do
   @impl true
   def terminate(_reason, _state), do: :telemetry.detach(__MODULE__)
 
-  def observe(operation, model, opts, request) do
+  def observe(operation, model, opts, request, ref \\ nil) do
     id = Ecto.UUID.generate()
     started_at = System.monotonic_time()
-    result = request.(tag(opts, id, operation))
+    result = request.(tag(opts, id, operation, ref))
 
     case result do
       {:ok, %ReqLLM.StreamResponse{}} -> :ok
-      _other -> Usage.complete_result(id, operation, model, result, started_at)
+      _other -> Usage.complete_result(id, operation, model, result, started_at, ref)
     end
 
     result
@@ -46,13 +46,22 @@ defmodule Jidoka.Inference.Usage.StreamTracker do
         %{
           mode: :stream,
           model: %LLMDB.Model{} = model,
-          extra_metadata: %{jidoka_inference_usage: {id, operation}}
+          extra_metadata: %{jidoka_inference_usage: {id, operation}} = extra
         } = metadata,
         _config
       )
       when is_binary(id) and operation in @stream_operations do
     status = status(event, metadata)
-    Usage.complete(id, operation, model, status, metadata[:usage], duration)
+
+    Usage.complete(
+      id,
+      operation,
+      model,
+      status,
+      metadata[:usage],
+      duration,
+      extra[:jidoka_connection]
+    )
   end
 
   def handle_event(_event, _measurements, _metadata, _config), do: :ok
@@ -61,12 +70,16 @@ defmodule Jidoka.Inference.Usage.StreamTracker do
   defp status(:stop, %{finish_reason: :cancelled}), do: :cancelled
   defp status(:stop, _metadata), do: :ok
 
-  defp tag(opts, id, operation) do
+  defp tag(opts, id, operation, ref) do
     telemetry = Keyword.get(opts, :telemetry, Application.get_env(:req_llm, :telemetry, []))
     telemetry = if is_map(telemetry) or is_list(telemetry), do: Map.new(telemetry), else: %{}
     extra = Map.get(telemetry, :extra_metadata, Map.get(telemetry, "extra_metadata"))
     extra = if is_map(extra), do: extra, else: %{}
-    extra = Map.put(extra, :jidoka_inference_usage, {id, operation})
+
+    extra =
+      extra |> Map.delete(:jidoka_connection) |> Map.put(:jidoka_inference_usage, {id, operation})
+
+    extra = if ref, do: Map.put(extra, :jidoka_connection, ref), else: extra
 
     Keyword.put(opts, :telemetry, Map.put(telemetry, :extra_metadata, extra))
   end

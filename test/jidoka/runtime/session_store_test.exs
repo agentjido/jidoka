@@ -23,6 +23,37 @@ defmodule Jidoka.Runtime.SessionStoreUnitTest do
     %{config: config}
   end
 
+  test "traces preserve known zero, unknown usage and attempt IDs without private data", %{
+    config: config
+  } do
+    outcomes = [
+      %{},
+      %{"usage" => %{"total_tokens" => 0}},
+      %{"usage" => %{"total_tokens" => 0}, "usage_available" => true},
+      %{"usage" => %{"total_tokens" => 7}}
+    ]
+
+    session =
+      outcomes
+      |> Enum.with_index()
+      |> Enum.reduce(Session.new(id: @id), fn {outcome, i}, session ->
+        entry(session, :ai_model_attempt, %{
+          "model_attempt_id" => "try-#{i}",
+          "arguments" => "private-key-123",
+          "outcome" => outcome
+        })
+      end)
+
+    bytes = encode(config, %{"agent_id" => @agent, "session" => Session.encode(session)})
+    stub(Store, :read, fn _, @head -> {:ok, bytes, @token} end)
+    assert {:ok, %{entries: entries} = trace} = SessionStore.trace(@agent, @id)
+    assert Enum.map(entries, & &1.details.usage_available) == [nil, nil, true, true]
+    assert Enum.map(entries, & &1.details.total_tokens) == [nil, 0, 0, 7]
+    assert Enum.map(entries, & &1.details.model_attempt_id) == ~w(try-0 try-1 try-2 try-3)
+    assert Enum.all?(entries, &is_nil(&1.details.request_id))
+    refute inspect(trace) =~ "private-key-123"
+  end
+
   test "decodes legacy Session headers and exposes only the selected Agent's trace", %{
     config: config
   } do

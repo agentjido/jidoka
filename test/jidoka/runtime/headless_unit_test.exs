@@ -26,7 +26,11 @@ defmodule Jidoka.Runtime.HeadlessUnitTest do
   } do
     caller = self()
     result = %{"status" => "completed", "turn_id" => @turn, "caller" => caller}
-    expect(SessionStore, :headless_outcome, fn @agent, @turn -> {:ok, result} end)
+
+    expect(SessionStore, :headless_request, fn @agent, @turn, {:legacy, ^signal} ->
+      {:ok, result}
+    end)
+
     expect(Jido, :turn_result, fn _, _, @turn -> {:error, :not_found} end)
     assert Runtime.headless_status(@agent) == :idle
 
@@ -55,7 +59,10 @@ defmodule Jidoka.Runtime.HeadlessUnitTest do
   end
 
   test "failed storage does not admit a new turn", %{signal: signal} do
-    expect(SessionStore, :headless_outcome, fn @agent, @turn -> {:error, :offline} end)
+    expect(SessionStore, :headless_request, fn @agent, @turn, {:legacy, ^signal} ->
+      {:error, :offline}
+    end)
+
     assert {:error, :offline} = Runtime.start_headless(@agent, signal)
 
     assert_raise RuntimeError, "delivery error", fn ->
@@ -101,6 +108,29 @@ defmodule Jidoka.Runtime.HeadlessUnitTest do
     assert {:noreply, ^state} =
              HeadlessSchedule.handle_info({:DOWN, ref, :process, self(), :failed}, busy)
   end
+
+  test "a builder cannot change the current slot ID, even after missing a slot" do
+    opts = [
+      id: "bad",
+      interval: 86_400_000,
+      agent: @agent,
+      signal: {__MODULE__, :wrong_slot},
+      result: {__MODULE__, :hold}
+    ]
+
+    reject(&Runtime.run_headless/3)
+    assert {:ok, state} = HeadlessSchedule.init(opts)
+    assert_received :poll
+
+    assert {:noreply, %{task: {ref, current}} = busy} =
+             HeadlessSchedule.handle_info(:poll, %{state | done_slot: 1})
+
+    assert current > 2
+    assert_receive {^ref, {:error, :schedule_id_mismatch}} = reply
+    assert {:noreply, %{task: nil, done_slot: 1}} = HeadlessSchedule.handle_info(reply, busy)
+  end
+
+  def wrong_slot(_), do: scheduled("wrong")
 
   def scheduled(id),
     do: {:ok, Signal.new!("fixture.request", %{input: "report"}, id: id, source: "/test")}

@@ -14,6 +14,7 @@ defmodule JidokaTest.Load.Case do
   alias Jido.AgentServer.TurnResult
   alias Jidoka.Agents.Catalog
   alias Jidoka.Runtime
+  alias Jidoka.Runtime.{SessionStore, SessionTurn}
 
   alias JidokaTest.Load.{ActionAgent, ObservedStore, OfflineModel, Payload, ReActAgent}
   alias JidokaTest.Load.{ReplyAction, ToolAction, TopologyAgent}
@@ -22,6 +23,7 @@ defmodule JidokaTest.Load.Case do
   @window 32
   @checkpoints [1, @window, 100, 250, 500, 1_000, 2_500, 5_000, 7_500]
   @families [:session, :agent, :execution, :other]
+  @react_context %{max_messages: 8, max_bytes: 32_768}
 
   using do
     quote do
@@ -46,6 +48,109 @@ defmodule JidokaTest.Load.Case do
     members = members(scenario, address)
     session = run_windows(scenario, rounds, address, members, store)
     verify_restore(scenario, rounds, address, members, session, store)
+  end
+
+  def next_turn!(inactive) do
+    Jidoka.StorageCase.setup_sandbox(%{async: false})
+    store = ObservedStore.new()
+    assert elem(store, 1)[:backend] == :memory
+    assert react_history() == "window"
+    configure_stubs(:react, store)
+    start_supervised!({@instance, persistence: store})
+    address = start_agent(:react)
+
+    # Make a complete exchange, including a tool round. Keep the last eight
+    # exchanges identical for every depth. Only older history changes.
+    {_, sample} = run_round!(:react, 1, Session.new(), address, [], store)
+    ObservedStore.discard_fixture_session(store, sample.id)
+
+    for _ <- List.duplicate(:inactive, inactive) do
+      idle = seed_history!(address.id, sample, 1)
+      assert {:ok, ^idle} = Runtime.get_session(idle.id)
+    end
+
+    selected =
+      for depth <- [8, 16, 64, 256] do
+        {trials, windows} = Enum.unzip(for _ <- 1..5, do: trial!(address, sample, depth, store))
+
+        metrics =
+          Map.new(hd(trials), fn {name, _} ->
+            values = Enum.map(trials, &Map.fetch!(&1, name))
+            {name, %{p50: percentile(values, 0.5), p95: percentile(values, 0.95)}}
+          end)
+
+        emit(store, :react, :next_turn, %{
+          prior: depth,
+          inactive: inactive,
+          trials: length(trials),
+          metrics: metrics
+        })
+
+        Enum.uniq(windows)
+      end
+
+    assert [[_]] = Enum.uniq(selected)
+  end
+
+  defp seed_history!(agent, sample, depth) do
+    entries =
+      for offset <- depth..1//-1, item <- sample.thread.entries do
+        refs =
+          item.refs
+          |> Map.drop([:run_id, :request_id])
+          |> Map.merge(%{"run_id" => "run-#{offset}", "request_id" => "request-#{offset}"})
+
+        %{item | id: "copy-#{offset}-#{item.id}", refs: refs}
+      end
+
+    empty = Session.new()
+    base = Session.append(empty, entries)
+    assert {:ok, write} = SessionStore.prepare(agent, empty, "fixture")
+    assert :ok = SessionStore.append(write, "fixture", base)
+    base
+  end
+
+  defp trial!(address, sample, depth, store) do
+    base = seed_history!(address.id, sample, depth)
+    signal = request(:react, Payload.input(2, 0))
+    {validate, {:ok, ^base}} = :timer.tc(fn -> Session.decode(base) end)
+
+    {select, {:ok, selected}} =
+      :timer.tc(fn -> SessionTurn.for_submission(base, signal, turn_options(:react)) end)
+
+    roles = Enum.map(selected.thread.entries, & &1.payload["role"])
+    assert "tool" in roles
+    assert Enum.count(roles, &(&1 == "user")) == Enum.count(roles, &(&1 == "tool"))
+
+    {hash, _} =
+      :timer.tc(fn ->
+        :crypto.hash(:sha256, :erlang.term_to_iovec(base.thread.entries, [:deterministic]))
+      end)
+
+    {append, _} = :timer.tc(fn -> Session.append(base, sample.thread.entries) end)
+    before = ObservedStore.snapshot(store)
+    {:reductions, r0} = Process.info(self(), :reductions)
+    {elapsed, next} = run_round!(:react, 2, base, address, [], store)
+    {:reductions, r1} = Process.info(self(), :reductions)
+    delta = store_delta(before, ObservedStore.snapshot(store))
+    {restore, {:ok, ^next}} = :timer.tc(fn -> Runtime.get_session(next.id) end)
+    assert Enum.take(next.thread.entries, base.thread.rev) == base.thread.entries
+    assert Enum.count(next.thread.entries, &(&1.payload["role"] == "tool")) == depth + 1
+    ObservedStore.discard_fixture_session(store, base.id)
+
+    metrics = %{
+      validate_us: validate,
+      selection_us: select,
+      hash_us: hash,
+      append_us: append,
+      next_us: elapsed,
+      restore_us: restore,
+      caller_reductions: r1 - r0,
+      reads: Enum.sum(for {_, m} <- delta, do: m[:reads] || 0),
+      write_bytes: Enum.sum(for {_, m} <- delta, do: m[:write_bytes] || 0)
+    }
+
+    {metrics, Enum.map(selected.thread.entries, & &1.id)}
   end
 
   defp configure_stubs(scenario, store) do
@@ -111,8 +216,11 @@ defmodule JidokaTest.Load.Case do
   defp members(_, _root), do: []
 
   defp run_windows(scenario, rounds, address, members, store) do
+    # Isolate individual Turns in the short history comparison.
+    samples = if {scenario, rounds} == {:react, 16}, do: [7, 8, 15], else: []
+
     checkpoints =
-      [rounds - @window, rounds | @checkpoints]
+      [rounds - @window, rounds | samples ++ @checkpoints]
       |> Enum.filter(&(&1 > 0 and &1 <= rounds))
       |> Enum.uniq()
       |> Enum.sort()
@@ -155,7 +263,7 @@ defmodule JidokaTest.Load.Case do
   defp run_round!(scenario, round, session, address, members, store) do
     input = Payload.input(round, 0)
     signal = request(scenario, input)
-    turn_opts = if scenario == :react, do: [], else: [action_history: :none]
+    turn_opts = turn_options(scenario)
 
     {root_us, result} =
       :timer.tc(fn -> Runtime.run_turn(address.id, session, signal, turn_opts) end)
@@ -190,8 +298,28 @@ defmodule JidokaTest.Load.Case do
       reraise error, __STACKTRACE__
   end
 
+  defp turn_options(:react) do
+    case react_history() do
+      "window" ->
+        [max_session_bytes: 65_536]
+
+      "full" ->
+        []
+
+      other ->
+        raise ArgumentError, "Expected JIDOKA_LOAD_HISTORY=window or full, got #{inspect(other)}"
+    end
+  end
+
+  defp turn_options(_action), do: [action_history: :none]
+
+  defp react_history, do: System.get_env("JIDOKA_LOAD_HISTORY", "window")
+
   defp request(:react, input),
-    do: Signal.new!("jido.ai.request", %{input: input, stream: false}, source: "/load/react")
+    do:
+      Signal.new!("jido.ai.request", %{input: input, stream: false, context: @react_context},
+        source: "/load/react"
+      )
 
   defp request(_action, input),
     do: Signal.new!("load.action.request", %{input: input}, source: "/load/action")
@@ -224,8 +352,7 @@ defmodule JidokaTest.Load.Case do
     assert :ok = Jido.stop_agent(@instance, pid)
     assert Jido.resident_agent_count(@instance) == 0
 
-    assert :ok = stop_supervised(@instance)
-    start_supervised!({@instance, persistence: store})
+    Jidoka.StorageCase.restart_jido!(persistence: store)
 
     assert {:ok, saved} = Runtime.get_session(session.id)
     assert saved.id == session.id
@@ -282,6 +409,18 @@ defmodule JidokaTest.Load.Case do
       for {output, round} <- Enum.with_index(tools, 1) do
         assert output == %{"data" => Payload.tool(Payload.input(round, 0))},
                "The saved tool result differs in round #{round}."
+      end
+    end
+  end
+
+  defp assert_budget(:react, 16, _agents, _baseline, windows, _store) do
+    if react_history() == "window" do
+      early = store_delta(windows[7], windows[8])
+      late = store_delta(windows[15], windows[16])
+
+      for family <- [:agent, :execution, :session] do
+        assert late[family].write_bytes <= early[family].write_bytes * 1.1 + 2_048,
+               "Unexpected growth in #{family} writes between Turns 8 and 16"
       end
     end
   end
@@ -349,6 +488,7 @@ defmodule JidokaTest.Load.Case do
 
   defp emit({ObservedStore, opts}, scenario, stage, data) do
     report = Map.merge(data, %{scenario: scenario, stage: stage, backend: opts[:backend]})
+    report = if scenario == :react, do: Map.put(report, :history, react_history()), else: report
     IO.puts("JIDOKA_LOAD " <> Jason.encode!(report))
   end
 

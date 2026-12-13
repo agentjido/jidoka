@@ -2,7 +2,7 @@ defmodule Jidoka.Agents.DraftStore do
   @moduledoc false
   import Ecto.Query
 
-  alias Jidoka.Agents.{Draft, Store}
+  alias Jidoka.Agents.{Definition, Draft, Store}
   alias Jidoka.Storage
 
   @doc "Stores an Agent draft or revision proposal for the owner in the given Chat."
@@ -121,7 +121,7 @@ defmodule Jidoka.Agents.DraftStore do
 
   defp view(draft) do
     [plugin] = get_in(draft.document, ["definition", "definition", "plugins"])
-    %{"instructions" => prompt, "model" => model} = plugin["data"]["config"]
+    %{"instructions" => prompt, "model" => model} = Definition.plugin_config(plugin)
 
     draft
     |> Map.take([:id, :version, :document, :approved, :proposal])

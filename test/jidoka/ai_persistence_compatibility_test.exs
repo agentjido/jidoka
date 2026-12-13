@@ -18,7 +18,9 @@ defmodule Jidoka.AIPersistenceCompatibilityTest.Agent do
     vsn: 1
 
   ai do
-    reasoning Jido.AI.Reasoning.ReAct
+    reasoning Jido.AI.Reasoning.ReAct do
+      model "openai:gpt-5-mini"
+    end
 
     tools do
       action Jidoka.AIPersistenceCompatibilityTest.Add
@@ -27,7 +29,7 @@ defmodule Jidoka.AIPersistenceCompatibilityTest.Agent do
 end
 
 defmodule Jidoka.AIPersistenceCompatibilityTest do
-  use ExUnit.Case, async: false
+  use Jidoka.StorageCase, async: false
   import Mimic
 
   alias Jidoka.AIPersistenceCompatibilityTest.Add
@@ -36,6 +38,11 @@ defmodule Jidoka.AIPersistenceCompatibilityTest do
 
   setup :set_mimic_global
   setup :verify_on_exit!
+
+  setup do
+    start_supervised!(Jido.Persistence.ETS)
+    :ok
+  end
 
   test "the current AI Agent definition survives authoring and pool persistence" do
     suffix = System.unique_integer([:positive])
@@ -97,14 +104,17 @@ defmodule Jidoka.AIPersistenceCompatibilityTest do
     namespace = "jidoka/ai-frontier/#{suffix}"
     calls = start_supervised!({Elixir.Agent, fn -> 0 end})
     test_pid = self()
+    JidokaTest.InferenceStream.install_connections!()
 
-    expect(ReqLLM, :generate_text, 2, fn model, context, _options ->
+    expect(ReqLLM, :generate_text, 2, fn model, context, options ->
       case Elixir.Agent.get_and_update(calls, fn count -> {count + 1, count + 1} end) do
         1 ->
+          assert options[:api_key] == "fixture-work"
           tool_calls = [ReqLLM.ToolCall.new("add-review", "add", ~s({"left":2,"right":3}))]
           {:ok, tool_response(model, context, tool_calls, "review-tools")}
 
         2 ->
+          assert options[:api_key] == "fixture-rotated"
           send(test_pid, {:second_model_call, self()})
 
           receive do
@@ -133,14 +143,22 @@ defmodule Jidoka.AIPersistenceCompatibilityTest do
         tool_policy: %{review: ["add"], reason: "addition requires approval"}
       })
 
-    pending = Server.submit(server, request)
+    pending =
+      Server.submit(server, request,
+        turn_id: request.id,
+        result_handoff: true,
+        context: %{
+          jido_ai_inference_client: Jidoka.Inference.Client,
+          jido_ai_inference_binding: {"work", 1}
+        }
+      )
 
     assert {:ok, %Jido.AgentServer.TurnResult{status: :waiting, waits: [wait]}} =
-             Server.await(pending)
+             Server.await(pending, 30_000)
 
     assert {:error, :quiesce_timeout} = Server.stop(server, :shutdown, 100)
 
-    assert waiting(server).id == wait.id
+    assert JidokaTest.InferenceStream.waiting(server).id == wait.id
 
     %{pid: activation} =
       Enum.find(
@@ -163,7 +181,7 @@ defmodule Jidoka.AIPersistenceCompatibilityTest do
              )
 
     assert :ok = Server.await_ready(restored)
-    restored_wait = waiting(restored)
+    restored_wait = JidokaTest.InferenceStream.waiting(restored)
     assert restored_wait.id == wait.id
 
     approval =
@@ -171,16 +189,41 @@ defmodule Jidoka.AIPersistenceCompatibilityTest do
         source: "/tests"
       )
 
-    resume = Task.async(fn -> Server.call(restored, approval, timeout: 30_000) end)
-    assert_receive {:second_model_call, model_call}, 5_000
+    System.put_env("JIDOKA_TEST_WORK_5S4", "fixture-rotated")
+
+    resume =
+      Task.async(fn ->
+        Server.call(restored, approval,
+          timeout: 30_000,
+          context: %{jido_ai_inference_client: Jidoka.Inference.Client}
+        )
+      end)
+
+    assert_receive {:second_model_call, model_call}, 30_000
     send(model_call, :continue_model_call)
-    assert {:ok, %Jido.AgentServer.TurnResult{status: :committed}} = Task.await(resume, 30_000)
+
+    assert {:ok, %Jido.AgentServer.TurnResult{status: :committed, turn_id: terminal_id}} =
+             Task.await(resume, 30_000)
+
+    refute terminal_id == request.id
+    assert {:error, :not_found} = Jido.turn_result(jido, ref, request.id)
+    assert {:ok, %{turn_id: ^terminal_id}} = Jido.turn_result(jido, ref, {:chain, request.id})
     assert {:ok, _status} = Server.quiesce(restored, timeout: 30_000)
 
     assert Enum.any?(Server.snapshot(restored).agent.state.session.thread.entries, fn entry ->
              entry.kind == :ai_message and entry.payload["role"] == "assistant" and
                entry.payload["content"] == "Approved result: 5"
            end)
+
+    assert {:ok, records} = Jidoka.Inference.list_usage()
+
+    assert Enum.map(records, &{&1.connection_id, &1.connection_version}) == [
+             {"work", 1},
+             {"work", 1}
+           ]
+
+    assert :ok = Jido.acknowledge_turn_result(jido, ref, terminal_id)
+    assert {:error, :not_found} = Jido.turn_result(jido, ref, {:chain, request.id})
   end
 
   defp registry do
@@ -191,19 +234,6 @@ defmodule Jidoka.AIPersistenceCompatibilityTest do
       {"jidoka/tests/tools/add", 1} => Add,
       {"jidoka/tests/schemas/ai-persistence-agent-state", 1} => Agent.definition().schema
     })
-  end
-
-  defp waiting(server), do: waiting(server, System.monotonic_time(:millisecond) + 5_000)
-
-  defp waiting(server, deadline) do
-    case Server.status(server) do
-      %{work_state: :waiting, waits: [wait]} ->
-        wait
-
-      status ->
-        assert System.monotonic_time(:millisecond) < deadline, inspect(status)
-        waiting(server, deadline)
-    end
   end
 
   defp activation_contains?(root, server) do

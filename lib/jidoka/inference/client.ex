@@ -2,12 +2,47 @@ defmodule Jidoka.Inference.Client do
   @moduledoc "Runs Jido inference requests through ReqLLM and records usage."
 
   alias Jidoka.Inference
-  alias Jidoka.Inference.{Credentials, Harness, Usage}
+  alias Jidoka.Inference.{Connection, Credentials, Harness, Usage}
   alias Jidoka.Inference.Usage.StreamTracker
   alias ReqLLM.{Context, Message}
   alias ReqLLM.Message.ReasoningDetails
 
   @behaviour Jido.AI.InferenceClient
+
+  @impl true
+  def generate_text(model, messages, opts, ref) do
+    with {:ok, authorized} <- Connection.options(ref, model, opts) do
+      messages = restore_reasoning_details(messages)
+      Inference.notify_text_request(model, messages, opts)
+
+      Usage.observe(
+        :generate_text,
+        model,
+        fn ->
+          ReqLLM.generate_text(model, messages, authorized)
+        end,
+        ref
+      )
+    end
+  end
+
+  @impl true
+  def stream_text(model, messages, opts, ref) do
+    with {:ok, authorized} <- Connection.options(ref, model, opts) do
+      messages = restore_reasoning_details(messages)
+      Inference.notify_text_request(model, messages, opts)
+
+      StreamTracker.observe(
+        :stream_text,
+        model,
+        authorized,
+        fn tagged ->
+          ReqLLM.stream_text(model, messages, tagged)
+        end,
+        ref
+      )
+    end
+  end
 
   @spec generate_text(term(), ReqLLM.Context.prompt(), keyword()) ::
           {:ok, ReqLLM.Response.t()} | {:error, term()}

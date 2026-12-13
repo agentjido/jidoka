@@ -29,7 +29,7 @@ defmodule Jidoka.Supervisor do
     ] ++
       declaration_children(opts) ++
       Jidoka.Storage.history_children() ++
-      admin_children() ++ runtime_children()
+      admin_children() ++ runtime_children(opts)
   end
 
   @doc false
@@ -61,19 +61,26 @@ defmodule Jidoka.Supervisor do
     end
   end
 
-  defp runtime_children do
+  defp runtime_children(opts) do
     if Application.get_env(:jidoka, :jido_enabled) == false do
       []
     else
-      [
-        Jidoka.Jido,
-        Jidoka.Runtime.headless_task_child(),
-        Jidoka.Chat.runtime_child(),
-        Jidoka.Runtime.chat_reply_child(),
-        Jidoka.Runtime.turn_history_child(),
-        Jidoka.Runtime.test_run_child(),
-        Jidoka.Runtime.schedules_child()
-      ]
+      telemetry =
+        case Keyword.get(opts, :ai_telemetry, :jidoka) do
+          :jidoka -> [Jido.Telemetry.AI]
+          :host -> []
+        end
+
+      telemetry ++
+        [
+          Jidoka.Jido,
+          Jidoka.Runtime.headless_task_child(),
+          Jidoka.Chat.runtime_child(),
+          Jidoka.Runtime.chat_reply_child(),
+          Jidoka.Runtime.turn_history_child(),
+          Jidoka.Runtime.test_run_child(),
+          Jidoka.Runtime.schedules_child()
+        ]
     end
   end
 end

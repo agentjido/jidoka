@@ -56,7 +56,7 @@ defmodule Jidoka.MigratorUnitTest do
       [@last_v16_id]
     end)
 
-    assert Migrator.current_version() == 16
+    assert Migrator.current_version() == 17
     assert Migrator.migrated_version() == 14
     assert Migrator.migrated_version() == 1
     assert Migrator.migrated_version() == 0
@@ -67,7 +67,7 @@ defmodule Jidoka.MigratorUnitTest do
     reject(Ecto.Migrator, :with_repo, 2)
     stub(Storage, :target, fn -> :desktop end)
 
-    for version <- [0, 17, "12"] do
+    for version <- [0, 18, "12"] do
       assert_raise ArgumentError, ~r/migration version must be between/, fn ->
         Migrator.up(version: version)
       end

@@ -31,6 +31,21 @@ defmodule JidokaTest.Load.ObservedStore do
     adapter.validate_options(inner)
   end
 
+  # The next-Turn probe replaces only its own ETS Session between trials.
+  def discard_fixture_session({__MODULE__, opts}, id) do
+    :memory = opts[:backend]
+    true = :ets.info(@table, :owner) == self()
+    head = "jidoka:runtime:session:v1:" <> id
+    blocks = "jidoka:runtime:session:block:v1:" <> Base.url_encode64(id, padding: false) <> ":"
+
+    for {key, _} <- :ets.tab2list(@table), key == head or String.starts_with?(key, blocks) do
+      :ets.delete(@table, key)
+      :ets.delete(opts[:stats], {:record, key})
+    end
+
+    :ok
+  end
+
   @impl true
   def get(key, opts) do
     {adapter, inner} = opts[:delegate]
