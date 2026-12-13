@@ -24,6 +24,8 @@ defmodule JidokaWeb.SettingsLive do
       |> assign(:link_credential_token, nil)
       |> assign(:link_grants, Link.authentication({:link_grants, "mcp"}))
       |> assign(:sign_in_providers, sign_in_providers(socket))
+      |> assign(:connection_form, to_form(%{}, as: :connection))
+      |> load_connections()
       |> load_link_credentials()
       |> load_aliases()
       |> load_credentials()
@@ -232,6 +234,50 @@ defmodule JidokaWeb.SettingsLive do
     end
   end
 
+  def handle_event("create-connection", %{"connection" => attrs}, socket) do
+    case Link.inference({:create_connection, socket.assigns.current_scope.user, attrs}) do
+      {:ok, _} ->
+        {:noreply,
+         socket
+         |> assign(:connection_form, to_form(%{}, as: :connection))
+         |> load_connections()
+         |> put_flash(:info, "Account saved. Select it in the Agent editor.")}
+
+      {:error, reason} ->
+        message =
+          if reason == :invalid_inference_connection,
+            do: "Enter a name, a model with its provider, and an API key.",
+            else: "Could not save the account."
+
+        form = to_form(Map.take(attrs, ["name", "model"]), as: :connection)
+        {:noreply, socket |> assign(:connection_form, form) |> put_flash(:error, message)}
+    end
+  end
+
+  def handle_event(
+        "rotate-connection",
+        %{"replacement" => %{"id" => id, "api_key" => key}},
+        socket
+      ) do
+    case Link.inference({:rotate_connection, socket.assigns.current_scope.user, id, key}) do
+      {:ok, _} ->
+        {:noreply,
+         socket
+         |> load_connections()
+         |> put_flash(:info, "Key replaced. The next request will use it.")}
+
+      _ ->
+        {:noreply, put_flash(socket, :error, "Could not replace the key.")}
+    end
+  end
+
+  def handle_event("revoke-connection", %{"id" => id}, socket) do
+    case Link.inference({:revoke_connection, socket.assigns.current_scope.user, id}) do
+      :ok -> {:noreply, socket |> load_connections() |> put_flash(:info, "Account revoked.")}
+      _ -> {:noreply, put_flash(socket, :error, "Could not revoke the account.")}
+    end
+  end
+
   def handle_event("save-credential", %{"api_key" => api_key, "provider" => provider}, socket) do
     case Link.inference({:put_credential, provider, api_key}) do
       :ok ->
@@ -325,6 +371,29 @@ defmodule JidokaWeb.SettingsLive do
     status = Link.system(:upgrade_status)
     form = to_form(%{"automatic" => to_string(status.automatic?)}, as: :upgrades)
     assign(socket, upgrade_status: status, upgrade_form: form)
+  end
+
+  defp load_connections(socket) do
+    {rows, error?} =
+      case Link.inference({:connections, socket.assigns.current_scope.user}) do
+        {:ok, accounts} ->
+          rows =
+            for account <- accounts do
+              Map.put(account, :form, to_form(%{"id" => account.id}, as: :replacement))
+            end
+
+          {rows, false}
+
+        _ ->
+          {[], true}
+      end
+
+    socket
+    |> assign(:connection_error?, error?)
+    |> stream(:connections, rows,
+      reset: true,
+      dom_id: &String.replace(&1.id, "owner:", "account-")
+    )
   end
 
   defp load_agent_schedules(socket) do

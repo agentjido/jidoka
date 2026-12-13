@@ -89,38 +89,54 @@ defmodule Jidoka.Agents.Store do
   end
 
   @doc "Writes a revision with a stream version check."
-  def revise(id, document, expected, restored_from \\ nil) do
+  def revise(id, document, expected, restored_from \\ nil, selection \\ :unbound) do
     with {:ok, current} <- head(id),
-         :ok <- require_editable(current) do
-      case current do
-        %{stream_version: ^expected, document: ^document} ->
+         :ok <- require_editable(current),
+         :ok <- require_selection(current, selection) do
+      id_or_nil = if selection == :unbound, do: nil, else: selection
+
+      result = fn saved, _ ->
+        change_result(saved, expected, document, restored_from, id_or_nil)
+      end
+
+      cond do
+        current.stream_version != expected ->
+          result.(current, document)
+
+        current.document == document and Map.get(current, :inference_connection_id) == id_or_nil ->
           {:ok, current}
 
-        %{stream_version: ^expected} ->
-          version = expected + 1
-
-          append(id, version, document, restored_from, fn saved, _ ->
-            change_result(saved, expected, document, restored_from)
-          end)
-
-        _ ->
-          change_result(current, expected, document, restored_from)
+        true ->
+          append(id, expected + 1, document, restored_from, result, id_or_nil)
       end
     end
   end
+
+  # A document-only edit cannot transfer or remove a trusted selection.
+  defp require_selection(%{inference_connection_id: _}, :unbound),
+    do: {:error, :inference_connection_denied}
+
+  defp require_selection(_, _), do: :ok
 
   @doc "Writes a new revision from an earlier source revision."
   def restore(id, version, expected) do
     with {:ok, revision} <-
            revision(id, version) do
-      revise(id, revision.document, expected, version)
+      revise(
+        id,
+        revision.document,
+        expected,
+        version,
+        Map.get(revision, :inference_connection_id)
+      )
     end
   end
 
   @doc "Appends the exact reviewed document only if the reviewed base is still current."
   def approve_change(id, document, expected) do
     with {:ok, current} <- head(id),
-         :ok <- require_editable(current) do
+         :ok <- require_editable(current),
+         :ok <- require_selection(current, :unbound) do
       conflict = fn saved, _document ->
         {:error, {:agent_stream_conflict, saved.stream_version}}
       end
@@ -183,6 +199,7 @@ defmodule Jidoka.Agents.Store do
           version: revision.version,
           document: type(revision.document, :map),
           restored_from: revision.restored_from,
+          inference_connection_id: revision.inference_connection_id,
           inserted_at: type(revision.inserted_at, :utc_datetime_usec)
         }
 
@@ -197,8 +214,15 @@ defmodule Jidoka.Agents.Store do
     end
   end
 
-  defp append(id, version, document, restored_from, on_conflict) do
-    attrs = %{agent_id: id, version: version, document: document, restored_from: restored_from}
+  defp append(id, version, document, restored_from, on_conflict, connection \\ nil) do
+    attrs = %{
+      agent_id: id,
+      version: version,
+      document: document,
+      restored_from: restored_from
+    }
+
+    attrs = if connection, do: Map.put(attrs, :inference_connection_id, connection), else: attrs
 
     case Ash.create(Revision, attrs, Keyword.put(@options, :action, :append)) do
       {:ok, revision} ->
@@ -219,11 +243,12 @@ defmodule Jidoka.Agents.Store do
 
   defp create_result(_current, _document), do: {:error, :agent_already_exists}
 
-  defp change_result(%{code_owner: _owner}, _expected, _document, _restored_from),
+  defp change_result(%{code_owner: _owner}, _expected, _document, _restored_from, _connection),
     do: {:error, :code_owned_agent}
 
-  defp change_result(current, expected, document, restored_from) do
+  defp change_result(current, expected, document, restored_from, connection) do
     if current.stream_version == expected + 1 and current.document == document and
+         Map.get(current, :inference_connection_id) == connection and
          Map.get(current, :restored_from_definition_version) == restored_from do
       {:ok, current}
     else
@@ -250,6 +275,11 @@ defmodule Jidoka.Agents.Store do
         nil ->
           view
       end
+
+    view =
+      if id = Map.get(revision, :inference_connection_id),
+        do: Map.put(view, :inference_connection_id, id),
+        else: view
 
     case revision.restored_from do
       nil -> view

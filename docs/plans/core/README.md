@@ -1,6 +1,9 @@
 # Run a saved Agent
 
-**Local implementation · 12 December 2026 · Beadwork `jidoka-e5x`**
+**Delivered in [Jidoka #16](https://github.com/agentjido/jidoka/pull/16) · Beadwork `jidoka-e5x` and `jidoka-5s4`**
+
+See the [29-area index](../../architecture/layers/README.md) for current ownership,
+remaining proposals and the follow-up work in `jidoka-s51`.
 
 A host supplies the ID of a saved Agent and the work to do. Jidoka selects the revision, runs the Agent and saves the outcome. The host needs no worker, Session, model name or storage configuration for each call.
 
@@ -32,7 +35,7 @@ Use this call from a trusted Elixir host with a configured Jidoka instance. [Jid
 
 ## Implementation order
 
-Each step matches a ticket in `jidoka-e5x`. Complete the steps in “Needs” first. If several tasks are ready, take the lowest step number.
+All eight steps are closed. The dependencies below explain the original order.
 
 | Step | Needs | Deliverable | Evidence to finish |
 | ---: | --- | --- | --- |
@@ -49,7 +52,7 @@ Each step matches a ticket in `jidoka-e5x`. Complete the steps in “Needs” fi
 
 - **Recover before selecting a new revision.** A retry of a saved request reads its original result even after an edit. New work uses the latest saved revision at admission. Never replace a busy worker.
 - **Give each fact one owner.** Jido executes the Turn. Runtime coordinates recovery. SessionStore commits the transcript, outcome and index. History, callbacks and traces consume those records. Keep a single execution path and run index.
-- **Keep optional features optional.** Direct models still work. A trusted host can [select a named account](../../operations/embedded.md#select-an-inference-account) for a specific revision.
+- **Keep optional features optional.** Direct models still work. The owner or a trusted host can [select a named account](../../operations/embedded.md#select-an-inference-account) for a specific revision.
 
 ## Local verification
 

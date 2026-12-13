@@ -544,6 +544,12 @@ defmodule Jidoka.Runtime.OrchestrationTest do
     end)
 
     expect(Agents, :runtime_revision, fn @agent -> {:ok, %{definition_version: 3}} end)
+    expect(Agents, :load_definition, fn @agent, 3 -> {:ok, definition()} end)
+
+    expect(Persistence, :load_agent_with_revision, fn @instance, Agent, @agent, _ ->
+      {:ok, %Agent{name: "Reviewer", metadata: %{@version_key => 3}}, 8}
+    end)
+
     expect(Jido, :activate_agent, fn @instance, ^address -> {:ok, worker} end)
 
     expect(Jido, :submit, fn @instance, ^address, ^request, opts ->

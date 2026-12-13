@@ -387,8 +387,44 @@ defmodule JidokaWeb.SettingsUnitTest do
     refute exists?(render(open()), "#sign-in-providers")
   end
 
+  test "account forms clear credentials and report write errors" do
+    socket = open()
+    attrs = %{"name" => "Research", "model" => "openai:gpt-5-mini", "api_key" => "fixture-key"}
+    account = %{id: "owner:12345678", name: "Research", model: "openai:gpt-5-mini"}
+
+    stub(Link, :inference, fn
+      {:create_connection, @owner, ^attrs} -> {:ok, account}
+      {:create_connection, @owner, _} -> {:error, :invalid_inference_connection}
+      {:connections, @owner} -> {:ok, [account]}
+      {:rotate_connection, @owner, "a", "key"} -> {:ok, account}
+      {:rotate_connection, @owner, _, _} -> {:error, :unavailable}
+      {:revoke_connection, @owner, "a"} -> :ok
+      {:revoke_connection, @owner, _} -> {:error, :unavailable}
+    end)
+
+    invalid = event(socket, "create-connection", %{"connection" => Map.delete(attrs, "model")})
+    assert invalid.assigns.connection_form.params == %{"name" => "Research"}
+    saved = event(socket, "create-connection", %{"connection" => attrs})
+    assert saved.assigns.connection_form.params == %{}
+    assert exists?(render(saved), "#account-12345678-rotate")
+
+    for id <- ["a", "gone"] do
+      level = if id == "a", do: :info, else: :error
+
+      rotated =
+        event(socket, "rotate-connection", %{"replacement" => %{"id" => id, "api_key" => "key"}})
+
+      revoked = event(socket, "revoke-connection", %{"id" => id})
+      assert Phoenix.Flash.get(rotated.assigns.flash, level)
+      assert Phoenix.Flash.get(revoked.assigns.flash, level)
+    end
+  end
+
   defp open(target \\ :embedded) do
     stub(Link, :inference, fn
+      {:connections, @owner} ->
+        {:ok, []}
+
       {:scan, [mode: :local, refresh?: false]} ->
         %{local_servers: []}
 

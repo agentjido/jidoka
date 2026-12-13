@@ -29,7 +29,7 @@ defmodule JidokaLink.Catalog.Index do
   defp search_entry(%{signal: module} = entry) do
     # Joi builds schemas with atom keys. The Signal codec expects JSON keys.
     input_schema = module.schema() |> Joi.to_json_schema() |> JSON.encode!() |> JSON.decode!()
-    properties = Map.get(input_schema, "properties", %{})
+    {properties, required} = arguments(input_schema)
 
     argument_names =
       Map.keys(properties) ++
@@ -57,7 +57,7 @@ defmodule JidokaLink.Catalog.Index do
         "description" => entry.description,
         "arguments" =>
           Map.new(properties, fn {name, schema} -> {name, argument_type(schema)} end),
-        "required" => Map.get(input_schema, "required", [])
+        "required" => required
       },
       description: %{
         "id" => entry.id,
@@ -69,6 +69,19 @@ defmodule JidokaLink.Catalog.Index do
       }
     }
   end
+
+  # Search all event variants. Only shared requirements apply to every request.
+  defp arguments(%{"anyOf" => [first | rest]}) do
+    Enum.reduce(rest, arguments(first), fn variant, {fields, required} ->
+      {more, keys} = arguments(variant)
+      {Map.merge(fields, more), Enum.filter(required, &(&1 in keys))}
+    end)
+  end
+
+  defp arguments(schema),
+    do: {Map.get(schema, "properties", %{}), Map.get(schema, "required", [])}
+
+  defp argument_type(%{"const" => value}) when is_binary(value), do: "string"
 
   defp argument_type(schema) do
     type = schema["type"] || if(schema["enum"], do: "enum", else: "any")

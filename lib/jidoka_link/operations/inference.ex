@@ -5,6 +5,10 @@ defmodule JidokaLink.Operations.Inference do
   def operations do
     [
       local: [
+        connections: 1,
+        create_connection: 2,
+        rotate_connection: 3,
+        revoke_connection: 2,
         providers: 0,
         import_credentials: 0,
         aliases: 0,
@@ -26,6 +30,15 @@ defmodule JidokaLink.Operations.Inference do
   def local(:dictation_options), do: Jidoka.dictation_options()
   def local(:dictation_model), do: Jidoka.dictation_model()
   def local(:dictation_limits), do: Jidoka.dictation_limits()
+  def local({:connections, caller}), do: Jidoka.inference_connections(caller)
+
+  def local({:create_connection, caller, attrs}),
+    do: Jidoka.create_inference_connection(caller, attrs)
+
+  def local({:rotate_connection, caller, id, key}),
+    do: Jidoka.rotate_inference_connection(caller, id, key)
+
+  def local({:revoke_connection, caller, id}), do: Jidoka.revoke_inference_connection(caller, id)
   def local(:providers), do: Jidoka.inference_provider_statuses()
   def local(:import_credentials), do: Jidoka.import_inference_environment_credentials()
   def local(:aliases), do: Jidoka.inference_model_aliases()

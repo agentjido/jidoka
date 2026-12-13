@@ -10,10 +10,11 @@ defmodule Jidoka.Release.Migrator do
 
   @desktop? Application.compile_env(:jidoka, [:storage, :target], :server) == :desktop
 
-  @agent_query "SELECT agent_id, version, document, restored_from, inserted_at FROM jidoka_agent_revision WHERE 1 = 0"
+  @agent_query "SELECT agent_id, version, document, inference_connection_id, restored_from, inserted_at FROM jidoka_agent_revision WHERE 1 = 0"
   @required_queries [
     @agent_query,
     "SELECT jti, subject, expires_at, purpose, extra_data, created_at, updated_at FROM jidoka_auth_tokens WHERE 1 = 0",
+    "SELECT id, name, model, encrypted_api_key, inserted_at, updated_at FROM jidoka_inference_connections WHERE 1 = 0",
     "SELECT provider, encrypted_api_key, inserted_at, updated_at FROM jidoka_provider_credentials WHERE 1 = 0",
     "SELECT name, encrypted_access_key_id, encrypted_secret_access_key, encrypted_session_token, inserted_at, updated_at FROM jidoka_storage_credentials WHERE 1 = 0",
     "SELECT id, scope_type, scope_id, key, value, schema_version, updated_by, inserted_at, updated_at FROM jidoka_settings WHERE 1 = 0",

@@ -45,7 +45,8 @@ defmodule Jidoka.Release.Schema do
       @desktop_auth_migration,
       @desktop_turn_payload_migration,
       @desktop_turn_history_migration,
-      20_261_213_005_754
+      20_261_213_005_754,
+      20_261_213_022_752
     ],
     server: [
       @server_migration,
@@ -57,14 +58,16 @@ defmodule Jidoka.Release.Schema do
       @server_turn_payload_migration,
       @server_turn_history_migration,
       @server_recent_history_migration,
-      20_261_213_005_757
+      20_261_213_005_757,
+      20_261_213_022_809
     ]
   }
 
   @required_columns %{
     "jidoka_agent_drafts" =>
       ~w(id owner_id room_id version document proposal approved inserted_at),
-    "jidoka_agent_revision" => ~w(agent_id version document restored_from inserted_at),
+    "jidoka_agent_revision" =>
+      ~w(agent_id version document inference_connection_id restored_from inserted_at),
     "jidoka_realms" => ~w(id profile_id config archived inserted_at updated_at),
     "jidoka_realm_profiles" => ~w(id name provider config inserted_at updated_at),
     "jidoka_auth_tokens" => ~w(jti subject expires_at purpose extra_data created_at updated_at),
@@ -90,6 +93,7 @@ defmodule Jidoka.Release.Schema do
       ~w(id owner_user_id title status members metadata inserted_at updated_at),
     "jidoka_inference_usage" =>
       ~w(id operation provider model status duration_us input_tokens output_tokens total_tokens cache_read_tokens cache_write_tokens reasoning_tokens total_cost inserted_at connection_id connection_version),
+    "jidoka_inference_connections" => ~w(id name model encrypted_api_key inserted_at updated_at),
     "jidoka_provider_credentials" => ~w(provider encrypted_api_key inserted_at updated_at),
     "jidoka_storage_credentials" =>
       ~w(name encrypted_access_key_id encrypted_secret_access_key encrypted_session_token inserted_at updated_at),
@@ -120,6 +124,7 @@ defmodule Jidoka.Release.Schema do
       },
       "jidoka_agent_revision" => %{
         "agent_id" => ["text"],
+        "inference_connection_id" => ["text"],
         "version" => ["integer"],
         "document" => ["text"],
         "restored_from" => ["integer"],
@@ -163,6 +168,14 @@ defmodule Jidoka.Release.Schema do
         "status" => ["varchar"],
         "members" => ["text"],
         "metadata" => ["text"],
+        "inserted_at" => ["text"],
+        "updated_at" => ["text"]
+      },
+      "jidoka_inference_connections" => %{
+        "id" => ["text"],
+        "name" => ["text"],
+        "model" => ["text"],
+        "encrypted_api_key" => ["blob"],
         "inserted_at" => ["text"],
         "updated_at" => ["text"]
       },
@@ -222,6 +235,7 @@ defmodule Jidoka.Release.Schema do
       },
       "jidoka_agent_revision" => %{
         "agent_id" => ["character varying"],
+        "inference_connection_id" => ["character varying"],
         "version" => ["integer"],
         "document" => ["jsonb"],
         "restored_from" => ["integer"],
@@ -265,6 +279,14 @@ defmodule Jidoka.Release.Schema do
         "status" => ["character varying"],
         "members" => ["jsonb"],
         "metadata" => ["jsonb"],
+        "inserted_at" => ["timestamp without time zone"],
+        "updated_at" => ["timestamp without time zone"]
+      },
+      "jidoka_inference_connections" => %{
+        "id" => ["character varying"],
+        "name" => ["character varying"],
+        "model" => ["character varying"],
+        "encrypted_api_key" => ["bytea"],
         "inserted_at" => ["timestamp without time zone"],
         "updated_at" => ["timestamp without time zone"]
       },
@@ -327,6 +349,7 @@ defmodule Jidoka.Release.Schema do
 
   @nullable_columns MapSet.new([
                       {"jidoka_agent_revision", "restored_from"},
+                      {"jidoka_agent_revision", "inference_connection_id"},
                       {"jidoka_inference_usage", "provider"},
                       {"jidoka_inference_usage", "connection_id"},
                       {"jidoka_inference_usage", "connection_version"},
@@ -362,6 +385,7 @@ defmodule Jidoka.Release.Schema do
     "jidoka_chat_turn_events" => ~w(id),
     "jidoka_chat_rooms" => ["id"],
     "jidoka_inference_usage" => ["id"],
+    "jidoka_inference_connections" => ["id"],
     "jidoka_provider_credentials" => ["provider"],
     "jidoka_storage_credentials" => ["name"],
     "jidoka_settings" => ["id"],

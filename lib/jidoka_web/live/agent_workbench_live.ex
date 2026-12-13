@@ -82,6 +82,12 @@ defmodule JidokaWeb.AgentWorkbenchLive do
     run_test(socket, fields, %{rerun_of: run})
   end
 
+  def handle_event("select-connection", %{"agent" => fields}, socket) do
+    account = Enum.find(socket.assigns.accounts, &(&1.id == fields["inference_connection_id"]))
+    fields = if account, do: Map.put(fields, "model", account.model), else: fields
+    {:noreply, assign(socket, :edit_form, to_form(fields, as: :agent))}
+  end
+
   def handle_event(
         "save-agent-revision",
         %{"agent" => fields},
@@ -165,6 +171,7 @@ defmodule JidokaWeb.AgentWorkbenchLive do
       {:ok, editor} ->
         assign(socket,
           editor: editor,
+          accounts: editor_accounts(socket, editor.fields),
           edit_form: to_form(editor.fields, as: :agent),
           conflict: nil
         )
@@ -231,6 +238,30 @@ defmodule JidokaWeb.AgentWorkbenchLive do
        do: test_form(profile)
 
   defp retry_form(_run, _profile), do: nil
+
+  defp editor_accounts(socket, %{"model" => _}) do
+    case Link.inference({:connections, owner(socket)}) do
+      {:ok, accounts} -> accounts
+      _ -> []
+    end
+  end
+
+  defp editor_accounts(_, _), do: []
+
+  defp account_options(accounts, selected) do
+    options =
+      for a <- accounts do
+        {"#{a.name} · #{a.model} · #{String.slice(a.id, -8..-1)}", a.id}
+      end
+
+    # Keep a revoked selection visible until the owner explicitly replaces it.
+    options =
+      if selected not in [nil, ""] and not List.keymember?(options, selected, 1),
+        do: [{"Unavailable account", selected} | options],
+        else: options
+
+    [{"Default model credentials", ""} | options]
+  end
 
   defp owner(socket), do: socket.assigns.current_scope.user
 
@@ -358,6 +389,17 @@ defmodule JidokaWeb.AgentWorkbenchLive do
   defp show_error(socket, reason)
        when reason in [:code_owned_agent, %{"code" => "code_owned_agent"}],
        do: put_flash(socket, :error, "Change this Agent definition in the host application code.")
+
+  defp show_error(socket, :inference_connection_unavailable),
+    do:
+      put_flash(
+        socket,
+        :error,
+        "The account is unavailable. Select another account or use the default credentials."
+      )
+
+  defp show_error(socket, :inference_connection_denied),
+    do: put_flash(socket, :error, "Check the account model and the host settings for this Agent.")
 
   defp show_error(socket, _reason),
     do: put_flash(socket, :error, "The definition could not be saved.")

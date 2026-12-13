@@ -112,6 +112,28 @@ defmodule JidokaWeb.AgentWorkbenchUnitTest do
     assert text(document, "#flash-error") =~ "The definition could not be saved."
   end
 
+  test "account selection shows the approved model and preserves a revoked selection" do
+    id = "owner:12345678"
+    fields = %{"name" => "Scout", "model" => "openai:direct", "prompt" => "Review"}
+    account = %{name: "Research", id: id, model: "openai:approved"}
+    stub(Link, :inference, fn {:connections, @owner} -> {:ok, [account]} end)
+    socket = open(2, %{}, nil, fields)
+    assert exists?(render(socket), "#agent-account option[value='#{id}']")
+    params = %{"agent" => Map.put(fields, "inference_connection_id", id)}
+    assert {:noreply, selected} = Workbench.handle_event("select-connection", params, socket)
+    assert exists?(render(selected), "#agent_model[value='openai:approved'][readonly]")
+
+    for reason <- [:inference_connection_denied, :inference_connection_unavailable] do
+      expect(Link, :agents, fn {:revise_fields, @owner, @agent, 2, _} -> {:error, reason} end)
+      assert {:noreply, failed} = Workbench.handle_event("save-agent-revision", params, selected)
+      assert text(render(failed), "#flash-error") =~ "account"
+    end
+
+    stub(Link, :inference, fn {:connections, @owner} -> {:error, :offline} end)
+    unavailable = open(2, %{}, nil, params["agent"])
+    assert text(render(unavailable), "#agent-account option[selected]") == "Unavailable account"
+  end
+
   test "shows the current revision on an edit conflict and keeps submitted fields" do
     editor = open(2, %{"view" => "definition"})
     fields = %{"name" => "Scout Reviewer", "prompt" => "Review notes"}
@@ -336,7 +358,12 @@ defmodule JidokaWeb.AgentWorkbenchUnitTest do
     end
   end
 
-  defp open(revision, params, run_result \\ nil) do
+  defp open(
+         revision,
+         params,
+         run_result \\ nil,
+         fields \\ %{"name" => "Scout", "prompt" => "Read notes"}
+       ) do
     run_id = params["run"]
     agent = %{id: @agent, document: %{"name" => "Scout"}}
 
@@ -364,7 +391,7 @@ defmodule JidokaWeb.AgentWorkbenchUnitTest do
       {:editor, @owner, @agent} ->
         {:ok,
          %{
-           fields: %{"name" => "Scout", "prompt" => "Read notes"},
+           fields: fields,
            stream_version: revision,
            definition_version: revision,
            live_revision: 1

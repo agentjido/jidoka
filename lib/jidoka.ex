@@ -170,7 +170,7 @@ defmodule Jidoka do
          {:ok, preview} <-
            preview_agent_definition({:edit, agent, %{"model" => model, "prompt" => prompt}}),
          {:ok, _profile} <- Jidoka.Agents.test_profile(preview.document) do
-      revise_agent(agent, preview.document, expected_stream_version: version)
+      revise_agent_fields(caller, agent, version, %{"model" => model, "prompt" => prompt})
     else
       {:ok, %{revision: current}} -> {:error, {:agent_stream_conflict, current}}
       {:error, _reason} = error -> error
@@ -201,7 +201,14 @@ defmodule Jidoka do
   @doc "Saves the owner's field edits against an exact saved Agent revision."
   def revise_agent_fields(caller, id, version, fields) do
     with {:ok, _owner} <- current_owner(caller),
-         do: Jidoka.Agents.revise_fields(id, version, fields)
+         true <- is_map(fields),
+         {selected, edits} = Map.pop(fields, "inference_connection_id", :keep),
+         {:ok, account} <- Jidoka.Inference.selection(id, selected) do
+      Jidoka.Agents.revise_fields(id, version, edits, account)
+    else
+      false -> {:error, :invalid_input}
+      error -> error
+    end
   end
 
   @doc "Lists the current stored revision of each Agent definition."
@@ -313,6 +320,26 @@ defmodule Jidoka do
       end
 
     Jidoka.Agents.authoring_options(params, models)
+  end
+
+  @doc "Lists the owner's inference accounts without credentials."
+  def inference_connections(caller) do
+    with {:ok, _owner} <- current_owner(caller), do: Jidoka.Inference.connections()
+  end
+
+  @doc "Creates an encrypted connection for one model."
+  def create_inference_connection(caller, attrs) do
+    with {:ok, _owner} <- current_owner(caller), do: Jidoka.Inference.create_connection(attrs)
+  end
+
+  @doc "Replaces a connection key without changing the saved model or ID."
+  def rotate_inference_connection(caller, id, key) do
+    with {:ok, _owner} <- current_owner(caller), do: Jidoka.Inference.rotate_connection(id, key)
+  end
+
+  @doc "Removes an account. Revisions that refer to it cannot use another key."
+  def revoke_inference_connection(caller, id) do
+    with {:ok, _owner} <- current_owner(caller), do: Jidoka.Inference.revoke_connection(id)
   end
 
   @doc "Lists provider credential status and display information."

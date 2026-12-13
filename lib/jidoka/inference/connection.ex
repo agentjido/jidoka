@@ -1,35 +1,38 @@
 defmodule Jidoka.Inference.Connection do
   @moduledoc false
 
-  @doc """
-  Selects the account that the host grants to this Agent revision.
+  alias Jidoka.Inference.Credentials.Accounts
 
-  Discards any binding from the caller. An Agent with grants must have a
-  grant for this exact revision. Other Agents keep the default client.
-  """
-  @spec bind_context(String.t(), pos_integer() | nil, map()) ::
-          {:ok, map()} | {:error, :inference_connection_unavailable}
-  def bind_context(agent, version, context) do
+  @doc "Binds a saved selection or a host grant. Reject ambiguous and missing grants."
+  def bind_context(agent, version, context, selected) do
     grants = Application.get_env(:jidoka, :inference_bindings, %{})
     context = Map.delete(context, :jido_ai_inference_binding)
 
-    case Map.fetch(grants, agent) do
-      :error ->
+    case {Map.fetch(grants, agent), selected} do
+      {:error, nil} ->
         {:ok, context}
 
-      {:ok, versions} when is_map(versions) ->
-        ref = Map.get(versions, version)
+      {:error, "owner:" <> _ = id} ->
+        bind(context, {id, 1})
 
-        with {:ok, _, _} <- resolve(ref) do
-          {:ok,
-           Map.merge(context, %{
-             jido_ai_inference_binding: ref,
-             jido_ai_inference_client: Jidoka.Inference.Client
-           })}
+      {{:ok, versions}, nil} when is_map(versions) ->
+        case Map.get(versions, version) do
+          {"owner:" <> _, _} -> {:error, :inference_connection_denied}
+          ref -> bind(context, ref)
         end
 
       _ ->
         {:error, :inference_connection_unavailable}
+    end
+  end
+
+  defp bind(context, ref) do
+    with {:ok, _, _} <- resolve(ref) do
+      {:ok,
+       Map.merge(context, %{
+         jido_ai_inference_binding: ref,
+         jido_ai_inference_client: Jidoka.Inference.Client
+       })}
     end
   end
 
@@ -56,6 +59,9 @@ defmodule Jidoka.Inference.Connection do
       error -> error
     end
   end
+
+  defp resolve({"owner:" <> _ = id, 1}), do: Accounts.resolve(id)
+  defp resolve({"owner:" <> _, _}), do: {:error, :inference_connection_unavailable}
 
   defp resolve({id, version} = ref)
        when is_binary(id) and byte_size(id) in 1..255 and

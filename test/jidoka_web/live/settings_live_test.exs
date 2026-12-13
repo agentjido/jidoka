@@ -24,6 +24,68 @@ defmodule JidokaWeb.SettingsLiveTest do
     :ok
   end
 
+  test "the owner selects, rotates and revokes a saved Agent account", %{conn: conn, owner: owner} do
+    {:ok, settings, _} = live(conn, ~p"/settings")
+    render_async(settings)
+    fields = %{name: "Research", model: "openai:gpt-4o", api_key: "fixture-sensitive"}
+
+    settings
+    |> form("#create-inference-connection", connection: %{fields | model: "invalid"})
+    |> render_submit()
+
+    assert has_element?(settings, "#flash-error")
+    refute has_element?(settings, "[value='fixture-sensitive']")
+    settings |> form("#create-inference-connection", connection: fields) |> render_submit()
+    assert {:ok, [%{id: "owner:" <> uuid = id}]} = Jidoka.inference_connections(owner)
+    row = "#account-" <> uuid
+    assert has_element?(settings, row, "Research")
+    refute has_element?(settings, "[value='fixture-sensitive']")
+    settings |> form(row <> "-rotate", replacement: %{api_key: "fixture-new"}) |> render_submit()
+    assert has_element?(settings, "#flash-info", "Key replaced")
+    refute has_element?(settings, "[value='fixture-new']")
+
+    doc =
+      JidokaTest.DefinitionFixtures.document(
+        "research",
+        "Research",
+        %{"id" => "fixture/ai-session", "vsn" => 1},
+        %{"prompt" => "Review."}
+      )
+
+    assert {:ok, _} = Jidoka.create_agent(doc)
+    {:ok, editor, _} = live(conn, ~p"/agents/research")
+    assert has_element?(editor, "#manage-agent-accounts[href='/settings#inference-connections']")
+
+    editor
+    |> form("#agent-revision-form", agent: %{inference_connection_id: id})
+    |> render_change()
+
+    assert has_element?(editor, "#agent_model[readonly][value='openai:gpt-4o']")
+    editor |> form("#agent-revision-form") |> render_submit()
+    assert_patch(editor, ~p"/agents/research")
+    assert has_element?(editor, "#agent-account option[selected][value='#{id}']")
+
+    assert {:ok, %{inference_connection_id: ^id, stream_version: 2}} =
+             Jidoka.get_agent_definition("research")
+
+    settings |> element(row <> "-revoke") |> render_click()
+    refute has_element?(settings, row)
+    {:ok, stale, _} = live(conn, ~p"/agents/research")
+    assert has_element?(stale, "#agent-account option[selected][value='#{id}']", "Unavailable")
+    stale |> form("#agent-revision-form") |> render_submit()
+    assert has_element?(stale, "#flash-error", "unavailable")
+
+    stale
+    |> form("#agent-revision-form", agent: %{inference_connection_id: ""})
+    |> render_change()
+
+    refute has_element?(stale, "#agent_model[readonly]")
+    stale |> form("#agent-revision-form") |> render_submit()
+    assert_patch(stale, ~p"/agents/research")
+    assert {:ok, %{stream_version: 3} = direct} = Jidoka.get_agent_definition("research")
+    refute Map.has_key?(direct, :inference_connection_id)
+  end
+
   test "always surfaces Ollama and LM Studio", %{conn: conn} do
     {:ok, view, _html} = live(conn, ~p"/settings")
     render_async(view)

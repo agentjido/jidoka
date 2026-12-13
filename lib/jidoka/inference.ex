@@ -19,11 +19,25 @@ defmodule Jidoka.Inference do
     Usage
   }
 
+  alias Jidoka.Inference.Credentials.Accounts
+
+  @doc false
+  defdelegate connections(), to: Accounts, as: :list
+  @doc false
+  defdelegate create_connection(attrs), to: Accounts, as: :create
+  @doc false
+  defdelegate rotate_connection(id, key), to: Accounts, as: :rotate
+  @doc false
+  defdelegate revoke_connection(id), to: Accounts, as: :revoke
+  @doc false
+  defdelegate selection(agent, id), to: Accounts
+
   @type probe_error :: :incompatible_model | :timeout | :rate_limited | :unavailable
   @text_request_observer {__MODULE__, :text_request_observer}
 
   @doc false
-  defdelegate bind_context(agent, version, context), to: Jidoka.Inference.Connection
+  defdelegate bind_context(agent, version, context, selected \\ nil),
+    to: Jidoka.Inference.Connection
 
   @doc false
   def observe_text_requests(observer) when is_function(observer, 3) do

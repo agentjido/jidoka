@@ -68,7 +68,7 @@ defmodule Jidoka.PublicApiUnitTest do
 
     assert {:ok, %{revision: 6, live_revision: nil}} = Jidoka.agent_editor(@owner, @agent)
 
-    expect(Agents, :revise_fields, fn @agent, 6, @fields -> {:ok, %{revision: 7}} end)
+    expect(Agents, :revise_fields, fn @agent, 6, @fields, :keep -> {:ok, %{revision: 7}} end)
     assert {:ok, %{revision: 7}} = Jidoka.revise_agent_fields(@owner, @agent, 6, @fields)
   end
 
@@ -89,7 +89,7 @@ defmodule Jidoka.PublicApiUnitTest do
 
     expect(Agents, :preview, fn {:edit, @agent, @fields} -> {:ok, %{document: edited}} end)
     expect(Agents, :test_profile, fn ^edited -> {:ok, %{model: @fields["model"]}} end)
-    expect(Agents, :revise, fn @agent, ^edited, [expected_stream_version: 4] -> {:ok, edited} end)
+    expect(Agents, :revise_fields, fn @agent, 4, @fields, :keep -> {:ok, edited} end)
     assert {:ok, ^edited} = Jidoka.revise_agent_test_profile(@owner, @agent, 4, @fields)
   end
 

@@ -19,13 +19,14 @@ defmodule Jidoka.Agents.Revision do
     defaults [:read]
 
     create :append do
-      accept [:agent_id, :version, :document, :restored_from]
+      accept [:agent_id, :version, :document, :restored_from, :inference_connection_id]
     end
   end
 
   attributes do
     attribute :agent_id, :string, primary_key?: true, allow_nil?: false
     attribute :version, :integer, primary_key?: true, allow_nil?: false, constraints: [min: 1]
+    attribute :inference_connection_id, :string
     attribute :document, :map, allow_nil?: false
     attribute :restored_from, :integer, constraints: [min: 1]
     create_timestamp :inserted_at

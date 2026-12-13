@@ -2,13 +2,19 @@
 
 [Step 5](README.md#implementation-order) · `jidoka-e5x.5` · Research `jidoka-lgq.1`
 
-**Let the Agent select the account. Keep credentials out of the run call.**
+**Select the account when you save the revision. Keep credentials out of the run call.**
 
-[Client](../../../lib/jidoka/inference/client.ex#L15) uses [provider credentials](../../../lib/jidoka/inference/credentials.ex#L181). Two accounts can share a provider and model. A telemetry ID cannot authorize either account.
+The owner can add, rotate and revoke an encrypted account in Settings. The
+[Agent editor](../../../lib/jidoka_web/live/agent_workbench_live.ex) selects
+the approved model and account together. A change to the account alone creates
+a revision. A document edit through a published Signal cannot transfer the
+account. A revoked account stays visible until the owner selects a replacement.
 
-**Check** [buffered and streamed calls](../../../test/jidoka/inference/client_test.exs) for two Agents using the same Signal ID and model. Include tool follow-up, restart, rotation, revocation and denied fallback. Prove a trusted path for a versioned connection reference first.
-
-**Pass** when every attempt and [usage record](../../../test/jidoka/inference/usage_unit_test.exs) uses the right account. Then add the minimal local binding to a saved revision and verify both databases. Keep unbound credential precedence. Missing or revoked bindings make zero calls. If Jido lacks a trusted path, document the exact gap and block bound execution. Keep direct models operational.
+The [request test](../../../test/jidoka/inference/bound_request_test.exs)
+checks the actual authorization header with a local endpoint. It covers
+a restart, a key change, revocation, restore and usage attribution. The
+[LiveView test](../../../test/jidoka_web/live/settings_live_test.exs)
+covers the owner workflow. Chat and automatic routing are separate.
 
 ## Implementation and checks
 
