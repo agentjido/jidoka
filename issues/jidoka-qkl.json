@@ -1,5 +1,5 @@
 {
-  "assignee": "",
+  "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
   "created": "2026-12-13T19:28:21Z",
@@ -7,8 +7,8 @@
   "id": "jidoka-qkl",
   "labels": [],
   "priority": 2,
-  "status": "open",
+  "status": "in_progress",
   "title": "Migrate Jidoka to the single Jidoka UI namespace",
   "type": "task",
-  "updated_at": "2026-12-13T19:28:21Z"
+  "updated_at": "2026-12-13T19:28:29Z"
 }
