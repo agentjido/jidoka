@@ -10,11 +10,15 @@
     {
       "text": "Opened agentjido/jido#599 and agentjido/jidoka#16 as drafts. Local SQLite precommit passed 1087 tests, PostgreSQL passed 1058. All four unit coverage checks passed. Jido CI passed 31 active checks. Verifying the long Session comparison and Jidoka CI.",
       "timestamp": "2026-12-13T01:19:57Z"
+    },
+    {
+      "text": "Final Jidoka draft revision 80b71e5e passed 17 active GitHub checks. Both supported CI lanes passed 1088 tests plus 747 unit tests above the 90% threshold per namespace. Local SQLite precommit passed 1088 and PostgreSQL passed 1059. Real ReqLLM encoding and stream parsing used local responses and fixture keys. Both databases restored 16 Turns and wrote 493365 logical bytes at Turn 16. Additional local OTP 28 verification in progress.",
+      "timestamp": "2026-12-13T01:34:38Z"
     }
   ],
   "priority": 0,
   "status": "in_progress",
   "title": "Finish core recovery, inference and end-to-end verification on both stores",
   "type": "task",
-  "updated_at": "2026-12-13T01:19:57Z"
+  "updated_at": "2026-12-13T01:34:38Z"
 }
