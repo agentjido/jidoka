@@ -10,11 +10,15 @@
     {
       "text": "Jido #599 merged at a21ecae7. Its Git tree matches 97c84276 exactly. Updated Jidoka #16 at 61c81fa2. The lock check passed, as did mix precommit (1088) and the PostgreSQL suite (1059). Tested upgrade from the prior schema and rollback on both databases. The original usage value survived. Host migration 17 belongs to inference.",
       "timestamp": "2026-12-13T01:51:12Z"
+    },
+    {
+      "text": "Merged Jido #599 at a21ecae7 and Jidoka #16 at f196fd85. Both main trees match the verified PR trees. The Jidoka dependency and lock use Jido a21ecae7. Each main CI run passed all 15 active checks. Jidoka main passed 1088 tests and 747 unit checks on each Elixir version. Runs 49052798050 and 49053767736.",
+      "timestamp": "2026-12-13T02:06:52Z"
     }
   ],
   "priority": 1,
   "status": "in_progress",
   "title": "Ship the verified Jido and Jidoka core changes",
   "type": "task",
-  "updated_at": "2026-12-13T01:51:12Z"
+  "updated_at": "2026-12-13T02:06:52Z"
 }
