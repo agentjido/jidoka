@@ -1,0 +1,14 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-17T13:13:10Z",
+  "description": "Patch all dependencies flagged by the Hex audit. Include compatible patch updates in one commit. Run the local suite once, check CI, and merge the PR after checks pass.",
+  "id": "jidoka-p1s",
+  "labels": [],
+  "priority": 0,
+  "status": "open",
+  "title": "Resolve all Hex security advisories on Jidoka main",
+  "type": "task",
+  "updated_at": "2026-12-17T13:13:10Z"
+}
