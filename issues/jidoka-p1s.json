@@ -1,5 +1,5 @@
 {
-  "assignee": "",
+  "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
   "created": "2026-12-17T13:13:10Z",
@@ -7,8 +7,8 @@
   "id": "jidoka-p1s",
   "labels": [],
   "priority": 0,
-  "status": "open",
+  "status": "in_progress",
   "title": "Resolve all Hex security advisories on Jidoka main",
   "type": "task",
-  "updated_at": "2026-12-17T13:13:10Z"
+  "updated_at": "2026-12-17T13:13:18Z"
 }
