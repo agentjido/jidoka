@@ -16,11 +16,15 @@
     {
       "text": "Returned the verified local changes for owner review. Three local commits cover the plan index, Link tests and Session cost. No implementation branch was published. The prior delivery epic retains its separate distribution dependency.",
       "timestamp": "2026-12-13T03:50:17Z"
+    },
+    {
+      "text": "Merged the three reviewed commits into main at f5e86f14 with the Jidoka UI migration. Precommit passed 1,111 SQLite tests and 1,082 PostgreSQL tests. Each store passed 127 Link checks and the 16-Turn restore. Long Sessions, quality and docs passed. The unit suite passed 757 tests with each namespace above 90% coverage. Full coverage reached 94.4%. Verified the push and removed the merged local worktree and branch.",
+      "timestamp": "2026-12-17T13:06:18Z"
     }
   ],
   "priority": 0,
   "status": "closed",
   "title": "Consolidate Jidoka plans and verify Session and Link reliability locally",
   "type": "epic",
-  "updated_at": "2026-12-13T03:50:17Z"
+  "updated_at": "2026-12-17T13:06:18Z"
 }
