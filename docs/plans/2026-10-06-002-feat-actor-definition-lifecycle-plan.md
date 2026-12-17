@@ -11,6 +11,8 @@ execution: code
 
 # Actor Definition Versioning and Runtime Hibernation - Plan
 
+> **Archived.** See the [plan index](README.md#archive) for current work and original scope.
+
 ## Goal Capsule
 
 - **Objective:** Add durable Actor definition versions, history, restore, and state-transition policies in Jidoka. Add topology-owned Hibernate and Thaw operations in Jido without turning runtime lifecycle into Actor events.

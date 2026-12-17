@@ -12,6 +12,8 @@ product_contract_source: direct-request
 
 # Extract One Internal Recovery Loop
 
+> **Archived.** See the [plan index](README.md#archive) for current work and original scope.
+
 ## Goal Capsule
 
 - **Objective:** Replace repeated recovery GenServer code with one internal recovery-loop mechanism.

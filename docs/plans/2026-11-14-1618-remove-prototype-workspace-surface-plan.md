@@ -12,6 +12,8 @@ product_contract_source: direct-request
 
 # Remove the Prototype Workspace Surface
 
+> **Archived.** See the [plan index](README.md#archive) for current work and original scope.
+
 ## Goal Capsule
 
 - **Objective:** Remove the hard-coded Customer Operations prototype from the production Agent workbench.

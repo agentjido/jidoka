@@ -12,6 +12,8 @@ product_contract_source: direct-request
 
 # Review Jidoka Capability Retention
 
+> **Archived.** See the [plan index](README.md#archive) for current work and original scope.
+
 ## Goal Capsule
 
 - **Objective:** Decide which current capabilities remain public product features, become private adapters, move to examples, or are removed.

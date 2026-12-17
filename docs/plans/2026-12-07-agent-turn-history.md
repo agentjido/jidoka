@@ -1,5 +1,7 @@
 # Search Agent Turn history
 
+> **Archived.** See the [plan index](README.md#archive) for current work and original scope.
+
 Give an Agent a way to find an earlier tool result and read the saved entries around it. The first caller is the Operator in the owner's private Chat. Publish the same queries to authorized Link clients.
 
 1. Implement the history store. Keep the database driver private to Storage. Use a separate encrypted SQLite file on Desktop and the existing PostgreSQL Repo on Server. Verify text search, ordered reads, repeat writes, and reopen behavior.

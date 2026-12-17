@@ -10,6 +10,8 @@ execution: code
 
 # Actor and Runtime Boundaries - Plan
 
+> **Archived.** See the [plan index](README.md#archive) for current work and original scope.
+
 ## Goal Capsule
 
 - **Objective:** Rename the current stored-definition context to `Jidoka.Actors`. Add one `Jidoka.Runtime` boundary for Jido topology work. Make Stored, Derived, and Runtime data explicit.

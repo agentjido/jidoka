@@ -8,6 +8,8 @@ status: proposed
 
 # Simplify Agent Chats and editing
 
+> **Archived.** See the [plan index](README.md#archive) for current work and original scope.
+
 After setup, the owner can ask the pinned Operator to draft an Agent, approve
 it, and open its main Chat in one click. The same Agent has one sidebar entry
 even when it has several conversations. The owner can edit the Agent through

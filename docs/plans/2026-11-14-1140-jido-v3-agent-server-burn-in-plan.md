@@ -12,6 +12,8 @@ product_contract_source: direct-request
 
 # Jido v3 Agent Server Burn-in
 
+> **Archived.** See the [plan index](README.md#archive) for current work and original scope.
+
 ## Goal Capsule
 
 - **Objective:** Implement the 12 approved Jido v3 improvements in Jidoka and Jido core. A saved bot must survive a BEAM restart with its identity, accepted work, recoverable result, conversation, and durable work state intact.

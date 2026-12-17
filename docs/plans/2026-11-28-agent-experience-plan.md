@@ -1,5 +1,7 @@
 # Create and improve Agents in Jidoka
 
+> **Archived.** See the [plan index](README.md#archive) for current work and original scope.
+
 The owner can describe a task, approve a Jido Agent, and get a useful reply.
 When a test fails, the owner can inspect the result, approve a correction,
 and compare the new result with the original. The Chat keeps its place while

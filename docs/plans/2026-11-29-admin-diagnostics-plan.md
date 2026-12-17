@@ -1,5 +1,7 @@
 # Admin diagnostics and Agent Turn traces
 
+> **Archived.** See the [plan index](README.md#archive) for current work and original scope.
+
 Beadwork epic `jidoka-5bx`. Mike owns and accepts the result. Codex implements and checks it in the local Jidoka workspace.
 
 Extend the same-port development Admin with read-only inspection. Use the public context APIs, Jidoka UI components, and the actual Link grant check. Show the source and age of evidence where they affect its meaning. Do not include credentials, prompt text, or tool payloads in trace summaries or diagnostic exports.

@@ -44,8 +44,8 @@ The numbers below refer to children of `jidoka-y5c`.
 9. **jidoka-tkh** Compare the Operator, a summary and scoped evidence
    with deterministic fixtures. Check the original failure, two regressions
    and denial outside the permitted Turn. Keep the paid benchmark on hold.
-10. **jidoka-9l7** Keep the [multiplayer proposal](2026-12-07-jidoka-multiplayer-link-plan.md)
-    open for owner review of prior messages, sign-in and credential scope.
+10. **jidoka-9l7** The owner deferred the [multiplayer proposal](2026-12-07-jidoka-multiplayer-link-plan.md).
+    It no longer blocks delivery. Keep all three decisions open.
 11. **10** Check dependency sources, overrides, assets, package contents and
     clean installation. Report any missing upstream releases. Do not publish.
 12. **11** Verify local and remote state. Keep the shared Beadwork branch.

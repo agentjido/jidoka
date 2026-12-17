@@ -74,7 +74,7 @@ and `MIX_TARGET=server mix test --seed 0`. Both use offline models.
 | Operator memory | Both paths enforce UTF-8 byte limits for writes. Old keys stayed readable in the correct room. At 65 notes, the collection kept the newest 64. |
 | Realms | A profile edit or archive changes future access. An open writer kept its original grant until close. |
 | Actions and tools | Both Flows accepted the last permitted reply. Standard ReAct exposed a private tool in a shared context. Keep Operator reasoning and the saved Action references. The ninth Lua call had no effect. |
-| Sessions and context | [Forty measurements](../../../test/load/README.md#separate-active-history-from-inactive-sessions) showed that full validation and append cost more than window selection at depth 256. Keep validation and the current storage layout. |
+| Sessions and context | [Repeated measurements](../../../test/load/README.md#reuse-the-saved-transcript-check) showed 44.9% fewer caller reductions at depth 256. The saved digest verifies prior entries. Jido validates the Thread on append. |
 
 ## Compatibility and recovery
 

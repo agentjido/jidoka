@@ -1,5 +1,7 @@
 # Operator onboarding refactor scope
 
+> **Archived.** See the [plan index](README.md#archive) for current work and original scope.
+
 ## Outcome
 
 On first run, the owner names Jidoka's built-in `Operator` Agent, connects a

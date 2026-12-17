@@ -1,5 +1,7 @@
 # Inspect Jidoka contexts in Admin
 
+> **Archived.** See the [plan index](README.md#archive) for current work and original scope.
+
 Beadwork epic `jidoka-vr7`. Mike Hostetler owns the goal and accepts the result. Codex implements and checks it in the current workspace. The delivery target is nine working pages on the local Phoenix server. Authority covers local code, tests, and work records.
 
 ## Page scope

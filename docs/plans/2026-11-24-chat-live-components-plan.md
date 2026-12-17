@@ -7,6 +7,8 @@ artifact_readiness: implementation-ready
 
 # Integrate the Chat room components
 
+> **Archived.** See the [plan index](README.md#archive) for current work and original scope.
+
 ## Goal Capsule
 
 Use the [Chat design spike](../design-spikes/chat-component-mockup.html) to build the

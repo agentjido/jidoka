@@ -12,6 +12,8 @@ product_contract_source: direct-request
 
 # Refactor Jidoka into a Chat-first Agent Organization
 
+> **Archived.** See the [plan index](README.md#archive) for current work and original scope.
+
 ## Goal Capsule
 
 - **Objective:** Make Jidoka a simple Chat product that runs a durable hierarchy of Jido Agents behind each user-facing Workspace.

@@ -8,6 +8,8 @@ status: proposed
 
 # Create, test, and fix an Agent from Operator chat
 
+> **Archived.** See the [plan index](README.md#archive) for current work and original scope.
+
 One Jidoka owner can ask the Operator to draft a basic Jido chat Agent,
 review and approve it, run a text input, find the cause of a failure, save a
 correction, and run the original input against the new revision. Both runs

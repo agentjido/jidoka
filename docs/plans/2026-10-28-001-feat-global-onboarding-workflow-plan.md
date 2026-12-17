@@ -10,6 +10,8 @@ execution: code
 
 # Global Conversational Onboarding - Plan
 
+> **Archived.** See the [plan index](README.md#archive) for current work and original scope.
+
 ## Goal Capsule
 
 - **Objective:** Add one durable onboarding workflow that connects a usable chat model, registers the single owner, creates the permanent Jido Actor, and gates all product features until completion.

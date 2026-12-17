@@ -12,6 +12,8 @@ product_contract_source: direct-request
 
 # Unify Agent Runtime, Inbox Delivery, and Sessions
 
+> **Archived.** See the [plan index](README.md#archive) for current work and original scope.
+
 The [combined Runtime and Inbox cutover plan](2026-11-23-2103-runtime-inbox-cutover-plan.md) supersedes this plan. Use it for implementation. This file records the original refactor design and requirement IDs.
 
 ## Goal Capsule

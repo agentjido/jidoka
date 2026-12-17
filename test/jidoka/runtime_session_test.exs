@@ -590,6 +590,49 @@ defmodule Jidoka.RuntimeSessionTest do
   end
 
   @tag mode: :ai, agent_id: "ai-session"
+  test "checks the complete caller history before activating a saved Agent", %{
+    id: id,
+    address: address
+  } do
+    opts = [max_session_bytes: 32_768]
+
+    assert {:ok, %{session: saved}} =
+             Runtime.run_turn(id, Session.new(), window_request("Seed"), opts)
+
+    restart_jido!()
+
+    [first | rest] = saved.thread.entries
+    bad_entries = [%{first | seq: 99} | rest]
+    malformed = put_in(saved.thread.entries, bad_entries)
+    forged = put_in(saved.thread.entries, [%{first | id: "changed"} | rest])
+
+    for invalid <- [
+          malformed,
+          %{malformed | id: "new-seed"},
+          put_in(saved.thread.entries, rest),
+          put_in(saved.thread.stats, %{entry_count: 0}),
+          put_in(saved.thread.stats, Map.put(saved.thread.stats, :extra, true)),
+          put_in(saved.thread.updated_at, saved.thread.created_at - 1),
+          %{saved | rev: 0},
+          %{saved | metadata: %{invalid: self()}}
+        ] do
+      assert {:error, :invalid_session} =
+               Runtime.run_turn(id, invalid, window_request("Invalid"), opts)
+    end
+
+    assert {:error, :session_conflict} =
+             Runtime.run_turn(id, forged, window_request("Changed"), opts)
+
+    assert {:error, :not_found} = Jido.resolve_agent(Jidoka.Jido, address)
+    assert {:ok, ^saved} = Runtime.get_session(saved.id)
+
+    assert {:ok, %{session: next}} =
+             Runtime.run_turn(id, Session.encode(saved), window_request("Resume"), opts)
+
+    assert {:ok, ^next} = Runtime.get_session(saved.id)
+  end
+
+  @tag mode: :ai, agent_id: "ai-session"
   test "rejects an invalid or oversized history before activation", %{id: id, address: address} do
     assert {:ok, %{session: first}} = Runtime.run_turn(id, Session.new(), request(:ai, "First"))
     restart_jido!()

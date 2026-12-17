@@ -20,6 +20,9 @@ defmodule JidokaTest.Integration.LinkClient do
     )
   end
 
+  def connection_options(:in_process, contexts) when is_list(contexts),
+    do: Enum.map(contexts, &{:in_process, &1})
+
   def connection_options(:in_process, context), do: {:in_process, context}
   def connection_options(:websocket, context), do: LinkWebSocketFixture.start!(context)
 

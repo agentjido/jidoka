@@ -9,6 +9,8 @@ initial_core_revision: 05723b96c6ead47dec04fe69b1c34ad62f999c54
 
 # Jidoka consolidated Jido V3 upgrade plan (U5)
 
+> **Archived.** See the [plan index](README.md#archive) for current work and original scope.
+
 > Final update: The data-preserving checkpoint correction passed two clean
 > default builds, strict restore, 544 tests, both target builds, and the final
 > browser/tool check. See “Checkpoint compatibility correction” below. Earlier
