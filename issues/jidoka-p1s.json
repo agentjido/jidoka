@@ -6,9 +6,15 @@
   "description": "Patch all dependencies flagged by the Hex audit. Include compatible patch updates in one commit. Run the local suite once, check CI, and merge the PR after checks pass.",
   "id": "jidoka-p1s",
   "labels": [],
+  "comments": [
+    {
+      "text": "Merged PR #19 as 3441a175. Patched 15 Hex packages and preserved Ecto 3.15 SQLite behavior. The single initial local run exposed chat join failures. Final GitHub CI 50065343566 passed on 1.19/OTP 28 and 1.20/OTP 29 with 1,115 tests and 760 unit tests each. Main has the exact tested tree. Hex audit is clean.",
+      "timestamp": "2026-12-17T13:46:36Z"
+    }
+  ],
   "priority": 0,
   "status": "in_progress",
   "title": "Resolve all Hex security advisories on Jidoka main",
   "type": "task",
-  "updated_at": "2026-12-17T13:13:18Z"
+  "updated_at": "2026-12-17T13:46:36Z"
 }
