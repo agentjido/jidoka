@@ -29,12 +29,17 @@ defmodule Jidoka.Storage.SqliteUnitTest do
   test "keeps filters on the joined side of a left join" do
     active = from m in "jidoka_chat_memberships", where: m.active, select: %{room_id: m.room_id}
 
-    for source <- [active, subquery(active)] do
-      query =
-        from room in "jidoka_chat_rooms",
-          left_join: member in ^source,
-          on: member.room_id == room.id
+    joined =
+      from room in "jidoka_chat_rooms",
+        left_join: member in ^active,
+        on: member.room_id == room.id
 
+    explicit =
+      from room in "jidoka_chat_rooms",
+        left_join: member in subquery(active),
+        on: member.room_id == room.id
+
+    for query <- [joined, explicit] do
       assert {prepared, []} = Sqlite.prepare_query(:all, query, [])
       assert prepared.wheres == []
       assert [%{qual: :left, source: %Ecto.SubQuery{query: filtered}}] = prepared.joins
