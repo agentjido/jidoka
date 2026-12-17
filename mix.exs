@@ -209,7 +209,7 @@ defmodule Jidoka.MixProject do
       # Phoenix and database
       {:phoenix, "~> 1.8.18"},
       {:phoenix_ecto, "~> 4.5"},
-      {:ash, "~> 3.40.1"},
+      {:ash, "~> 3.42.1"},
       {:ash_authentication, "~> 5.0.0-rc.21"},
       {:ash_authentication_phoenix, "~> 3.0.0-rc.12"},
       {:ash_cloak, "~> 0.5.0"},
@@ -217,9 +217,8 @@ defmodule Jidoka.MixProject do
       {:ash_postgres, "~> 2.15"},
       {:ash_sqlite, "~> 0.3.1"},
       {:ecto_sediment, "== 0.2.0-beta.2", runtime: desktop_target?()},
-      # Sediment expects pre-3.15 join expressions. Our SQLite migrations also use column checks.
-      {:ecto_sql, "~> 3.14.0"},
-      {:postgrex, ">= 0.0.0"},
+      {:ecto_sql, "~> 3.15.0"},
+      {:postgrex, ">= 0.23.1"},
       {:bandit, "~> 1.14"},
       {:bcrypt_elixir, "~> 3.0"},
       {:boundary, "~> 0.12", runtime: false},
@@ -229,7 +228,7 @@ defmodule Jidoka.MixProject do
       # HTML and LiveView
       {:phoenix_html, "~> 4.4"},
       {:phoenix_live_reload, "~> 1.2", only: :dev},
-      {:phoenix_live_view, "~> 1.2.16"},
+      {:phoenix_live_view, "~> 1.2.18"},
       {:lazy_html, ">= 0.1.0", only: :test},
       {:phoenix_live_dashboard, "~> 0.9.1"},
       {:mdex, "~> 0.15.0"},

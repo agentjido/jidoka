@@ -6,6 +6,7 @@ defmodule Jidoka.Repo.Sqlite.Migrations.InitialSchema do
   """
 
   use Ecto.Migration
+  import Jidoka.Repo.Sqlite, only: [add_checked: 3]
 
   def up do
     create table(:jidoka_users, primary_key: false) do
@@ -40,22 +41,24 @@ defmodule Jidoka.Repo.Sqlite.Migrations.InitialSchema do
       add :inserted_at, :utc_datetime_usec, null: false
       add :updated_by, :varchar, size: 255
 
-      add :schema_version, :bigint,
+      add_checked(:schema_version, :bigint,
         null: false,
         default: 1,
         check: %{name: "jidoka_settings_schema_version_positive", expr: "schema_version > 0"}
+      )
 
       add :value, :map, null: false
       add :key, :varchar, null: false, size: 255
       add :scope_id, :varchar, null: false, size: 255
 
-      add :scope_type, :varchar,
+      add_checked(:scope_type, :varchar,
         null: false,
         size: 32,
         check: %{
           name: "jidoka_settings_scope_type",
           expr: "scope_type IN ('system', 'user')"
         }
+      )
 
       add :id, :varchar, null: false, size: 36, primary_key: true
     end
@@ -77,11 +80,12 @@ defmodule Jidoka.Repo.Sqlite.Migrations.InitialSchema do
       add :metadata, :map, null: false, default: %{}
       add :members, :map, null: false, default: %{}
 
-      add :status, :varchar,
+      add_checked(:status, :varchar,
         null: false,
         default: "open",
         size: 255,
         check: %{name: "jidoka_chat_rooms_status", expr: "status IN ('open', 'closed')"}
+      )
 
       add :title, :text, null: false, default: "New room"
       add :owner_user_id, :varchar, null: false, size: 36
@@ -95,18 +99,20 @@ defmodule Jidoka.Repo.Sqlite.Migrations.InitialSchema do
     create table(:jidoka_chat_messages, primary_key: false) do
       add :inserted_at, :utc_datetime_usec, null: false
 
-      add :occurred_at_ms, :bigint,
+      add_checked(:occurred_at_ms, :bigint,
         null: false,
         check: %{
           name: "jidoka_chat_messages_occurred_at_nonnegative",
           expr: "occurred_at_ms >= 0"
         }
+      )
 
       add :payload, :map, null: false
 
-      add :sequence, :bigint,
+      add_checked(:sequence, :bigint,
         null: false,
         check: %{name: "jidoka_chat_messages_sequence_positive", expr: "sequence > 0"}
+      )
 
       add :room_id,
           references(:jidoka_chat_rooms,
@@ -132,7 +138,7 @@ defmodule Jidoka.Repo.Sqlite.Migrations.InitialSchema do
       add :updated_at, :utc_datetime_usec, null: false
       add :inserted_at, :utc_datetime_usec, null: false
 
-      add :status, :varchar,
+      add_checked(:status, :varchar,
         null: false,
         default: "active",
         size: 255,
@@ -140,8 +146,9 @@ defmodule Jidoka.Repo.Sqlite.Migrations.InitialSchema do
           name: "jidoka_chat_agent_bindings_status",
           expr: "status IN ('active', 'removed')"
         }
+      )
 
-      add :response_policy, :varchar,
+      add_checked(:response_policy, :varchar,
         null: false,
         default: "mentioned",
         size: 255,
@@ -149,6 +156,7 @@ defmodule Jidoka.Repo.Sqlite.Migrations.InitialSchema do
           name: "jidoka_chat_agent_bindings_response_policy",
           expr: "response_policy IN ('always', 'mentioned', 'manual')"
         }
+      )
 
       add :participant_ref, :map, null: false, default: %{}
 

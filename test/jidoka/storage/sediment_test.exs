@@ -10,6 +10,28 @@ defmodule Jidoka.Storage.SedimentTest do
       assert :index_method in config[:experimental]
     end
 
+    test "SQLite preserves the source filter and bound parameters of a left join", context do
+      import Ecto.Query
+      Jidoka.StorageCase.setup_sandbox(context)
+      version = 20_261_031_143_257
+
+      source =
+        from row in "schema_migrations",
+          where: row.version == ^version,
+          select: %{version: row.version}
+
+      query =
+        from migration in "schema_migrations",
+          left_join: other in ^source,
+          on: other.version == migration.version and other.version >= ^version,
+          where: migration.version >= ^version,
+          order_by: migration.version,
+          limit: 2,
+          select: {migration.version, other.version}
+
+      assert [{^version, ^version}, {_, nil}] = Jidoka.Repo.Sqlite.all(query)
+    end
+
     test "the enabled Turso engine can create and query a full-text index" do
       root =
         Path.join(
