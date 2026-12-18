@@ -1,5 +1,5 @@
 {
-  "assignee": "",
+  "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
   "created": "2026-12-18T01:35:06Z",
@@ -7,8 +7,8 @@
   "id": "jidoka-sbs",
   "labels": [],
   "priority": 2,
-  "status": "open",
+  "status": "in_progress",
   "title": "Enforce the Plumbline Build minimum without changing existing checks",
   "type": "task",
-  "updated_at": "2026-12-18T01:35:06Z"
+  "updated_at": "2026-12-18T01:35:14Z"
 }
