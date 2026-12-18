@@ -1,0 +1,14 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-18T13:33:26Z",
+  "description": "Use climb to resolve strict Credo findings. Keep the existing checks and coverage minima. Open and verify a pull request.",
+  "id": "jidoka-1oj",
+  "labels": [],
+  "priority": 2,
+  "status": "open",
+  "title": "Raise the Plumbline floor from Build to Readable",
+  "type": "task",
+  "updated_at": "2026-12-18T13:33:26Z"
+}
