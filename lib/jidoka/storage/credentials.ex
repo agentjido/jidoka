@@ -19,15 +19,7 @@ defmodule Jidoka.Storage.Credentials do
   defp do_sync(environment) do
     case environment_credentials(environment) do
       {:ok, credentials, environment_names} ->
-        with {:ok, _credential} <-
-               Store.put(
-                 credentials.access_key_id,
-                 credentials.secret_access_key,
-                 credentials.session_token
-               ) do
-          if environment == :standalone, do: Enum.each(environment_names, &System.delete_env/1)
-          :ok
-        end
+        save_credentials(credentials, environment, environment_names)
 
       :missing ->
         case Store.get() do
@@ -38,6 +30,18 @@ defmodule Jidoka.Storage.Credentials do
 
       {:error, _reason} = error ->
         error
+    end
+  end
+
+  defp save_credentials(credentials, environment, environment_names) do
+    with {:ok, _credential} <-
+           Store.put(
+             credentials.access_key_id,
+             credentials.secret_access_key,
+             credentials.session_token
+           ) do
+      if environment == :standalone, do: Enum.each(environment_names, &System.delete_env/1)
+      :ok
     end
   end
 

@@ -74,42 +74,56 @@ defmodule Jidoka.Runtime.ChatReplies do
   end
 
   def process_next do
-    with {:ok, %{id: id, agent_id: agent_id}} <- Chat.reply_work(:next) do
-      :global.trans({{__MODULE__, agent_id}, self()}, fn ->
-        now = System.system_time(:millisecond)
+    case Chat.reply_work(:next) do
+      {:ok, %{id: id, agent_id: agent_id}} ->
+        :global.trans({{__MODULE__, agent_id}, self()}, fn -> process_locked(id, agent_id) end)
 
-        case Chat.reply_work({:get, id}) do
-          {:ok, %{status: status, retry_after: retry_after} = work}
-          when status != :done and retry_after <= now ->
-            case process_work(work) do
-              {:ok, _work} ->
-                :processed
+      {:ok, nil} ->
+        :idle
 
-              {:error, reason} ->
-                Logger.debug(fn ->
-                  "Chat reply deferred for #{agent_id}: #{retry_reason(reason)}"
-                end)
+      {:error, _reason} ->
+        :unavailable
+    end
+  end
 
-                with {:ok, %{status: status} = current} when status != :done <-
-                       Chat.reply_work({:get, work.id}),
-                     {:ok, _deferred} <-
-                       Chat.reply_work({:defer, current, retry_category(reason)}) do
-                  :retry
-                else
-                  {:ok, _closed} -> :processed
-                  {:error, _reason} -> :unavailable
-                end
-            end
+  defp process_locked(id, agent_id) do
+    now = System.system_time(:millisecond)
 
-          {:ok, _other} ->
-            :idle
+    case Chat.reply_work({:get, id}) do
+      {:ok, %{status: status, retry_after: retry_after} = work}
+      when status != :done and retry_after <= now ->
+        process_ready(work, agent_id)
 
-          {:error, _reason} ->
-            :unavailable
-        end
-      end)
+      {:ok, _other} ->
+        :idle
+
+      {:error, _reason} ->
+        :unavailable
+    end
+  end
+
+  defp process_ready(work, agent_id) do
+    case process_work(work) do
+      {:ok, _work} ->
+        :processed
+
+      {:error, reason} ->
+        Logger.debug(fn ->
+          "Chat reply deferred for #{agent_id}: #{retry_reason(reason)}"
+        end)
+
+        defer_open_work(work, reason)
+    end
+  end
+
+  defp defer_open_work(work, reason) do
+    with {:ok, %{status: status} = current} when status != :done <-
+           Chat.reply_work({:get, work.id}),
+         {:ok, _deferred} <-
+           Chat.reply_work({:defer, current, retry_category(reason)}) do
+      :retry
     else
-      {:ok, nil} -> :idle
+      {:ok, _closed} -> :processed
       {:error, _reason} -> :unavailable
     end
   end
@@ -202,17 +216,21 @@ defmodule Jidoka.Runtime.ChatReplies do
         {:ok, session_id(work), id}
 
       {:ok, %Session{} = session} ->
-        if session.thread.rev < @max_entries and
-             :erlang.external_size(Session.encode(session)) < @max_session_bytes do
-          {:ok, id, nil}
-        else
-          with :ok <- Runtime.close_chat_session(work.agent_id, session) do
-            {:ok, session_id(work), id}
-          end
-        end
+        reuse_or_close(work, id, session)
 
       {:error, _reason} = error ->
         error
+    end
+  end
+
+  defp reuse_or_close(work, id, session) do
+    if session.thread.rev < @max_entries and
+         :erlang.external_size(Session.encode(session)) < @max_session_bytes do
+      {:ok, id, nil}
+    else
+      with :ok <- Runtime.close_chat_session(work.agent_id, session) do
+        {:ok, session_id(work), id}
+      end
     end
   end
 

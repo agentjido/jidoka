@@ -1,7 +1,9 @@
 defmodule Jidoka.Storage.SchemaContractTest do
   use ExUnit.Case, async: false
 
+  alias Ecto.Adapters.SQL
   alias Jido.Persistence.Store, as: PersistenceStore
+  alias Jidoka.Release.Schema
 
   setup do
     repo = Jidoka.Storage.repo()
@@ -13,13 +15,13 @@ defmodule Jidoka.Storage.SchemaContractTest do
     repo: repo
   } do
     assert {:ok, catalog} =
-             Jidoka.Release.Schema.catalog(
+             Schema.catalog(
                repo,
-               &Ecto.Adapters.SQL.query/3,
+               &SQL.query/3,
                Jidoka.Storage.target()
              )
 
-    assert :ok = Jidoka.Release.Schema.validate(catalog, Jidoka.Storage.target(), :current)
+    assert :ok = Schema.validate(catalog, Jidoka.Storage.target(), :current)
 
     key = <<0, 1, 2, 3>>
     value = <<255, 0, 7, 9>>
@@ -38,7 +40,7 @@ defmodule Jidoka.Storage.SchemaContractTest do
 
   test "the selected database rejects invalid revision versions", %{repo: repo} do
     assert {:error, _} =
-             Ecto.Adapters.SQL.query(
+             SQL.query(
                repo,
                """
                INSERT INTO jidoka_agent_revision

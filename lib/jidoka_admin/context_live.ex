@@ -48,19 +48,23 @@ defmodule JidokaAdmin.ContextLive do
     if Contexts.check?(page) do
       socket = put_check_panels(socket, page, :pending)
 
-      if connected?(socket) do
-        socket
-        |> cancel_async({:check, page})
-        |> start_async({:check, page}, fn -> Contexts.check(page) end)
-      else
-        socket
-      end
+      start_check(socket, page)
     else
       put_check_panels(socket, page, {:ok, %{enabled: false}})
     end
   end
 
   defp check(socket, _page), do: assign(socket, :check_panels, [])
+
+  defp start_check(socket, page) do
+    if connected?(socket) do
+      socket
+      |> cancel_async({:check, page})
+      |> start_async({:check, page}, fn -> Contexts.check(page) end)
+    else
+      socket
+    end
+  end
 
   defp put_check_panels(socket, page, result) do
     panels = Contexts.check_panels(page, result)

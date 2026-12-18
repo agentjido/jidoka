@@ -1,6 +1,8 @@
 defmodule Jidoka.Realm.Profile do
   @moduledoc false
 
+  alias Jidoka.Repo.Sqlite
+
   use Jidoka.Storage.Resource,
     domain: Jidoka.Realm.Domain,
     authorizers: [Ash.Policy.Authorizer]
@@ -17,7 +19,7 @@ defmodule Jidoka.Realm.Profile do
 
   sqlite do
     table "jidoka_realm_profiles"
-    repo &Jidoka.Repo.Sqlite.ash_repo/2
+    repo &Sqlite.ash_repo/2
   end
 
   actions do

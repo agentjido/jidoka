@@ -2,6 +2,7 @@ defmodule Jidoka.Chat.Posts do
   @moduledoc false
 
   alias Jido.Chat.{Content, Message}
+  alias Jido.Chat.Runtime.Bus
 
   alias Jidoka.Chat.{
     Attachments,
@@ -84,20 +85,7 @@ defmodule Jidoka.Chat.Posts do
   defp commit(%Message{room_id: room_id} = message, key, delivery, files, receipt \\ nil) do
     with {:ok, {result, notification, reply_work_added?}} <-
            Rooms.transact(room_id, fn ->
-             with {:ok, room} <- lock_room(room_id, key, delivery),
-                  {:ok, existing} <- Storage.get_message(Domain, message.id),
-                  {:ok, members} <- Rooms.active_members(room.id),
-                  {:ok, committed} <- append(message, existing, delivery),
-                  {:ok, result, reply_work_added?} <-
-                    enqueue(committed, members, existing, delivery, receipt),
-                  :ok <- record_approved_write(receipt, committed.id, existing),
-                  :ok <- store_attachments(existing, files) do
-               notification =
-                 if is_nil(existing) or delivery == :post,
-                   do: {committed.id, recipients(room, members)}
-
-               {:ok, {result, notification, reply_work_added?}}
-             end
+             commit_locked(message, key, delivery, files, receipt)
            end) do
       if notification do
         {message_id, recipients} = notification
@@ -109,6 +97,21 @@ defmodule Jidoka.Chat.Posts do
       if match?(%{turn_id: _}, receipt), do: TurnEvents.notify(receipt.turn_id, :link_write)
 
       {:ok, result}
+    end
+  end
+
+  defp commit_locked(message, key, delivery, files, receipt) do
+    with {:ok, room} <- lock_room(message.room_id, key, delivery),
+         {:ok, existing} <- Storage.get_message(Domain, message.id),
+         {:ok, members} <- Rooms.active_members(room.id),
+         {:ok, committed} <- append(message, existing, delivery),
+         {:ok, result, reply_work_added?} <-
+           enqueue(committed, members, existing, delivery, receipt),
+         :ok <- record_approved_write(receipt, committed.id, existing),
+         :ok <- store_attachments(existing, files) do
+      notification = notification(existing, delivery, committed, room, members)
+
+      {:ok, {result, notification, reply_work_added?}}
     end
   end
 
@@ -158,7 +161,7 @@ defmodule Jidoka.Chat.Posts do
   def notify_native(room_id, message_id) do
     with {:ok, _bus} <- NativeRuntime.runtime_bus(),
          {:ok, %{signal: signal}} <- NativeStorage.get_history(Domain, room_id, message_id) do
-      Jido.Chat.Runtime.Bus.notify(NativeRuntime, signal)
+      Bus.notify(NativeRuntime, signal)
     else
       _unavailable -> :ok
     end
@@ -275,5 +278,10 @@ defmodule Jidoka.Chat.Posts do
           :ok
       end
     end)
+  end
+
+  defp notification(existing, delivery, committed, room, members) do
+    if is_nil(existing) or delivery == :post,
+      do: {committed.id, recipients(room, members)}
   end
 end

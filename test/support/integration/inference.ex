@@ -58,15 +58,19 @@ defmodule JidokaTest.Integration.Inference do
       Application.put_env(:req_llm, :lmstudio, Keyword.put(config, :base_url, url))
 
       ExUnit.Callbacks.on_exit(fn ->
-        case previous do
-          {:ok, config} -> Application.put_env(:req_llm, :lmstudio, config)
-          :error -> Application.delete_env(:req_llm, :lmstudio)
-        end
+        restore_provider(previous)
       end)
     end
   end
 
   defp configure_provider(_provider), do: :ok
+
+  defp restore_provider(previous) do
+    case previous do
+      {:ok, config} -> Application.put_env(:req_llm, :lmstudio, config)
+      :error -> Application.delete_env(:req_llm, :lmstudio)
+    end
+  end
 
   defp fixture_reply(model, context, replies) do
     parts =

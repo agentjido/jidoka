@@ -5,16 +5,11 @@ defmodule Jidoka.Agents.OperatorReasoningPolicyTest do
 
   alias Jido.AI.Agent.Plugin
   alias Jido.AI.Reasoning.ReAct
+  alias Jido.AI.Reasoning.ReAct.Actions.ResolveToolReview
   alias Jido.AI.Toolset
   alias Jido.Plugin.Input
 
-  alias Jidoka.Agents.Operator.{
-    InspectSystem,
-    Recall,
-    Reasoning,
-    Remember,
-    RunLua
-  }
+  alias Jidoka.Agents.Operator.{InspectSystem, Reasoning, Recall, Remember, RunLua}
 
   test "limits group tools while retaining the private Chat review policy" do
     tools = [Remember, Recall, InspectSystem, RunLua]
@@ -28,16 +23,16 @@ defmodule Jidoka.Agents.OperatorReasoningPolicyTest do
                tool_policy: %{hidden: [Recall.name()], review: [Remember.name(), run_lua]}
              })
 
-    step = Reasoning.step_action("start_request")
+    start_request = Function.capture(Reasoning.step_action("start_request"), :run, 2)
     context = %{plugin_inputs: %{Plugin => %Input{prepared: %{tools: tools, defaults: %{}}}}}
     private_context = Map.put(context, :jidoka_operator_dm_id, "private-room")
 
-    assert {:ok, shared} = apply(step, :run, [%{request: request}, context])
+    assert {:ok, shared} = start_request.(%{request: request}, context)
     assert shared.tool_selection.visible == [run_lua]
     assert shared.tool_selection.review == [run_lua]
     assert Enum.sort(shared.tool_selection.hidden) == Enum.sort(private_names)
 
-    assert {:ok, private} = apply(step, :run, [%{request: request}, private_context])
+    assert {:ok, private} = start_request.(%{request: request}, private_context)
     assert private.tool_selection.visible == Toolset.names(tools -- [Recall])
     assert private.tool_selection.review == [Remember.name(), run_lua]
     assert private.tool_selection.hidden == [Recall.name()]
@@ -47,7 +42,7 @@ defmodule Jidoka.Agents.OperatorReasoningPolicyTest do
 
       for decision <- ["denied", "expired"] do
         assert {:ok, %{kind: :complete}} =
-                 ReAct.Actions.ResolveToolReview.run(
+                 ResolveToolReview.run(
                    %{
                      turn: %{turn | review_id: "test"},
                      routes: routes,
@@ -58,7 +53,7 @@ defmodule Jidoka.Agents.OperatorReasoningPolicyTest do
       end
 
       assert {:ok, %{kind: :tools, target: :run_authorized_tools}} =
-               ReAct.Actions.ResolveToolReview.run(
+               ResolveToolReview.run(
                  %{
                    turn: %{turn | review_id: "test"},
                    routes: routes,

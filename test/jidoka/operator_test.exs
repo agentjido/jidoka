@@ -4,6 +4,7 @@ defmodule Jidoka.OperatorTest do
   alias Jido.Catalog.Discovery
   alias Jidoka.Agents.Operator.{RunLua, Workspace}
   alias Jidoka.Realm
+  alias Jidoka.Runtime.ChatReplies
   alias JidokaLink, as: Link
 
   @model "openai:gpt-5-mini"
@@ -206,8 +207,8 @@ defmodule Jidoka.OperatorTest do
              Link.chat({:post, owner, room, %{text: "Run the tool."}, "budget"})
 
     assert {:ok, %{id: turn}} = Jidoka.Chat.reply_work(:next)
-    assert :processed = Jidoka.Runtime.ChatReplies.process_next()
-    assert :processed = Jidoka.Runtime.ChatReplies.process_next()
+    assert :processed = ChatReplies.process_next()
+    assert :processed = ChatReplies.process_next()
 
     assert {:ok, %{status: :completed, reply: %{text: text}}} =
              Jidoka.get_chat_turn(owner, room, "operator", turn)

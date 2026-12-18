@@ -3,6 +3,8 @@ defmodule JidokaWeb.SettingsLiveTest do
 
   import Phoenix.LiveViewTest
 
+  alias Jidoka.Inference.Credentials
+
   setup {JidokaTest.InferenceScannerStub, :setup}
 
   setup do
@@ -201,7 +203,7 @@ defmodule JidokaWeb.SettingsLiveTest do
     |> render_submit()
 
     assert [api_key: "sk-replacement"] =
-             Jidoka.Inference.Credentials.request_options("openai:gpt-5-mini", [])
+             Credentials.request_options("openai:gpt-5-mini", [])
 
     refute render(view) =~ "sk-replacement"
 

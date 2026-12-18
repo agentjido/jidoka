@@ -2,6 +2,7 @@ defmodule Jidoka.Runtime.TestRunsTest do
   use ExUnit.Case, async: false
   use Mimic
 
+  alias Jido.Agent.Address
   alias Jido.Persistence.{Config, Store}
   alias Jidoka.Runtime.TestRuns
   alias Jidoka.Storage
@@ -394,7 +395,7 @@ defmodule Jidoka.Runtime.TestRunsTest do
   defp response({turn, session}, data) do
     data = Map.merge(data, %{request_id: turn, session_id: session})
     signal = Jido.Signal.new!("jido.ai.response", data, source: "/test")
-    address = Jido.Agent.Address.new!(namespace: "jidoka", id: @agent)
+    address = Address.new!(namespace: "jidoka", id: @agent)
 
     {:ok,
      %Jido.AgentServer.TurnResult{

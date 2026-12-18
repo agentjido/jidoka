@@ -15,6 +15,8 @@ defmodule JidokaWeb.ConnCase do
 
   use ExUnit.CaseTemplate
 
+  alias AshAuthentication.Phoenix.Plug, as: AuthPlug
+
   using do
     quote do
       # The default endpoint for testing
@@ -52,7 +54,7 @@ defmodule JidokaWeb.ConnCase do
   def log_in_user(conn, user) do
     conn
     |> Phoenix.ConnTest.init_test_session(%{})
-    |> AshAuthentication.Phoenix.Plug.store_in_session(user)
+    |> AuthPlug.store_in_session(user)
   end
 
   defdelegate register_incomplete_user(), to: JidokaTest.OwnerFixtures

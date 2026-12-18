@@ -4,8 +4,8 @@ defmodule Jidoka.Release.AuditTest do
 
   import ExUnit.CaptureIO
 
-  alias Jido.Persistence.Store, as: PersistenceStore
   alias Ecto.Adapters.SQL
+  alias Jido.Persistence.Store, as: PersistenceStore
   alias Jidoka.{Agents, Release}
   alias Jidoka.Release.{Audit, Schema}
   alias Jidoka.Storage

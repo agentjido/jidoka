@@ -37,11 +37,13 @@ defmodule Jidoka.Release do
 
   @doc "Creates one validated Desktop backup."
   if @desktop? do
+    alias Jidoka.Release.Backup
+
     @spec backup() :: :ok
     def backup do
       result =
         case Ecto.Migrator.with_repo(Jidoka.Storage.repo(), fn repo ->
-               Jidoka.Release.Backup.create(repo: repo)
+               Backup.create(repo: repo)
              end) do
           {:ok, result, _apps} -> result
           {:error, _reason} -> {:error, :repo_start}
@@ -63,9 +65,11 @@ defmodule Jidoka.Release do
 
   @doc "Restores one validated Desktop backup while Jidoka is stopped."
   if @desktop? do
+    alias Jidoka.Release.Backup
+
     @spec restore(Path.t()) :: :ok
     def restore(path) when is_binary(path) do
-      case Jidoka.Release.Backup.restore(path) do
+      case Backup.restore(path) do
         {:ok, manifest} ->
           IO.puts(Jason.encode!(manifest))
           :ok

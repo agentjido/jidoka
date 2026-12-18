@@ -4,8 +4,8 @@ defmodule JidokaLinkTest.TurnHistoryOperationsTest do
 
   @moduletag :unit
 
-  alias JidokaTest.Integration.LinkClient
   alias Jido.Signal
+  alias JidokaTest.Integration.LinkClient
 
   @caller {:human, "owner"}
   @room "room_history"

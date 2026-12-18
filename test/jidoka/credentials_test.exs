@@ -3,6 +3,7 @@ defmodule Jidoka.Inference.CredentialsTest do
 
   import Mimic
 
+  alias Ecto.Adapters.SQL
   alias Jidoka.Inference
   alias Jidoka.Inference.Credentials
   alias Jidoka.Inference.Credentials.{Domain, ProviderCredential}
@@ -67,7 +68,7 @@ defmodule Jidoka.Inference.CredentialsTest do
     assert credential.api_key == api_key
 
     assert %{rows: [[encrypted]]} =
-             Ecto.Adapters.SQL.query!(
+             SQL.query!(
                Jidoka.Storage.repo(),
                "SELECT encrypted_api_key FROM jidoka_provider_credentials WHERE provider = 'openai'",
                []
@@ -127,7 +128,7 @@ defmodule Jidoka.Inference.CredentialsTest do
     assert {:ok, ^openai, :system} = ReqLLM.Keys.get(:openai)
 
     assert %{rows: rows} =
-             Ecto.Adapters.SQL.query!(
+             SQL.query!(
                Jidoka.Storage.repo(),
                "SELECT encrypted_api_key FROM jidoka_provider_credentials",
                []

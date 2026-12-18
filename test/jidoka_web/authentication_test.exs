@@ -3,6 +3,7 @@ defmodule JidokaWeb.AuthenticationTest do
 
   import Phoenix.LiveViewTest
 
+  alias AshAuthentication.Phoenix.Plug, as: AuthPlug
   alias JidokaLink.BrowserAuth
 
   @moduletag authenticated: false
@@ -218,7 +219,7 @@ defmodule JidokaWeb.AuthenticationTest do
     conn =
       conn
       |> init_test_session(%{})
-      |> AshAuthentication.Phoenix.Plug.store_in_session(user)
+      |> AuthPlug.store_in_session(user)
 
     assert {:error, {:redirect, %{to: path}}} = live(conn, ~p"/agents")
     assert path == ~p"/"

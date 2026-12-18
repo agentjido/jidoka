@@ -5,7 +5,9 @@ defmodule Jidoka.Accounts do
 
   @moduledoc "Owner account state."
 
+  alias AshAuthentication.Strategy.MagicLink
   alias Jidoka.Accounts.{AccessStore, Store, User}
+  alias Jidoka.Accounts.MagicLinkSender
 
   @doc "Returns the single owner account when it exists."
   @spec owner() :: {:ok, User.t() | nil} | {:error, :accounts_storage_error}
@@ -75,9 +77,8 @@ defmodule Jidoka.Accounts do
          true <- String.downcase(to_string(owner_email)) == String.downcase(configured),
          strategy = AshAuthentication.Info.strategy!(User, :magic_link),
          {:ok, token} <-
-           AshAuthentication.Strategy.MagicLink.request_token_for(strategy, owner) do
-      {:ok,
-       Jidoka.Accounts.MagicLinkSender.url(token, Application.fetch_env!(:jidoka, :auth_origin))}
+           MagicLink.request_token_for(strategy, owner) do
+      {:ok, MagicLinkSender.url(token, Application.fetch_env!(:jidoka, :auth_origin))}
     else
       _other -> :error
     end

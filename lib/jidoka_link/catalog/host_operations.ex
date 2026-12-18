@@ -78,12 +78,7 @@ defmodule JidokaLink.Catalog.HostOperations do
        when is_binary(id) and id != "" and kind in ["query", "command"] and
               is_integer(version) and version > 0 and is_atom(handler) and
               is_binary(description) and description != "" do
-    unless Signal.defined?(signal) and signal.type() == "jidoka.link.#{kind}.#{id}" and
-             signal.dataschema() == "urn:jidoka:link:#{id}:#{version}" and
-             object_schema?(Joi.to_json_schema(signal.schema())) do
-      raise ArgumentError,
-            "Invalid Signal definition or object schema for host Link operation #{inspect(id)}"
-    end
+    validate_signal!(signal, kind, id, version)
   end
 
   defp validate_entry!(module, entry) do
@@ -92,6 +87,15 @@ defmodule JidokaLink.Catalog.HostOperations do
     raise ArgumentError,
           "Invalid host Link operation #{inspect(id)} in #{inspect(module)}. " <>
             "Use JidokaLink.Operation.published/3 with target: :principal and the default grant"
+  end
+
+  defp validate_signal!(signal, kind, id, version) do
+    unless Signal.defined?(signal) and signal.type() == "jidoka.link.#{kind}.#{id}" and
+             signal.dataschema() == "urn:jidoka:link:#{id}:#{version}" and
+             object_schema?(Joi.to_json_schema(signal.schema())) do
+      raise ArgumentError,
+            "Invalid Signal definition or object schema for host Link operation #{inspect(id)}"
+    end
   end
 
   defp object_schema?(%{type: :object} = schema),
@@ -106,14 +110,7 @@ defmodule JidokaLink.Catalog.HostOperations do
     Map.new(grants, fn
       {id, names} when is_binary(id) and id != "" and is_list(names) ->
         grants =
-          MapSet.new(names, fn name ->
-            unless MapSet.member?(lua_ids, name) do
-              raise ArgumentError,
-                    "Unknown Lua Link operation #{inspect(name)} in grants for Agent #{inspect(id)}"
-            end
-
-            {name, id}
-          end)
+          agent_grants!(names, id, lua_ids)
 
         {id, grants}
 
@@ -124,4 +121,15 @@ defmodule JidokaLink.Catalog.HostOperations do
   end
 
   def lua_grants!(_grants, _host), do: raise(ArgumentError, ":lua_link_grants must be a map")
+
+  defp agent_grants!(names, id, lua_ids) do
+    MapSet.new(names, fn name ->
+      unless MapSet.member?(lua_ids, name) do
+        raise ArgumentError,
+              "Unknown Lua Link operation #{inspect(name)} in grants for Agent #{inspect(id)}"
+      end
+
+      {name, id}
+    end)
+  end
 end

@@ -102,15 +102,19 @@ defmodule Jidoka.Onboarding do
       if completed? do
         completed_operator()
       else
-        with {:ok, name} <- normalize_agent_name(name),
-             {:ok, model} <- normalize_model(model),
-             :ok <- Inference.verify(model, opts) do
-          save_setup(owner.id, name, model)
-        end
+        verify_setup(owner.id, name, model, opts)
       end
     else
       nil -> {:error, :owner_required}
       {:error, _reason} = error -> error
+    end
+  end
+
+  defp verify_setup(owner_id, name, model, opts) do
+    with {:ok, name} <- normalize_agent_name(name),
+         {:ok, model} <- normalize_model(model),
+         :ok <- Inference.verify(model, opts) do
+      save_setup(owner_id, name, model)
     end
   end
 

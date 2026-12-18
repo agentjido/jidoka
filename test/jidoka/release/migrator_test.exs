@@ -1,6 +1,7 @@
 defmodule Jidoka.Release.MigratorTest do
   use Jidoka.StorageCase, async: false
 
+  alias Ecto.Adapters.SQL
   alias Jidoka.Release.Migrator
 
   test "release migration is idempotent for the selected target" do
@@ -45,7 +46,7 @@ defmodule Jidoka.Release.MigratorTest do
       query = fn repo, statement, params ->
         if statement == "PRAGMA quick_check",
           do: {:ok, %{rows: [["not-ok"]]}},
-          else: Ecto.Adapters.SQL.query(repo, statement, params)
+          else: SQL.query(repo, statement, params)
       end
 
       assert {:error, {:schema_check_failed, :integrity}} =
@@ -135,13 +136,13 @@ defmodule Jidoka.Release.MigratorTest do
         assert File.regular?(context.backup)
         assert :ok = Backup.validate(context.backup, validation: :migration_source)
 
-        Ecto.Adapters.SQL.query!(
+        SQL.query!(
           repo,
           "UPDATE jidoka_migration_probe SET name = 'changed' WHERE id = 'existing-agent'",
           []
         )
 
-        Ecto.Adapters.SQL.query!(
+        SQL.query!(
           repo,
           "UPDATE jido_persistence_records SET value = ? WHERE key = ?",
           [changed_checkpoint, <<1, 0, 2>>]
@@ -264,7 +265,7 @@ defmodule Jidoka.Release.MigratorTest do
     end
 
     defp query!(statement, params \\ []) do
-      Ecto.Adapters.SQL.query!(LifecycleRepo, statement, params)
+      SQL.query!(LifecycleRepo, statement, params)
     end
 
     defp write_pending_migration!(path) do

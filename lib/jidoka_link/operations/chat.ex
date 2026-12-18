@@ -88,10 +88,12 @@ defmodule JidokaLink.Operations.Chat do
 
   @doc "Dispatches a published Session chat operation."
   def run(:start, %{"agent_id" => agent_id} = input, %{principal: caller}) do
-    with {:ok, room} <- Jidoka.start_chat_conversation(caller, agent_id, input["retry_key"]) do
-      {:ok, %{"room_id" => room.id}}
-    else
-      error -> public_error(error)
+    case Jidoka.start_chat_conversation(caller, agent_id, input["retry_key"]) do
+      {:ok, room} ->
+        {:ok, %{"room_id" => room.id}}
+
+      error ->
+        public_error(error)
     end
   end
 
@@ -112,20 +114,22 @@ defmodule JidokaLink.Operations.Chat do
   end
 
   def run(:turn, input, %{principal: caller}) do
-    with {:ok, turn} <-
-           Jidoka.get_chat_turn(caller, input["room_id"], input["agent_id"], input["turn_id"]) do
-      {:ok, turn_result(turn)}
-    else
-      error -> public_error(error)
+    case Jidoka.get_chat_turn(caller, input["room_id"], input["agent_id"], input["turn_id"]) do
+      {:ok, turn} ->
+        {:ok, turn_result(turn)}
+
+      error ->
+        public_error(error)
     end
   end
 
   def run(:cancel, input, %{principal: caller}) do
-    with {:ok, turn} <-
-           Jidoka.cancel_chat_turn(caller, input["room_id"], input["agent_id"], input["turn_id"]) do
-      {:ok, turn_result(turn)}
-    else
-      error -> public_error(error)
+    case Jidoka.cancel_chat_turn(caller, input["room_id"], input["agent_id"], input["turn_id"]) do
+      {:ok, turn} ->
+        {:ok, turn_result(turn)}
+
+      error ->
+        public_error(error)
     end
   end
 

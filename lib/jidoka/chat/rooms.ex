@@ -3,8 +3,9 @@ defmodule Jidoka.Chat.Rooms do
 
   require Ash.Query
 
-  alias Jidoka.Chat.{AgentBinding, Domain, Membership, Room, RoomSettings}
   alias Jido.Chat.Runtime.Room.Record
+  alias Jidoka.Chat.{AgentBinding, Domain, Membership, Room, RoomSettings}
+  alias Jidoka.Chat.Store
 
   @opts [domain: Domain, authorize?: false]
   @capacity 50
@@ -37,12 +38,7 @@ defmodule Jidoka.Chat.Rooms do
          {:ok, keys} <- validate_set(kind, caller_key, keys),
          :ok <- allow_targets(caller_key, keys),
          {:ok, config} <- configuration(kind, attrs) do
-      id = room_id(kind, keys)
-
-      case transact(id, fn -> insert_room(id, kind, caller_key, keys, config) end) do
-        {:error, :chat_storage_error} when kind == :dm -> existing_dm(caller_key, id, keys)
-        result -> result
-      end
+      create_room(kind, caller_key, keys, config)
     end
   end
 
@@ -55,16 +51,19 @@ defmodule Jidoka.Chat.Rooms do
     with {:ok, owner} <- principal(caller),
          {:ok, target} when target != owner <- principal({:agent, agent_id}),
          {:ok, config} <- configuration(:dm, %{}) do
-      keys = Enum.sort([owner, target])
-      id = room_id(:dm, keys)
-
-      case transact(id, fn -> insert_room(id, :dm, owner, keys, config) end) do
-        {:error, :chat_storage_error} -> existing_dm(owner, id, keys)
-        result -> result
-      end
+      create_room(:dm, owner, Enum.sort([owner, target]), config)
     else
       {:ok, _same_principal} -> {:error, :invalid_room}
       {:error, _reason} = error -> error
+    end
+  end
+
+  defp create_room(kind, caller_key, keys, config) do
+    id = room_id(kind, keys)
+
+    case transact(id, fn -> insert_room(id, kind, caller_key, keys, config) end) do
+      {:error, :chat_storage_error} when kind == :dm -> existing_dm(caller_key, id, keys)
+      result -> result
     end
   end
 
@@ -121,15 +120,19 @@ defmodule Jidoka.Chat.Rooms do
     with {:ok, caller_key} <- principal(caller),
          {:ok, target_key} <- principal(target) do
       transact(id, fn ->
-        with {:ok, room} <- fetch_room(id, @lock),
-             {:ok, settings} <- settings(id),
-             :ok <- editable_membership(room, settings, caller_key),
-             :ok <- allow_change(room, settings, caller_key, target_key, operation),
-             {:ok, existing} <- membership(id, target_key),
-             :ok <- change_membership(id, settings, existing, target_key, operation) do
-          view(room, settings)
-        end
+        change_locked(id, caller_key, target_key, operation)
       end)
+    end
+  end
+
+  defp change_locked(id, caller_key, target_key, operation) do
+    with {:ok, room} <- fetch_room(id, @lock),
+         {:ok, settings} <- settings(id),
+         :ok <- editable_membership(room, settings, caller_key),
+         :ok <- allow_change(room, settings, caller_key, target_key, operation),
+         {:ok, existing} <- membership(id, target_key),
+         :ok <- change_membership(id, settings, existing, target_key, operation) do
+      view(room, settings)
     end
   end
 
@@ -137,23 +140,27 @@ defmodule Jidoka.Chat.Rooms do
   def configure(id, caller, revision, attrs) when is_integer(revision) and is_map(attrs) do
     with {:ok, caller_key} <- principal(caller) do
       transact(id, fn ->
-        with {:ok, room} <- fetch_room(id, @lock),
-             {:ok, %RoomSettings{owner_key: ^caller_key} = settings} <- settings(id),
-             :ok <- check_revision(settings, revision),
-             {:ok, config} <-
-               configuration(settings.kind, attrs, room.title, settings.access, room.status),
-             {:ok, room} <- update(room, %{title: config.title, status: config.status}),
-             {:ok, settings} <- update(settings, %{access: config.access, revision: revision + 1}) do
-          view(room, settings)
-        else
-          {:ok, _other} -> {:error, :room_not_found}
-          {:error, _reason} = error -> error
-        end
+        configure_locked(id, caller_key, revision, attrs)
       end)
     end
   end
 
   def configure(_id, _caller, _revision, _attrs), do: {:error, :invalid_room}
+
+  defp configure_locked(id, caller_key, revision, attrs) do
+    with {:ok, room} <- fetch_room(id, @lock),
+         {:ok, %RoomSettings{owner_key: ^caller_key} = settings} <- settings(id),
+         :ok <- check_revision(settings, revision),
+         {:ok, config} <-
+           configuration(settings.kind, attrs, room.title, settings.access, room.status),
+         {:ok, room} <- update(room, %{title: config.title, status: config.status}),
+         {:ok, settings} <- update(settings, %{access: config.access, revision: revision + 1}) do
+      view(room, settings)
+    else
+      {:ok, _other} -> {:error, :room_not_found}
+      {:error, _reason} = error -> error
+    end
+  end
 
   @doc "Runs a room operation in a repository transaction."
   def transact(id, operation) when is_binary(id) do
@@ -256,10 +263,12 @@ defmodule Jidoka.Chat.Rooms do
   defp stored_participants(:group, _keys, _config), do: %{}
 
   defp existing_dm(caller, id, keys) do
-    with {:ok, %RoomSettings{kind: :dm, participants: %{"keys" => ^keys}}} <- settings(id) do
-      get(id, caller)
-    else
-      _other -> {:error, :chat_storage_error}
+    case settings(id) do
+      {:ok, %RoomSettings{kind: :dm, participants: %{"keys" => ^keys}}} ->
+        get(id, caller)
+
+      _other ->
+        {:error, :chat_storage_error}
     end
   end
 
@@ -281,7 +290,7 @@ defmodule Jidoka.Chat.Rooms do
   defp authorize(room, nil, "human:" <> id) when room.owner_user_id == id, do: :ok
 
   defp authorize(room, nil, "agent:" <> id) do
-    case Jidoka.Chat.Store.active_agent?(room.id, id) do
+    case Store.active_agent?(room.id, id) do
       {:ok, true} -> :ok
       {:ok, false} -> {:error, :room_not_found}
       {:error, _reason} = error -> error
@@ -498,7 +507,7 @@ defmodule Jidoka.Chat.Rooms do
   end
 
   defp view(room, nil) do
-    with {:ok, bindings} <- Jidoka.Chat.Store.list_bindings(room.id) do
+    with {:ok, bindings} <- Store.list_bindings(room.id) do
       agents = Enum.map(bindings, &Map.take(&1, [:agent_id, :status, :response_policy]))
       {:ok, Map.merge(base_view(room), %{kind: :legacy, agents: agents})}
     end
@@ -536,21 +545,25 @@ defmodule Jidoka.Chat.Rooms do
 
       if is_integer(limit) and limit in 1..50 and is_binary(after_id) and
            byte_size(after_id) <= 255 do
-        case Keyword.fetch(opts, :agent_id) do
-          :error ->
-            {:ok, limit, after_id, nil}
-
-          {:ok, agent_id} ->
-            case principal({:agent, agent_id}) do
-              {:ok, agent} -> {:ok, limit, after_id, agent}
-              {:error, _reason} -> {:error, :invalid_room_query}
-            end
-        end
+        room_page_options(opts, limit, after_id)
       else
         {:error, :invalid_room_query}
       end
     else
       {:error, :invalid_room_query}
+    end
+  end
+
+  defp room_page_options(opts, limit, after_id) do
+    case Keyword.fetch(opts, :agent_id) do
+      :error ->
+        {:ok, limit, after_id, nil}
+
+      {:ok, agent_id} ->
+        case principal({:agent, agent_id}) do
+          {:ok, agent} -> {:ok, limit, after_id, agent}
+          {:error, _reason} -> {:error, :invalid_room_query}
+        end
     end
   end
 

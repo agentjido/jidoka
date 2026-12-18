@@ -151,16 +151,18 @@ defmodule Jidoka.Settings do
     with :ok <- validate_options(opts),
          {:ok, scope_type, scope_id} <- normalize_scope(Keyword.get(opts, :scope, :system)),
          {:ok, settings} <- Store.list(scope_type, scope_id) do
-      Enum.reduce_while(settings, {:ok, %{}}, fn setting, {:ok, values} ->
-        case setting_value(setting) do
-          {:ok, value} -> {:cont, {:ok, Map.put(values, setting.key, value)}}
-          {:error, _reason} = error -> {:halt, error}
-        end
-      end)
+      Enum.reduce_while(settings, {:ok, %{}}, &collect_setting/2)
     end
   end
 
   def list(_opts), do: {:error, :invalid_options}
+
+  defp collect_setting(setting, {:ok, values}) do
+    case setting_value(setting) do
+      {:ok, value} -> {:cont, {:ok, Map.put(values, setting.key, value)}}
+      {:error, _reason} = error -> {:halt, error}
+    end
+  end
 
   @doc "Deletes one setting. Deleting a missing setting succeeds."
   @spec delete(String.t(), keyword()) :: :ok | {:error, error()}

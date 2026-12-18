@@ -3,6 +3,8 @@ defmodule Jidoka.Chat.MessageMention do
 
   use Jidoka.Storage.Resource, domain: Jidoka.Chat.Domain
 
+  alias Jidoka.Repo.Sqlite
+
   postgres do
     table "jidoka_chat_message_mentions"
     repo Jidoka.Repo.Postgres
@@ -19,7 +21,7 @@ defmodule Jidoka.Chat.MessageMention do
 
   sqlite do
     table "jidoka_chat_message_mentions"
-    repo &Jidoka.Repo.Sqlite.ash_repo/2
+    repo &Sqlite.ash_repo/2
     migration_types room_id: {:varchar, 255}, sequence: :bigint, message_id: {:varchar, 255}
 
     custom_indexes do

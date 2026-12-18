@@ -8,6 +8,7 @@ defmodule Jidoka.Release.Backup do
   quarantine.
   """
 
+  alias Ecto.Adapters.SQL
   alias Jidoka.Release.{DataLock, Schema}
 
   @doc "Creates and validates a new backup without replacing an older backup."
@@ -140,23 +141,31 @@ defmodule Jidoka.Release.Backup do
     if files == [] do
       {:ok, []}
     else
-      with :ok <- File.mkdir_p(quarantine) do
-        Enum.reduce_while(files, {:ok, []}, fn path, {:ok, moved} ->
-          target = Path.join(quarantine, Path.basename(path))
+      quarantine_files(files, database, quarantine)
+    end
+  end
 
-          case File.rename(path, target) do
-            :ok ->
-              {:cont, {:ok, [{target, path} | moved]}}
+  defp quarantine_files(files, database, quarantine) do
+    with :ok <- File.mkdir_p(quarantine) do
+      Enum.reduce_while(files, {:ok, []}, fn path, {:ok, moved} ->
+        quarantine_file(path, database, quarantine, moved)
+      end)
+    end
+  end
 
-            {:error, :enoent} when path != database ->
-              {:cont, {:ok, moved}}
+  defp quarantine_file(path, database, quarantine, moved) do
+    target = Path.join(quarantine, Path.basename(path))
 
-            {:error, reason} ->
-              restore_quarantine(moved)
-              {:halt, {:error, {:quarantine_failed, reason}}}
-          end
-        end)
-      end
+    case File.rename(path, target) do
+      :ok ->
+        {:cont, {:ok, [{target, path} | moved]}}
+
+      {:error, :enoent} when path != database ->
+        {:cont, {:ok, moved}}
+
+      {:error, reason} ->
+        restore_quarantine(moved)
+        {:halt, {:error, {:quarantine_failed, reason}}}
     end
   end
 
@@ -188,7 +197,7 @@ defmodule Jidoka.Release.Backup do
   end
 
   defp source_integrity(repo) do
-    case Ecto.Adapters.SQL.query(repo, "PRAGMA quick_check", []) do
+    case SQL.query(repo, "PRAGMA quick_check", []) do
       {:ok, %{rows: [["ok"]]}} -> :ok
       {:ok, _result} -> {:error, :source_integrity}
       {:error, _reason} -> {:error, :source_integrity}
@@ -237,19 +246,15 @@ defmodule Jidoka.Release.Backup do
   end
 
   defp snapshot(repo, database, destination) do
-    if sediment_repo?(repo) do
-      with true <- repo.config()[:pool_size] == 1 || {:error, :backup_requires_single_connection} do
-        repo.checkout(fn ->
-          checkpoint_and_copy(repo, database, destination)
-        end)
-      end
-    else
-      vacuum_into(repo, destination)
+    cond do
+      not sediment_repo?(repo) -> vacuum_into(repo, destination)
+      repo.config()[:pool_size] != 1 -> {:error, :backup_requires_single_connection}
+      true -> repo.checkout(fn -> checkpoint_and_copy(repo, database, destination) end)
     end
   end
 
   defp checkpoint_and_copy(repo, database, destination) do
-    case Ecto.Adapters.SQL.query(repo, "PRAGMA wal_checkpoint(TRUNCATE)", []) do
+    case SQL.query(repo, "PRAGMA wal_checkpoint(TRUNCATE)", []) do
       {:ok, %{rows: [[0, _log_frames, _checkpointed_frames]]}} ->
         File.cp(database, destination)
 
@@ -267,7 +272,7 @@ defmodule Jidoka.Release.Backup do
   defp vacuum_into(repo, destination) do
     escaped = String.replace(destination, "'", "''")
 
-    case Ecto.Adapters.SQL.query(repo, "VACUUM INTO '#{escaped}'", []) do
+    case SQL.query(repo, "VACUUM INTO '#{escaped}'", []) do
       {:ok, _result} -> :ok
       {:error, _reason} = error -> error
     end

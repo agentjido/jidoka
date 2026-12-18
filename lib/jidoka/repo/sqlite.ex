@@ -1,6 +1,8 @@
 defmodule Jidoka.Repo.Sqlite do
   @moduledoc "The SQLite Repo used by the Desktop artifact."
 
+  alias Ecto.Migration.Runner, as: MigrationRunner
+
   use AshSqlite.Repo, otp_app: :jidoka, adapter: Ecto.Adapters.Sediment
 
   defoverridable migrations_path: 0
@@ -71,7 +73,7 @@ defmodule Jidoka.Repo.Sqlite do
     # same column command to the migration runner so the DDL stays intact.
     opts = Keyword.validate!(opts, [:check, :default, :null, :primary_key, :size])
     %{name: _, expr: _} = Keyword.fetch!(opts, :check)
-    Ecto.Migration.Runner.subcommand({:add, column, type, opts})
+    MigrationRunner.subcommand({:add, column, type, opts})
   end
 
   # AshSqlite accepts this callback for custom Ecto adapters. A literal Repo

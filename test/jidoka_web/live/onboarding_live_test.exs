@@ -4,6 +4,8 @@ defmodule JidokaWeb.OnboardingLiveTest do
   import ExUnit.CaptureLog
   import Phoenix.LiveViewTest
 
+  alias AshAuthentication.Phoenix.Plug, as: AuthPlug
+
   @moduletag authenticated: false
   @model "openai:gpt-5-mini"
   @other_model "openai:gpt-4o-mini"
@@ -193,7 +195,7 @@ defmodule JidokaWeb.OnboardingLiveTest do
 
     conn
     |> init_test_session(%{})
-    |> AshAuthentication.Phoenix.Plug.store_in_session(user)
+    |> AuthPlug.store_in_session(user)
   end
 
   defp set_models(models) do

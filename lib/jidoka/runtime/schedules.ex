@@ -61,19 +61,23 @@ defmodule Jidoka.Runtime.Schedules do
   def set(owner, agent_id, schedule_id, enabled?, version)
       when is_binary(agent_id) and is_binary(schedule_id) and is_boolean(enabled?) do
     locked(owner, fn ->
-      with {:ok, entries} <- entries(owner) do
-        key = key(agent_id, schedule_id)
-
-        if enabled? do
-          enable(owner, agent_id, schedule_id, version, key, entries)
-        else
-          disable(owner, key, entries)
-        end
-      end
+      set_locked(owner, agent_id, schedule_id, enabled?, version)
     end)
   end
 
   def set(_owner, _agent_id, _schedule_id, _enabled, _version), do: {:error, :invalid_schedule}
+
+  defp set_locked(owner, agent_id, schedule_id, enabled?, version) do
+    with {:ok, entries} <- entries(owner) do
+      key = key(agent_id, schedule_id)
+
+      if enabled? do
+        enable(owner, agent_id, schedule_id, version, key, entries)
+      else
+        disable(owner, key, entries)
+      end
+    end
+  end
 
   defp enable(owner, agent_id, schedule_id, version, key, entries) do
     with {:ok, revision} <- Agents.get(agent_id),
@@ -124,16 +128,20 @@ defmodule Jidoka.Runtime.Schedules do
     with {:ok, %{id: owner}} <- Accounts.owner(),
          {:ok, entries} <- entries(owner) do
       for {key, entry} <- Enum.sort(entries), due?(entry, now) do
-        case locked(owner, fn -> deliver_due(owner, key, now, started_at) end) do
-          :ok -> :ok
-          {:error, reason} -> Logger.warning("Agent schedule delivery failed: #{inspect(reason)}")
-        end
+        deliver_locked(owner, key, now, started_at)
       end
 
       :ok
     else
       {:ok, nil} -> :ok
       {:error, _reason} = error -> error
+    end
+  end
+
+  defp deliver_locked(owner, key, now, started_at) do
+    case locked(owner, fn -> deliver_due(owner, key, now, started_at) end) do
+      :ok -> :ok
+      {:error, reason} -> Logger.warning("Agent schedule delivery failed: #{inspect(reason)}")
     end
   end
 

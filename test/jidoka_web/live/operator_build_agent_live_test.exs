@@ -3,6 +3,7 @@ defmodule JidokaWeb.OperatorBuildAgentLiveTest do
 
   import Phoenix.LiveViewTest
 
+  alias AshAuthentication.Phoenix.Plug, as: AuthPlug
   alias JidokaLink, as: Link
   alias JidokaTest.InferenceStream
   alias ReqLLM.{Context, ToolCall}
@@ -25,7 +26,7 @@ defmodule JidokaWeb.OperatorBuildAgentLiveTest do
              Jidoka.finish_onboarding(owner, "The Operator", @model, probe: fn @model -> :ok end)
 
     conn =
-      conn |> init_test_session(%{}) |> AshAuthentication.Phoenix.Plug.store_in_session(owner)
+      conn |> init_test_session(%{}) |> AuthPlug.store_in_session(owner)
 
     %{conn: conn, owner: owner}
   end

@@ -1,6 +1,7 @@
 defmodule Jidoka.ChatHistoryTest do
   use Jidoka.StorageCase, async: false
 
+  alias Ecto.Adapters.SQL
   alias Jido.Chat.Message
   alias Jidoka.Chat.{AgentBinding, Domain, Room, RoomMessage}
 
@@ -120,7 +121,7 @@ defmodule Jidoka.ChatHistoryTest do
 
     if Jidoka.Storage.target() == :desktop do
       assert %{rows: rows} =
-               Ecto.Adapters.SQL.query!(
+               SQL.query!(
                  Repo,
                  """
                  EXPLAIN QUERY PLAN SELECT id FROM jidoka_chat_messages

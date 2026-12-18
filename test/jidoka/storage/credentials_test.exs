@@ -2,6 +2,7 @@ defmodule Jidoka.Storage.CredentialsTest do
   use ExUnit.Case, async: false
   use Mimic
 
+  alias Ecto.Adapters.SQL
   alias Jidoka.Storage.{Credentials, S3}
   alias Jidoka.Storage.Credentials.Credential
 
@@ -66,7 +67,7 @@ defmodule Jidoka.Storage.CredentialsTest do
     assert System.get_env("AWS_SESSION_TOKEN") == "shared-session"
 
     assert %{rows: [[encrypted_access, encrypted_secret, encrypted_session]]} =
-             Ecto.Adapters.SQL.query!(
+             SQL.query!(
                Jidoka.Storage.repo(),
                """
                SELECT encrypted_access_key_id, encrypted_secret_access_key,

@@ -1,8 +1,8 @@
 defmodule Jidoka.SettingsTest do
   use Jidoka.StorageCase, async: false
 
-  alias Jidoka.Settings
   alias Jidoka.Inference
+  alias Jidoka.Settings
   alias Jidoka.Settings.{Domain, Setting, Store}
 
   test "stores system settings under canonical string keys" do

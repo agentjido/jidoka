@@ -8,7 +8,7 @@ defmodule Jidoka.Chat.NativeStorage do
   alias Jido.Chat.Runtime.Room.Membership, as: NativeMembership
   alias Jido.Chat.Runtime.Signal.Room.Message, as: MessageSignal
   alias Jido.Chat.Runtime.Storage, as: Native
-  alias Jidoka.Chat.{Domain, History, Membership, NativeRuntime, Rooms, RoomMessage, RoomSettings}
+  alias Jidoka.Chat.{Domain, History, Membership, NativeRuntime, RoomMessage, Rooms, RoomSettings}
 
   use Native.Adapter,
     capabilities: [
@@ -284,20 +284,26 @@ defmodule Jidoka.Chat.NativeStorage do
   defp with_record({:error, _reason}, _convert), do: {:error, :chat_storage_error}
 
   defp read_many(query, convert) do
-    with {:ok, rows} <- Ash.read(query, @opts) do
-      rows
-      |> Enum.reduce_while({:ok, []}, fn row, {:ok, values} ->
-        case convert.(row) do
-          {:ok, value} -> {:cont, {:ok, [value | values]}}
-          {:error, _reason} = error -> {:halt, error}
-        end
-      end)
-      |> case do
-        {:ok, values} -> {:ok, Enum.reverse(values)}
-        error -> error
+    case Ash.read(query, @opts) do
+      {:ok, rows} ->
+        convert_rows(rows, convert)
+
+      {:error, _reason} ->
+        {:error, :chat_storage_error}
+    end
+  end
+
+  defp convert_rows(rows, convert) do
+    rows
+    |> Enum.reduce_while({:ok, []}, fn row, {:ok, values} ->
+      case convert.(row) do
+        {:ok, value} -> {:cont, {:ok, [value | values]}}
+        {:error, _reason} = error -> {:halt, error}
       end
-    else
-      {:error, _reason} -> {:error, :chat_storage_error}
+    end)
+    |> case do
+      {:ok, values} -> {:ok, Enum.reverse(values)}
+      error -> error
     end
   end
 end

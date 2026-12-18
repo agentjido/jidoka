@@ -4,6 +4,7 @@ defmodule Jidoka.Release.CommandsTest do
   import ExUnit.CaptureIO
 
   alias Jidoka.Release
+  alias Jidoka.Release.Backup
 
   @target Application.compile_env!(:jidoka, [:storage, :target])
 
@@ -32,7 +33,7 @@ defmodule Jidoka.Release.CommandsTest do
 
       assert manifest["target"] == "desktop"
       assert File.regular?(manifest["path"])
-      assert :ok = Jidoka.Release.Backup.validate(manifest["path"])
+      assert :ok = Backup.validate(manifest["path"])
     end
 
     test "release restore reports the stopped-application requirement" do

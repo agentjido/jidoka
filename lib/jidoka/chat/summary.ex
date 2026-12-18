@@ -3,6 +3,8 @@ defmodule Jidoka.Chat.Summary do
 
   use Jidoka.Storage.Resource, domain: Jidoka.Chat.Domain
 
+  alias Jidoka.Repo.Sqlite
+
   postgres do
     table "jidoka_chat_summaries"
     repo Jidoka.Repo.Postgres
@@ -14,7 +16,7 @@ defmodule Jidoka.Chat.Summary do
 
   sqlite do
     table "jidoka_chat_summaries"
-    repo &Jidoka.Repo.Sqlite.ash_repo/2
+    repo &Sqlite.ash_repo/2
 
     references do
       reference :room, on_delete: :delete

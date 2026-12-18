@@ -1,11 +1,13 @@
 defmodule Jidoka.Storage.SedimentTest do
   use ExUnit.Case, async: false
 
+  alias Jidoka.Repo.Sqlite
+
   if Application.compile_env!(:jidoka, :storage).target == :desktop do
     test "Desktop test storage uses unencrypted Turso with full-text search enabled" do
-      config = Jidoka.Repo.Sqlite.config()
+      config = Sqlite.config()
 
-      assert Jidoka.Repo.Sqlite.__adapter__() == Ecto.Adapters.Sediment
+      assert Sqlite.__adapter__() == Ecto.Adapters.Sediment
       assert config[:encryption] == false
       assert :index_method in config[:experimental]
     end
@@ -29,7 +31,7 @@ defmodule Jidoka.Storage.SedimentTest do
           limit: 2,
           select: {migration.version, other.version}
 
-      assert [{^version, ^version}, {_, nil}] = Jidoka.Repo.Sqlite.all(query)
+      assert [{^version, ^version}, {_, nil}] = Sqlite.all(query)
     end
 
     test "the enabled Turso engine can create and query a full-text index" do

@@ -1,7 +1,7 @@
 defmodule Jidoka.Storage.TurnHistory do
   @moduledoc false
 
-  alias Jidoka.Storage.TurnHistory.{Postgres, SQLite, Schema}
+  alias Jidoka.Storage.TurnHistory.{Postgres, Schema, SQLite}
 
   @target Application.compile_env(:jidoka, [:storage, :target], :server)
   @backend if @target == :desktop, do: SQLite, else: Postgres

@@ -1,6 +1,7 @@
 defmodule Jidoka.Storage.TurnHistory.Postgres do
   @moduledoc false
 
+  alias Ecto.Adapters.SQL
   alias Jidoka.Storage.Database
   alias Jidoka.Storage.TurnHistory.Schema
 
@@ -79,7 +80,7 @@ defmodule Jidoka.Storage.TurnHistory.Postgres do
   defp agent_filter(agent_id), do: {"AND agent_id = $6", [agent_id]}
 
   defp query(sql, params) do
-    case Ecto.Adapters.SQL.query(Database.repo(), sql, params, log: false, timeout: 1_500) do
+    case SQL.query(Database.repo(), sql, params, log: false, timeout: 1_500) do
       {:ok, %{rows: rows}} ->
         {:ok, Enum.map(rows, &Map.new(Enum.zip(Schema.result_columns(), &1)))}
 

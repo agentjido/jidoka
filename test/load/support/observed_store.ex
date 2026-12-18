@@ -87,18 +87,22 @@ defmodule JidokaTest.Load.ObservedStore do
 
   defp swap_many_in_ets(writes) do
     :global.trans({{__MODULE__, @table}, self()}, fn ->
-      if Enum.all?(writes, fn {key, expected, _bytes} ->
-           case :ets.lookup(@table, key) do
-             [] -> expected == :not_found
-             [{^key, bytes}] -> expected == bytes
-           end
-         end) do
-        :ets.insert(@table, Enum.map(writes, fn {key, _expected, bytes} -> {key, bytes} end))
+      if Enum.all?(writes, &matches_expected?/1) do
+        :ets.insert(@table, Enum.map(writes, &write_pair/1))
         :ok
       else
         {:error, :conflict}
       end
     end)
+  end
+
+  defp write_pair({key, _expected, bytes}), do: {key, bytes}
+
+  defp matches_expected?({key, expected, _bytes}) do
+    case :ets.lookup(@table, key) do
+      [] -> expected == :not_found
+      [{^key, bytes}] -> expected == bytes
+    end
   end
 
   @impl true

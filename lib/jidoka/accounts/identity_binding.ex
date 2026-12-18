@@ -1,6 +1,8 @@
 defmodule Jidoka.Accounts.IdentityBinding do
   @moduledoc false
 
+  alias Jidoka.Repo.Sqlite
+
   use Jidoka.Storage.Resource,
     domain: Jidoka.Accounts.Domain,
     extensions: [AshAuthentication.UserIdentity]
@@ -20,7 +22,7 @@ defmodule Jidoka.Accounts.IdentityBinding do
 
   sqlite do
     table "jidoka_identity_bindings"
-    repo &Jidoka.Repo.Sqlite.ash_repo/2
+    repo &Sqlite.ash_repo/2
     migration_types id: :uuid, user_id: {:varchar, 36}
   end
 

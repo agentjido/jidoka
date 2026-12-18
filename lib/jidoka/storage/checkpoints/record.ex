@@ -1,6 +1,8 @@
 defmodule Jidoka.Storage.Checkpoints.Record do
   @moduledoc false
 
+  alias Jidoka.Repo.Sqlite
+
   use Jidoka.Storage.Resource,
     domain: Jidoka.Storage.Checkpoints.Domain,
     extensions: [AshJido]
@@ -12,7 +14,7 @@ defmodule Jidoka.Storage.Checkpoints.Record do
 
   sqlite do
     table "jido_persistence_records"
-    repo &Jidoka.Repo.Sqlite.ash_repo/2
+    repo &Sqlite.ash_repo/2
   end
 
   jido do

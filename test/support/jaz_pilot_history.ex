@@ -1,6 +1,8 @@
 defmodule JidokaTest.JazPilotHistory do
   @moduledoc false
 
+  alias Jidoka.Runtime.RepairHandoff
+
   # This operation is registered only by the pilot. Lua cannot set the
   # runtime principal or Turn ID used to validate the reference.
   def call("pilot.history.read", %{"ref" => ref} = args, %{principal: principal, turn_id: turn})
@@ -40,7 +42,7 @@ defmodule JidokaTest.JazPilotHistory do
     request = %{name: "read_repair_evidence", arguments: %{}}
     context = %{agent_id: agent, turn_id: binding.child_turn}
 
-    case Jidoka.Runtime.RepairHandoff.run_tool(request, scope, context) do
+    case RepairHandoff.run_tool(request, scope, context) do
       {:ok, %{entries: [%{next_text_offset: nil} = entry]}} ->
         {:ok, Map.take(entry, [:turn_id, :text])}
 

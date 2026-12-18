@@ -1,6 +1,7 @@
 defmodule Jidoka.Runtime.Run do
   @moduledoc false
 
+  alias Jido.Agent.Route
   alias Jido.Signal
   alias Jidoka.Runtime
 
@@ -78,7 +79,7 @@ defmodule Jidoka.Runtime.Run do
         :ok
 
       mode ->
-        case {mode, Jido.Agent.Route.select(definition, signal.type)} do
+        case {mode, Route.select(definition, signal.type)} do
           {:text, {:ok, %{path: "jido.ai.request", reply: %{type: "jido.ai.response"}}}} ->
             :ok
 

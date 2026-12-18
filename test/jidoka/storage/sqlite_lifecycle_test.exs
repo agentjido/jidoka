@@ -1,6 +1,8 @@
 defmodule Jidoka.Storage.SqliteLifecycleTest do
   use ExUnit.Case, async: false
 
+  alias Ecto.Adapters.SQL
+
   if Application.compile_env!(:jidoka, :storage).target == :desktop do
     alias Jidoka.Release.Backup
     alias JidokaTest.SqliteLifecycleRepo, as: LifecycleRepo
@@ -205,7 +207,7 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
       )
 
       assert {:error, _reason} =
-               Ecto.Adapters.SQL.query(
+               SQL.query(
                  LifecycleRepo,
                  """
                  INSERT INTO jidoka_users
@@ -386,7 +388,7 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
     end
 
     defp query!(statement, params \\ []) do
-      Ecto.Adapters.SQL.query!(LifecycleRepo, statement, params)
+      SQL.query!(LifecycleRepo, statement, params)
     end
 
     defp put_checkpoint(key, value) do

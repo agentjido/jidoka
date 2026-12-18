@@ -184,17 +184,21 @@ defmodule Jidoka.Runtime.TurnTrace do
         started = System.monotonic_time()
         result = record_model_request(turn, details, model, messages, options)
 
-        if details[:model_attempt_id] do
-          record(
-            turn,
-            :model_snapshot_finished,
-            Map.merge(details, %{
-              duration_ms: milliseconds(System.monotonic_time() - started),
-              status: result
-            })
-          )
-        end
+        finish_model_snapshot(turn, details, result, started)
       end)
+    end
+  end
+
+  defp finish_model_snapshot(turn, details, result, started) do
+    if details[:model_attempt_id] do
+      record(
+        turn,
+        :model_snapshot_finished,
+        Map.merge(details, %{
+          duration_ms: milliseconds(System.monotonic_time() - started),
+          status: result
+        })
+      )
     end
   end
 

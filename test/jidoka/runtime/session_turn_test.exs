@@ -3,9 +3,10 @@ defmodule Jidoka.Runtime.SessionTurnTest do
 
   @moduletag :unit
 
-  alias Jido.{Session, Signal}
+  alias Jido.Agent.Address
   alias Jido.AgentServer.TurnResult
   alias Jido.AI.Thread.Projection
+  alias Jido.{Session, Signal}
   alias Jido.Thread.Entry
   alias Jidoka.Runtime.SessionTurn
 
@@ -142,7 +143,7 @@ defmodule Jidoka.Runtime.SessionTurnTest do
   defp turn(signal, reply) do
     %TurnResult{
       turn_id: signal.id,
-      agent_address: Jido.Agent.Address.new!(namespace: "runtime", id: "reviewer"),
+      agent_address: Address.new!(namespace: "runtime", id: "reviewer"),
       agent_activation_id: "activation-1",
       status: :committed,
       durability: :durable,

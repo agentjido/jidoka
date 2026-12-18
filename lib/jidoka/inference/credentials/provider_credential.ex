@@ -1,6 +1,8 @@
 defmodule Jidoka.Inference.Credentials.ProviderCredential do
   @moduledoc false
 
+  alias Jidoka.Repo.Sqlite
+
   use Jidoka.Storage.Resource,
     domain: Jidoka.Inference.Credentials.Domain,
     extensions: [AshCloak]
@@ -15,7 +17,7 @@ defmodule Jidoka.Inference.Credentials.ProviderCredential do
 
   sqlite do
     table "jidoka_provider_credentials"
-    repo &Jidoka.Repo.Sqlite.ash_repo/2
+    repo &Sqlite.ash_repo/2
 
     migration_types provider: {:varchar, 255},
                     encrypted_api_key: :binary

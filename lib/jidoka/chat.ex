@@ -400,12 +400,7 @@ defmodule Jidoka.Chat do
     with {:ok, "human:" <> owner_id} <- Rooms.principal(owner),
          {:ok, %{owner_user_id: ^owner_id}} <- Rooms.access(room_id, "human:" <> owner_id),
          true <- Enum.all?(messages, &match?(%Message{room_id: ^room_id}, &1)) do
-      Enum.reduce_while(messages, :ok, fn message, :ok ->
-        case Storage.append_message(Domain, message) do
-          {:ok, _message} -> {:cont, :ok}
-          {:error, _reason} = error -> {:halt, error}
-        end
-      end)
+      Enum.reduce_while(messages, :ok, &append_message/2)
     else
       {:error, _reason} = error -> error
       false -> {:error, :invalid_room_messages}
@@ -414,4 +409,11 @@ defmodule Jidoka.Chat do
   end
 
   def append_messages(_owner, _room_id, _messages), do: {:error, :invalid_room_messages}
+
+  defp append_message(message, :ok) do
+    case Storage.append_message(Domain, message) do
+      {:ok, _message} -> {:cont, :ok}
+      {:error, _reason} = error -> {:halt, error}
+    end
+  end
 end

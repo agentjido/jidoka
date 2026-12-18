@@ -2,6 +2,8 @@ defmodule Jidoka.Agents.Catalog do
   @moduledoc false
 
   alias Jido.Catalog, as: Registry
+  alias Jido.Connect.Provider
+  alias Jidoka.Agents.Declarations
   alias Jidoka.Agents.Operator
 
   @settings Application.compile_env(:jidoka, Jidoka.Agents, [])
@@ -22,7 +24,7 @@ defmodule Jidoka.Agents.Catalog do
                     signal_data signal_type source state timeout transport)a
 
   @doc "Builds the trusted catalog from the configured sources."
-  def open(extra_entries \\ Jidoka.Agents.Declarations.entries()) do
+  def open(extra_entries \\ Declarations.entries()) do
     entries =
       Enum.map(@providers, &plugin_entry/1) ++
         [
@@ -315,7 +317,7 @@ defmodule Jidoka.Agents.Catalog do
 
   defp connect_entries do
     for {id, provider} <- Keyword.get(@settings, :connect, []),
-        {:ok, %{actions: actions}} = Jido.Connect.Provider.generated_modules(provider),
+        {:ok, %{actions: actions}} = Provider.generated_modules(provider),
         action <- actions do
       entry(
         "action",

@@ -1,4 +1,5 @@
 defmodule JidokaTest.S3Client do
+  @moduledoc false
   @behaviour Jidoka.Storage.S3.Client
 
   @impl true

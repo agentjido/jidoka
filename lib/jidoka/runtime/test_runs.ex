@@ -294,12 +294,16 @@ defmodule Jidoka.Runtime.TestRuns do
     do: %{status: :unknown, stage: :runtime, reason: "Jidoka could not confirm the Turn outcome."}
 
   defp finish(config, %{id: id, status: :running} = run, result) do
-    with {:ok, ^run, condition} <- read(config, id) do
-      terminal = Map.merge(run, Map.put(result, :finished_at, DateTime.utc_now()))
-      with :ok <- write(config, terminal, condition), do: {:ok, public(terminal)}
-    else
-      {:ok, terminal, _condition} -> {:ok, public(terminal)}
-      {:error, _reason} = error -> error
+    case read(config, id) do
+      {:ok, ^run, condition} ->
+        terminal = Map.merge(run, Map.put(result, :finished_at, DateTime.utc_now()))
+        with :ok <- write(config, terminal, condition), do: {:ok, public(terminal)}
+
+      {:ok, terminal, _condition} ->
+        {:ok, public(terminal)}
+
+      {:error, _reason} = error ->
+        error
     end
   end
 

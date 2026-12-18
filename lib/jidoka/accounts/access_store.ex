@@ -111,20 +111,26 @@ defmodule Jidoka.Accounts.AccessStore do
 
     now = DateTime.utc_now()
 
-    with {:ok, records} <- Ash.read(bindings, @options) do
-      ids = for %{id: id, strategy: "host:" <> _} <- records, do: id
+    case Ash.read(bindings, @options) do
+      {:ok, records} ->
+        ids = for %{id: id, strategy: "host:" <> _} <- records, do: id
 
-      LinkCredential
-      |> Ash.Query.filter(
-        owner_id == ^owner_id and is_nil(revoked_at) and expires_at > ^now and
-          (is_nil(binding_id) or binding_id in ^ids)
-      )
-      |> Ash.count(@options)
-      |> case do
-        {:ok, count} -> {:ok, %{host_bindings: length(ids), link_credentials: count}}
-        {:error, _reason} -> {:error, :accounts_storage_error}
-      end
-    else
+        count_credentials(owner_id, ids, now)
+
+      {:error, _reason} ->
+        {:error, :accounts_storage_error}
+    end
+  end
+
+  defp count_credentials(owner_id, ids, now) do
+    LinkCredential
+    |> Ash.Query.filter(
+      owner_id == ^owner_id and is_nil(revoked_at) and expires_at > ^now and
+        (is_nil(binding_id) or binding_id in ^ids)
+    )
+    |> Ash.count(@options)
+    |> case do
+      {:ok, count} -> {:ok, %{host_bindings: length(ids), link_credentials: count}}
       {:error, _reason} -> {:error, :accounts_storage_error}
     end
   end

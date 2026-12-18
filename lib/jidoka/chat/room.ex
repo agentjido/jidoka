@@ -3,6 +3,8 @@ defmodule Jidoka.Chat.Room do
 
   use Jidoka.Storage.Resource, domain: Jidoka.Chat.Domain
 
+  alias Jidoka.Repo.Sqlite
+
   postgres do
     table "jidoka_chat_rooms"
     repo Jidoka.Repo.Postgres
@@ -30,7 +32,7 @@ defmodule Jidoka.Chat.Room do
 
   sqlite do
     table "jidoka_chat_rooms"
-    repo &Jidoka.Repo.Sqlite.ash_repo/2
+    repo &Sqlite.ash_repo/2
 
     migration_types id: {:varchar, 255},
                     owner_user_id: {:varchar, 36},

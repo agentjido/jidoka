@@ -6,6 +6,7 @@ defmodule Jidoka.Release.Migrator do
   before it changes an existing schema.
   """
 
+  alias Ecto.Adapters.SQL
   alias Jidoka.Release.{Backup, Schema}
 
   @desktop? Application.compile_env(:jidoka, [:storage, :target], :server) == :desktop
@@ -51,13 +52,17 @@ defmodule Jidoka.Release.Migrator do
     if Process.whereis(repo) do
       check_schema(opts)
     else
-      case Ecto.Migrator.with_repo(repo, fn _started_repo -> check_schema(opts) end) do
-        {:ok, result, _apps} -> result
-        {:error, _reason} -> {:error, {:schema_check_failed, :repo_start}}
-      end
+      check_with_repo(repo, opts)
     end
   rescue
     _exception -> {:error, {:schema_check_failed, :repo_start}}
+  end
+
+  defp check_with_repo(repo, opts) do
+    case Ecto.Migrator.with_repo(repo, fn _started_repo -> check_schema(opts) end) do
+      {:ok, result, _apps} -> result
+      {:error, _reason} -> {:error, {:schema_check_failed, :repo_start}}
+    end
   end
 
   @doc false
@@ -69,7 +74,7 @@ defmodule Jidoka.Release.Migrator do
     migrations =
       Keyword.get(opts, :migrations, fn -> Ecto.Migrator.migrations(repo, path) end)
 
-    query = Keyword.get(opts, :query, &Ecto.Adapters.SQL.query/3)
+    query = Keyword.get(opts, :query, &SQL.query/3)
 
     with :ok <- check_migrations(migrations.()),
          :ok <- check_queries(repo, query),
@@ -172,7 +177,7 @@ defmodule Jidoka.Release.Migrator do
     end
 
     defp existing_desktop_schema?(repo) do
-      case Ecto.Adapters.SQL.query(
+      case SQL.query(
              repo,
              "SELECT count(*) FROM sqlite_master WHERE type = 'table' AND name = 'jidoka_users'",
              []
@@ -204,7 +209,7 @@ defmodule Jidoka.Release.Migrator do
     end
 
     defp reject_legacy_migration_schema(repo) do
-      reject_legacy_agent_schema(repo, &Ecto.Adapters.SQL.query/3)
+      reject_legacy_agent_schema(repo, &SQL.query/3)
     end
   else
     defp run_target_migrations(repo, path) do

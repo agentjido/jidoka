@@ -3,6 +3,8 @@ defmodule JidokaAdmin.DiagnosticsLiveTest do
 
   import Phoenix.LiveViewTest
 
+  alias Jidoka.Inference.Usage
+
   @moduletag authenticated: false
   @model "openai:gpt-4o-mini"
 
@@ -178,7 +180,7 @@ defmodule JidokaAdmin.DiagnosticsLiveTest do
   test "shows stored inference totals for the selected time window", %{conn: conn} do
     duration = System.convert_time_unit(8, :millisecond, :native)
 
-    Jidoka.Inference.Usage.complete(
+    Usage.complete(
       Ecto.UUID.generate(),
       :generate,
       @model,
@@ -187,7 +189,7 @@ defmodule JidokaAdmin.DiagnosticsLiveTest do
       duration
     )
 
-    Jidoka.Inference.Usage.complete(
+    Usage.complete(
       Ecto.UUID.generate(),
       :generate,
       @model,

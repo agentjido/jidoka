@@ -14,6 +14,9 @@ defmodule Jidoka.StorageCase do
 
   use ExUnit.CaseTemplate
 
+  alias Ecto.Adapters.SQL
+  alias Ecto.Adapters.SQL.Sandbox
+
   using do
     repo = Jidoka.Storage.repo()
 
@@ -52,15 +55,19 @@ defmodule Jidoka.StorageCase do
 
     case Application.fetch_env!(:jidoka, :storage).target do
       :server ->
-        pid = Ecto.Adapters.SQL.Sandbox.start_owner!(repo, shared: not tags[:async])
-        on_exit(fn -> Ecto.Adapters.SQL.Sandbox.stop_owner(pid) end)
+        pid = Sandbox.start_owner!(repo, shared: not tags[:async])
+        on_exit(fn -> Sandbox.stop_owner(pid) end)
 
       :desktop ->
         reset_sqlite!(repo)
-        on_exit(fn -> if Process.whereis(repo), do: reset_sqlite!(repo) end)
+        on_exit(fn -> reset_running_repo(repo) end)
     end
 
     :ok
+  end
+
+  defp reset_running_repo(repo) do
+    if Process.whereis(repo), do: reset_sqlite!(repo)
   end
 
   @doc "Waits for checkpoint cleanup before restarting the supervised Jido instance."
@@ -132,10 +139,10 @@ defmodule Jidoka.StorageCase do
           "jidoka_realms",
           "jido_persistence_records"
         ] do
-      Ecto.Adapters.SQL.query!(repo, "DELETE FROM #{table}", [])
+      SQL.query!(repo, "DELETE FROM #{table}", [])
     end
 
-    Ecto.Adapters.SQL.query!(
+    SQL.query!(
       repo,
       "DELETE FROM jidoka_realm_profiles WHERE id <> 'local-files'",
       []

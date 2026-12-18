@@ -1,6 +1,8 @@
 defmodule Jidoka.Settings.Setting do
   @moduledoc false
 
+  alias Jidoka.Repo.Sqlite
+
   use Jidoka.Storage.Resource,
     domain: Jidoka.Settings.Domain,
     authorizers: [Ash.Policy.Authorizer]
@@ -32,7 +34,7 @@ defmodule Jidoka.Settings.Setting do
 
   sqlite do
     table "jidoka_settings"
-    repo &Jidoka.Repo.Sqlite.ash_repo/2
+    repo &Sqlite.ash_repo/2
 
     migration_types id: {:varchar, 36},
                     scope_type: {:varchar, 32},

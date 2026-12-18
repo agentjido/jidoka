@@ -32,9 +32,10 @@ defmodule Jidoka.AIPersistenceCompatibilityTest do
   use Jidoka.StorageCase, async: false
   import Mimic
 
+  alias Jido.AgentServer, as: Server
+  alias Jido.Instance.Names
   alias Jidoka.AIPersistenceCompatibilityTest.Add
   alias Jidoka.AIPersistenceCompatibilityTest.Agent
-  alias Jido.AgentServer, as: Server
 
   setup :set_mimic_global
   setup :verify_on_exit!
@@ -162,14 +163,14 @@ defmodule Jidoka.AIPersistenceCompatibilityTest do
 
     %{pid: activation} =
       Enum.find(
-        Supervisor.which_children(Jido.Instance.Names.agent_supervisor(jido))
+        Supervisor.which_children(Names.agent_supervisor(jido))
         |> Enum.map(fn {_id, pid, _type, _modules} -> %{pid: pid} end),
         fn %{pid: pid} -> pid == server or activation_contains?(pid, server) end
       )
 
     assert :ok =
              DynamicSupervisor.terminate_child(
-               Jido.Instance.Names.agent_supervisor(jido),
+               Names.agent_supervisor(jido),
                activation
              )
 

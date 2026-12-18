@@ -1,6 +1,7 @@
 defmodule Jidoka.Storage.S3 do
   @moduledoc false
 
+  alias Jidoka.Storage.Credentials
   alias Jidoka.Storage.S3.Client
 
   @type health :: %{
@@ -27,11 +28,15 @@ defmodule Jidoka.Storage.S3 do
   @spec ensure_ready(keyword()) :: :ok | {:error, term()}
   def ensure_ready(opts \\ configured_options()) do
     if Keyword.get(opts, :enabled, false) do
-      with {:ok, config} <- validate_options(opts) do
-        retry(fn -> provision(config) end, config.startup_attempts, config.startup_backoff_ms)
-      end
+      provision_bucket(opts)
     else
       :ok
+    end
+  end
+
+  defp provision_bucket(opts) do
+    with {:ok, config} <- validate_options(opts) do
+      retry(fn -> provision(config) end, config.startup_attempts, config.startup_backoff_ms)
     end
   end
 
@@ -93,26 +98,34 @@ defmodule Jidoka.Storage.S3 do
           {:ok, base_config}
 
         :vault ->
-          with {:ok, credentials} <- Jidoka.Storage.Credentials.fetch() do
-            config =
-              base_config
-              |> Keyword.put(:access_key_id, credentials.access_key_id)
-              |> Keyword.put(:secret_access_key, credentials.secret_access_key)
-
-            config =
-              if credentials.session_token do
-                Keyword.put(config, :security_token, credentials.session_token)
-              else
-                Keyword.delete(config, :security_token)
-              end
-
-            {:ok, config}
-          end
+          fetch_vault_config(base_config)
 
         _other ->
           {:error, {:invalid_configuration, :credentials}}
       end
     end
+  end
+
+  defp fetch_vault_config(base_config) do
+    with {:ok, credentials} <- Credentials.fetch() do
+      vault_config(base_config, credentials)
+    end
+  end
+
+  defp vault_config(base_config, credentials) do
+    config =
+      base_config
+      |> Keyword.put(:access_key_id, credentials.access_key_id)
+      |> Keyword.put(:secret_access_key, credentials.secret_access_key)
+
+    config =
+      if credentials.session_token do
+        Keyword.put(config, :security_token, credentials.session_token)
+      else
+        Keyword.delete(config, :security_token)
+      end
+
+    {:ok, config}
   end
 
   defp provision(config) do

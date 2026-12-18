@@ -3,6 +3,7 @@ defmodule JidokaWeb.ChatLiveTest do
 
   import Phoenix.LiveViewTest
 
+  alias AshAuthentication.Phoenix.Plug, as: AuthPlug
   alias JidokaTest.Integration.Inference
 
   @room_prompt "@op What is the result of joining the words cedar and signal with a hyphen? Use uppercase and reply with just the result."
@@ -202,7 +203,7 @@ defmodule JidokaWeb.ChatLiveTest do
     end)
 
     conn =
-      conn |> init_test_session(%{}) |> AshAuthentication.Phoenix.Plug.store_in_session(owner)
+      conn |> init_test_session(%{}) |> AuthPlug.store_in_session(owner)
 
     assert {:ok, %{id: dm}} = JidokaLink.chat({:open_agent_dm, owner, "operator"})
     {:ok, view, _html} = live_dm(conn)
@@ -262,7 +263,7 @@ defmodule JidokaWeb.ChatLiveTest do
              Jidoka.finish_onboarding(owner, "The Operator", model, probe: fn ^model -> :ok end)
 
     conn =
-      conn |> init_test_session(%{}) |> AshAuthentication.Phoenix.Plug.store_in_session(owner)
+      conn |> init_test_session(%{}) |> AuthPlug.store_in_session(owner)
 
     assert {:ok, %{id: room}} = JidokaLink.chat({:open_agent_dm, owner, "operator"})
     {:ok, view, _html} = live_dm(conn)
@@ -308,7 +309,7 @@ defmodule JidokaWeb.ChatLiveTest do
                Jidoka.finish_onboarding(owner, "The Operator", model, probe: fn ^model -> :ok end)
 
       conn =
-        conn |> init_test_session(%{}) |> AshAuthentication.Phoenix.Plug.store_in_session(owner)
+        conn |> init_test_session(%{}) |> AuthPlug.store_in_session(owner)
 
       assert {:ok, %{id: room}} = JidokaLink.chat({:open_agent_dm, owner, "operator"})
       {:ok, view, _html} = live_dm(conn)
@@ -374,7 +375,7 @@ defmodule JidokaWeb.ChatLiveTest do
                )
 
       conn =
-        conn |> init_test_session(%{}) |> AshAuthentication.Phoenix.Plug.store_in_session(owner)
+        conn |> init_test_session(%{}) |> AuthPlug.store_in_session(owner)
 
       assert {:ok, %{id: dm_id}} = JidokaLink.chat({:open_agent_dm, owner, "operator"})
       {:ok, view, _html} = live(conn, ~p"/chat")
@@ -429,7 +430,7 @@ defmodule JidokaWeb.ChatLiveTest do
                )
 
       conn =
-        conn |> init_test_session(%{}) |> AshAuthentication.Phoenix.Plug.store_in_session(owner)
+        conn |> init_test_session(%{}) |> AuthPlug.store_in_session(owner)
 
       {:ok, view, _html} = live(conn, ~p"/chat")
       view |> element("#chat-new-room") |> render_click()

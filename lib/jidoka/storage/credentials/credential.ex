@@ -1,6 +1,8 @@
 defmodule Jidoka.Storage.Credentials.Credential do
   @moduledoc false
 
+  alias Jidoka.Repo.Sqlite
+
   use Jidoka.Storage.Resource,
     domain: Jidoka.Storage.Credentials.Domain,
     extensions: [AshCloak]
@@ -17,7 +19,7 @@ defmodule Jidoka.Storage.Credentials.Credential do
 
   sqlite do
     table "jidoka_storage_credentials"
-    repo &Jidoka.Repo.Sqlite.ash_repo/2
+    repo &Sqlite.ash_repo/2
 
     migration_types name: {:varchar, 255},
                     encrypted_access_key_id: :binary,

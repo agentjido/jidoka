@@ -134,9 +134,7 @@ defmodule Jidoka.AgentTurnHistoryTest do
             prompt = Enum.map_join(parts, & &1.text)
 
             {id, script} =
-              if String.contains?(prompt, "Recall the finding"),
-                do: {"recall", recap_script()},
-                else: {"capture", @source_script}
+              history_script(prompt)
 
             call = ReqLLM.ToolCall.new(id, "run_lua", Jason.encode!(%{script: script}))
             {:tool_calls, ReqLLM.Context.assistant("", tool_calls: [call])}
@@ -148,6 +146,12 @@ defmodule Jidoka.AgentTurnHistoryTest do
 
       JidokaTest.InferenceStream.reply(model, context, reason, message)
     end)
+  end
+
+  defp history_script(prompt) do
+    if String.contains?(prompt, "Recall the finding"),
+      do: {"recall", recap_script()},
+      else: {"capture", @source_script}
   end
 
   defp recap_script do
@@ -200,13 +204,7 @@ defmodule Jidoka.AgentTurnHistoryTest do
   defp rebuild_history(owner, room, search, id, root) do
     if Storage.target() == :desktop do
       reopen_history(fn ->
-        [file | _sidecars] = files = Storage.turn_history_files(Storage.database_path())
-        assert File.regular?(file)
-        assert :nomatch = :binary.match(File.read!(file), @term)
-
-        for path <- files, File.exists?(path) do
-          File.rename!(path, Path.join(root, Path.basename(path) <> ".quarantine"))
-        end
+        quarantine_history(root)
       end)
 
       assert {:ok, %{entries: []}} = Jidoka.search_turn_history(owner, room, search)
@@ -214,6 +212,16 @@ defmodule Jidoka.AgentTurnHistoryTest do
 
       assert {:ok, %{entries: [%{turn_id: ^id}]}} =
                Jidoka.search_turn_history(owner, room, search)
+    end
+  end
+
+  defp quarantine_history(root) do
+    [file | _sidecars] = files = Storage.turn_history_files(Storage.database_path())
+    assert File.regular?(file)
+    assert :nomatch = :binary.match(File.read!(file), @term)
+
+    for path <- files, File.exists?(path) do
+      File.rename!(path, Path.join(root, Path.basename(path) <> ".quarantine"))
     end
   end
 

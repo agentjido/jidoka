@@ -3,14 +3,14 @@ defmodule Jidoka.Storage.SchemaMetadataTest do
 
   @moduletag :unit
 
-  alias Jidoka.Accounts.{IdentityBinding, LinkCredential, Token, User}
   alias Jidoka.Accounts.Domain, as: AccountsDomain
+  alias Jidoka.Accounts.{IdentityBinding, LinkCredential, Token, User}
 
   alias Jidoka.Agents.{Domain, Revision}
   alias Jidoka.Inference.Credentials.{Account, ProviderCredential}
   alias Jidoka.Inference.Credentials.Domain, as: CredentialsDomain
-  alias Jidoka.Settings.Setting
   alias Jidoka.Settings.Domain, as: SettingsDomain
+  alias Jidoka.Settings.Setting
   alias Jidoka.Storage.Credentials.Credential, as: StorageCredential
   alias Jidoka.Storage.Credentials.Domain, as: StorageCredentialsDomain
 

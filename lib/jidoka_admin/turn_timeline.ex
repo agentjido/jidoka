@@ -43,9 +43,10 @@ defmodule JidokaAdmin.TurnTimeline do
       end)
 
     Enum.flat_map(events, fn event ->
-      case Map.fetch(heads, event.id) do
-        {:ok, row} -> [row]
-        :error -> if MapSet.member?(members, event.id), do: [], else: [event]
+      cond do
+        Map.has_key?(heads, event.id) -> [Map.fetch!(heads, event.id)]
+        MapSet.member?(members, event.id) -> []
+        true -> [event]
       end
     end)
   end

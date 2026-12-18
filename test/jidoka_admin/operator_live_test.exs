@@ -3,6 +3,9 @@ defmodule JidokaAdmin.OperatorLiveTest do
 
   import Phoenix.LiveViewTest
 
+  alias Jido.Telemetry.AI, as: AITelemetry
+  alias Jidoka.Chat.Replies
+
   @moduletag authenticated: false
   @base_model "openai:gpt-4o-mini"
   @other_model "openai:gpt-5-mini"
@@ -192,7 +195,7 @@ defmodule JidokaAdmin.OperatorLiveTest do
     assert {:ok, %{"message_id" => ^message}} =
              JidokaLink.post_approved_chat(token, input, approval)
 
-    assert {:ok, %{id: turn}} = Jidoka.Chat.Replies.operator_work_for_message(room, message)
+    assert {:ok, %{id: turn}} = Replies.operator_work_for_message(room, message)
 
     assert :ok = Jidoka.Chat.subscribe_turn_events(turn)
     assert_receive {:model_in_progress, :first, worker}, 5_000
@@ -434,7 +437,7 @@ defmodule JidokaAdmin.OperatorLiveTest do
              "ok"
            ]
 
-    semantic_events? = [:jido, :ai, :tool, :result] in Jido.Telemetry.AI.events()
+    semantic_events? = [:jido, :ai, :tool, :result] in AITelemetry.events()
     statuses = for event <- events, event.stage == "action_result", do: event.status
     assert statuses == if(semantic_events?, do: ["error", "error"], else: [])
 
