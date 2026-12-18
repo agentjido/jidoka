@@ -1,0 +1,14 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-18T01:35:06Z",
+  "description": "Remove compile-connected dependency cycles. Preserve the supported Elixir versions and current quality, test, and coverage checks. Verify the Build lock and open a PR.",
+  "id": "jidoka-sbs",
+  "labels": [],
+  "priority": 2,
+  "status": "open",
+  "title": "Enforce the Plumbline Build minimum without changing existing checks",
+  "type": "task",
+  "updated_at": "2026-12-18T01:35:06Z"
+}
