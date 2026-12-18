@@ -2,6 +2,7 @@
   "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
+  "closed_at": "2026-12-18T02:44:50Z",
   "created": "2026-12-18T01:35:06Z",
   "description": "Remove compile-connected dependency cycles. Preserve the supported Elixir versions and current quality, test, and coverage checks. Verify the Build lock and open a PR.",
   "id": "jidoka-sbs",
@@ -13,7 +14,7 @@
     }
   ],
   "priority": 2,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Enforce the Plumbline Build minimum without changing existing checks",
   "type": "task",
   "updated_at": "2026-12-18T02:44:50Z"
