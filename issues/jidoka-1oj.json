@@ -2,6 +2,7 @@
   "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
+  "closed_at": "2026-12-18T14:17:38Z",
   "created": "2026-12-18T13:33:26Z",
   "description": "Use climb to resolve strict Credo findings. Keep the existing checks and coverage minima. Open and verify a pull request.",
   "id": "jidoka-1oj",
@@ -17,7 +18,7 @@
     }
   ],
   "priority": 2,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Raise the Plumbline floor from Build to Readable",
   "type": "task",
   "updated_at": "2026-12-18T14:17:38Z"
