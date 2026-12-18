@@ -2,7 +2,7 @@ defmodule JidokaWeb.Router do
   @moduledoc false
 
   use JidokaWeb, :router
-  import JidokaWeb.Routes, only: [jidoka_routes: 2]
+  import JidokaWeb.RouteDefinitions, only: [jidoka_routes: 2]
 
   pipeline :browser do
     plug :accepts, ["html"]
@@ -37,7 +37,7 @@ defmodule JidokaWeb.Router do
       pipe_through :browser
 
       live_session :chat_component_preview,
-                   JidokaWeb.Routes.live_session_opts(
+                   JidokaWeb.RouteDefinitions.live_session_opts(
                      {JidokaWeb.LiveUserAuth, :live_optional_user}
                    ) do
         live "/chat-components", ChatPreviewLive, :index

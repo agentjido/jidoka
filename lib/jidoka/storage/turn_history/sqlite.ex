@@ -2,11 +2,11 @@ if Application.compile_env(:jidoka, [:storage, :target], :server) == :desktop do
   defmodule Jidoka.Storage.TurnHistory.SQLite do
     @moduledoc false
 
-    alias Jidoka.Storage.TurnHistory
+    alias Jidoka.Storage.TurnHistory.Schema
 
     @select "entry_id, agent_id, session_id, turn_id, sequence, at, kind, name"
-    @columns Enum.map_join(TurnHistory.columns(), ", ", &to_string/1) <> ", search_text"
-    @values "(" <> Enum.map_join(TurnHistory.columns(), ", ", fn _column -> "?" end) <> ", ?)"
+    @columns Enum.map_join(Schema.columns(), ", ", &to_string/1) <> ", search_text"
+    @values "(" <> Enum.map_join(Schema.columns(), ", ", fn _column -> "?" end) <> ", ?)"
     @timeout 1_500
 
     @schema [
@@ -39,7 +39,7 @@ if Application.compile_env(:jidoka, [:storage, :target], :server) == :desktop do
     @doc "Opens the SQLite history file with the Desktop database encryption settings."
     def start_link(options) do
       config = Application.fetch_env!(:jidoka, Jidoka.Repo.Sqlite)
-      [path | _sidecars] = TurnHistory.files(Keyword.fetch!(config, :database))
+      [path | _sidecars] = Schema.files(Keyword.fetch!(config, :database))
 
       with :ok <- File.mkdir_p(Path.dirname(path)) do
         Sediment.start_link(
@@ -158,7 +158,7 @@ if Application.compile_env(:jidoka, [:storage, :target], :server) == :desktop do
        SELECT #{@select}, body, search_text FROM entries
        WHERE room_id = ?1
        ORDER BY at DESC, entry_id
-       LIMIT #{TurnHistory.room_search_limit()}
+       LIMIT #{Schema.room_search_limit()}
        """, []}
     end
 
@@ -194,12 +194,12 @@ if Application.compile_env(:jidoka, [:storage, :target], :server) == :desktop do
     defp insert_values(entry) do
       # SQLite's lower() folds ASCII only. Keep the original text for reads and excerpts.
       search_text = String.downcase((entry.name || "") <> " " <> entry.body)
-      Enum.map(TurnHistory.columns(), &Map.fetch!(entry, &1)) ++ [search_text]
+      Enum.map(Schema.columns(), &Map.fetch!(entry, &1)) ++ [search_text]
     end
 
     defp entries(pool, sql, params) do
       with {:ok, rows} <- query(pool, sql, params) do
-        {:ok, Enum.map(rows, &Map.new(Enum.zip(TurnHistory.result_columns(), &1)))}
+        {:ok, Enum.map(rows, &Map.new(Enum.zip(Schema.result_columns(), &1)))}
       end
     end
 

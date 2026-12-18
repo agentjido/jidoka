@@ -161,6 +161,11 @@ defmodule Jidoka.MixProject do
   # Specifies your project dependencies.
   #
   # Type `mix help deps` for examples and options.
+  # Plumbline requires Elixir 1.20. Keep the dependency in the lock on older versions.
+  defp plumbline_envs do
+    if Version.match?(System.version(), "~> 1.20"), do: [:dev, :test], else: []
+  end
+
   defp deps do
     # Standalone releases build assets on an explicit target. The Hex package
     # built on :host ships the compiled output instead of the build dependencies.
@@ -263,9 +268,10 @@ defmodule Jidoka.MixProject do
       {:mimic, "~> 2.0", only: :test},
 
       # Contributor and release tools
+      {:plumbline, "~> 0.7.0", only: plumbline_envs(), runtime: false},
       {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
-      {:dialyxir, "~> 1.4", only: :dev, runtime: false},
-      {:doctor, "~> 0.21", only: :dev, runtime: false},
+      {:dialyxir, "~> 1.4", only: [:dev, :test], runtime: false},
+      {:doctor, "~> 0.21", only: [:dev, :test], runtime: false},
       {:ex_doc, "~> 0.40", only: :dev, runtime: false},
       {:excoveralls, "~> 0.18", only: :test, runtime: false},
       {:git_hooks, "~> 0.8", only: :dev, runtime: false},

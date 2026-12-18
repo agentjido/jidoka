@@ -7,13 +7,33 @@ defmodule Jidoka.Chat.NativeStorageUnitTest do
   alias Jido.Chat.Message
   alias Jido.Chat.Runtime.Room.{Declaration, HistoryRecord, Record}
   alias Jido.Chat.Runtime.Room.Membership, as: NativeMembership
-  alias Jidoka.Chat.{Domain, Membership, NativeStorage, Room, RoomMessage, RoomSettings}
+
+  alias Jidoka.Chat.{
+    Domain,
+    Membership,
+    NativeRoom,
+    NativeRuntime,
+    NativeStorage,
+    Room,
+    RoomMessage,
+    RoomSettings
+  }
 
   @room "room_review"
   @anchor "room_anchor"
   @time ~U[2026-12-01 08:00:00Z]
   @opts [domain: Domain, authorize?: false]
   @settings_opts [load: :room, not_found_error?: false] ++ @opts
+
+  test "the native room, runtime, and storage refer to the same configuration" do
+    assert {:ok, NativeRoom} = NativeRuntime.room_definition("jidoka/conversation")
+    assert {NativeStorage, Domain} = NativeRuntime.storage()
+
+    assert :ok =
+             Jido.Chat.Runtime.Room.Plugin.validate_durable_definition(NativeRoom, NativeRuntime)
+
+    assert {:error, :unknown_room_definition} = NativeRuntime.room_definition("other")
+  end
 
   test "uses stored room metadata and settings revision for the native room and declaration" do
     direct = settings(@room, :dm, :closed)

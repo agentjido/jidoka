@@ -1,7 +1,8 @@
 defmodule Jidoka.Storage.TurnHistory.Postgres do
   @moduledoc false
 
-  alias Jidoka.Storage.{Database, TurnHistory}
+  alias Jidoka.Storage.Database
+  alias Jidoka.Storage.TurnHistory.Schema
 
   @table "jidoka_history_entries"
   @select "entry_id, agent_id, session_id, turn_id, sequence, at, kind, name"
@@ -66,7 +67,7 @@ defmodule Jidoka.Storage.TurnHistory.Postgres do
      SELECT #{@select}, body FROM #{@table}
      WHERE room_id = $1
      ORDER BY at DESC, entry_id
-     LIMIT #{TurnHistory.room_search_limit()}
+     LIMIT #{Schema.room_search_limit()}
      """, []}
   end
 
@@ -80,7 +81,7 @@ defmodule Jidoka.Storage.TurnHistory.Postgres do
   defp query(sql, params) do
     case Ecto.Adapters.SQL.query(Database.repo(), sql, params, log: false, timeout: 1_500) do
       {:ok, %{rows: rows}} ->
-        {:ok, Enum.map(rows, &Map.new(Enum.zip(TurnHistory.result_columns(), &1)))}
+        {:ok, Enum.map(rows, &Map.new(Enum.zip(Schema.result_columns(), &1)))}
 
       {:error, _reason} ->
         {:error, :history_unavailable}
