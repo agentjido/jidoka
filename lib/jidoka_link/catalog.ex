@@ -6,69 +6,13 @@ defmodule JidokaLink.Catalog do
   alias Jido.Signal
   alias Jido.Signal.Catalog, as: SignalCatalog
 
-  alias JidokaLink.Operations.{
-    Agents,
-    Authentication,
-    Chat,
-    ChatRooms,
-    Discovery,
-    Inference,
-    Onboarding,
-    SubscriptionCommands,
-    System,
-    TurnHistory
-  }
-
-  alias JidokaLink.Catalog.{HostOperations, Index}
+  alias JidokaLink.Catalog.{Builtins, HostOperations, Index}
   alias JidokaLink.ChatPostApproval
   alias JidokaLink.Signals.LocalRequest
 
   @approved_chat_post_grant "chat.post.approved"
   @approved_chat_post %{grant: @approved_chat_post_grant, target: "room_id"}
 
-  # Register features explicitly. Each feature controls which operations it exposes.
-  @groups [
-    catalog: Discovery,
-    agents: Agents,
-    authentication: Authentication,
-    chat: [Chat, ChatRooms, TurnHistory],
-    inference: Inference,
-    onboarding: Onboarding,
-    subscriptions: SubscriptionCommands,
-    system: System
-  ]
-
-  @operations for {name, modules} <- @groups,
-                  module <- List.wrap(modules),
-                  do: {name, module, Code.ensure_compiled!(module).operations()}
-
-  @registered for {name, _module, operations} <- @operations,
-                  entry <- Keyword.get(operations, :published, []),
-                  do: {name, entry}
-
-  @local_operations for {name, module, operations} <- @operations,
-                        {operation, arity} <- Keyword.get(operations, :local, []),
-                        do: {"#{name}.#{operation}", {module, operation, arity}}
-
-  @facade_operations for {name, %{facade: {selector, fields}} = entry} <- @registered,
-                         do: {{name, selector}, {entry.signal, fields}}
-
-  @local_by_name Map.new(@local_operations)
-  @by_facade Map.new(@facade_operations)
-
-  if map_size(@local_by_name) != length(@local_operations) do
-    raise ArgumentError, "Duplicate local Link operation name"
-  end
-
-  if map_size(@by_facade) != length(@facade_operations) do
-    raise ArgumentError, "Duplicate published Link facade selector"
-  end
-
-  @published Enum.map(@registered, fn {_name, entry} ->
-               transports = if entry.id == "catalog.search", do: [:link, :lua], else: [:link]
-               Map.put(entry, :transports, transports)
-             end)
-  @builtins Index.new!(@published)
   @local_type LocalRequest.type()
 
   def start_link(_opts), do: GenServer.start_link(__MODULE__, :load, name: __MODULE__)
@@ -78,18 +22,19 @@ defmodule JidokaLink.Catalog do
     modules = Application.get_env(:jidoka, :link_operation_modules, [])
     grants = Application.get_env(:jidoka, :lua_link_grants, %{})
 
-    if modules == [] and grants == %{}, do: :ignore, else: load(modules, grants)
+    builtins = Builtins.refresh!()
+    if modules == [] and grants == %{}, do: :ignore, else: load(builtins, modules, grants)
   rescue
     error -> {:stop, {:invalid_link_registration, Exception.message(error)}}
   end
 
-  defp load(modules, grants) do
-    builtin_grants = Enum.flat_map(@builtins.search_entries, & &1.grant_ids)
+  defp load(builtins, modules, grants) do
+    builtin_grants = Enum.flat_map(builtins.index.search_entries, & &1.grant_ids)
     reserved = [@approved_chat_post_grant, "link.catalog.search" | builtin_grants]
-    reserved = MapSet.new(reserved ++ Map.keys(@local_by_name))
+    reserved = MapSet.new(reserved ++ Map.keys(builtins.local_by_name))
     host = HostOperations.load!(modules, reserved)
     lua_grants = HostOperations.lua_grants!(grants, host)
-    index = Index.new!(@published ++ host)
+    index = Index.new!(builtins.index.published ++ host)
 
     # One write publishes the checked catalog. ETS removes it when the child stops.
     table = :ets.new(__MODULE__, [:named_table, :protected, read_concurrency: true])
@@ -100,17 +45,17 @@ defmodule JidokaLink.Catalog do
   defp index do
     case :ets.lookup(__MODULE__, :index) do
       [{:index, index}] -> index
-      [] -> @builtins
+      [] -> Builtins.fetch!().index
     end
   rescue
-    ArgumentError -> @builtins
+    ArgumentError -> Builtins.fetch!().index
   end
 
   def lua_grants(agent_id), do: get_in(index(), [:lua_grants, agent_id]) || MapSet.new()
 
   @doc "Gets the catalog ID for a Signal."
   def operation_id(%Signal{type: @local_type, data: %{"operation" => id}}) when is_binary(id) do
-    if Map.has_key?(@local_by_name, id), do: id
+    if Map.has_key?(Builtins.fetch!().local_by_name, id), do: id
   end
 
   def operation_id(%Signal{type: type, dataschema: schema})
@@ -176,7 +121,7 @@ defmodule JidokaLink.Catalog do
 
   @doc "Builds a Link request from the facade selector and arguments."
   def facade_request(group, selector, args) do
-    case Map.fetch(@by_facade, {group, selector}) do
+    case Map.fetch(Builtins.fetch!().by_facade, {group, selector}) do
       {:ok, {signal, fields}} when length(fields) == length(args) ->
         {:ok, new_signal(signal, Map.new(Enum.zip(fields, args)), "/jidoka/link/local")}
 
@@ -194,7 +139,7 @@ defmodule JidokaLink.Catalog do
 
   @doc false
   def validate_chat_post(signal, context) do
-    with {:ok, signal} <- validate(@builtins.signals, signal),
+    with {:ok, signal} <- validate(Builtins.fetch!().index.signals, signal),
          "chat.post" <- operation_id(signal),
          :ok <- authorize(@approved_chat_post, context, signal.data) do
       {:ok, signal.data}
@@ -206,7 +151,8 @@ defmodule JidokaLink.Catalog do
 
   @doc "Dispatches the Signal to its registered handler."
   def run(%{type: @local_type} = signal, :in_process) do
-    with {:ok, signal} <- validate(@builtins.signals, signal), do: execute(signal, :in_process)
+    with {:ok, signal} <- validate(Builtins.fetch!().index.signals, signal),
+         do: execute(signal, :in_process)
   end
 
   def run(%{type: @local_type}, _context), do: {:error, :unknown_operation}
@@ -239,7 +185,7 @@ defmodule JidokaLink.Catalog do
   defp link_search_entries, do: Enum.filter(index().search_entries, &exposed?(&1, :link))
 
   defp execute(%{type: @local_type, data: %{"operation" => name, "args" => args}}, :in_process) do
-    case Map.fetch(@local_by_name, name) do
+    case Map.fetch(Builtins.fetch!().local_by_name, name) do
       {:ok, {module, operation, arity}} when length(args) == arity ->
         request = if args == [], do: operation, else: List.to_tuple([operation | args])
         {:local_result, module.local(request)}

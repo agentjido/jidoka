@@ -134,6 +134,21 @@ defmodule Jidoka.HostLinkRunLuaTest do
              lua_search("link.catalog.search", "reader") |> JSON.decode!()
   end
 
+  test "a built-in catalog needs no host process and retains the same grants after a host stops" do
+    Application.put_env(:jidoka, :link_operation_modules, [])
+    Application.put_env(:jidoka, :lua_link_grants, %{})
+    assert :ignore = JidokaLink.Catalog.start_link([])
+    grants = JidokaLink.inspect_grant_operations()
+    assert "chat.post" in grants
+    refute @operation in grants
+
+    Application.put_env(:jidoka, :link_operation_modules, [{__MODULE__, transports: [:link]}])
+    start_supervised!(JidokaLink)
+    assert @operation in JidokaLink.inspect_grant_operations()
+    stop_supervised!(JidokaLink.child_spec([]).id)
+    assert JidokaLink.inspect_grant_operations() == grants
+  end
+
   test "Link uses the startup snapshot until the catalog stops" do
     start_supervised!(JidokaLink)
     Application.put_env(:jidoka, :link_operation_modules, [])

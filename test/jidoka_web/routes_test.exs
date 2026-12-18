@@ -27,6 +27,8 @@ defmodule JidokaWeb.RoutesTest do
 
     assert Routes.prefix(conn) == "/proxy/tools"
     assert Routes.path(conn, "/") == "/proxy/tools"
+    assert JidokaWeb.path(conn, "/") == Routes.path(conn, "/")
+    assert JidokaWeb.path(conn, "/agents/one") == Routes.path(conn, "/agents/one")
     assert Routes.path(conn, "/agents/one") == "/proxy/tools/agents/one"
     assert Routes.socket_path(conn) == "/proxy/socket"
     assert Routes.mount_path_info(conn) == ["agents", "one"]

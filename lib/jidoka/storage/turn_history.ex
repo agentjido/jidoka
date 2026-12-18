@@ -1,23 +1,10 @@
 defmodule Jidoka.Storage.TurnHistory do
   @moduledoc false
 
-  alias Jidoka.Storage.TurnHistory.{Postgres, SQLite}
+  alias Jidoka.Storage.TurnHistory.{Postgres, SQLite, Schema}
 
   @target Application.compile_env(:jidoka, [:storage, :target], :server)
   @backend if @target == :desktop, do: SQLite, else: Postgres
-
-  @columns ~w(entry_id room_id agent_id session_id turn_id sequence at kind name body)a
-  @result_columns [
-    :entry_id,
-    :agent_id,
-    :session_id,
-    :turn_id,
-    :sequence,
-    :at,
-    :kind,
-    :name,
-    :body
-  ]
 
   if @target == :desktop do
     @doc "Lists the supervised processes required by the compiled backend."
@@ -31,18 +18,15 @@ defmodule Jidoka.Storage.TurnHistory do
   def prepare(requeue), do: @backend.prepare(requeue)
 
   @doc "Returns the local index file and its SQLite sidecar paths."
-  def files(database) do
-    path = Path.rootname(database) <> ".history.sqlite3"
-    [path, path <> "-wal", path <> "-shm", path <> "-tshm"]
-  end
+  defdelegate files(database), to: Schema
 
   @doc "Returns the maximum number of recent entries inspected by a room-wide text search."
-  def room_search_limit, do: 2_000
+  defdelegate room_search_limit(), to: Schema
 
   @doc "Lists the stored entry columns in write order."
-  def columns, do: @columns
+  defdelegate columns(), to: Schema
   @doc "Lists the columns returned by history queries."
-  def result_columns, do: @result_columns
+  defdelegate result_columns(), to: Schema
 
   @doc "Saves committed entries with their Turn and Session identifiers."
   def save(_turn, []), do: :ok

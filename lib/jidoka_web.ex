@@ -27,7 +27,7 @@ defmodule JidokaWeb do
   def static_paths, do: ~w(assets fonts images favicon.ico robots.txt)
 
   @doc false
-  defdelegate path(context, path), to: JidokaWeb.Routes
+  defdelegate path(context, path), to: JidokaWeb.Mount
 
   @doc "Sets up a Jidoka Phoenix router."
   def router do
