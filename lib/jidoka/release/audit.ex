@@ -6,6 +6,7 @@ defmodule Jidoka.Release.Audit do
   database credentials, or checkpoint bytes.
   """
 
+  alias Ecto.Adapters.SQL
   alias Jidoka.Agents
   alias Jidoka.Release.Schema
 
@@ -18,7 +19,7 @@ defmodule Jidoka.Release.Audit do
          {:ok, revision_count} <- revision_count(repo),
          {:ok, versions} <- migration_versions(repo),
          {:ok, catalog} <-
-           Schema.catalog(repo, &Ecto.Adapters.SQL.query/3, Jidoka.Storage.target()),
+           Schema.catalog(repo, &SQL.query/3, Jidoka.Storage.target()),
          :ok <- Schema.validate(catalog, Jidoka.Storage.target(), :current),
          {:ok, checkpoints} <- Jidoka.Storage.checkpoint_records() do
       {:ok,
@@ -40,7 +41,7 @@ defmodule Jidoka.Release.Audit do
   end
 
   defp revision_count(repo) do
-    case Ecto.Adapters.SQL.query(
+    case SQL.query(
            repo,
            "SELECT count(*) FROM jidoka_agent_revision",
            []
@@ -51,7 +52,7 @@ defmodule Jidoka.Release.Audit do
   end
 
   defp migration_versions(repo) do
-    case Ecto.Adapters.SQL.query(
+    case SQL.query(
            repo,
            "SELECT version FROM schema_migrations ORDER BY version",
            []

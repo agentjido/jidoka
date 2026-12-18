@@ -237,10 +237,12 @@ defmodule JidokaLink.Operations.ChatRooms do
   end
 
   def run(:open_dm, %{"agent_id" => id}, %{principal: caller}) do
-    with {:ok, room} <- Jidoka.open_agent_chat(caller, id) do
-      {:ok, room_summary(room)}
-    else
-      error -> public_error(error)
+    case Jidoka.open_agent_chat(caller, id) do
+      {:ok, room} ->
+        {:ok, room_summary(room)}
+
+      error ->
+        public_error(error)
     end
   end
 

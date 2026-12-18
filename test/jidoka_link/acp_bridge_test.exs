@@ -95,9 +95,10 @@ defmodule JidokaLinkTest.ACPBridgeTest do
     logger = :logger.get_handler_config(:default)
 
     on_exit(fn ->
-      for {key, value} <- previous do
-        if value, do: System.put_env(key, value), else: System.delete_env(key)
-      end
+      Enum.each(previous, fn
+        {key, nil} -> System.delete_env(key)
+        {key, value} -> System.put_env(key, value)
+      end)
 
       :logger.remove_handler(:default)
 

@@ -6,6 +6,7 @@ defmodule Jidoka.Chat.StorageTest do
 
   Mimic.copy(Ash.DataLayer)
 
+  alias Jido.Agent.Address
   alias Jido.Chat.Message
   alias Jidoka.Chat.{Domain, MessageMention, Room, RoomMessage, Storage}
 
@@ -90,14 +91,14 @@ defmodule Jidoka.Chat.StorageTest do
   end
 
   test "preserves the order and type of members and skips identical updates" do
-    agent = Jido.Agent.Address.new!(namespace: "jidoka", id: "agent")
+    agent = Address.new!(namespace: "jidoka", id: "agent")
     members = ["owner", agent]
     empty = %Room{id: @room, members: %{}}
 
     encoded = %{
       "items" => [
         %{"kind" => "local", "id" => "owner"},
-        %{"kind" => "agent", "ref" => Jido.Agent.Address.to_map!(agent)}
+        %{"kind" => "agent", "ref" => Address.to_map!(agent)}
       ]
     }
 

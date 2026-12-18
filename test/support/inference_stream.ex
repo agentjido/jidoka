@@ -29,16 +29,15 @@ defmodule JidokaTest.InferenceStream do
           do: {name, Application.fetch_env(:jidoka, name)}
 
     ExUnit.Callbacks.on_exit(fn ->
-      for {name, value} <- previous do
-        if value, do: System.put_env(name, value), else: System.delete_env(name)
-      end
+      Enum.each(previous, fn
+        {name, nil} -> System.delete_env(name)
+        {name, value} -> System.put_env(name, value)
+      end)
 
-      for {name, setting} <- original do
-        case setting do
-          {:ok, value} -> Application.put_env(:jidoka, name, value)
-          :error -> Application.delete_env(:jidoka, name)
-        end
-      end
+      Enum.each(original, fn
+        {name, {:ok, value}} -> Application.put_env(:jidoka, name, value)
+        {name, :error} -> Application.delete_env(:jidoka, name)
+      end)
     end)
 
     System.put_env(work, "fixture-work")

@@ -1,6 +1,7 @@
 defmodule Jidoka.Chat.Search do
   @moduledoc false
 
+  alias Ecto.Adapters.SQL
   alias Jidoka.Chat.{History, Rooms}
 
   @target Application.compile_env(:jidoka, [:storage, :target], :server)
@@ -78,7 +79,7 @@ defmodule Jidoka.Chat.Search do
            digest([room_id, words, filters.thread, filters.author, filters.from, filters.to]),
          {:ok, before} <- position(filters.before, scope),
          {:ok, %{rows: rows}} <-
-           Ecto.Adapters.SQL.query(Jidoka.Storage.repo(), @query, [
+           SQL.query(Jidoka.Storage.repo(), @query, [
              match_query(room_id, words),
              room_id,
              filters.thread,

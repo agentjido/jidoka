@@ -1,10 +1,10 @@
 defmodule Jidoka.Runtime.HeadlessRunsTest do
   use Jidoka.StorageCase, async: false
 
+  alias Jido.Persistence.{Config, Store}
   alias Jido.Signal
   alias Jidoka.Runtime
   alias Jidoka.Storage
-  alias Jido.Persistence.{Config, Store}
   alias JidokaTest.DefinitionFixtures
 
   @agent "run-history-agent"

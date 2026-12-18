@@ -22,11 +22,15 @@ defmodule Jidoka.Accounts.Store do
   @spec claim_local_owner(String.t(), String.t()) ::
           {:ok, User.t()} | {:error, :accounts_storage_error | :invalid_owner | :owner_exists}
   def claim_local_owner(name, email) when is_binary(name) and is_binary(email) do
-    with {:ok, nil} <- owner() do
-      create_local_owner(name, email)
-    else
-      {:ok, %User{}} -> {:error, :owner_exists}
-      {:error, _reason} -> {:error, @storage_error}
+    case owner() do
+      {:ok, nil} ->
+        create_local_owner(name, email)
+
+      {:ok, %User{}} ->
+        {:error, :owner_exists}
+
+      {:error, _reason} ->
+        {:error, @storage_error}
     end
   end
 

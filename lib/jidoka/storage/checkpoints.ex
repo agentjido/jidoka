@@ -16,12 +16,7 @@ defmodule Jidoka.Storage.Checkpoints do
     repo = Database.repo()
 
     repo.transact(fn ->
-      Enum.reduce_while(writes, {:ok, :committed}, fn {key, expected, bytes}, success ->
-        case swap(repo, key, expected, bytes) do
-          :ok -> {:cont, success}
-          {:error, _reason} = error -> {:halt, error}
-        end
-      end)
+      swap_all(repo, writes)
     end)
     |> case do
       {:ok, :committed} -> :ok
@@ -119,5 +114,14 @@ defmodule Jidoka.Storage.Checkpoints do
       {:error, error} ->
         {:error, error}
     end
+  end
+
+  defp swap_all(repo, writes) do
+    Enum.reduce_while(writes, {:ok, :committed}, fn {key, expected, bytes}, success ->
+      case swap(repo, key, expected, bytes) do
+        :ok -> {:cont, success}
+        {:error, _reason} = error -> {:halt, error}
+      end
+    end)
   end
 end

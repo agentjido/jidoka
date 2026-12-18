@@ -1,6 +1,9 @@
 defmodule Jidoka.Release.BackupTest do
   use Jidoka.StorageCase, async: false
 
+  alias Ecto.Adapters.SQL
+  alias Jidoka.Repo.Sqlite
+
   if Application.compile_env!(:jidoka, :storage).target == :desktop do
     alias Jidoka.Release.Backup
     alias JidokaTest.DefinitionFixtures
@@ -80,7 +83,7 @@ defmodule Jidoka.Release.BackupTest do
       assert [_ | _] =
                Ecto.Migrator.run(
                  SQLiteRepo,
-                 Jidoka.Repo.Sqlite.migrations_path(),
+                 Sqlite.migrations_path(),
                  :up,
                  all: true
                )
@@ -120,7 +123,7 @@ defmodule Jidoka.Release.BackupTest do
       migrated_versions =
         Ecto.Migrator.run(
           EncryptedRepo,
-          Jidoka.Repo.Sqlite.migrations_path(),
+          Sqlite.migrations_path(),
           :up,
           all: true
         )
@@ -162,7 +165,7 @@ defmodule Jidoka.Release.BackupTest do
       expected_versions = Enum.map(migrated_versions, &[&1])
 
       assert %{rows: ^expected_versions} =
-               Ecto.Adapters.SQL.query!(
+               SQL.query!(
                  EncryptedRepo,
                  "SELECT version FROM schema_migrations ORDER BY version",
                  []

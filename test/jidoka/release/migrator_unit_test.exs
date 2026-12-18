@@ -212,8 +212,9 @@ defmodule Jidoka.Release.MigratorUnitTest do
       end)
 
       if ledger == @pending do
+        count = if existing?, do: 1, else: 0
+
         expect(SQL, :query, fn ^repo, "SELECT count(*) FROM sqlite_master" <> _, [] ->
-          count = if existing?, do: 1, else: 0
           {:ok, %{rows: [[count]]}}
         end)
       end

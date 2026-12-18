@@ -3,6 +3,8 @@ defmodule JidokaWeb.ChatAttachmentsTest do
 
   import Phoenix.LiveViewTest
 
+  alias AshAuthentication.Phoenix.Plug, as: AuthPlug
+
   @text "Room attachment proof\n"
   @model "openai:gpt-5-mini"
   @image Base.decode64!(
@@ -108,7 +110,7 @@ defmodule JidokaWeb.ChatAttachmentsTest do
              Jidoka.finish_onboarding(owner, "Operator QA", @model, probe: fn @model -> :ok end)
 
     conn =
-      conn |> init_test_session(%{}) |> AshAuthentication.Phoenix.Plug.store_in_session(owner)
+      conn |> init_test_session(%{}) |> AuthPlug.store_in_session(owner)
 
     {:ok, room} = JidokaLink.chat({:create_group, owner, "Operator reads files"})
     assert {:ok, _room} = JidokaLink.chat({:add_agent, owner, room.id, "operator"})

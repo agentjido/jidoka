@@ -4,9 +4,11 @@ defmodule Jidoka.Chat.NativeStorageUnitTest do
 
   @moduletag :unit
 
+  alias Jido.Agent.Address
   alias Jido.Chat.Message
   alias Jido.Chat.Runtime.Room.{Declaration, HistoryRecord, Record}
   alias Jido.Chat.Runtime.Room.Membership, as: NativeMembership
+  alias Jido.Chat.Runtime.Room.Plugin, as: RoomPlugin
 
   alias Jidoka.Chat.{
     Domain,
@@ -30,7 +32,7 @@ defmodule Jidoka.Chat.NativeStorageUnitTest do
     assert {NativeStorage, Domain} = NativeRuntime.storage()
 
     assert :ok =
-             Jido.Chat.Runtime.Room.Plugin.validate_durable_definition(NativeRoom, NativeRuntime)
+             RoomPlugin.validate_durable_definition(NativeRoom, NativeRuntime)
 
     assert {:error, :unknown_room_definition} = NativeRuntime.room_definition("other")
   end
@@ -89,7 +91,7 @@ defmodule Jidoka.Chat.NativeStorageUnitTest do
   end
 
   test "shapes and orders native memberships and uses their typed cursor" do
-    agent = Jido.Agent.Address.new!(namespace: "jidoka", id: "reviewer")
+    agent = Address.new!(namespace: "jidoka", id: "reviewer")
     human = %Membership{room_id: @room, principal_key: "human:owner", active: true}
     reviewer = %{human | principal_key: "agent:reviewer"}
     removed = %{human | principal_key: "human:removed", active: false}
@@ -98,7 +100,7 @@ defmodule Jidoka.Chat.NativeStorageUnitTest do
     assert {:ok, native} = NativeStorage.list_memberships(Domain, @room, status: :active)
     assert length(native) == 2
     assert Enum.map(native, & &1.member_key) == Enum.sort(Enum.map(native, & &1.member_key))
-    encoded_agent = Jido.Agent.Address.to_map!(agent)
+    encoded_agent = Address.to_map!(agent)
 
     assert Enum.any?(
              native,
@@ -280,7 +282,7 @@ defmodule Jidoka.Chat.NativeStorageUnitTest do
   end
 
   defp address(id, partition) do
-    Jido.Agent.Address.new!(namespace: "jidoka", id: id, partition: partition)
+    Address.new!(namespace: "jidoka", id: id, partition: partition)
   end
 
   defp record(id, sequence, root) do

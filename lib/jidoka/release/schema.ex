@@ -753,19 +753,23 @@ defmodule Jidoka.Release.Schema do
       details = get_in(catalog, [:column_details, table]) || %{}
 
       Enum.all?(column_types, fn {column, allowed_types} ->
-        case Map.get(details, column) do
-          %{type: type, nullable: nullable, default: default} ->
-            expected_nullable = MapSet.member?(@nullable_columns, {table, column})
-
-            type in allowed_types and nullable == expected_nullable and
-              required_default?(table, column, default)
-
-          _other ->
-            false
-        end
+        column_contract?(table, column, allowed_types, Map.get(details, column))
       end)
     end)
   end
+
+  defp column_contract?(table, column, allowed_types, %{
+         type: type,
+         nullable: nullable,
+         default: default
+       }) do
+    expected_nullable = MapSet.member?(@nullable_columns, {table, column})
+
+    type in allowed_types and nullable == expected_nullable and
+      required_default?(table, column, default)
+  end
+
+  defp column_contract?(_table, _column, _allowed_types, _details), do: false
 
   defp required_default?(table, column, default) do
     case get_in(@required_defaults, [table, column]) do

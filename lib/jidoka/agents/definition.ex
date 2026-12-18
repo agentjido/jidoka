@@ -3,6 +3,8 @@ defmodule Jidoka.Agents.Definition do
 
   alias Jido.{Agent, Codec}
   alias Jido.Catalog.Discovery
+  alias Jido.Codec.Document
+  alias Jido.Plugin.Timer, as: TimerPlugin
   alias Jidoka.Agents.Catalog
 
   @type_name "jidoka.agent"
@@ -173,7 +175,7 @@ defmodule Jidoka.Agents.Definition do
          true <- String.valid?(cron) and not String.contains?(prompt, <<0>>),
          5 <- length(String.split(cron)),
          {:ok, _due} <-
-           Jido.Plugin.Timer.next_occurrence(
+           TimerPlugin.next_occurrence(
              cron,
              Map.get(schedule, "timezone", "Etc/UTC"),
              DateTime.utc_now()
@@ -252,10 +254,7 @@ defmodule Jidoka.Agents.Definition do
         value = %{"id" => id, "vsn" => provider.vsn(), "provider" => ref, "data" => config}
 
         next =
-          case Enum.find_index(acc, &(&1["id"] == id)) do
-            nil -> acc ++ [value]
-            index -> List.replace_at(acc, index, value)
-          end
+          put_plugin(acc, value)
 
         {:cont, {:ok, next, MapSet.put(seen, id)}}
       else
@@ -272,6 +271,13 @@ defmodule Jidoka.Agents.Definition do
 
   defp configured_plugins(_plugins, _inputs, _catalog),
     do: invalid(["plugins"], :invalid_plugins, "Use a list of Plugin configurations.")
+
+  defp put_plugin(plugins, %{"id" => id} = value) do
+    case Enum.find_index(plugins, &(&1["id"] == id)) do
+      nil -> plugins ++ [value]
+      index -> List.replace_at(plugins, index, value)
+    end
+  end
 
   defp tool_refs(refs, catalog) when is_list(refs) do
     Enum.reduce_while(refs, {:ok, []}, fn ref, {:ok, tools} ->
@@ -307,11 +313,7 @@ defmodule Jidoka.Agents.Definition do
            true <- is_map(config) and is_list(current_tools),
            :ok <- ai_options(options) do
         config =
-          Enum.reduce(options, config, fn
-            {"model", model}, acc -> Map.put(acc, "model", model)
-            {"prompt", prompt}, acc -> Map.put(acc, "instructions", prompt)
-            {"options", options}, acc -> Map.put(acc, "options", options)
-          end)
+          merge_ai_options(config, options)
 
         data = %{data | "config" => config, "tools" => Enum.uniq(current_tools ++ tools)}
         {:ok, List.update_at(plugins, index, &Map.put(&1, "data", data))}
@@ -329,11 +331,21 @@ defmodule Jidoka.Agents.Definition do
     end
   end
 
+  defp merge_ai_options(config, options) do
+    Enum.reduce(options, config, fn
+      {"model", model}, acc -> Map.put(acc, "model", model)
+      {"prompt", prompt}, acc -> Map.put(acc, "instructions", prompt)
+      {"options", options}, acc -> Map.put(acc, "options", options)
+    end)
+  end
+
   defp ai_options(options) do
     options
     |> Map.delete("options")
     |> Enum.reduce_while(:ok, fn {field, value}, :ok ->
-      case text(value, field, if(field == "model", do: 255, else: 8_000), false) do
+      limit = if field == "model", do: 255, else: 8_000
+
+      case text(value, field, limit, false) do
         :ok -> {:cont, :ok}
         error -> {:halt, error}
       end
@@ -396,7 +408,7 @@ defmodule Jidoka.Agents.Definition do
   defp only(_value, _keys), do: invalid([], :invalid_document, "Use a JSON object.")
 
   defp check_json(document, path) do
-    case Jido.Codec.Document.check_json(document, 256_000) do
+    case Document.check_json(document, 256_000) do
       :ok -> :ok
       {:error, _} -> invalid(path, :invalid_json, "Use a JSON document within the size limit.")
     end

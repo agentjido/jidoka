@@ -1,6 +1,8 @@
 defmodule Jidoka.Inference.Usage.Request do
   @moduledoc false
 
+  alias Jidoka.Repo.Sqlite
+
   use Jidoka.Storage.Resource,
     domain: Jidoka.Inference.Usage.Domain,
     authorizers: [Ash.Policy.Authorizer]
@@ -20,7 +22,7 @@ defmodule Jidoka.Inference.Usage.Request do
 
   sqlite do
     table "jidoka_inference_usage"
-    repo &Jidoka.Repo.Sqlite.ash_repo/2
+    repo &Sqlite.ash_repo/2
   end
 
   actions do

@@ -40,14 +40,7 @@ defmodule Jidoka.Release.DataLock do
   defp acquire(lock_path, retries) do
     case File.mkdir(lock_path) do
       :ok ->
-        case File.write(Path.join(lock_path, @pid_name), System.pid() <> "\n") do
-          :ok ->
-            {:ok, :acquired}
-
-          {:error, _reason} ->
-            _ = File.rmdir(lock_path)
-            {:error, :locked}
-        end
+        write_owner(lock_path)
 
       {:error, :eexist} ->
         cond do
@@ -62,6 +55,17 @@ defmodule Jidoka.Release.DataLock do
         end
 
       {:error, _reason} ->
+        {:error, :locked}
+    end
+  end
+
+  defp write_owner(lock_path) do
+    case File.write(Path.join(lock_path, @pid_name), System.pid() <> "\n") do
+      :ok ->
+        {:ok, :acquired}
+
+      {:error, _reason} ->
+        _ = File.rmdir(lock_path)
         {:error, :locked}
     end
   end

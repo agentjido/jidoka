@@ -696,19 +696,21 @@ defmodule JidokaWeb.ChatLive do
     with {_, []} <- uploaded_entries(socket, :attachments),
          [] <- upload_errors(upload) do
       files =
-        Enum.map(upload.entries, fn entry ->
-          consume_uploaded_entry(socket, entry, fn %{path: path} ->
-            case File.read(path) do
-              {:ok, bytes} -> {:postpone, %{filename: entry.client_name, bytes: bytes}}
-              {:error, _reason} -> {:postpone, :read_error}
-            end
-          end)
-        end)
+        Enum.map(upload.entries, &read_attachment(socket, &1))
 
       if :read_error in files, do: {:error, :attachment_storage_error}, else: {:ok, files}
     else
       _incomplete -> {:error, :upload_incomplete}
     end
+  end
+
+  defp read_attachment(socket, entry) do
+    consume_uploaded_entry(socket, entry, fn %{path: path} ->
+      case File.read(path) do
+        {:ok, bytes} -> {:postpone, %{filename: entry.client_name, bytes: bytes}}
+        {:error, _reason} -> {:postpone, :read_error}
+      end
+    end)
   end
 
   defp cancel_attachments(socket) do
@@ -802,13 +804,14 @@ defmodule JidokaWeb.ChatLive do
     do: JidokaWeb.path(assigns, ~p"/chat/#{room}?#{query}")
 
   defp open_agent_dm(socket, id) do
-    with {:ok, %{"room_id" => room_id}} <-
-           chat_request(socket, "chat.rooms.open_dm", id, {:open_dm, id}) do
-      socket
-      |> assign(sidebar_form: nil)
-      |> push_patch(to: JidokaWeb.path(socket, ~p"/chat/#{room_id}"))
-    else
-      {:error, _reason} -> put_flash(socket, :error, "The direct message could not be opened.")
+    case chat_request(socket, "chat.rooms.open_dm", id, {:open_dm, id}) do
+      {:ok, %{"room_id" => room_id}} ->
+        socket
+        |> assign(sidebar_form: nil)
+        |> push_patch(to: JidokaWeb.path(socket, ~p"/chat/#{room_id}"))
+
+      {:error, _reason} ->
+        put_flash(socket, :error, "The direct message could not be opened.")
     end
   end
 
@@ -880,14 +883,15 @@ defmodule JidokaWeb.ChatLive do
   end
 
   defp refresh_card(socket, room_id, message_id) do
-    with {:ok, %{"interaction" => card} = result} <-
-           chat_request(socket, "chat.message.get", room_id, {:get_message, room_id, message_id}) do
-      socket
-      |> update(:root, &update_card(&1, message_id, card))
-      |> update(:full_message, &update_card(&1, message_id, card))
-      |> stream_insert(:messages, message_from_link(result), update_only: true)
-    else
-      _unavailable -> socket
+    case chat_request(socket, "chat.message.get", room_id, {:get_message, room_id, message_id}) do
+      {:ok, %{"interaction" => card} = result} ->
+        socket
+        |> update(:root, &update_card(&1, message_id, card))
+        |> update(:full_message, &update_card(&1, message_id, card))
+        |> stream_insert(:messages, message_from_link(result), update_only: true)
+
+      _unavailable ->
+        socket
     end
   end
 
@@ -1225,16 +1229,7 @@ defmodule JidokaWeb.ChatLive do
     case Link.agents({:list_drafts, user(socket), room}) do
       {:ok, drafts} ->
         revisions =
-          drafts
-          |> Enum.filter(&(&1.approved || &1.proposal))
-          |> Enum.map(& &1.document["id"])
-          |> Enum.uniq()
-          |> Map.new(fn id ->
-            case Link.agents({:editor, user(socket), id}) do
-              {:ok, revision} -> {id, revision}
-              {:error, _reason} -> {id, nil}
-            end
-          end)
+          draft_revisions(drafts, socket)
 
         assign(socket, drafts: drafts, draft_revisions: revisions)
 
@@ -1244,6 +1239,19 @@ defmodule JidokaWeb.ChatLive do
   end
 
   defp load_drafts(socket, _room), do: assign(socket, drafts: [], draft_revisions: %{})
+
+  defp draft_revisions(drafts, socket) do
+    drafts
+    |> Enum.filter(&(&1.approved || &1.proposal))
+    |> Enum.map(& &1.document["id"])
+    |> Enum.uniq()
+    |> Map.new(fn id ->
+      case Link.agents({:editor, user(socket), id}) do
+        {:ok, revision} -> {id, revision}
+        {:error, _reason} -> {id, nil}
+      end
+    end)
+  end
 
   defp draft_result(socket, {:ok, _draft}, message) do
     socket |> load_drafts(socket.assigns.room) |> put_flash(:info, message)
@@ -1298,7 +1306,7 @@ defmodule JidokaWeb.ChatLive do
           |> assign(operator_test_cursor: next, operator_tests_error?: false)
           |> assign(:operator_tests_empty?, reset? && tests == [])
           |> stream(:operator_tests, tests)
-          |> then(&Enum.reduce(tests, &1, fn run, acc -> track_operator_test(acc, run) end))
+          |> track_operator_tests(tests)
           |> schedule_operator_test_poll()
 
         {:error, _reason} ->
@@ -1308,6 +1316,9 @@ defmodule JidokaWeb.ChatLive do
       assign(socket, operator_tests_empty?: true, operator_tests_error?: false)
     end
   end
+
+  defp track_operator_tests(socket, tests),
+    do: Enum.reduce(tests, socket, &track_operator_test(&2, &1))
 
   defp show_operator_test(socket, run) do
     socket

@@ -28,15 +28,19 @@ defmodule JidokaLinkTest.Helpers do
       previous = Application.fetch_env(app, key)
 
       ExUnit.Callbacks.on_exit(fn ->
-        case previous do
-          {:ok, value} -> Application.put_env(app, key, value)
-          :error -> Application.delete_env(app, key)
-        end
+        restore_env(app, key, previous)
       end)
 
       Process.put(restore_key, true)
     end
 
     Application.put_env(app, key, value)
+  end
+
+  defp restore_env(app, key, previous) do
+    case previous do
+      {:ok, value} -> Application.put_env(app, key, value)
+      :error -> Application.delete_env(app, key)
+    end
   end
 end

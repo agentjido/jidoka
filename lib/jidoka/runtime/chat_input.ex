@@ -73,17 +73,7 @@ defmodule Jidoka.Runtime.ChatInput do
           true ->
             query = {:attachment, message_id, field(file, :id)}
 
-            case Chat.read_history({:agent, work.agent_id}, work.room_id, query) do
-              {:ok, %{bytes: bytes, media_type: type}} ->
-                next_budget = Map.update!(budget, kind, &(&1 - byte_size(bytes)))
-                {:cont, {:ok, [parts(kind, label, bytes, type) | groups], next_budget}}
-
-              {:error, :room_not_found} = error ->
-                {:halt, error}
-
-              {:error, _reason} ->
-                {:cont, {:ok, [[unavailable(label, "could not open file")] | groups], budget}}
-            end
+            read_attachment(work, query, kind, label, groups, budget)
         end
     end)
     |> case do
@@ -127,4 +117,18 @@ defmodule Jidoka.Runtime.ChatInput do
   defp text_part(text), do: %{"type" => "text", "text" => text}
 
   defp field(map, key), do: Map.get(map, key, Map.get(map, Atom.to_string(key)))
+
+  defp read_attachment(work, query, kind, label, groups, budget) do
+    case Chat.read_history({:agent, work.agent_id}, work.room_id, query) do
+      {:ok, %{bytes: bytes, media_type: type}} ->
+        next_budget = Map.update!(budget, kind, &(&1 - byte_size(bytes)))
+        {:cont, {:ok, [parts(kind, label, bytes, type) | groups], next_budget}}
+
+      {:error, :room_not_found} = error ->
+        {:halt, error}
+
+      {:error, _reason} ->
+        {:cont, {:ok, [[unavailable(label, "could not open file")] | groups], budget}}
+    end
+  end
 end

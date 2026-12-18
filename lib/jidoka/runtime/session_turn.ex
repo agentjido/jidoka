@@ -1,9 +1,9 @@
 defmodule Jidoka.Runtime.SessionTurn do
   @moduledoc false
 
-  alias Jido.{Session, Signal}
   alias Jido.AgentServer.TurnResult
   alias Jido.AI.Thread.Projection
+  alias Jido.{Session, Signal}
   alias Jido.Thread.Entry
 
   @ai_request "jido.ai.request"
@@ -23,10 +23,10 @@ defmodule Jidoka.Runtime.SessionTurn do
       when is_binary(id) and id != "" and is_map(data) do
     case field(data, :input) do
       parts when is_list(parts) and parts != [] ->
-        with true <- Enum.all?(parts, &text_part?/1) do
+        if Enum.all?(parts, &text_part?/1) do
           {:ok, Enum.map_join(parts, "\n", &field(&1, :text))}
         else
-          false -> {:error, :invalid_session_input}
+          {:error, :invalid_session_input}
         end
 
       text when is_binary(text) ->

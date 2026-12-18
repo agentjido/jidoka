@@ -8,6 +8,7 @@ defmodule Jidoka.Inference.ContractsTest do
   alias Jidoka.Inference.Catalog
   alias Jidoka.Inference.Credentials.ProviderCredential
   alias Jidoka.Settings
+  alias ReqLLM.Error.API.Timeout
 
   test "probe default options reject an unknown model before a provider call" do
     model = "provider-that-does-not-exist:model-that-does-not-exist"
@@ -103,7 +104,7 @@ defmodule Jidoka.Inference.ContractsTest do
   end
 
   test "preserves the timeout category when ReqLLM exhausts its request budget" do
-    timeout = ReqLLM.Error.API.Timeout.exception(kind: :total, timeout: 50)
+    timeout = Timeout.exception(kind: :total, timeout: 50)
 
     assert {:error, :timeout} =
              Inference.verify("openai:gpt-5-mini",

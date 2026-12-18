@@ -3,6 +3,8 @@ defmodule Jidoka.Chat.Storage do
 
   require Ash.Query
 
+  alias Jido.Agent.Address
+  alias Jido.Chat.Message
   alias Jidoka.Chat.{History, MessageMention, Room, RoomMessage, Search}
 
   @resources [Room, RoomMessage, MessageMention]
@@ -43,13 +45,7 @@ defmodule Jidoka.Chat.Storage do
     with true <- length(members) == length(Enum.uniq(members)),
          {:ok, encoded} <- encode_members(members),
          {:ok, room} <- fetch_room(room_id) do
-      if members(room) == members do
-        {:ok, members}
-      else
-        with {:ok, updated} <- update_room(room, %{members: %{"items" => encoded}}) do
-          {:ok, members(updated)}
-        end
-      end
+      store_members(room, members, encoded)
     else
       false -> {:error, :invalid_members}
       {:error, _reason} = error -> error
@@ -59,6 +55,16 @@ defmodule Jidoka.Chat.Storage do
   end
 
   def put_members(_resource, _room_id, _members), do: {:error, :invalid_members}
+
+  defp store_members(room, members, encoded) do
+    if members(room) == members do
+      {:ok, members}
+    else
+      with {:ok, updated} <- update_room(room, %{members: %{"items" => encoded}}) do
+        {:ok, members(updated)}
+      end
+    end
+  end
 
   @doc "Reads the stored membership of a room."
   def get_members(_resource, id) when is_binary(id) and id != "" do
@@ -93,7 +99,7 @@ defmodule Jidoka.Chat.Storage do
   def get_message(_resource, id) when is_binary(id) and id != "" do
     case Ash.get(RoomMessage, id, domain: @domain, authorize?: false, not_found_error?: false) do
       {:ok, nil} -> {:ok, nil}
-      {:ok, record} -> {:ok, Jido.Chat.Message.from_map(record.payload)}
+      {:ok, record} -> {:ok, Message.from_map(record.payload)}
       {:error, _error} -> {:error, :chat_storage_error}
     end
   rescue
@@ -112,10 +118,11 @@ defmodule Jidoka.Chat.Storage do
         RoomMessage
         |> Ash.Query.filter(room_id == ^room_id)
         |> Ash.Query.sort(sequence: :asc, id: :asc)
-        |> then(fn query -> if limit, do: Ash.Query.limit(query, limit), else: query end)
+
+      query = if limit, do: Ash.Query.limit(query, limit), else: query
 
       case Ash.read(query, domain: @domain, authorize?: false) do
-        {:ok, records} -> {:ok, Enum.map(records, &Jido.Chat.Message.from_map(&1.payload))}
+        {:ok, records} -> {:ok, Enum.map(records, &Message.from_map(&1.payload))}
         {:error, _error} -> {:error, :chat_storage_error}
       end
     end
@@ -250,7 +257,7 @@ defmodule Jidoka.Chat.Storage do
     do: {:ok, %{"kind" => "local", "id" => member}}
 
   defp encode_member(%Jido.Agent.Address{} = ref),
-    do: {:ok, %{"kind" => "agent", "ref" => Jido.Agent.Address.to_map!(ref)}}
+    do: {:ok, %{"kind" => "agent", "ref" => Address.to_map!(ref)}}
 
   defp encode_member(_member), do: {:error, :invalid_members}
 
@@ -259,12 +266,12 @@ defmodule Jidoka.Chat.Storage do
     |> Map.get("items", [])
     |> Enum.map(fn
       %{"kind" => "local", "id" => id} -> id
-      %{"kind" => "agent", "ref" => ref} -> Jido.Agent.Address.from_map!(ref)
+      %{"kind" => "agent", "ref" => ref} -> Address.from_map!(ref)
     end)
   end
 
   defp append_selected_message(message) do
-    payload = Jido.Chat.Message.to_map(message)
+    payload = Message.to_map(message)
 
     case Ash.get(RoomMessage, message.id,
            domain: @domain,
@@ -286,7 +293,7 @@ defmodule Jidoka.Chat.Storage do
           room_id: message.room_id,
           sequence: next_sequence(message.room_id),
           payload: payload,
-          search_text: Jido.Chat.Message.fallback_text(message),
+          search_text: Message.fallback_text(message),
           author_key: History.author_key(message.actor.kind, message.actor.id),
           occurred_at_ms: message_time(message)
         })

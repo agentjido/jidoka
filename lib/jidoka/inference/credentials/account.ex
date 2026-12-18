@@ -1,6 +1,8 @@
 defmodule Jidoka.Inference.Credentials.Account do
   @moduledoc false
 
+  alias Jidoka.Repo.Sqlite
+
   use Jidoka.Storage.Resource,
     domain: Jidoka.Inference.Credentials.Domain,
     extensions: [AshCloak]
@@ -12,7 +14,7 @@ defmodule Jidoka.Inference.Credentials.Account do
 
   sqlite do
     table "jidoka_inference_connections"
-    repo &Jidoka.Repo.Sqlite.ash_repo/2
+    repo &Sqlite.ash_repo/2
   end
 
   cloak do

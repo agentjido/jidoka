@@ -14,11 +14,11 @@ defmodule Jidoka.Chat.Attachments do
 
   @doc "Validates the attachments before storage."
   def prepare(files) when is_list(files) and length(files) <= @max_entries do
-    with true <- Enum.all?(files, &valid?/1) do
+    if Enum.all?(files, &valid?/1) do
       parts = Enum.with_index(files, 1) |> Enum.map(fn {file, index} -> part(file, index) end)
       {:ok, parts}
     else
-      false -> {:error, :invalid_chat_post}
+      {:error, :invalid_chat_post}
     end
   end
 
@@ -51,15 +51,21 @@ defmodule Jidoka.Chat.Attachments do
   @doc "Reads a stored attachment by digest and name."
   def fetch(%Message{content: parts}, id) do
     Enum.find_value(parts, {:error, :attachment_not_found}, fn part ->
-      with {:ok, %{id: ^id} = attachment, digest} <- describe_part(part) do
-        case Storage.get_object(digest, attachment.size) do
-          {:ok, bytes} -> {:ok, Map.put(attachment, :bytes, bytes)}
-          {:error, _reason} -> {:error, :attachment_storage_error}
-        end
-      else
-        _other -> nil
+      case describe_part(part) do
+        {:ok, %{id: ^id} = attachment, digest} ->
+          read_attachment(attachment, digest)
+
+        _other ->
+          nil
       end
     end)
+  end
+
+  defp read_attachment(attachment, digest) do
+    case Storage.get_object(digest, attachment.size) do
+      {:ok, bytes} -> {:ok, Map.put(attachment, :bytes, bytes)}
+      {:error, _reason} -> {:error, :attachment_storage_error}
+    end
   end
 
   defp valid?(%{filename: filename, bytes: bytes})

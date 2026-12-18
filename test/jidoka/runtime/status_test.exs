@@ -4,6 +4,7 @@ defmodule Jidoka.Runtime.StatusTest do
 
   @moduletag :unit
 
+  alias Jido.Agent.Address
   alias Jido.AgentServer
   alias Jido.AgentServer.{Snapshot, Status}
   alias Jidoka.Agents.Revision
@@ -175,7 +176,7 @@ defmodule Jidoka.Runtime.StatusTest do
     {address, worker}
   end
 
-  defp agent_address, do: Jido.Agent.Address.new!(namespace: "jidoka", id: @agent)
+  defp agent_address, do: Address.new!(namespace: "jidoka", id: @agent)
 
   defp active_status(address) do
     %Status{

@@ -18,14 +18,7 @@ defmodule JidokaAdmin.Traces do
     with {:ok, %{rows: [work]}} <- list({:id, id}),
          {:ok, recorded} <- Chat.turn_events(id) do
       trace =
-        case Runtime.session_trace(work.agent_id, work.session_id) do
-          {:ok, session} ->
-            entries = Enum.filter(session.entries, &(&1.turn_id == id))
-            if entries == [], do: nil, else: %{session | entries: entries}
-
-          {:error, _reason} ->
-            nil
-        end
+        turn_session(work, id)
 
       lifecycle = history(work, recorded)
       events = Enum.sort_by(lifecycle ++ session_events(trace), &{&1.at || 0, &1.sequence || 0})
@@ -108,21 +101,24 @@ defmodule JidokaAdmin.Traces do
     end
   end
 
+  defp turn_session(work, id) do
+    case Runtime.session_trace(work.agent_id, work.session_id) do
+      {:ok, session} ->
+        entries = Enum.filter(session.entries, &(&1.turn_id == id))
+        if entries == [], do: nil, else: %{session | entries: entries}
+
+      {:error, _reason} ->
+        nil
+    end
+  end
+
   defp with_status(work) do
     now = Elixir.System.system_time(:millisecond)
     active? = work.status in ["pending", "prepared", "published"]
     retry_at = if active? and work.retry_after > now, do: work.retry_after
 
     state =
-      cond do
-        work.failure == "cancelled" -> :cancelled
-        is_binary(work.failure) -> :failed
-        is_integer(retry_at) -> :delayed
-        work.status == "done" -> :completed
-        work.status == "published" -> :published
-        work.status == "prepared" -> :running
-        true -> :pending
-      end
+      work_state(work, retry_at)
 
     reason = work.failure || (retry_at && Chat.turn_retry_reason(work.id, retry_at))
 
@@ -132,6 +128,18 @@ defmodule JidokaAdmin.Traces do
       retry_at: retry_at,
       age_s: if(is_integer(work.queued_at), do: max(div(now - work.queued_at, 1_000), 0))
     })
+  end
+
+  defp work_state(work, retry_at) do
+    cond do
+      work.failure == "cancelled" -> :cancelled
+      is_binary(work.failure) -> :failed
+      is_integer(retry_at) -> :delayed
+      work.status == "done" -> :completed
+      work.status == "published" -> :published
+      work.status == "prepared" -> :running
+      true -> :pending
+    end
   end
 
   defp history(work, recorded) do

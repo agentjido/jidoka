@@ -3,8 +3,9 @@ defmodule Jidoka.RuntimeSessionTest do
 
   import Mimic
 
-  alias Jido.{Session, Signal, Thread}
   alias Jido.AgentServer.TurnResult
+  alias Jido.{Session, Signal, Thread}
+  alias Jidoka.Inference.Client
   alias Jidoka.Runtime
   alias Jidoka.Runtime.SessionStore
   alias JidokaTest.DefinitionFixtures
@@ -202,7 +203,7 @@ defmodule Jidoka.RuntimeSessionTest do
           [req_http_options: []]
         ] do
       assert {:error, :inference_connection_denied} =
-               Jidoka.Inference.Client.generate_text(
+               Client.generate_text(
                  "openai:gpt-5-mini",
                  "same",
                  opts,
@@ -211,7 +212,7 @@ defmodule Jidoka.RuntimeSessionTest do
     end
 
     assert {:error, :inference_connection_denied} =
-             Jidoka.Inference.Client.stream_text("openai:gpt-4o-mini", "same", [], {"work", 1})
+             Client.stream_text("openai:gpt-4o-mini", "same", [], {"work", 1})
 
     System.delete_env("JIDOKA_TEST_WORK_5S4")
     assert {:error, :inference_connection_unavailable} = Jidoka.run(id, "missing")

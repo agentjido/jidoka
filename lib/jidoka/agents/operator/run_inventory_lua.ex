@@ -144,13 +144,15 @@ defmodule Jidoka.Agents.Operator.RunInventoryLua do
   defp install_note_functions(lua, _context), do: lua
 
   defp remember_note([key, text], lua, context) do
-    with {:ok, saved, [directive]} <- Remember.run(%{key: key, text: text}, context) do
-      directives = Lua.get_private!(lua, :note_directives)
+    case Remember.run(%{key: key, text: text}, context) do
+      {:ok, saved, [directive]} ->
+        directives = Lua.get_private!(lua, :note_directives)
 
-      lua = Lua.put_private(lua, :note_directives, [directive | directives])
-      host_result({:ok, saved}, lua)
-    else
-      {:error, _} -> {[nil, "invalid_input"], lua}
+        lua = Lua.put_private(lua, :note_directives, [directive | directives])
+        host_result({:ok, saved}, lua)
+
+      {:error, _} ->
+        {[nil, "invalid_input"], lua}
     end
   end
 

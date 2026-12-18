@@ -132,12 +132,14 @@ defmodule Jidoka.Inference.Credentials do
   @spec sync() :: :ok | {:error, term()}
   def sync do
     with {:ok, credentials} <- Store.list() do
-      Enum.reduce_while(credentials, :ok, fn credential, :ok ->
-        case Store.api_key(credential) do
-          {:ok, _key} -> {:cont, :ok}
-          {:error, _reason} = error -> {:halt, error}
-        end
-      end)
+      Enum.reduce_while(credentials, :ok, &sync_credential/2)
+    end
+  end
+
+  defp sync_credential(credential, :ok) do
+    case Store.api_key(credential) do
+      {:ok, _key} -> {:cont, :ok}
+      {:error, _reason} = error -> {:halt, error}
     end
   end
 

@@ -1,6 +1,8 @@
 defmodule Jidoka.Agents.Revision do
   @moduledoc false
 
+  alias Jidoka.Repo.Sqlite
+
   use Jidoka.Storage.Resource,
     domain: Jidoka.Agents.Domain,
     authorizers: [Ash.Policy.Authorizer]
@@ -12,7 +14,7 @@ defmodule Jidoka.Agents.Revision do
 
   sqlite do
     table "jidoka_agent_revision"
-    repo &Jidoka.Repo.Sqlite.ash_repo/2
+    repo &Sqlite.ash_repo/2
   end
 
   actions do

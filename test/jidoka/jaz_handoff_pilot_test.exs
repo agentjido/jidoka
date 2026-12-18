@@ -1,6 +1,7 @@
 defmodule Jidoka.JazHandoffPilotTest do
   use Jidoka.StorageCase, async: false
 
+  alias Jidoka.Agents.Definition
   alias Jidoka.{Chat, Inference, Storage}
   alias Jidoka.Runtime.ChatReplies
   alias JidokaTest.{InferenceStream, JazPilotHistory}
@@ -111,33 +112,27 @@ defmodule Jidoka.JazHandoffPilotTest do
     if diagnostic? do
       report_diagnostic(owner, model, baseline, source)
     else
-      run_handoff_conditions(
-        owner,
-        room,
-        model,
-        live,
-        checkpoint,
-        source,
-        reference,
-        task,
-        baseline,
-        original.id
-      )
+      run_handoff_conditions(owner, room, task, baseline, %{
+        model: model,
+        live: live,
+        checkpoint: checkpoint,
+        source: source,
+        reference: reference,
+        original_id: original.id
+      })
     end
   end
 
-  defp run_handoff_conditions(
-         owner,
-         room,
-         model,
-         live,
-         checkpoint,
-         source,
-         reference,
-         task,
-         baseline,
-         original_id
-       ) do
+  defp run_handoff_conditions(owner, room, task, baseline, context) do
+    %{
+      model: model,
+      live: live,
+      checkpoint: checkpoint,
+      source: source,
+      reference: reference,
+      original_id: original_id
+    } = context
+
     summary =
       measure(
         "summary_only",
@@ -265,7 +260,7 @@ defmodule Jidoka.JazHandoffPilotTest do
     # fixture while keeping the normal eligibility check for every other Agent.
     Mimic.stub(Jidoka.Agents, :test_profile, fn
       %{"id" => @child} = document ->
-        %{"model" => model, "prompt" => prompt} = Jidoka.Agents.Definition.editor_fields(document)
+        %{"model" => model, "prompt" => prompt} = Definition.editor_fields(document)
 
         {:ok, %{model: model, prompt: prompt}}
 
@@ -534,35 +529,39 @@ defmodule Jidoka.JazHandoffPilotTest do
 
     for function <- [:stream_text, :generate_text] do
       Mimic.stub(ReqLLM, function, fn model, context, options ->
-        messages = Context.to_list(context)
-        last = List.last(messages)
-        text = text(last)
-
-        if last.role == :user and String.contains?(text, "History reference:") do
-          send(observer, {:pilot_grant_ready, self()})
-          assert_receive :pilot_grant_installed, 10_000
-        end
-
-        cond do
-          String.contains?(text, "PILOT CHECKPOINT") and
-              not String.contains?(text, "Repair the Release Notes Reviewer") ->
-            reply(
-              function,
-              model,
-              context,
-              :stop,
-              Context.assistant("Ready for the release review.")
-            )
-
-          live ->
-            trace_inference(observer, messages, last)
-            Mimic.call_original(ReqLLM, function, [model, context, options])
-
-          true ->
-            {reason, message} = fixture(last, messages, text)
-            reply(function, model, context, reason, message)
-        end
+        pilot_response(function, model, context, options, live, observer)
       end)
+    end
+  end
+
+  defp pilot_response(function, model, context, options, live, observer) do
+    messages = Context.to_list(context)
+    last = List.last(messages)
+    text = text(last)
+
+    if last.role == :user and String.contains?(text, "History reference:") do
+      send(observer, {:pilot_grant_ready, self()})
+      assert_receive :pilot_grant_installed, 10_000
+    end
+
+    cond do
+      String.contains?(text, "PILOT CHECKPOINT") and
+          not String.contains?(text, "Repair the Release Notes Reviewer") ->
+        reply(
+          function,
+          model,
+          context,
+          :stop,
+          Context.assistant("Ready for the release review.")
+        )
+
+      live ->
+        trace_inference(observer, messages, last)
+        Mimic.call_original(ReqLLM, function, [model, context, options])
+
+      true ->
+        {reason, message} = fixture(last, messages, text)
+        reply(function, model, context, reason, message)
     end
   end
 

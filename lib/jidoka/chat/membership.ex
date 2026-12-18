@@ -3,6 +3,8 @@ defmodule Jidoka.Chat.Membership do
 
   use Jidoka.Storage.Resource, domain: Jidoka.Chat.Domain
 
+  alias Jidoka.Repo.Sqlite
+
   postgres do
     table "jidoka_chat_memberships"
     repo Jidoka.Repo.Postgres
@@ -18,7 +20,7 @@ defmodule Jidoka.Chat.Membership do
 
   sqlite do
     table "jidoka_chat_memberships"
-    repo &Jidoka.Repo.Sqlite.ash_repo/2
+    repo &Sqlite.ash_repo/2
 
     references do
       reference :room, on_delete: :delete

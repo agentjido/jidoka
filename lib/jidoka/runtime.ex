@@ -12,6 +12,8 @@ defmodule Jidoka.Runtime do
   alias Jido.AgentServer
   alias Jido.AgentServer.{Pending, TurnResult}
   alias Jidoka.{Agents, Chat}
+  alias Jidoka.Runtime.HeadlessSchedule
+  alias Jidoka.Runtime.Run
 
   alias Jidoka.Runtime.{
     ChatReplyStream,
@@ -39,14 +41,18 @@ defmodule Jidoka.Runtime do
       when is_integer(version) and version > 0 do
     with {:ok, address} <- Jido.agent_address(@instance, agent_id) do
       locked({:agent, address.id}, fn ->
-        with {:ok, policy} <- activation_policy(address.id, version) do
-          activate_revision(address, version, policy)
-        end
+        activate_current_revision(address, version)
       end)
     end
   end
 
   def activate_agent(_agent_id, _opts), do: {:error, :invalid_activation_options}
+
+  defp activate_current_revision(address, version) do
+    with {:ok, policy} <- activation_policy(address.id, version) do
+      activate_revision(address, version, policy)
+    end
+  end
 
   defp activation_policy(id, version) do
     case Agents.runtime_revision(id) do
@@ -61,17 +67,21 @@ defmodule Jidoka.Runtime do
   def activate_operator(version) do
     with {:ok, address} <- Jido.agent_address(@instance, Agents.operator_id()) do
       locked({:agent, address.id}, fn ->
-        case Agents.operator() do
-          {:ok, %{definition_version: ^version}} ->
-            activate_revision(address, version, :replace_older)
-
-          {:ok, %{definition_version: current}} ->
-            {:error, {:agent_stream_conflict, current}}
-
-          {:error, _reason} = error ->
-            error
-        end
+        activate_current_operator(address, version)
       end)
+    end
+  end
+
+  defp activate_current_operator(address, version) do
+    case Agents.operator() do
+      {:ok, %{definition_version: ^version}} ->
+        activate_revision(address, version, :replace_older)
+
+      {:ok, %{definition_version: current}} ->
+        {:error, {:agent_stream_conflict, current}}
+
+      {:error, _reason} = error ->
+        error
     end
   end
 
@@ -277,19 +287,9 @@ defmodule Jidoka.Runtime do
       caller = self()
       ref = make_ref()
 
-      with {:ok, _pid} <-
-             Task.Supervisor.start_child(Jidoka.Runtime.HeadlessTasks, fn ->
-               case headless_lock(address, fn ->
-                      run_headless_work(address, signal, input, opts, fn admission ->
-                        send(caller, {ref, admission})
-                      end)
+      notify = fn admission -> send(caller, {ref, admission}) end
 
-                      :ok
-                    end) do
-                 {:error, :busy} = busy -> send(caller, {ref, busy})
-                 :ok -> :ok
-               end
-             end) do
+      with {:ok, _pid} <- launch_headless(address, signal, input, opts, notify) do
         receive do
           {^ref, {:ok, replayed?}} ->
             {:ok,
@@ -307,6 +307,12 @@ defmodule Jidoka.Runtime do
         end
       end
     end
+  end
+
+  defp launch_headless(address, signal, input, opts, notify) do
+    Task.Supervisor.start_child(Jidoka.Runtime.HeadlessTasks, fn ->
+      admit_headless(address, signal, input, opts, notify)
+    end)
   end
 
   defp headless_input(agent, %Signal{id: turn} = signal)
@@ -369,7 +375,7 @@ defmodule Jidoka.Runtime do
   By default, a different Signal ID fails with `:schedule_id_mismatch`.
   Use `identity: :legacy` only while migrating an existing builder.
   """
-  def headless_schedule(opts), do: Jidoka.Runtime.HeadlessSchedule.child_spec(opts)
+  def headless_schedule(opts), do: HeadlessSchedule.child_spec(opts)
 
   @doc false
   def headless_task_child, do: HeadlessTasks
@@ -407,19 +413,30 @@ defmodule Jidoka.Runtime do
     end
   end
 
+  defp admit_headless(address, signal, input, opts, notify) do
+    case headless_lock(address, fn ->
+           run_headless_work(address, signal, input, opts, notify)
+           :ok
+         end) do
+      {:error, :busy} = busy -> notify.(busy)
+      :ok -> :ok
+    end
+  end
+
   defp lookup_run(agent, signal, opts) do
     if opts[:host_run] do
-      with {:ok, digest} <- Jidoka.Runtime.Run.digest(signal) do
-        case SessionStore.headless_request(agent, signal.id, digest) do
-          {:error, :session_not_found} -> {:new, digest}
-          result -> result
-        end
+      with {:ok, digest} <- Run.digest(signal) do
+        find_request(agent, signal.id, digest, digest)
       end
     else
-      case SessionStore.headless_request(agent, signal.id, {:legacy, signal}) do
-        {:error, :session_not_found} -> {:new, nil}
-        result -> result
-      end
+      find_request(agent, signal.id, {:legacy, signal}, nil)
+    end
+  end
+
+  defp find_request(agent, id, request, digest) do
+    case SessionStore.headless_request(agent, id, request) do
+      {:error, :session_not_found} -> {:new, digest}
+      result -> result
     end
   end
 
@@ -512,7 +529,7 @@ defmodule Jidoka.Runtime do
     with {:ok, %{definition_version: version} = revision} <- Agents.runtime_revision(address.id),
          :ok <- check_reserved_revision(write, version),
          {:ok, definition} <- Agents.load_definition(address.id, version),
-         :ok <- Jidoka.Runtime.Run.check_route(definition, signal, opts),
+         :ok <- Run.check_route(definition, signal, opts),
          :ok <- ensure_loaded_checkpoint(address, version, :replace_older, :allowed, definition),
          {:ok, worker} <- Jido.activate_agent(@instance, address) do
       {:ok, worker, revision}
@@ -624,12 +641,14 @@ defmodule Jidoka.Runtime do
   def run_chat_turn(agent_id, room, session, signal) do
     with {:ok, input} <- SessionTurn.input(signal),
          {:ok, address} <- Jido.agent_address(@instance, agent_id) do
-      locked({:session, session.id}, fn ->
-        locked({:agent, address.id}, fn ->
-          retained_turn(address, room, session, signal, input)
-        end)
+      with_session_locks(session.id, address.id, fn ->
+        retained_turn(address, room, session, signal, input)
       end)
     end
+  end
+
+  defp with_session_locks(session_id, agent_id, fun) do
+    locked({:session, session_id}, fn -> locked({:agent, agent_id}, fun) end)
   end
 
   @doc false
@@ -674,12 +693,16 @@ defmodule Jidoka.Runtime do
   def acknowledge_chat_turn(agent_id, turn_id) do
     with {:ok, address} <- Jido.agent_address(@instance, agent_id) do
       locked({:agent, address.id}, fn ->
-        case Jido.turn_result(@instance, address, turn_id) do
-          {:ok, _turn} -> Jido.acknowledge_turn_result(@instance, address, turn_id)
-          {:error, :not_found} -> inactive_turn(address, turn_id)
-          error -> error
-        end
+        acknowledge_result(address, turn_id)
       end)
+    end
+  end
+
+  defp acknowledge_result(address, turn_id) do
+    case Jido.turn_result(@instance, address, turn_id) do
+      {:ok, _turn} -> Jido.acknowledge_turn_result(@instance, address, turn_id)
+      {:error, :not_found} -> inactive_turn(address, turn_id)
+      error -> error
     end
   end
 
@@ -700,19 +723,23 @@ defmodule Jidoka.Runtime do
         durability: turn.durability
       })
 
-      case turn do
-        %TurnResult{status: :committed} ->
-          with :ok <- save_chat_turn(address.id, session, signal, input, turn) do
-            observe_chat_turn(signal.id, :session_saved, %{status: :ok})
-            {:ok, turn}
-          end
+      retain_result(address.id, session, signal, input, turn)
+    end
+  end
 
-        %TurnResult{status: :cancelled} ->
-          {:error, :turn_cancelled}
+  defp retain_result(agent_id, session, signal, input, turn) do
+    case turn do
+      %TurnResult{status: :committed} ->
+        with :ok <- save_chat_turn(agent_id, session, signal, input, turn) do
+          observe_chat_turn(signal.id, :session_saved, %{status: :ok})
+          {:ok, turn}
+        end
 
-        %TurnResult{} ->
-          {:error, :chat_turn_failed}
-      end
+      %TurnResult{status: :cancelled} ->
+        {:error, :turn_cancelled}
+
+      %TurnResult{} ->
+        {:error, :chat_turn_failed}
     end
   end
 
@@ -796,14 +823,7 @@ defmodule Jidoka.Runtime do
               additional_context: context
             )
 
-          # The status call follows submission from this process. Keep the
-          # admission lock until the worker has handled the submission.
-          if match?(%Pending{}, pending) do
-            observe_chat_turn(signal.id, :submitted, %{activation_id: activation_id})
-            AgentServer.status(worker)
-          end
-
-          pending
+          confirm_submission(pending, worker, signal.id, activation_id)
         else
           {:ok, %TurnResult{}} = result -> result
           %AgentServer.Status{} -> {:error, :chat_turn_in_progress}
@@ -814,6 +834,16 @@ defmodule Jidoka.Runtime do
         error
     end
   end
+
+  # The status call follows submission from this process. Keep the
+  # admission lock until the worker has handled the submission.
+  defp confirm_submission(%Pending{} = pending, worker, turn_id, activation_id) do
+    observe_chat_turn(turn_id, :submitted, %{activation_id: activation_id})
+    AgentServer.status(worker)
+    pending
+  end
+
+  defp confirm_submission(result, _worker, _turn_id, _activation_id), do: result
 
   defp observe_chat_turn(turn_id, stage, details) do
     TurnTrace.record(turn_id, stage, details)
@@ -878,10 +908,8 @@ defmodule Jidoka.Runtime do
     with {:ok, session} <- open_session(session),
          {:ok, input} <- SessionTurn.input(signal),
          {:ok, address} <- Jido.agent_address(@instance, agent_id) do
-      locked({:session, session.id}, fn ->
-        locked({:agent, address.id}, fn ->
-          execute_turn(address, session, signal, input, status, opts)
-        end)
+      with_session_locks(session.id, address.id, fn ->
+        execute_turn(address, session, signal, input, status, opts)
       end)
     end
   end

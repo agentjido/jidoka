@@ -3,6 +3,8 @@ defmodule Jidoka.Accounts.LinkCredential do
 
   use Jidoka.Storage.Resource, domain: Jidoka.Accounts.Domain
 
+  alias Jidoka.Repo.Sqlite
+
   postgres do
     table "jidoka_link_credentials"
     repo Jidoka.Repo.Postgres
@@ -16,7 +18,7 @@ defmodule Jidoka.Accounts.LinkCredential do
 
   sqlite do
     table "jidoka_link_credentials"
-    repo &Jidoka.Repo.Sqlite.ash_repo/2
+    repo &Sqlite.ash_repo/2
     migration_types id: :uuid, binding_id: :uuid, owner_id: {:varchar, 36}
 
     custom_indexes do

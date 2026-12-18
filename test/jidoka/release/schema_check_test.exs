@@ -1,6 +1,7 @@
 defmodule Jidoka.Release.SchemaCheckTest do
   use Jidoka.StorageCase, async: false
 
+  alias Ecto.Adapters.SQL
   alias Jidoka.Release.Migrator
   alias Jidoka.Release.Schema
 
@@ -8,7 +9,7 @@ defmodule Jidoka.Release.SchemaCheckTest do
     assert :ok = Migrator.schema_check()
 
     assert {:ok, catalog} =
-             Schema.catalog(Repo, &Ecto.Adapters.SQL.query/3, Jidoka.Storage.target())
+             Schema.catalog(Repo, &SQL.query/3, Jidoka.Storage.target())
 
     assert "jidoka_agent_revision" in catalog.tables
     assert :ok = Schema.validate(catalog, Jidoka.Storage.target(), :current)

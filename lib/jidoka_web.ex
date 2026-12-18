@@ -106,9 +106,9 @@ defmodule JidokaWeb do
       import JidokaWeb.CoreComponents
 
       # Common modules used in templates
-      alias Phoenix.LiveView.JS
       alias JidokaLink, as: Link
       alias JidokaWeb.Layouts
+      alias Phoenix.LiveView.JS
 
       # Routes generation with the ~p sigil
       unquote(verified_routes())

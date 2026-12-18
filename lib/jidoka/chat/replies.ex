@@ -30,9 +30,10 @@ defmodule Jidoka.Chat.Replies do
     mentions = message |> Message.to_map() |> History.mentions()
 
     selected =
-      members
-      |> Enum.filter(&selected?(&1, message.actor, mentions))
-      |> Enum.filter(&within_agent_budget?(message.room_id, &1.principal_key, message.actor))
+      Enum.filter(members, fn member ->
+        selected?(member, message.actor, mentions) and
+          within_agent_budget?(message.room_id, member.principal_key, message.actor)
+      end)
 
     case selected do
       [] ->
@@ -40,16 +41,20 @@ defmodule Jidoka.Chat.Replies do
 
       selected ->
         with {:ok, record} <- Ash.get(RoomMessage, message.id, @opts) do
-          Enum.reduce_while(selected, {:ok, true}, fn member, success ->
-            with {:ok, work} <- enqueue_one(record, Rooms.identity(member.principal_key)),
-                 :ok <- record_link_write(work.id, message.id, receipt) do
-              {:cont, success}
-            else
-              {:error, _reason} = error -> {:halt, error}
-            end
-          end)
+          enqueue_selected(selected, record, message.id, receipt)
         end
     end
+  end
+
+  defp enqueue_selected(selected, record, message_id, receipt) do
+    Enum.reduce_while(selected, {:ok, true}, fn member, success ->
+      with {:ok, work} <- enqueue_one(record, Rooms.identity(member.principal_key)),
+           :ok <- record_link_write(work.id, message_id, receipt) do
+        {:cont, success}
+      else
+        {:error, _reason} = error -> {:halt, error}
+      end
+    end)
   end
 
   defp record_link_write(_turn_id, _message_id, nil), do: :ok
@@ -318,12 +323,16 @@ defmodule Jidoka.Chat.Replies do
 
   @doc false
   def trace_message(turn_id, stage) when stage in [:submitted, :published] do
-    with {:ok, %{room_id: room, trigger_id: trigger}} <- get(turn_id) do
-      id = if stage == :submitted, do: trigger, else: reply_id(turn_id)
-      History.read(room, nil, {:message_view, id})
-    else
-      {:ok, nil} -> {:error, :turn_not_found}
-      {:error, _reason} = error -> error
+    case get(turn_id) do
+      {:ok, %{room_id: room, trigger_id: trigger}} ->
+        id = if stage == :submitted, do: trigger, else: reply_id(turn_id)
+        History.read(room, nil, {:message_view, id})
+
+      {:ok, nil} ->
+        {:error, :turn_not_found}
+
+      {:error, _reason} = error ->
+        error
     end
   end
 
@@ -516,36 +525,24 @@ defmodule Jidoka.Chat.Replies do
   def publish(work, outcome) do
     result =
       Rooms.transact(work.room_id, fn ->
-        with {:ok, %{status: status} = current} when status in [:pending, :prepared] <-
-               get(work.id),
-             {:ok, failure} <- publish_result(current, outcome),
-             stage = if(is_nil(failure), do: :reply_published, else: :failed),
-             {:ok, updated} <-
-               traced_transition(
-                 current,
-                 status,
-                 %{status: :published, failure: failure, retry_after: 0},
-                 stage,
-                 %{reason: failure}
-               ) do
-          {:ok, updated}
-        else
-          {:ok, _other} -> {:error, :reply_conflict}
-          {:error, _reason} = error -> error
-        end
+        publish_locked(work.id, outcome)
       end)
       |> announce_transition()
 
     with {:ok, saved} <- result do
       notify_turn(saved)
 
-      if is_nil(saved.failure) do
-        Posts.notify_native(saved.room_id, reply_id(saved.id))
-        if returned?(saved), do: notify_available()
-      end
+      notify_published(saved)
     end
 
     result
+  end
+
+  defp notify_published(saved) do
+    if is_nil(saved.failure) do
+      Posts.notify_native(saved.room_id, reply_id(saved.id))
+      if returned?(saved), do: notify_available()
+    end
   end
 
   @doc "Gets the notification topic for reply work."
@@ -646,12 +643,15 @@ defmodule Jidoka.Chat.Replies do
   defp recipient(_packet), do: nil
 
   defp transition(work, expected, attrs) do
-    with {:ok, %{status: ^expected} = record} <-
-           Ash.get(ReplyWork, work.id, [not_found_error?: false] ++ @opts) do
-      Ash.update(record, attrs, [action: :update] ++ @opts) |> wrap()
-    else
-      {:ok, _other} -> {:error, :reply_conflict}
-      {:error, _reason} -> {:error, :chat_storage_error}
+    case Ash.get(ReplyWork, work.id, [not_found_error?: false] ++ @opts) do
+      {:ok, %{status: ^expected} = record} ->
+        Ash.update(record, attrs, [action: :update] ++ @opts) |> wrap()
+
+      {:ok, _other} ->
+        {:error, :reply_conflict}
+
+      {:error, _reason} ->
+        {:error, :chat_storage_error}
     end
   end
 
@@ -689,4 +689,23 @@ defmodule Jidoka.Chat.Replies do
     do:
       prefix <>
         (:crypto.hash(:sha256, Jason.encode!(values)) |> Base.url_encode64(padding: false))
+
+  defp publish_locked(id, outcome) do
+    with {:ok, %{status: status} = current} when status in [:pending, :prepared] <-
+           get(id),
+         {:ok, failure} <- publish_result(current, outcome) do
+      stage = if is_nil(failure), do: :reply_published, else: :failed
+
+      traced_transition(
+        current,
+        status,
+        %{status: :published, failure: failure, retry_after: 0},
+        stage,
+        %{reason: failure}
+      )
+    else
+      {:ok, _other} -> {:error, :reply_conflict}
+      {:error, _reason} = error -> error
+    end
+  end
 end

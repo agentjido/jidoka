@@ -202,27 +202,7 @@ defmodule JidokaWeb.OnboardingLive do
     do: assign(socket, :owner_entry, nil)
 
   defp assign_owner_entry(socket, status, local_email) do
-    local_device? = Link.authentication(:local_device?)
-    standalone? = socket.assigns.jidoka_prefix == ""
-
-    entry =
-      cond do
-        local_device? and not status.owner_registered? ->
-          :claim
-
-        local_device? ->
-          :local_device
-
-        standalone? and BrowserAuth.magic_link_enabled?() and
-            (status.owner_registered? or BrowserAuth.owner_email_configured?()) ->
-          :magic_link
-
-        status.owner_registered? or not Link.authentication(:password_registration?) ->
-          :password_sign_in
-
-        true ->
-          :password_register
-      end
+    entry = owner_entry(socket, status)
 
     assign(socket,
       owner_entry: entry,
@@ -233,6 +213,33 @@ defmodule JidokaWeb.OnboardingLive do
         BrowserAuth.password_form(if(entry == :password_register, do: :register, else: :sign_in)),
       sign_in_path: JidokaWeb.path(socket, Link.authentication(:sign_in_path))
     )
+  end
+
+  defp owner_entry(socket, status) do
+    local_device? = Link.authentication(:local_device?)
+    standalone? = socket.assigns.jidoka_prefix == ""
+
+    cond do
+      local_device? and not status.owner_registered? ->
+        :claim
+
+      local_device? ->
+        :local_device
+
+      magic_link_available?(standalone?, status) ->
+        :magic_link
+
+      status.owner_registered? or not Link.authentication(:password_registration?) ->
+        :password_sign_in
+
+      true ->
+        :password_register
+    end
+  end
+
+  defp magic_link_available?(standalone?, status) do
+    standalone? and BrowserAuth.magic_link_enabled?() and
+      (status.owner_registered? or BrowserAuth.owner_email_configured?())
   end
 
   defp scan(socket) do

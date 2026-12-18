@@ -4,6 +4,7 @@ defmodule Jidoka.Inference.ClientOperationsTest do
 
   alias Jidoka.Inference.Client
   alias Jidoka.Inference.Usage.{Domain, Request}
+  alias ReqLLM.Providers.OpenAI.ResponsesAPI
 
   @moduletag :unit
 
@@ -98,7 +99,7 @@ defmodule Jidoka.Inference.ClientOperationsTest do
 
     expect(ReqLLM, :stream_text, fn ^model, context, _opts ->
       assert {:ok, request} =
-               ReqLLM.Providers.OpenAI.ResponsesAPI.attach_stream(
+               ResponsesAPI.attach_stream(
                  %LLMDB.Model{provider: :openai, id: "gpt-6-luna"},
                  context,
                  [api_key: "fixture", provider_options: [store: false]],

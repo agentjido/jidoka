@@ -13,6 +13,8 @@ defmodule Jidoka.Migrator do
   migration history. Retrying an operation skips versions it already applied.
   """
 
+  alias Ecto.Adapters.SQL
+
   # Keep these IDs in order. Each position is a public migration version.
   @versions [
     20_261_031_143_250,
@@ -47,9 +49,9 @@ defmodule Jidoka.Migrator do
 
       @versions
       |> Enum.with_index(1)
-      |> Enum.reduce(0, fn {id, version}, latest ->
-        if MapSet.member?(applied, id), do: version, else: latest
-      end)
+      |> Enum.filter(fn {id, _version} -> MapSet.member?(applied, id) end)
+      |> List.last({nil, 0})
+      |> elem(1)
     end)
   end
 
@@ -92,7 +94,7 @@ defmodule Jidoka.Migrator do
 
   @doc false
   def legacy_postgres_schema?(repo) do
-    result = Ecto.Adapters.SQL.query!(repo, "SELECT to_regclass('jidoka_agents') IS NOT NULL", [])
+    result = SQL.query!(repo, "SELECT to_regclass('jidoka_agents') IS NOT NULL", [])
     match?(%{rows: [[true]]}, result)
   end
 

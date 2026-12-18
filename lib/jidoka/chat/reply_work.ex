@@ -3,6 +3,8 @@ defmodule Jidoka.Chat.ReplyWork do
 
   use Jidoka.Storage.Resource, domain: Jidoka.Chat.Domain
 
+  alias Jidoka.Repo.Sqlite
+
   postgres do
     table "jidoka_chat_reply_work"
     repo Jidoka.Repo.Postgres
@@ -20,7 +22,7 @@ defmodule Jidoka.Chat.ReplyWork do
 
   sqlite do
     table "jidoka_chat_reply_work"
-    repo &Jidoka.Repo.Sqlite.ash_repo/2
+    repo &Sqlite.ash_repo/2
 
     custom_indexes do
       index [:status, :retry_after, :sequence], name: "jidoka_chat_reply_work_ready_index"

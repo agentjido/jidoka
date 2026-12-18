@@ -4,6 +4,8 @@ defmodule Jidoka.StorageTest do
 
   @moduletag :unit
 
+  alias Ash.Domain.Info, as: DomainInfo
+  alias AshJido.Persistence.StoreInfo
   alias Jidoka.Agents.Revision
   alias Jidoka.Storage.Checkpoints.{Domain, Record}
 
@@ -28,8 +30,8 @@ defmodule Jidoka.StorageTest do
     assert %Jido.Persistence.Config{store: {AshJido.Persistence.Adapter, resource: Record}} =
              Jidoka.Jido.__jido_persistence__()
 
-    assert :ok = AshJido.Persistence.StoreInfo.validate(Record)
-    assert Ash.Domain.Info.resources(Domain) == [Record]
+    assert :ok = StoreInfo.validate(Record)
+    assert DomainInfo.resources(Domain) == [Record]
     assert Jidoka.Storage.migration_path() == Ecto.Migrator.migrations_path(repo)
 
     assert resource_repo(Revision, Jidoka.Storage.data_layer()) == repo
@@ -60,8 +62,7 @@ defmodule Jidoka.StorageTest do
   end
 
   defp resource_repo(resource, data_layer) do
-    data_layer
-    |> Module.concat(Info)
-    |> apply(:repo, [resource])
+    info = Module.concat(data_layer, Info)
+    info.repo(resource)
   end
 end

@@ -2,6 +2,7 @@ if Application.compile_env!(:jidoka, :storage).target == :server do
   defmodule Jidoka.Release.PostgresMigratorTest do
     use ExUnit.Case, async: false
 
+    alias Ecto.Adapters.SQL
     alias Jidoka.Release.Migrator
     alias JidokaTest.PostgresMigrationRepo, as: MigrationRepo
 
@@ -36,7 +37,7 @@ if Application.compile_env!(:jidoka, :storage).target == :server do
       assert :ok = Migrator.schema_check(repo: MigrationRepo)
 
       assert %{rows: [[0]]} =
-               Ecto.Adapters.SQL.query!(
+               SQL.query!(
                  MigrationRepo,
                  "SELECT count(*) FROM jidoka_history_entries",
                  []
@@ -53,14 +54,14 @@ if Application.compile_env!(:jidoka, :storage).target == :server do
       VALUES ('entry', 'room', 'agent', 'session', 'turn', 1, 2, 'tool_result', 'saved result')
       """
 
-      assert %{num_rows: 1} = Ecto.Adapters.SQL.query!(MigrationRepo, sql, [])
+      assert %{num_rows: 1} = SQL.query!(MigrationRepo, sql, [])
 
       assert {:ok,
               %{migrated_versions: [20_261_207_144_451, 20_261_213_005_757, 20_261_213_022_809]}} =
                Migrator.run(repo: MigrationRepo)
 
       assert %{rows: indexes} =
-               Ecto.Adapters.SQL.query!(
+               SQL.query!(
                  MigrationRepo,
                  """
                  SELECT indexdef FROM pg_indexes
@@ -81,7 +82,7 @@ if Application.compile_env!(:jidoka, :storage).target == :server do
       refute Enum.any?(definitions, &String.ends_with?(&1, "(room_id, agent_id)"))
 
       assert %{rows: [["saved result"]]} =
-               Ecto.Adapters.SQL.query!(
+               SQL.query!(
                  MigrationRepo,
                  "SELECT body FROM jidoka_history_entries",
                  []
@@ -92,7 +93,7 @@ if Application.compile_env!(:jidoka, :storage).target == :server do
       path = Jidoka.Storage.migration_path()
       assert length(Jidoka.Migrator.migrate_postgres(MigrationRepo, path, :up, 17)) == 17
 
-      Ecto.Adapters.SQL.query!(
+      SQL.query!(
         MigrationRepo,
         """
         INSERT INTO jidoka_agent_revision (agent_id, version, document, inserted_at)
@@ -104,7 +105,7 @@ if Application.compile_env!(:jidoka, :storage).target == :server do
       assert {:ok, %{migrated_versions: [20_261_213_022_809]}} = Migrator.run(repo: MigrationRepo)
 
       assert %{rows: [["saved", "Saved", nil]]} =
-               Ecto.Adapters.SQL.query!(
+               SQL.query!(
                  MigrationRepo,
                  "SELECT agent_id, document->>'name', inference_connection_id FROM jidoka_agent_revision",
                  []
@@ -114,7 +115,7 @@ if Application.compile_env!(:jidoka, :storage).target == :server do
                Jidoka.Migrator.migrate_postgres(MigrationRepo, path, :down, 18)
 
       assert %{rows: [["saved", "Saved"]]} =
-               Ecto.Adapters.SQL.query!(
+               SQL.query!(
                  MigrationRepo,
                  "SELECT agent_id, document->>'name' FROM jidoka_agent_revision",
                  []
@@ -128,7 +129,7 @@ if Application.compile_env!(:jidoka, :storage).target == :server do
       assert length(versions) == 12
 
       assert %{num_rows: 1} =
-               Ecto.Adapters.SQL.query!(
+               SQL.query!(
                  MigrationRepo,
                  "INSERT INTO jido_persistence_records (key, value, write_token) VALUES ($1, $2, $3)",
                  [<<1>>, <<2, 3>>, <<4>>]
@@ -138,7 +139,7 @@ if Application.compile_env!(:jidoka, :storage).target == :server do
                Migrator.run(repo: MigrationRepo)
 
       assert %{rows: [[<<2, 3>>]]} =
-               Ecto.Adapters.SQL.query!(
+               SQL.query!(
                  MigrationRepo,
                  "SELECT value FROM jido_persistence_records WHERE key = $1",
                  [<<1>>]

@@ -5,6 +5,7 @@ defmodule Jidoka.Agents do
 
   @moduledoc "Defines and stores versioned Agent documents and their trusted capability references."
 
+  alias Jido.Codec.Value
   alias Jidoka.Agents.{Catalog, Declarations, Definition, DraftStore, Operator, Store}
 
   @operator_id "operator"
@@ -584,7 +585,7 @@ defmodule Jidoka.Agents do
 
   defp revision_realm_plugins(plugins, registry) do
     for %{"provider" => %{"id" => provider}, "data" => data} <- plugins,
-        {:ok, %{} = config} <- [Jido.Codec.Value.decode(data, registry)],
+        {:ok, %{} = config} <- [Value.decode(data, registry)],
         realms when is_list(realms) <- [config[:realms] || config["realms"]],
         %{} = realm <- realms do
       %{

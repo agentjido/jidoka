@@ -4,6 +4,7 @@ defmodule JidokaWeb.LinkUpgrade do
   import Plug.Conn
   alias JidokaWeb.LinkSocket
   alias Phoenix.Socket.Transport
+  alias Plug.Conn.Utils
 
   @token_prefix "base64url.bearer.phx."
   @options [check_origin: true, max_frame_size: 1_048_576, timeout: 60_000]
@@ -25,7 +26,7 @@ defmodule JidokaWeb.LinkUpgrade do
 
   defp upgrade(conn) do
     with [header | _] <- get_req_header(conn, "sec-websocket-protocol"),
-         protocols <- Plug.Conn.Utils.list(header),
+         protocols <- Utils.list(header),
          true <- "phoenix" in protocols,
          [@token_prefix <> encoded] <-
            Enum.filter(protocols, &String.starts_with?(&1, @token_prefix)),

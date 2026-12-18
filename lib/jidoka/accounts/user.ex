@@ -1,6 +1,8 @@
 defmodule Jidoka.Accounts.User do
   @moduledoc false
 
+  alias Jidoka.Repo.Sqlite
+
   use Jidoka.Storage.Resource,
     domain: Jidoka.Accounts.Domain,
     extensions: [AshAuthentication],
@@ -22,7 +24,7 @@ defmodule Jidoka.Accounts.User do
 
   sqlite do
     table "jidoka_users"
-    repo &Jidoka.Repo.Sqlite.ash_repo/2
+    repo &Sqlite.ash_repo/2
 
     migration_types id: {:varchar, 36},
                     node_owner: :boolean,

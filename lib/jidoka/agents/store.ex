@@ -151,31 +151,33 @@ defmodule Jidoka.Agents.Store do
   def require_editable(_revision), do: :ok
 
   @doc "Appends declarations after the caller has checked every existing head."
+  def write_declarations(_owner, []), do: :ok
+
   def write_declarations(owner, changes) do
-    if changes == [] do
-      :ok
-    else
-      repo = Jidoka.Storage.repo()
+    repo = Jidoka.Storage.repo()
 
-      repo.transact(fn ->
-        Enum.reduce_while(changes, {:ok, :ok}, fn {id, version, document, module}, result ->
-          ownership = %{"app" => owner, "module" => Atom.to_string(module)}
-          document = Map.put(document, @code_owner_key, ownership)
-
-          case append(id, version, document, nil, &declaration_conflict/2) do
-            {:ok, _revision} -> {:cont, result}
-            {:error, reason} -> {:halt, {:error, {:agent_declaration_failed, id, reason}}}
-          end
-        end)
+    repo.transact(fn ->
+      Enum.reduce_while(changes, {:ok, :ok}, fn change, result ->
+        write_declaration(owner, change, result)
       end)
-      |> case do
-        {:ok, :ok} -> :ok
-        {:error, _reason} = error -> error
-      end
+    end)
+    |> case do
+      {:ok, :ok} -> :ok
+      {:error, _reason} = error -> error
     end
   rescue
     _error in [Ecto.QueryError, DBConnection.ConnectionError, Postgrex.Error, Sediment.Error] ->
       {:error, :agent_storage_error}
+  end
+
+  defp write_declaration(owner, {id, version, document, module}, result) do
+    ownership = %{"app" => owner, "module" => Atom.to_string(module)}
+    document = Map.put(document, @code_owner_key, ownership)
+
+    case append(id, version, document, nil, &declaration_conflict/2) do
+      {:ok, _revision} -> {:cont, result}
+      {:error, reason} -> {:halt, {:error, {:agent_declaration_failed, id, reason}}}
+    end
   end
 
   defp declaration_conflict(current, _document),

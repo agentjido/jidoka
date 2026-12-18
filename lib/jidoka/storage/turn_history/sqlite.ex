@@ -81,16 +81,20 @@ if Application.compile_env(:jidoka, [:storage, :target], :server) == :desktop do
           insert(pool, batch)
 
         batches ->
-          case Sediment.transaction(pool, fn conn -> insert_all(conn, batches) end,
-                 timeout: @timeout,
-                 mode: :immediate
-               ) do
-            {:ok, :ok} -> :ok
-            {:error, _reason} -> {:error, :history_unavailable}
-          end
+          insert_batches(pool, batches)
       end
     catch
       :exit, _reason -> {:error, :history_unavailable}
+    end
+
+    defp insert_batches(pool, batches) do
+      case Sediment.transaction(pool, fn conn -> insert_all(conn, batches) end,
+             timeout: @timeout,
+             mode: :immediate
+           ) do
+        {:ok, :ok} -> :ok
+        {:error, _reason} -> {:error, :history_unavailable}
+      end
     end
 
     @doc "Searches the full Agent history or the recent room history."

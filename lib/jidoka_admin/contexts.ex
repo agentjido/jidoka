@@ -581,24 +581,25 @@ defmodule JidokaAdmin.Contexts do
   end
 
   defp revision_comparison(id, query) do
-    with {:ok, history} <- Jidoka.agent_definition_history(id) do
-      versions = Enum.map(history, & &1.definition_version)
-      latest = List.last(versions)
-      previous = Enum.at(versions, -2) || latest
-      left = select_version(query["from"], versions, previous)
-      right = select_version(query["to"], versions, latest)
+    case Jidoka.agent_definition_history(id) do
+      {:ok, history} ->
+        versions = Enum.map(history, & &1.definition_version)
+        latest = List.last(versions)
+        previous = Enum.at(versions, -2) || latest
+        left = select_version(query["from"], versions, previous)
+        right = select_version(query["to"], versions, latest)
 
-      table(
-        :revision_comparison,
-        "Compare saved revisions",
-        ["Field", "Revision #{left}", "Revision #{right}", "Change"],
-        for_rows(Operations.comparison(id, left, right), &Function.identity/1)
-      )
-      |> Map.put(:comparison, %{
-        versions: Enum.reverse(versions),
-        params: %{"agent" => id, "from" => left, "to" => right}
-      })
-    else
+        table(
+          :revision_comparison,
+          "Compare saved revisions",
+          ["Field", "Revision #{left}", "Revision #{right}", "Change"],
+          for_rows(Operations.comparison(id, left, right), &Function.identity/1)
+        )
+        |> Map.put(:comparison, %{
+          versions: Enum.reverse(versions),
+          params: %{"agent" => id, "from" => left, "to" => right}
+        })
+
       {:error, _reason} = error ->
         table(:revision_comparison, "Compare saved revisions", [], error)
     end

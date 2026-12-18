@@ -6,6 +6,7 @@ defmodule Jidoka.Runtime.RepairHandoffUnitTest do
 
   @moduletag :unit
 
+  alias Jido.Agent.Address
   alias Jido.{AgentServer, Signal}
   alias Jido.AgentServer.{Pending, TurnResult}
   alias Jidoka.{Agents, Chat, Storage}
@@ -225,7 +226,7 @@ defmodule Jidoka.Runtime.RepairHandoffUnitTest do
   defp completed(output, tool_status \\ :ok) do
     %TurnResult{
       turn_id: "repair-turn",
-      agent_address: Jido.Agent.Address.new!(namespace: "jidoka", id: "repair-child"),
+      agent_address: Address.new!(namespace: "jidoka", id: "repair-child"),
       agent_activation_id: "activation",
       status: :committed,
       durability: :memory,

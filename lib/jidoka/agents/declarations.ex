@@ -99,17 +99,20 @@ defmodule Jidoka.Agents.Declarations do
   end
 
   defp plan(modules, owner, catalog) do
-    Enum.reduce_while(modules, {:ok, []}, fn {id, module}, {:ok, changes} = result ->
+    Enum.reduce_while(modules, {:ok, []}, fn {id, module}, result ->
       with {:ok, document} <- code_document(id, module, catalog),
            {:ok, change} <- next_revision(id, document, owner, module, catalog) do
-        case change do
-          nil -> {:cont, result}
-          {id, version, document} -> {:cont, {:ok, [{id, version, document, module} | changes]}}
-        end
+        collect_revision(change, module, result)
       else
         {:error, reason} -> {:halt, {:error, {:agent_declaration_failed, id, reason}}}
       end
     end)
+  end
+
+  defp collect_revision(nil, _module, result), do: {:cont, result}
+
+  defp collect_revision({id, version, document}, module, {:ok, changes}) do
+    {:cont, {:ok, [{id, version, document, module} | changes]}}
   end
 
   defp code_document(id, module, catalog) do

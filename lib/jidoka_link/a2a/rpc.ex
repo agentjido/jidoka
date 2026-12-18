@@ -104,10 +104,7 @@ defmodule JidokaLink.A2A.RPC do
 
   defp input(%{"messageId" => id, "parts" => [_ | _] = parts, "role" => role})
        when is_binary(id) and byte_size(id) in 1..255 and role in ["ROLE_USER", "user"] do
-    if Enum.all?(
-         parts,
-         &match?(%{"text" => text} = part when is_binary(text) and map_size(part) == 1, &1)
-       ) do
+    if Enum.all?(parts, &text_part?/1) do
       {:ok, id, Enum.map_join(parts, "\n", & &1["text"])}
     else
       {:error, :unsupported_content}
@@ -115,6 +112,9 @@ defmodule JidokaLink.A2A.RPC do
   end
 
   defp input(_message), do: {:error, :invalid_params}
+
+  defp text_part?(%{"text" => text} = part), do: is_binary(text) and map_size(part) == 1
+  defp text_part?(_part), do: false
 
   defp mode(configuration) when is_map(configuration) do
     modes = Map.get(configuration, "acceptedOutputModes", [])

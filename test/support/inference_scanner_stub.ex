@@ -1,4 +1,5 @@
 defmodule JidokaTest.InferenceScannerStub do
+  @moduledoc false
   use Boundary, top_level?: true, check: [in: false, out: false]
 
   @behaviour Jidoka.Inference.Scanner

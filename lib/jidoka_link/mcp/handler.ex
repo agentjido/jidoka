@@ -3,6 +3,7 @@ defmodule JidokaLink.MCP.Handler do
 
   use Arbor.MCP.Server.Handler
 
+  alias Arbor.MCP.Error
   alias Arbor.MCP.Protocol.Initialize
   alias Arbor.MCP.Server.Context
   alias Jido.Signal
@@ -23,10 +24,12 @@ defmodule JidokaLink.MCP.Handler do
 
   @impl true
   def handle_list_tools(_cursor, state) do
-    with {:ok, _context, items} <- catalog() do
-      {:ok, Enum.map(items, &tool/1), nil, state}
-    else
-      {:error, _reason} -> {:error, "Link catalog unavailable", state}
+    case catalog() do
+      {:ok, _context, items} ->
+        {:ok, Enum.map(items, &tool/1), nil, state}
+
+      {:error, _reason} ->
+        {:error, "Link catalog unavailable", state}
     end
   end
 
@@ -38,7 +41,7 @@ defmodule JidokaLink.MCP.Handler do
          true <- JidokaLink.credential_active?(context) do
       {:ok, tool_result(reply), state}
     else
-      nil -> {:error, Arbor.MCP.Error.protocol_error(-32_602, "Unknown tool"), state}
+      nil -> {:error, Error.protocol_error(-32_602, "Unknown tool"), state}
       false -> {:error, "Link credential expired or was revoked", state}
       {:error, _reason} -> {:error, "Link request failed", state}
     end

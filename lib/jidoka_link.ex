@@ -175,16 +175,7 @@ defmodule JidokaLink do
 
     # Earlier Operator history tools could read any room the Operator belongs to.
     grants =
-      case input do
-        %{"room_id" => target} when operation in @operator_room_queries and target != room_id ->
-          case Jidoka.get_chat_room(principal, target) do
-            {:ok, _room} -> MapSet.put(grants, {operation, target})
-            {:error, _reason} -> grants
-          end
-
-        _other ->
-          grants
-      end
+      include_history_grant(grants, principal, room_id, operation, input)
 
     cond do
       operation in ["catalog.search" | @operator_authoring] and
@@ -453,4 +444,17 @@ defmodule JidokaLink do
   defp reply_data({:error, _reason}), do: error_data("operation_failed")
 
   defp error_data(code), do: %{"status" => "error", "error" => %{"code" => code}}
+
+  defp include_history_grant(grants, principal, room_id, operation, input) do
+    case input do
+      %{"room_id" => target} when operation in @operator_room_queries and target != room_id ->
+        case Jidoka.get_chat_room(principal, target) do
+          {:ok, _room} -> MapSet.put(grants, {operation, target})
+          {:error, _reason} -> grants
+        end
+
+      _other ->
+        grants
+    end
+  end
 end

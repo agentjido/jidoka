@@ -5,8 +5,8 @@ defmodule Jidoka.Chat.AttachmentsTest do
   @moduletag :unit
 
   alias Jido.Chat.{Content, Message}
-  alias Jidoka.Storage
   alias Jidoka.Chat.{Attachments, Domain, Room, RoomMessage, RoomSettings}
+  alias Jidoka.Storage
 
   test "rejects unsafe names, oversized data, and too many files" do
     %{max_entries: max_entries, max_file_size: max_size} = Jidoka.chat_attachment_limits()

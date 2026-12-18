@@ -199,16 +199,20 @@ defmodule Jidoka.Runtime.RepairHandoff do
 
   defp read_evidence(%{refs: refs} = scope) do
     with :ok <- private_room(scope) do
-      Enum.reduce_while(refs, {:ok, []}, fn ref, {:ok, entries} ->
-        case read_entry(scope.room_id, ref) do
-          {:ok, entry} -> {:cont, {:ok, [entry | entries]}}
-          {:error, _reason} = error -> {:halt, error}
-        end
-      end)
-      |> case do
-        {:ok, entries} -> {:ok, %{entries: Enum.reverse(entries)}}
-        error -> error
+      collect_evidence(scope.room_id, refs)
+    end
+  end
+
+  defp collect_evidence(room, refs) do
+    Enum.reduce_while(refs, {:ok, []}, fn ref, {:ok, entries} ->
+      case read_entry(room, ref) do
+        {:ok, entry} -> {:cont, {:ok, [entry | entries]}}
+        {:error, _reason} = error -> {:halt, error}
       end
+    end)
+    |> case do
+      {:ok, entries} -> {:ok, %{entries: Enum.reverse(entries)}}
+      error -> error
     end
   end
 

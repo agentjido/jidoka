@@ -4,6 +4,7 @@ defmodule Jidoka.Runtime.SessionStore do
   alias Jido.Persistence.{Config, Store}
   alias Jido.Session
   alias Jido.Thread.Entry
+  alias Jidoka.Runtime.Run
   alias Jidoka.Storage
 
   # Keep the original head key so stored Sessions can be read and upgraded in place.
@@ -28,30 +29,10 @@ defmodule Jidoka.Runtime.SessionStore do
     with {:ok, config} <- Config.open(Storage.checkpoint_adapter()) do
       case read_head(config, id, :run) do
         {:ok, %{agent_id: ^agent, session: %{"metadata" => metadata}}, _token} ->
-          with %{"turn_id" => ^turn} = result <- metadata["jidoka_headless"],
-               :ok <- match_request(metadata["jidoka_request"], digest) do
-            {:ok, result}
-          else
-            {:error, _} = error -> error
-            _ -> {:error, :session_not_found}
-          end
+          recover_outcome(metadata, turn, digest)
 
-        {:pending, %{agent_id: ^agent, turn_id: ^turn, request: request}, token} ->
-          with :ok <- match_request(request, digest) do
-            if is_binary(digest) do
-              {:pending,
-               %{
-                 config: config,
-                 agent_id: agent,
-                 base: Session.new(id: id),
-                 condition: token,
-                 previous: nil,
-                 request: request
-               }}
-            else
-              {:error, {:turn_outcome_unknown, turn}}
-            end
-          end
+        {:pending, %{agent_id: ^agent, turn_id: ^turn, request: _} = pending, token} ->
+          resume_request(config, pending, token, digest)
 
         {:error, _} = error ->
           error
@@ -62,11 +43,21 @@ defmodule Jidoka.Runtime.SessionStore do
     end
   end
 
+  defp recover_outcome(metadata, turn, digest) do
+    with %{"turn_id" => ^turn} = result <- metadata["jidoka_headless"],
+         :ok <- match_request(metadata["jidoka_request"], digest) do
+      {:ok, result}
+    else
+      {:error, _} = error -> error
+      _ -> {:error, :session_not_found}
+    end
+  end
+
   defp match_request(_, nil), do: :ok
   defp match_request(nil, {:legacy, _}), do: :ok
 
   defp match_request(request, {:legacy, signal}) do
-    with {:ok, digest} <- Jidoka.Runtime.Run.digest(signal), do: match_request(request, digest)
+    with {:ok, digest} <- Run.digest(signal), do: match_request(request, digest)
   end
 
   defp match_request(%{"digest" => digest}, digest), do: :ok
@@ -351,12 +342,7 @@ defmodule Jidoka.Runtime.SessionStore do
     case Store.read(config.store, block_key(id, turn_id)) do
       {:ok, bytes, _condition} ->
         with {:ok, %{entries: entries}} when is_list(entries) <- Config.decode(config, bytes) do
-          Enum.reduce_while(entries, {:ok, []}, fn encoded, {:ok, entries} ->
-            case Entry.decode(encoded) do
-              {:ok, entry} -> {:cont, {:ok, [entry | entries]}}
-              error -> {:halt, error}
-            end
-          end)
+          Enum.reduce_while(entries, {:ok, []}, &decode_history_entry/2)
         end
 
       {:error, :not_found} ->
@@ -364,6 +350,13 @@ defmodule Jidoka.Runtime.SessionStore do
 
       {:error, _reason} = error ->
         error
+    end
+  end
+
+  defp decode_history_entry(encoded, {:ok, entries}) do
+    case Entry.decode(encoded) do
+      {:ok, entry} -> {:cont, {:ok, [entry | entries]}}
+      error -> {:halt, error}
     end
   end
 
@@ -484,11 +477,7 @@ defmodule Jidoka.Runtime.SessionStore do
         {:error, :session_closed}
 
       {:ok, %{agent_id: ^agent_id} = head, condition} ->
-        if matches?(head, session) do
-          {:ok, Map.get(head, :last), condition}
-        else
-          with {:ok, _} <- Session.decode(session), do: {:error, :session_conflict}
-        end
+        check_session(head, session, condition)
 
       {:ok, _head, _condition} ->
         {:error, :session_agent_mismatch}
@@ -499,6 +488,14 @@ defmodule Jidoka.Runtime.SessionStore do
 
       {:error, _reason} = error ->
         error
+    end
+  end
+
+  defp check_session(head, session, condition) do
+    if matches?(head, session) do
+      {:ok, Map.get(head, :last), condition}
+    else
+      with {:ok, _} <- Session.decode(session), do: {:error, :session_conflict}
     end
   end
 
@@ -528,13 +525,12 @@ defmodule Jidoka.Runtime.SessionStore do
              previous: write.previous,
              entries: Enum.map(entries, &Entry.encode/1),
              head_hash: :crypto.hash(:sha256, head)
-           }) do
-      with {:ok, index} <- headless_index(write, session) do
-        case commit(write, session.id, head, [{key, :not_found, block} | index]) do
-          :ok -> notify_headless(write.agent_id, session.metadata["jidoka_headless"])
-          {:error, :session_conflict} -> resolve_retry(write.config, key, block)
-          result -> result
-        end
+           }),
+         {:ok, index} <- headless_index(write, session) do
+      case commit(write, session.id, head, [{key, :not_found, block} | index]) do
+        :ok -> notify_headless(write.agent_id, session.metadata["jidoka_headless"])
+        {:error, :session_conflict} -> resolve_retry(write.config, key, block)
+        result -> result
       end
     end
   end
@@ -620,32 +616,35 @@ defmodule Jidoka.Runtime.SessionStore do
   defp read_head(config, id, mode \\ :session) do
     case Store.read(config.store, @prefix <> id) do
       {:ok, bytes, condition} ->
-        case Config.decode(config, bytes) do
-          {:ok, %{pending_session: ^id} = pending} when mode == :run ->
-            {:pending, pending, condition}
-
-          {:ok, %{pending_session: ^id}} ->
-            {:error, :session_not_found}
-
-          {:ok,
-           %{agent_id: agent_id, session: %{"id" => ^id}, last: _, history_hash: hash} = head}
-          when is_binary(agent_id) and is_binary(hash) and byte_size(hash) == 32 ->
-            {:ok, Map.put(head, :bytes, byte_size(bytes)), condition}
-
-          {:ok, %{"agent_id" => agent_id, "session" => %{"id" => ^id} = session}}
-          when is_binary(agent_id) ->
-            {:ok, %{agent_id: agent_id, session: session, legacy: true, bytes: byte_size(bytes)},
-             condition}
-
-          _invalid ->
-            {:error, :invalid_saved_session}
-        end
+        decode_head(config, id, mode, bytes, condition)
 
       {:error, :not_found} ->
         {:error, :session_not_found}
 
       {:error, reason} ->
         {:error, {:session_read_failed, reason}}
+    end
+  end
+
+  defp decode_head(config, id, mode, bytes, condition) do
+    case Config.decode(config, bytes) do
+      {:ok, %{pending_session: ^id} = pending} when mode == :run ->
+        {:pending, pending, condition}
+
+      {:ok, %{pending_session: ^id}} ->
+        {:error, :session_not_found}
+
+      {:ok, %{agent_id: agent_id, session: %{"id" => ^id}, last: _, history_hash: hash} = head}
+      when is_binary(agent_id) and is_binary(hash) and byte_size(hash) == 32 ->
+        {:ok, Map.put(head, :bytes, byte_size(bytes)), condition}
+
+      {:ok, %{"agent_id" => agent_id, "session" => %{"id" => ^id} = session}}
+      when is_binary(agent_id) ->
+        {:ok, %{agent_id: agent_id, session: session, legacy: true, bytes: byte_size(bytes)},
+         condition}
+
+      _invalid ->
+        {:error, :invalid_saved_session}
     end
   end
 
@@ -700,4 +699,24 @@ defmodule Jidoka.Runtime.SessionStore do
   defp block_key(id, :seed), do: @block_prefix <> key_part(id) <> ":seed"
   defp block_key(id, turn_id), do: @block_prefix <> key_part(id) <> ":turn:" <> key_part(turn_id)
   defp key_part(id), do: Base.url_encode64(id, padding: false)
+
+  defp resume_request(config, pending, token, digest) do
+    %{agent_id: agent, turn_id: turn, request: request} = pending
+
+    with :ok <- match_request(request, digest) do
+      if is_binary(digest) do
+        {:pending,
+         %{
+           config: config,
+           agent_id: agent,
+           base: Session.new(id: pending.pending_session),
+           condition: token,
+           previous: nil,
+           request: request
+         }}
+      else
+        {:error, {:turn_outcome_unknown, turn}}
+      end
+    end
+  end
 end

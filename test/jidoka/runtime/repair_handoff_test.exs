@@ -232,12 +232,12 @@ defmodule Jidoka.Runtime.RepairHandoffTest do
     case {last.role, message_text(last)} do
       {:user, @original} ->
         assert (opts[:tools] || []) == []
-        revised? = Enum.any?(messages, &(&1.role == :system and message_text(&1) =~ @repaired))
+        revised? = repaired?(messages)
         {:stop, Context.assistant(if(revised?, do: "INCLUDE", else: "OMIT"))}
 
       {:user, @regression} ->
         assert (opts[:tools] || []) == []
-        assert Enum.any?(messages, &(&1.role == :system and message_text(&1) =~ @repaired))
+        assert repaired?(messages)
         {:stop, Context.assistant("OMIT")}
 
       {:user, brief} ->
@@ -263,6 +263,10 @@ defmodule Jidoka.Runtime.RepairHandoffTest do
            })
          )}
     end
+  end
+
+  defp repaired?(messages) do
+    Enum.any?(messages, &(&1.role == :system and message_text(&1) =~ @repaired))
   end
 
   defp tool(id, name, args) do

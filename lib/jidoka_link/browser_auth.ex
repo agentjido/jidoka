@@ -6,9 +6,9 @@ defmodule JidokaLink.BrowserAuth do
 
   import Plug.Conn
 
-  alias AshAuthentication.Plug.Helpers
-  alias AshAuthentication.Phoenix.StrategyRouter
   alias AshAuthentication.{Info, Strategy, TokenResource}
+  alias AshAuthentication.Phoenix.StrategyRouter
+  alias AshAuthentication.Plug.Helpers
   alias Jidoka.Accounts
   alias Jidoka.Accounts.User
   alias Jidoka.Authentication

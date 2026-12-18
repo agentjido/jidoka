@@ -98,22 +98,26 @@ defmodule JidokaWeb.Chat.Dictation do
     recording_id = Path.rootname(entry.client_name)
 
     case job do
-      %{id: ^recording_id, model: model, duration: duration, phase: :uploading} ->
-        case consume_uploaded_entry(socket, entry, fn %{path: path} -> {:ok, File.read(path)} end) do
-          {:ok, bytes} ->
-            socket = assign(socket, :dictation_job, %{job | phase: :transcribing})
-
-            {:noreply,
-             start_async(socket, {:dictation, recording_id}, fn ->
-               Link.inference({:transcribe_dictation, model, bytes, duration})
-             end)}
-
-          {:error, _reason} ->
-            {:noreply, finish(socket, recording_id, {:ok, {:error, :upload_failed}})}
-        end
+      %{id: ^recording_id, phase: :uploading} ->
+        transcribe(socket, entry, job)
 
       _other ->
         {:noreply, cancel_upload(socket, :dictation, entry.ref)}
+    end
+  end
+
+  defp transcribe(socket, entry, %{id: recording_id, model: model, duration: duration} = job) do
+    case consume_uploaded_entry(socket, entry, fn %{path: path} -> {:ok, File.read(path)} end) do
+      {:ok, bytes} ->
+        socket = assign(socket, :dictation_job, %{job | phase: :transcribing})
+
+        {:noreply,
+         start_async(socket, {:dictation, recording_id}, fn ->
+           Link.inference({:transcribe_dictation, model, bytes, duration})
+         end)}
+
+      {:error, _reason} ->
+        {:noreply, finish(socket, recording_id, {:ok, {:error, :upload_failed}})}
     end
   end
 

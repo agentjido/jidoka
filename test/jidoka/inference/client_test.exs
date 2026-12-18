@@ -5,10 +5,11 @@ defmodule Jidoka.Inference.ClientTest do
   import ExUnit.CaptureLog
   import Mimic
 
+  alias Jido.AI.InferenceClient
+  alias Jido.AI.InferenceClient.Selection
   alias Jidoka.Inference
   alias Jidoka.Inference.Client
   alias Jidoka.Inference.Usage.{Domain, Request}
-  alias Jido.AI.InferenceClient.Selection
 
   setup :verify_on_exit!
 
@@ -45,7 +46,7 @@ defmodule Jidoka.Inference.ClientTest do
     assert {:ok, []} = Inference.list_usage()
 
     assert Enum.sort(Client.__info__(:functions)) ==
-             Enum.sort(Jido.AI.InferenceClient.behaviour_info(:callbacks))
+             Enum.sort(InferenceClient.behaviour_info(:callbacks))
   end
 
   test "text and structured generation forward inputs and preserve results" do

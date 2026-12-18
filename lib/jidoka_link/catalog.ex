@@ -101,9 +101,12 @@ defmodule JidokaLink.Catalog do
         {authorize(entry, context, %{field => target}), target}
 
       %{grant: {selector, choices}, target: field} = entry ->
-        Enum.find_value(choices, fn {value, grant} ->
-          if grant == operation,
-            do: {authorize(entry, context, %{selector => value, field => target}), target}
+        Enum.find_value(choices, fn
+          {value, ^operation} ->
+            {authorize(entry, context, %{selector => value, field => target}), target}
+
+          _other ->
+            nil
         end)
 
       _entry ->

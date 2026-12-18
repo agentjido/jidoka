@@ -3,8 +3,8 @@ defmodule JidokaWeb.LinkCredentialTest do
 
   @behaviour JidokaWeb.HostAuth
 
-  alias JidokaLink, as: Link
   alias Jidoka.Accounts.{Domain, LinkCredential}
+  alias JidokaLink, as: Link
   alias JidokaWeb.HostAuth
   alias Phoenix.LiveView.{Lifecycle, Socket}
 

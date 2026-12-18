@@ -2,6 +2,7 @@ defmodule Jidoka.Inference.Scanner do
   @moduledoc false
 
   alias Jidoka.Inference.Credentials
+  alias ReqLLM.Provider.Options
 
   @servers [
     {:ollama, "Ollama", "models", "name"},
@@ -251,7 +252,7 @@ defmodule Jidoka.Inference.Scanner do
   defp server_uri(id) do
     {:ok, provider} = ReqLLM.provider(id)
     model = %LLMDB.Model{id: "", provider: id}
-    uri = provider |> ReqLLM.Provider.Options.effective_base_url(model, []) |> URI.parse()
+    uri = provider |> Options.effective_base_url(model, []) |> URI.parse()
     %{uri | path: String.trim_trailing(uri.path || "", "/"), query: nil, fragment: nil}
   end
 end
