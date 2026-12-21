@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+start=$(date +%s%3N)
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"; echo "Jidoka setup_ms=$(( $(date +%s%3N) - start ))"' EXIT
+
+fetch() {
+  curl -fsSL --compressed --retry 3 "https://builds.hex.pm/builds/$1" -o "$tmp/$2"
+  echo "$3  $tmp/$2" | sha256sum -c -
+}
+
+otp=/opt/erlang/OTP-29.0.3
+ex=/opt/elixir/1.20.2
+if [[ ! -x $otp/bin/erl || ! -x $ex/bin/mix ]]; then
+  fetch otp/ubuntu-22.04/OTP-29.0.3.tar.gz otp f38fb22fb9e3b53f49bebe28257d20618ce1df4d541293bceb9e04852b867b73
+  fetch elixir/v1.20.2-otp-29.zip ex a9e88cd41fbbba7da6f6dc237a49dd2ed4e70457121035cc7fc56ad05582f394
+  sudo mkdir -p /opt/erlang "$ex"
+  sudo tar -xzf "$tmp/otp" -C /opt/erlang
+  sudo "$otp/Install" -minimal "$otp"
+  sudo unzip -qo "$tmp/ex" -d "$ex"
+fi
+
+sudo ln -sfn "$otp"/bin/{erl,erlc,epmd,escript,dialyzer} "$ex"/bin/{elixir,elixirc,iex,mix} /usr/local/bin/
+export PATH=/usr/local/bin:$PATH
+elixir --version
+
+compgen -G "$HOME/.mix/archives/hex-*/ebin" >/dev/null ||
+  compgen -G "$HOME/.mix/archives/hex-*/hex-*/ebin" >/dev/null ||
+  mix local.hex --force
+[[ -x $HOME/.mix/elixir/1-20-otp-29/rebar3 ]] || mix local.rebar --force
+mix deps.get --check-locked
