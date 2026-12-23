@@ -141,7 +141,17 @@ defmodule JidokaWeb.OperatorBuildAgentLiveTest do
       |> follow_redirect(conn, ~p"/agents/#{@agent}?view=tests")
 
     {:ok, address} = Jido.agent_address(Jidoka.Jido, @agent)
-    {:ok, live_worker} = Jido.resolve_agent(Jidoka.Jido, address)
+    # A chat reply can reach the view while the registered worker is recovering.
+    # Only join an existing activation. A missing chat Agent must fail this test.
+    worker =
+      case Jido.resolve_agent(Jidoka.Jido, address) do
+        {:error, :recovering} -> Jido.activate_agent(Jidoka.Jido, address)
+        result -> result
+      end
+
+    assert {:ok, live_worker} = worker
+    assert :ok = Jido.AgentServer.await_ready(live_worker)
+    assert {:ok, ^live_worker} = Jido.resolve_agent(Jidoka.Jido, address)
     before = Jido.AgentServer.snapshot(live_worker)
 
     workbench |> form("#run-agent-test", test: %{input: @input}) |> render_submit()
