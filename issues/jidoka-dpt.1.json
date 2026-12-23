@@ -1,5 +1,5 @@
 {
-  "assignee": "",
+  "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [
     "jidoka-dpt.3"
@@ -10,7 +10,7 @@
   "labels": [],
   "parent": "jidoka-dpt",
   "priority": 2,
-  "status": "open",
+  "status": "in_progress",
   "title": "Implement #23 with recoverable request IDs and exact Flow decisions",
   "type": "task",
   "updated_at": "2026-12-23T22:36:42Z"
