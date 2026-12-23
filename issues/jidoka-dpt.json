@@ -1,0 +1,14 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-23T22:36:21Z",
+  "description": "Deliver both issues in one pull request. Use the current host request and Session protocol. Verify recovery, exact wait delivery, durable instance isolation and access in Admin.",
+  "id": "jidoka-dpt",
+  "labels": [],
+  "priority": 2,
+  "status": "open",
+  "title": "Implement durable Flow decisions and independent Agent instances (#23 and #24)",
+  "type": "epic",
+  "updated_at": "2026-12-23T22:36:21Z"
+}
