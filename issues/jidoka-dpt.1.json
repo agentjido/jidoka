@@ -17,11 +17,15 @@
     {
       "text": "All 27 focused runtime and Admin checks passed using the candidate Core. These include two restart points, rollback, concurrent answers, stale replies, service exclusion and unknown outcomes.",
       "timestamp": "2026-12-23T22:51:14Z"
+    },
+    {
+      "text": "15 focused operation tests passed. Verified the guarded two-answer race, stale and unauthorized answers, exclusion of timers and service replies, restart between waits, recovery before Session save and before acknowledgement, rollback, and admission after recovery. A matching retry also repairs a live wait before restart.",
+      "timestamp": "2026-12-23T23:16:36Z"
     }
   ],
   "priority": 2,
   "status": "in_progress",
   "title": "Implement #23 with recoverable request IDs and exact Flow decisions",
   "type": "task",
-  "updated_at": "2026-12-23T22:51:14Z"
+  "updated_at": "2026-12-23T23:16:36Z"
 }
