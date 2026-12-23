@@ -10,11 +10,15 @@
     {
       "text": "Aligned the Jido dependency to the merged Core #678 revision 741cde6 in 41bd3da. The lock check and Hex audit passed. Checking local precommit and GitHub CI.",
       "timestamp": "2026-12-23T23:48:52Z"
+    },
+    {
+      "text": "Elixir 1.19 caught a recovering worker during Workbench inspection. Commit e51480a waits for readiness while retaining the same-worker check. The focused test passed four consecutive runs.",
+      "timestamp": "2026-12-23T23:57:57Z"
     }
   ],
   "priority": 2,
   "status": "in_progress",
   "title": "Monitor and merge Jidoka PR #25 for #23 and #24",
   "type": "task",
-  "updated_at": "2026-12-23T23:48:52Z"
+  "updated_at": "2026-12-23T23:57:57Z"
 }
