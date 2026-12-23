@@ -4,6 +4,8 @@
   "blocks": [
     "jidoka-dpt.3"
   ],
+  "closed_at": "2026-12-23T23:19:36Z",
+  "close_reason": "Implemented and tested in f9726af.",
   "created": "2026-12-23T22:36:34Z",
   "description": "Use a deterministic Flow to test decision policy, stale answers, races and both crash boundaries.",
   "id": "jidoka-dpt.1",
@@ -24,8 +26,8 @@
     }
   ],
   "priority": 2,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Implement #23 with recoverable request IDs and exact Flow decisions",
   "type": "task",
-  "updated_at": "2026-12-23T23:16:36Z"
+  "updated_at": "2026-12-23T23:19:36Z"
 }
