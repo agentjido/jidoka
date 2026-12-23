@@ -6,9 +6,15 @@
   "description": "Deliver both issues in one pull request. Use the current host request and Session protocol. Verify recovery, exact wait delivery, durable instance isolation and access in Admin.",
   "id": "jidoka-dpt",
   "labels": [],
+  "comments": [
+    {
+      "text": "```mermaid\ngraph LR\n    A[Flow decisions] --\u003e C[Verify and deliver one PR]\n    B[Durable instances and Admin] --\u003e C\n```",
+      "timestamp": "2026-12-23T22:36:42Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "Implement durable Flow decisions and independent Agent instances (#23 and #24)",
   "type": "epic",
-  "updated_at": "2026-12-23T22:36:33Z"
+  "updated_at": "2026-12-23T22:36:42Z"
 }
