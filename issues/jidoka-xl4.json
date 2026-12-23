@@ -1,0 +1,14 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-23T23:34:29Z",
+  "description": "",
+  "id": "jidoka-xl4",
+  "labels": [],
+  "priority": 2,
+  "status": "open",
+  "title": "Monitor and merge Jidoka PR #25 for #23 and #24",
+  "type": "task",
+  "updated_at": "2026-12-23T23:34:29Z"
+}
