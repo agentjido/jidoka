@@ -1,7 +1,9 @@
 {
   "assignee": "",
   "blocked_by": [],
-  "blocks": [],
+  "blocks": [
+    "jidoka-dpt.3"
+  ],
   "created": "2026-12-23T22:36:34Z",
   "description": "Keep independent checkpoints, history and pending work. Test read access and passivation.",
   "id": "jidoka-dpt.2",
@@ -11,5 +13,5 @@
   "status": "open",
   "title": "Implement #24 with pinned Agent instances and a paged Admin view",
   "type": "task",
-  "updated_at": "2026-12-23T22:36:34Z"
+  "updated_at": "2026-12-23T22:36:42Z"
 }
