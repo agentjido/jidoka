@@ -1,7 +1,9 @@
 {
   "assignee": "",
   "blocked_by": [],
-  "blocks": [],
+  "blocks": [
+    "jidoka-dpt.3"
+  ],
   "created": "2026-12-23T22:36:34Z",
   "description": "Use a deterministic Flow to test decision policy, stale answers, races and both crash boundaries.",
   "id": "jidoka-dpt.1",
@@ -11,5 +13,5 @@
   "status": "open",
   "title": "Implement #23 with recoverable request IDs and exact Flow decisions",
   "type": "task",
-  "updated_at": "2026-12-23T22:36:34Z"
+  "updated_at": "2026-12-23T22:36:42Z"
 }
