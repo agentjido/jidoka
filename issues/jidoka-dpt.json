@@ -2,6 +2,8 @@
   "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
+  "closed_at": "2026-12-23T23:33:38Z",
+  "close_reason": "Delivered in https://github.com/agentjido/jidoka/pull/25 for review.",
   "created": "2026-12-23T22:36:21Z",
   "description": "Deliver both issues in one pull request. Use the current host request and Session protocol. Verify recovery, exact wait delivery, durable instance isolation and access in Admin.",
   "id": "jidoka-dpt",
@@ -13,8 +15,8 @@
     }
   ],
   "priority": 2,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Implement durable Flow decisions and independent Agent instances (#23 and #24)",
   "type": "epic",
-  "updated_at": "2026-12-23T22:36:42Z"
+  "updated_at": "2026-12-23T23:33:38Z"
 }
