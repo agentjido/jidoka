@@ -1,0 +1,15 @@
+{
+  "assignee": "",
+  "blocked_by": [],
+  "blocks": [],
+  "created": "2026-12-23T22:36:34Z",
+  "description": "Run the repository checks, verify Admin and publish one PR for #23 and #24.",
+  "id": "jidoka-dpt.3",
+  "labels": [],
+  "parent": "jidoka-dpt",
+  "priority": 2,
+  "status": "open",
+  "title": "Verify both issues and open one pull request",
+  "type": "task",
+  "updated_at": "2026-12-23T22:36:34Z"
+}
