@@ -9,9 +9,15 @@
   "id": "jidoka-dpt.1",
   "labels": [],
   "parent": "jidoka-dpt",
+  "comments": [
+    {
+      "text": "Offline Flow tests passed for two identical events, restart at both waits, a stale answer, two competing decisions, and timer and service exclusion. Verified with a local copy of the candidate Jido guarded resume API. A public dependency pin and failure tests remain.",
+      "timestamp": "2026-12-23T22:47:02Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "Implement #23 with recoverable request IDs and exact Flow decisions",
   "type": "task",
-  "updated_at": "2026-12-23T22:36:42Z"
+  "updated_at": "2026-12-23T22:47:02Z"
 }
