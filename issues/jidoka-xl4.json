@@ -6,9 +6,15 @@
   "description": "",
   "id": "jidoka-xl4",
   "labels": [],
+  "comments": [
+    {
+      "text": "Aligned the Jido dependency to the merged Core #678 revision 741cde6 in 41bd3da. The lock check and Hex audit passed. Checking local precommit and GitHub CI.",
+      "timestamp": "2026-12-23T23:48:52Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "Monitor and merge Jidoka PR #25 for #23 and #24",
   "type": "task",
-  "updated_at": "2026-12-23T23:34:39Z"
+  "updated_at": "2026-12-23T23:48:52Z"
 }
