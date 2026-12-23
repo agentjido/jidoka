@@ -5,6 +5,8 @@
     "jidoka-dpt.2"
   ],
   "blocks": [],
+  "closed_at": "2026-12-23T23:33:37Z",
+  "close_reason": "Delivered both issues in PR #25.",
   "created": "2026-12-23T22:36:34Z",
   "description": "Run the repository checks, verify Admin and publish one PR for #23 and #24.",
   "id": "jidoka-dpt.3",
@@ -29,7 +31,7 @@
     }
   ],
   "priority": 2,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Verify both issues and open one pull request",
   "type": "task",
   "updated_at": "2026-12-23T23:33:37Z"
