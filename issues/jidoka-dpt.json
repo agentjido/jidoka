@@ -1,5 +1,5 @@
 {
-  "assignee": "",
+  "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
   "created": "2026-12-23T22:36:21Z",
@@ -7,8 +7,8 @@
   "id": "jidoka-dpt",
   "labels": [],
   "priority": 2,
-  "status": "open",
+  "status": "in_progress",
   "title": "Implement durable Flow decisions and independent Agent instances (#23 and #24)",
   "type": "epic",
-  "updated_at": "2026-12-23T22:36:21Z"
+  "updated_at": "2026-12-23T22:36:33Z"
 }
