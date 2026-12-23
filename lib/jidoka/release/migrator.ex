@@ -14,6 +14,7 @@ defmodule Jidoka.Release.Migrator do
   @agent_query "SELECT agent_id, version, document, inference_connection_id, restored_from, inserted_at FROM jidoka_agent_revision WHERE 1 = 0"
   @required_queries [
     @agent_query,
+    "SELECT agent_id, definition_id, definition_version, binding_digest, work_state, turn_id, waiting, last_outcome, session_id FROM jidoka_runtime_work WHERE 1 = 0",
     "SELECT jti, subject, expires_at, purpose, extra_data, created_at, updated_at FROM jidoka_auth_tokens WHERE 1 = 0",
     "SELECT id, name, model, encrypted_api_key, inserted_at, updated_at FROM jidoka_inference_connections WHERE 1 = 0",
     "SELECT provider, encrypted_api_key, inserted_at, updated_at FROM jidoka_provider_credentials WHERE 1 = 0",

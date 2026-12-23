@@ -46,7 +46,8 @@ defmodule Jidoka.Release.Schema do
       @desktop_turn_payload_migration,
       @desktop_turn_history_migration,
       20_261_213_005_754,
-      20_261_213_022_752
+      20_261_213_022_752,
+      20_261_223_224_016
     ],
     server: [
       @server_migration,
@@ -59,11 +60,14 @@ defmodule Jidoka.Release.Schema do
       @server_turn_history_migration,
       @server_recent_history_migration,
       20_261_213_005_757,
-      20_261_213_022_809
+      20_261_213_022_809,
+      20_261_223_224_014
     ]
   }
 
   @required_columns %{
+    "jidoka_runtime_work" =>
+      ~w(agent_id definition_id definition_version binding_digest work_state turn_id waiting last_outcome session_id),
     "jidoka_agent_drafts" =>
       ~w(id owner_id room_id version document proposal approved inserted_at),
     "jidoka_agent_revision" =>
@@ -104,6 +108,17 @@ defmodule Jidoka.Release.Schema do
 
   @column_types %{
     desktop: %{
+      "jidoka_runtime_work" => %{
+        "agent_id" => ["text"],
+        "definition_id" => ["text"],
+        "definition_version" => ["integer"],
+        "binding_digest" => ["text"],
+        "work_state" => ["text"],
+        "turn_id" => ["text"],
+        "waiting" => ["text"],
+        "last_outcome" => ["text"],
+        "session_id" => ["text"]
+      },
       "jidoka_inference_usage" => %{
         "id" => ["text"],
         "operation" => ["text"],
@@ -215,6 +230,17 @@ defmodule Jidoka.Release.Schema do
       }
     },
     server: %{
+      "jidoka_runtime_work" => %{
+        "agent_id" => ["character varying"],
+        "definition_id" => ["character varying"],
+        "definition_version" => ["bigint"],
+        "binding_digest" => ["character varying"],
+        "work_state" => ["character varying"],
+        "turn_id" => ["character varying"],
+        "waiting" => ["jsonb"],
+        "last_outcome" => ["character varying"],
+        "session_id" => ["character varying"]
+      },
       "jidoka_inference_usage" => %{
         "id" => ["uuid"],
         "operation" => ["text"],
@@ -348,6 +374,10 @@ defmodule Jidoka.Release.Schema do
   }
 
   @nullable_columns MapSet.new([
+                      {"jidoka_runtime_work", "binding_digest"},
+                      {"jidoka_runtime_work", "turn_id"},
+                      {"jidoka_runtime_work", "last_outcome"},
+                      {"jidoka_runtime_work", "session_id"},
                       {"jidoka_agent_revision", "restored_from"},
                       {"jidoka_agent_revision", "inference_connection_id"},
                       {"jidoka_inference_usage", "provider"},
@@ -367,6 +397,7 @@ defmodule Jidoka.Release.Schema do
                     ])
 
   @required_primary_keys %{
+    "jidoka_runtime_work" => ["agent_id"],
     "jidoka_agent_drafts" => ["id"],
     "jidoka_agent_revision" => ~w(agent_id version),
     "jidoka_realms" => ["id"],
@@ -393,6 +424,14 @@ defmodule Jidoka.Release.Schema do
   }
 
   @required_indexes %{
+    "jidoka_runtime_work_definition_index" => %{
+      table: "jidoka_runtime_work",
+      tokens: ~w(definition_id definition_version agent_id)
+    },
+    "jidoka_runtime_work_state_index" => %{
+      table: "jidoka_runtime_work",
+      tokens: ~w(work_state agent_id)
+    },
     "jidoka_identity_bindings_unique_subject_index" => %{
       table: "jidoka_identity_bindings",
       tokens: ~w(unique strategy subject)

@@ -1,5 +1,6 @@
 defmodule Jidoka.AgentDefinitionUnitTest do
   use ExUnit.Case, async: true
+  use Mimic
 
   alias Jidoka.Agents.{Catalog, Definition}
   alias JidokaTest.DefinitionFixtures
@@ -7,6 +8,41 @@ defmodule Jidoka.AgentDefinitionUnitTest do
   @moduletag :unit
   @template %{"id" => "fixture/ai-session", "vsn" => 1}
   @action %{"id" => "fixture/versioned-action", "vsn" => 1}
+
+  test "an instance resolves only the exact stored template and requires its declared code" do
+    document = DefinitionFixtures.document("draft", "Draft", @template)
+
+    saved = %{
+      agent_id: "draft",
+      version: 3,
+      document: document,
+      restored_from: nil,
+      inserted_at: nil
+    }
+
+    expect(Ash, :read_one, fn _, _ -> {:ok, saved} end)
+
+    assert {:ok, %{definition_version: 3}, %Jido.Agent{id: nil}} =
+             Jidoka.Agents.instance_revision("draft", 3)
+
+    owner = %{"app" => "example", "module" => "Elixir.Removed"}
+    unavailable = Map.put(document, "_jidoka_code_owner", owner)
+    expect(Ash, :read_one, fn _, _ -> {:ok, %{saved | document: unavailable}} end)
+
+    assert {:error, {:incompatible_definition, "draft", 3}} =
+             Jidoka.Agents.instance_revision("draft", 3)
+
+    expect(Ash, :read_one, fn _, _ -> {:ok, nil} end)
+
+    assert {:error, :agent_definition_version_not_found} =
+             Jidoka.Agents.instance_revision("draft", 4)
+
+    expect(Ash, :read_one, fn _, _ -> {:error, :offline} end)
+    assert {:error, :agent_storage_error} = Jidoka.Agents.instance_revision("draft", 3)
+
+    assert {:error, :invalid_agent_definition_version} =
+             Jidoka.Agents.instance_revision("draft", 0)
+  end
 
   test "previews an Agent with AI, Chat, and Connect capabilities" do
     fields = DefinitionFixtures.connected_chat_fields("summarizer")

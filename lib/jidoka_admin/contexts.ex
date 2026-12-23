@@ -294,9 +294,9 @@ defmodule JidokaAdmin.Contexts do
         ["Jido runtime running", config.runtime_running?],
         ["Chat reply worker running", config.reply_worker_running?]
       ]),
-      runtime_load(residents),
-      resident_instances(residents, query)
-    ]
+      durable_instances(query)
+    ] ++
+      instance_details(query) ++ [runtime_load(residents), resident_instances(residents, query)]
   end
 
   def load(:settings, _query) do
@@ -436,10 +436,143 @@ defmodule JidokaAdmin.Contexts do
   defp revision_update(_status), do: nil
 
   defp resident_link(%{partition: "Chat", id: id}), do: navigate(:chat, %{room: id}, id)
+  defp resident_link(%{id: "instance:" <> _ = id}), do: link(:runtime, %{instance: id}, id)
   defp resident_link(%{id: id}), do: navigate(:agents, %{agent: id}, id)
 
   defp runtime_turn("reply_" <> _id = turn), do: navigate(:traces, %{turn: turn}, turn)
   defp runtime_turn(turn), do: turn
+
+  @work_states ~w(idle running waiting completed failed unknown)a
+
+  @doc "Retains the three supported filters when an administrator changes the selection."
+  def instance_filters(query) do
+    for key <- ~w(definition revision state), value = query_value(query, key, 64), into: %{} do
+      {key, value}
+    end
+  end
+
+  defp durable_instances(query) do
+    filters = instance_filters(query)
+    cursor = query_value(query, "after", 129)
+
+    opts = [
+      definition_id: filters["definition"],
+      definition_version: version_filter(filters["revision"]),
+      work_state: state_filter(filters["state"]),
+      after: cursor,
+      limit: @page_size
+    ]
+
+    {rows, links} =
+      case Runtime.list_agent_instances(Keyword.reject(opts, fn {_, value} -> is_nil(value) end)) do
+        {:ok, page} ->
+          links =
+            []
+            |> maybe_page_link(cursor, "First page", path(:runtime, filters))
+            |> maybe_page_link(
+              page.next,
+              "Next page",
+              path(:runtime, Map.put(filters, "after", page.next))
+            )
+
+          selection = if cursor, do: Map.put(filters, "after", cursor), else: filters
+          {instance_rows(page.instances, selection), links}
+
+        {:error, _} = error ->
+          {error, []}
+      end
+
+    table(
+      :instances,
+      "Durable instances",
+      [
+        "Instance ID",
+        "Definition",
+        "Revision",
+        "Work state",
+        "Residency",
+        "Current wait",
+        "Next wake",
+        "Last outcome",
+        "History"
+      ],
+      rows,
+      links
+    )
+    |> Map.put(:work_states, for(state <- @work_states, do: {display(state), to_string(state)}))
+    |> describe(
+      "Select an instance to see its Turn, waits and history. Inspection keeps stopped Agents inactive."
+    )
+  end
+
+  defp instance_rows([], filters) when map_size(filters) == 0,
+    do: {:empty, "No durable instances yet."}
+
+  defp instance_rows([], _filters), do: {:empty, "No instances match these filters."}
+  defp instance_rows(rows, filters), do: Enum.map(rows, &instance_row(&1, filters))
+
+  defp version_filter(nil), do: nil
+
+  defp version_filter(value) do
+    case Integer.parse(value) do
+      {version, ""} -> version
+      _ -> :invalid
+    end
+  end
+
+  defp state_filter(nil), do: nil
+  defp state_filter(value), do: Enum.find(@work_states, :invalid, &(to_string(&1) == value))
+
+  defp instance_row(row, filters) do
+    [
+      link(:runtime, Map.put(filters, "instance", row.agent_id), row.agent_id),
+      navigate(:agents, %{agent: row.definition_id}, row.definition_id),
+      row.definition_version,
+      row.work_state,
+      row.residency,
+      wait_label(row.waits),
+      wake_time(row.next_wake),
+      row.last_outcome,
+      navigate(:sessions, %{agent: row.agent_id}, "Sessions")
+    ]
+  end
+
+  defp wait_label([]), do: nil
+  defp wait_label(waits), do: Enum.map_join(waits, ", ", &Enum.join(&1.path, " / "))
+
+  defp wake_time(nil), do: nil
+  defp wake_time(time), do: DateTime.from_unix!(time, :millisecond)
+
+  defp instance_details(query) do
+    case query_value(query, "instance", 129) do
+      nil ->
+        []
+
+      id ->
+        rows =
+          with {:ok, row} <- Runtime.get_agent_instance(id) do
+            [
+              ["Instance ID", row.agent_id],
+              ["Definition", navigate(:agents, %{agent: row.definition_id}, row.definition_id)],
+              ["Revision", row.definition_version],
+              ["Work state", row.work_state],
+              ["Residency", row.residency],
+              ["Turn ID", row.turn_id],
+              ["Next wake", wake_time(row.next_wake)],
+              ["Last outcome", row.last_outcome],
+              [
+                "Latest Session",
+                if(row.session_id,
+                  do: navigate(:traces, %{session: row.session_id}, "View trace")
+                )
+              ],
+              ["History", navigate(:sessions, %{agent: row.agent_id}, "All Sessions")]
+            ] ++ Enum.map(row.waits, fn wait -> ["Wait · " <> wait_label([wait]), wait.id] end)
+          end
+
+        [facts(:instance, "Instance details", rows)]
+    end
+  end
 
   defp runtime_load(result) do
     rows =

@@ -182,6 +182,14 @@ Phoenix app can use its own sign-in and bind its authorized account to the
 Jidoka owner. The owner can issue scoped Link credentials from Settings.
 [Authentication guide](docs/operations/authentication.md)
 
+## Durable work in an embedded host
+
+Use [Flow operations and human decisions](docs/operations/embedded.md#track-a-flow-operation)
+to recover a reply or answer an exact wait. Use
+[Agent instances](docs/operations/embedded.md#create-independent-agent-instances)
+to give each job its own state and history. In **Admin → Runtime**, select
+an instance to see its work state and open the saved Sessions.
+
 ## Agent definition API
 
 Use the public `Jidoka` API to search the capability catalog, preview a

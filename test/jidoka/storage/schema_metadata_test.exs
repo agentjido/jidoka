@@ -22,6 +22,16 @@ defmodule Jidoka.Storage.SchemaMetadataTest do
     assert AshSqlite.DataLayer.Info.table(Revision) == "jidoka_agent_revision"
   end
 
+  test "the Runtime index uses the compiled data layer and keeps the binding private" do
+    resource = Jidoka.Runtime.Work
+    assert Ash.Domain.Info.resources(Jidoka.Runtime.Domain) == [resource]
+    assert Ash.Resource.Info.primary_key(resource) == [:agent_id]
+    assert Ash.Resource.Info.data_layer(resource) == Jidoka.Storage.data_layer()
+    assert AshPostgres.DataLayer.Info.table(resource) == "jidoka_runtime_work"
+    assert AshSqlite.DataLayer.Info.table(resource) == "jidoka_runtime_work"
+    assert Ash.Resource.Info.attribute(resource, :binding_digest).sensitive?
+  end
+
   test "provider credentials and owner accounts encrypt keys on both targets" do
     assert Ash.Domain.Info.resources(CredentialsDomain) == [Account, ProviderCredential]
 

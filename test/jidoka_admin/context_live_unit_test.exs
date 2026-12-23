@@ -138,6 +138,77 @@ defmodule JidokaAdmin.ContextLiveUnitTest do
     assert {:live, :patch, %{to: "/admin/agents?agent=operator&from=2&to=1"}} = patched.redirected
   end
 
+  test "preserves instance filters and selects the correct wait and Session" do
+    stub(Runtime, :configuration_status, fn ->
+      %{namespace: "test", persistence: nil, runtime_running?: true, reply_worker_running?: false}
+    end)
+
+    stub(Runtime, :resident_agents, fn -> {:ok, []} end)
+
+    instance = %{
+      agent_id: "instance:queue:12",
+      definition_id: "review",
+      definition_version: 1,
+      work_state: :waiting,
+      residency: :passivated,
+      turn_id: "pending",
+      waits: [%{path: ["draft", "approval"], id: "wait-id"}],
+      session_id: "headless_saved",
+      last_outcome: "completed",
+      next_wake: 1_000
+    }
+
+    expect(Runtime, :get_agent_instance, fn "instance:queue:12" -> {:ok, instance} end)
+
+    expect(Runtime, :list_agent_instances, fn opts ->
+      assert opts[:definition_id] == "review"
+      assert opts[:definition_version] == 1
+      assert opts[:work_state] == :waiting
+      assert opts[:after] == "instance:queue:11"
+      {:ok, %{instances: [instance], next: instance.agent_id}}
+    end)
+
+    fields = %{
+      "definition" => "review",
+      "revision" => "1",
+      "state" => "waiting",
+      "instance" => instance.agent_id,
+      "after" => "instance:queue:11"
+    }
+
+    {:noreply, socket} = ContextLive.handle_params(fields, "/admin/runtime", socket(:runtime))
+    assert text(socket, "#admin-context-instances-rows") =~ "draft / approval"
+    assert text(socket, "#admin-context-instance-rows") =~ "wait-id"
+
+    assert text(
+             socket,
+             "#admin-context-instance-rows a[href='/admin/traces?session=headless_saved']"
+           ) == "View trace"
+
+    assert text(socket, "#admin-context-instances a[href*='after=instance%3Aqueue%3A12']") ==
+             "Next page"
+
+    {:noreply, patch} = ContextLive.handle_event("filter-instances", %{"fleet" => fields}, socket)
+
+    assert {:live, :patch, %{to: "/admin/runtime?definition=review&revision=1&state=waiting"}} =
+             patch.redirected
+
+    expect(Runtime, :list_agent_instances, fn opts ->
+      assert opts[:definition_version] == :invalid
+      assert opts[:work_state] == :invalid
+      {:error, :invalid_instance_page}
+    end)
+
+    {:noreply, invalid} =
+      ContextLive.handle_params(
+        %{"revision" => "bad", "state" => "other"},
+        "/admin/runtime",
+        socket(:runtime)
+      )
+
+    assert text(invalid, "#admin-context-instances-unavailable") =~ "unavailable"
+  end
+
   defp socket(action) do
     %Socket{
       assigns: %{__changed__: %{}, live_action: action, flash: %{}},

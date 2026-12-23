@@ -51,6 +51,45 @@
     <div class="jidoka-stack">
       <p :if={panel.description}>{panel.description}</p>
       <.form
+        :if={panel.id == :instances}
+        for={@fleet_form}
+        id="admin-instance-filters"
+        phx-submit="filter-instances"
+        class="flex flex-wrap items-end gap-3"
+      >
+        <UI.Field.input
+          field={@fleet_form[:definition]}
+          label="Definition ID"
+          placeholder="All definitions"
+          maxlength="64"
+        />
+        <UI.Field.input
+          field={@fleet_form[:revision]}
+          type="number"
+          label="Revision"
+          placeholder="All revisions"
+          min="1"
+          max="2147483647"
+        />
+        <UI.Field.input
+          field={@fleet_form[:state]}
+          type="select"
+          label="Work state"
+          prompt="All states"
+          options={panel.work_states}
+        />
+        <UI.Button.button id="admin-filter-instances" type="submit" variant="secondary">
+          Filter instances
+        </UI.Button.button>
+        <UI.Navigation.link
+          id="admin-clear-instance-filters"
+          variant="quiet"
+          patch={JidokaAdmin.Routes.path(assigns, "/admin/runtime")}
+        >
+          Clear filters
+        </UI.Navigation.link>
+      </.form>
+      <.form
         :if={panel[:comparison]}
         for={@compare_form}
         id="admin-compare-revisions"

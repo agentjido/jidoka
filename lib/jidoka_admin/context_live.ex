@@ -13,6 +13,11 @@ defmodule JidokaAdmin.ContextLive do
   @impl true
   def handle_event("refresh", _params, socket), do: {:noreply, refresh(socket)}
 
+  def handle_event("filter-instances", %{"fleet" => fields}, socket) when is_map(fields) do
+    path = JidokaAdmin.Traces.path(:runtime, Contexts.instance_filters(fields))
+    {:noreply, push_patch(socket, to: JidokaAdmin.Routes.path(socket, path))}
+  end
+
   def handle_event("compare", %{"compare" => %{"from" => from, "to" => to}}, socket) do
     path =
       JidokaAdmin.Traces.path(:agents, agent: socket.assigns.query["agent"], from: from, to: to)
@@ -39,6 +44,7 @@ defmodule JidokaAdmin.ContextLive do
       page_title: Keyword.fetch!(Contexts.pages(), page),
       refreshed_at: DateTime.utc_now(),
       compare_form: to_form(params, as: :compare),
+      fleet_form: to_form(Contexts.instance_filters(socket.assigns.query), as: :fleet),
       panels: Enum.map(panels, &Map.delete(&1, :rows))
     )
     |> check(page)

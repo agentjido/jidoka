@@ -38,6 +38,22 @@ config :jidoka, Jidoka.Agents,
   connect: [{"fixture", JidokaTest.DefinitionConnector}],
   entries: [
     %{
+      id: "fixture/review",
+      vsn: 1,
+      kind: "flow",
+      target: JidokaTest.Agents.ReviewFlow,
+      label: "Review a draft",
+      description: "Waits for two decisions."
+    },
+    %{
+      id: "fixture/service",
+      vsn: 1,
+      kind: "flow",
+      target: JidokaTest.Agents.ServiceFlow,
+      label: "Service reply",
+      description: "Waits for a service reply and a separate timer."
+    },
+    %{
       id: "fixture/action-session",
       vsn: 1,
       kind: "agent",

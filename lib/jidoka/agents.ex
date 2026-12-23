@@ -510,6 +510,34 @@ defmodule Jidoka.Agents do
 
   def load_definition(_id, _version), do: {:error, :invalid_agent_definition_version}
 
+  @doc """
+  Resolves the exact catalog references of a saved template. An instance must
+  never substitute the current code reference or write a new revision.
+  """
+  @spec instance_revision(String.t(), pos_integer()) ::
+          {:ok, revision(), Jido.Agent.definition()} | {:error, term()}
+  def instance_revision(id, version) when is_integer(version) and version > 0 do
+    with {:ok, id} <- Definition.identity(id),
+         {:ok, revision} <- Store.revision(id, version),
+         true <- declared_template?(revision),
+         {:ok, definition} <- Definition.decode(revision.document["definition"], Catalog.open()) do
+      {:ok, revision, definition}
+    else
+      {:error, :agent_definition_version_not_found} = error -> error
+      {:error, :agent_storage_error} = error -> error
+      _ -> {:error, {:incompatible_definition, id, version}}
+    end
+  end
+
+  def instance_revision(_, _), do: {:error, :invalid_agent_definition_version}
+
+  defp declared_template?(%{id: id, code_module: name}) do
+    module = Declarations.module_for(id)
+    not is_nil(module) and Atom.to_string(module) == name
+  end
+
+  defp declared_template?(_), do: true
+
   defp current_code_reference(%{id: id, document: document, code_module: name}, catalog) do
     encoded = document["definition"]
 

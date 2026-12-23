@@ -26,6 +26,14 @@
 
   <%= case @live_action do %>
     <% :sessions -> %>
+      <p :if={match?("instance:" <> _, @session_agent)} id="admin-session-instance">
+        Sessions for
+        <UI.Navigation.link navigate={
+          JidokaAdmin.Routes.path(assigns, Traces.agent_path(@session_agent))
+        }>
+          {@session_agent}
+        </UI.Navigation.link>
+      </p>
       <nav id="admin-headless-agents" aria-label="Agents">
         <UI.Navigation.link
           :for={agent <- @session_agents}
@@ -36,7 +44,9 @@
         </UI.Navigation.link>
       </nav>
       <ul id="admin-headless-sessions" phx-update="stream">
-        <li class="hidden only:block">No saved headless sessions.</li>
+        <li id="admin-headless-sessions-empty" class="hidden only:block">
+          No saved headless sessions.
+        </li>
         <li :for={{id, session} <- @streams.headless_sessions} id={id} class="my-3">
           <UI.Navigation.link navigate={
             JidokaAdmin.Routes.path(assigns, Traces.path(:traces, session: session.id))
@@ -73,7 +83,7 @@
                   <:item :if={work.retry_at} label="Next retry">{time(work.retry_at)}</:item>
                   <:item label="Agent">
                     <UI.Navigation.link navigate={
-                      JidokaAdmin.Routes.path(assigns, Traces.path(:agents, agent: work.agent_id))
+                      JidokaAdmin.Routes.path(assigns, Traces.agent_path(work.agent_id))
                     }>
                       {work.agent_id}
                     </UI.Navigation.link>
@@ -117,7 +127,7 @@
                   <UI.Navigation.link navigate={
                     JidokaAdmin.Routes.path(
                       assigns,
-                      Traces.path(:agents, agent: session.agent_id)
+                      Traces.agent_path(session.agent_id)
                     )
                   }>
                     {session.agent_id}

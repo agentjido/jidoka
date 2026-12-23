@@ -26,7 +26,8 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
       20_261_129_205_531,
       20_261_207_132_703,
       20_261_213_005_754,
-      20_261_213_022_752
+      20_261_213_022_752,
+      20_261_223_224_016
     ]
 
     setup do
@@ -58,7 +59,7 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
       VALUES ('saved', 1, '{"name":"Saved"}', '2026-12-12 12:00:00.000000')
       """)
 
-      assert [20_261_213_022_752] = migrate!()
+      assert [20_261_213_022_752, 20_261_223_224_016] = migrate!()
 
       assert %{rows: [["saved", "Saved", nil]]} =
                query!(
