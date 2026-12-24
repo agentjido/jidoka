@@ -6,9 +6,15 @@
   "description": "",
   "id": "jidoka-3nt",
   "labels": [],
+  "comments": [
+    {
+      "text": "PR #26. Verified v0.7.0 tag and FlowBuilder.Graph. mix precommit passed all 1150 tests after rebase on #25.",
+      "timestamp": "2026-12-24T02:14:06Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "Pin Jidoka UI v0.7.0 for Wake",
   "type": "task",
-  "updated_at": "2026-12-24T02:11:52Z"
+  "updated_at": "2026-12-24T02:14:06Z"
 }
