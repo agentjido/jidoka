@@ -121,6 +121,7 @@ defmodule Jidoka.MixProject do
           Jidoka.Inference.Credentials.Domain,
           Jidoka.Inference.Usage.Domain,
           Jidoka.Realm.Domain,
+          Jidoka.Runtime.Domain,
           Jidoka.Settings.Domain,
           Jidoka.Storage.Credentials.Domain,
           Jidoka.Storage.Checkpoints.Domain
@@ -286,7 +287,7 @@ defmodule Jidoka.MixProject do
 
       _ ->
         {:jido,
-         github: "agentjido/jido", ref: "a21ecae783006123c0ae25dcb08db67dce9f25de", override: true}
+         github: "agentjido/jido", ref: "741cde6874e679e435e5a6d6d57b40ff5a4f598c", override: true}
     end
   end
 

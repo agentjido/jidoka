@@ -12,7 +12,8 @@ if Application.compile_env!(:jidoka, :storage).target == :server do
       20_261_207_132_716,
       20_261_207_144_451,
       20_261_213_005_757,
-      20_261_213_022_809
+      20_261_213_022_809,
+      20_261_223_224_014
     ]
 
     setup do
@@ -33,7 +34,7 @@ if Application.compile_env!(:jidoka, :storage).target == :server do
       assert {:ok, %{target: :server, migrated_versions: versions, backup: nil}} =
                Migrator.run(repo: MigrationRepo)
 
-      assert Enum.take(versions, -6) == @turn_versions
+      assert Enum.take(versions, -7) == @turn_versions
       assert :ok = Migrator.schema_check(repo: MigrationRepo)
 
       assert %{rows: [[0]]} =
@@ -57,7 +58,14 @@ if Application.compile_env!(:jidoka, :storage).target == :server do
       assert %{num_rows: 1} = SQL.query!(MigrationRepo, sql, [])
 
       assert {:ok,
-              %{migrated_versions: [20_261_207_144_451, 20_261_213_005_757, 20_261_213_022_809]}} =
+              %{
+                migrated_versions: [
+                  20_261_207_144_451,
+                  20_261_213_005_757,
+                  20_261_213_022_809,
+                  20_261_223_224_014
+                ]
+              }} =
                Migrator.run(repo: MigrationRepo)
 
       assert %{rows: indexes} =
@@ -102,7 +110,8 @@ if Application.compile_env!(:jidoka, :storage).target == :server do
         []
       )
 
-      assert {:ok, %{migrated_versions: [20_261_213_022_809]}} = Migrator.run(repo: MigrationRepo)
+      assert {:ok, %{migrated_versions: [20_261_213_022_809, 20_261_223_224_014]}} =
+               Migrator.run(repo: MigrationRepo)
 
       assert %{rows: [["saved", "Saved", nil]]} =
                SQL.query!(
@@ -111,7 +120,7 @@ if Application.compile_env!(:jidoka, :storage).target == :server do
                  []
                )
 
-      assert [20_261_213_022_809] =
+      assert [20_261_223_224_014, 20_261_213_022_809] =
                Jidoka.Migrator.migrate_postgres(MigrationRepo, path, :down, 18)
 
       assert %{rows: [["saved", "Saved"]]} =

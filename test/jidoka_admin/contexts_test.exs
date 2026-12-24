@@ -376,6 +376,8 @@ defmodule JidokaAdmin.ContextsTest do
   test "shows total Runtime load and filters resident links by partition and ID" do
     stub(Runtime, :configuration_status, fn -> runtime_configuration() end)
 
+    stub(Runtime, :list_agent_instances, fn _ -> {:ok, %{instances: [], next: nil}} end)
+
     stub(Runtime, :resident_agents, fn ->
       {:ok,
        [
@@ -419,7 +421,9 @@ defmodule JidokaAdmin.ContextsTest do
     assert %{state: :empty} = Contexts.load(:runtime, %{"id" => "missing"}) |> panel(:residents)
 
     expect(Runtime, :resident_agents, fn -> {:error, :runtime_unavailable} end)
-    assert [_, %{state: :unavailable}, %{state: :unavailable}] = Contexts.load(:runtime, %{})
+
+    assert [_, %{id: :instances, state: :empty}, %{state: :unavailable}, %{state: :unavailable}] =
+             Contexts.load(:runtime, %{})
   end
 
   test "redacts arbitrary setting values and shows owner precedence and upgrade defaults" do

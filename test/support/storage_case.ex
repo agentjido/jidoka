@@ -135,6 +135,7 @@ defmodule Jidoka.StorageCase do
           "jidoka_provider_credentials",
           "jidoka_inference_usage",
           "jidoka_agent_drafts",
+          "jidoka_runtime_work",
           "jidoka_agent_revision",
           "jidoka_realms",
           "jido_persistence_records"

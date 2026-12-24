@@ -87,7 +87,7 @@ to the generated migration. Use the module name that Mix generates.
 defmodule Pickle.Repo.Migrations.InstallJidoka do
   use Ecto.Migration
 
-  def up, do: Jidoka.Migrator.up(version: 18)
+  def up, do: Jidoka.Migrator.up(version: 19)
   def down, do: Jidoka.Migrator.down(version: 1)
 end
 ```
@@ -98,13 +98,16 @@ Repo if necessary. Each database records its own history. If a deployment
 fails between the two databases, retry the same host migration. The Jidoka
 migration skips versions that it already applied.
 
-`Jidoka.Migrator.up(version: 18)` applies versions 1 through 18. These create
+`Jidoka.Migrator.up(version: 19)` applies versions 1 through 19. These create
 accounts, settings, credential and checkpoint storage, Agent revisions,
 drafts and revision proposals, inference usage, Chat, Realms, identity bindings,
 Link credentials, peer Chat, searchable Turn history, connection references on usage records,
-and encrypted inference accounts with revision selections. Check
+encrypted inference accounts with revision selections, and the Runtime work index.
+If the host already uses version 18, add a migration with `up(version: 19)`
+and `down(version: 19)`. Reverting version 19 removes instance bindings and
+the index of open waits. Back up the database first. Check
 `Jidoka.Migrator.current_version/0` before choosing the pinned version. If Pickle
-already installed version 12, add a new Pickle migration with `up(version: 18)`
+already installed version 12, add a new Pickle migration with `up(version: 19)`
 and `down(version: 13)`. This rollback leaves version 12. `down(version: 1)`
 removes the Jidoka schema and its data. Back up the Jidoka database before a
 rollback. Stop the application before a rollback and use the Jidoka package
@@ -227,6 +230,171 @@ For a custom Action, pass `Jidoka.run(id, signal)`. Supply one supported
 Signal with a text `input` and a reply route. The Signal ID is the Turn ID.
 For an old receipt without a request digest, the new API returns
 `:unverified_turn`. Read the original with `headless_outcome/2`.
+
+### Track a Flow operation
+
+Use these calls in trusted host code. Keep the original Signal ID and
+input in the host job. The example assumes that a saved Agent has a
+`draft.review` route with a text reply.
+
+```elixir
+signal =
+  Jido.Signal.new!("draft.review", %{input: "Check the draft."},
+    source: "/pickle/reviews", id: "draft-42"
+  )
+
+{:ok, operation} = Jidoka.start_operation("editor", signal)
+{:ok, current} = Jidoka.get_operation(operation.id)
+```
+
+Save `operation.id` with the job. This ID is also the headless Session ID.
+If the first call loses its reply, repeat it with the same Agent, Signal
+ID, type, source and data. Changed input returns `:turn_conflict`.
+For a text request, use `Jidoka.start_operation(id, text, turn_id: job)`.
+
+| Status | Host action |
+| --- | --- |
+| `:reserved` | Repeat the original call to claim a reservation that has not reached dispatch. |
+| `:running` | Read the operation again later. |
+| `:waiting` | Inspect `waits`. Use the decision inbox for human input. |
+| `:unknown` | Keep the ID. Check again for a retained result. Do not start a replacement Turn. |
+| `:completed` or `:failed` | Read `result` for the saved status, output, Turn ID and Session ID. |
+
+A read can copy a retained Jido result into the Session and finish a
+pending acknowledgement. It never submits a new Signal. If the host
+stopped before it could record a wait, the inbox omits the stale entry.
+Call `get_operation/1` to restore the missing wait details. This recovery
+can activate the Agent. Listing instances and decisions never does.
+If a host transaction rolls back, read the operation again. Use the
+operation ID to prevent duplicate updates. A call to `Jidoka.run/3` keeps its
+existing return format, including `:turn_outcome_unknown` for a wait.
+
+### Authorize a human decision
+
+Configure `config :jidoka, :decision_policy, Pickle.ReviewPolicy`.
+The policy receives the Agent, definition ID and version, operation, Turn,
+wait ID, path and available event names. Match only known human steps.
+The host supplies the wording and the complete Signal data for each choice.
+The event must match a wait option. Include any fields required by its match.
+
+```elixir
+defmodule Pickle.ReviewPolicy do
+  @behaviour Jidoka.Runtime.DecisionPolicy
+
+  @impl true
+  def describe(%{definition_id: "editor", path: ["review"], turn_id: job}) do
+    {:ok, %{
+      prompt: "Approve this draft?",
+      evidence: [job],
+      choices: %{
+        "approve" => {"draft.answer", %{choice: "approve"}},
+        "revise" => {"draft.answer", %{choice: "revise"}}
+      }
+    }}
+  end
+
+  def describe(_), do: :ignore
+
+  @impl true
+  def authorize?(caller, action, decision) do
+    Pickle.Access.permitted?(caller, action, decision.operation_id)
+  end
+end
+```
+
+Implement `Pickle.Access.permitted?/3` in the host. Check the current user
+and access to the specific job for both `:list` and `:answer`. Use the
+authenticated caller from the host session. Permit only safe text and
+opaque evidence IDs such as `draft-42`. Resolve each ID after a separate
+access check. Keep private data and signed URLs out of the prompt, IDs
+and choice labels.
+
+Use a prompt of 1 to 2,048 bytes and 1 to 32 choices. Each label can use
+up to 128 bytes. Supply up to 32 evidence IDs. Each ID must start with an
+ASCII letter or digit and can contain up to 255 bytes. Use letters, digits,
+periods, underscores, colons, slashes and hyphens. URLs are invalid.
+
+```elixir
+{:ok, inbox} = Jidoka.list_decisions(caller)
+decision = Enum.find(inbox, &(&1.operation_id == operation.id))
+
+if decision do
+  :ok = Jidoka.answer_decision(caller, decision, "approve")
+end
+```
+
+Keep the decision returned to that user, including its revision. Pass it
+back with the selected label. Jidoka checks the policy again and constructs
+the reply from the current policy. Jido checks the Turn and wait together
+when it receives the event. A second answer cannot advance a later wait.
+Handle `:forbidden`, `:invalid_choice` and `:stale_decision` by checking
+access and refreshing the inbox. After an accepted answer, read the
+operation again. A Flow can open another wait.
+
+### Create independent Agent instances
+
+A trusted host can use a saved definition as a template. Select its exact
+revision. Jidoka saves a binding and a checkpoint for each key. This does
+not add an Agent definition.
+
+```elixir
+{:ok, instance} =
+  Jidoka.create_agent_instance("editor", "queue:12:34",
+    definition_version: 1, state: %{count: 0}
+  )
+
+{:ok, operation} = Jidoka.start_operation(instance.agent_id, signal)
+{:ok, history} = Jidoka.list_headless_sessions(instance.agent_id, limit: 20)
+```
+
+Choose a key of 1 to 120 ASCII bytes. Start with a letter or digit.
+Subsequent characters can also include `.`, `_`, `-` and `:`. Jidoka adds
+one `instance:` prefix to the full key. It preserves all other colons.
+This creates a separate Address. Existing Addresses keep their original
+checkpoints. Keep using the original Address to recover work started there.
+Use non-sensitive keys because operators can see the IDs.
+
+The key is unique in the runtime. Repeat creation with the same definition,
+revision and initial state to get the same instance. A different binding
+returns `:instance_conflict`. A new definition revision affects only new
+bindings. Keep the original catalog references available. If Jidoka cannot
+load the old implementation, it returns `{:incompatible_definition, id, version}`
+and preserves the checkpoint. Restore that implementation before resuming.
+
+Use the current Jidoka owner for inspection. The first page defaults to
+25 rows. Supply a limit of 1 to 100. For the next page, repeat the filters
+and pass `after: page.next` if the cursor is present.
+
+```elixir
+{:ok, page} =
+  Jidoka.list_agent_instances(owner,
+    definition_id: "editor", definition_version: 1,
+    work_state: :waiting, limit: 25
+  )
+
+{:ok, detail} = Jidoka.get_agent_instance(owner, instance.agent_id)
+```
+
+**Admin → Runtime → Durable instances** uses the host Admin access checks.
+Filter by definition ID, revision and work state. An instance can be
+`:passivated` and still be `:waiting`. Inspection does not activate it.
+The page shows the wait path, the next known wake in UTC and the last
+outcome. The API gives the wake in Unix milliseconds. Select the instance
+to see the Turn and wait IDs, open its Session history or view a saved trace.
+
+Jido controls idle residency. Choose a Turn deadline long enough for human
+review. To let the Flow own its deadline, configure the exact Address in
+the host runtime configuration before startup. This example uses Jidoka's
+default namespace.
+
+```elixir
+editor = Jido.Agent.Address.new!(namespace: "jidoka/runtime/v1", id: "editor")
+config :jidoka, Jidoka.Jido, activation: [turn_timeouts: %{editor => :infinity}]
+```
+
+For an instance, use its full ID, for example `instance:queue:12:34`.
+A change to the limit applies to new Turns. A restored Turn keeps its saved
+deadline. A Flow timer can still expire.
 
 ### Select an inference account
 

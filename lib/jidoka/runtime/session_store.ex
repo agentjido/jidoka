@@ -43,6 +43,76 @@ defmodule Jidoka.Runtime.SessionStore do
     end
   end
 
+  @doc "Opens the original Session by its opaque operation ID. Only opt-in requests qualify."
+  def operation("headless_" <> suffix = id) when byte_size(suffix) == 43 do
+    with true <- String.valid?(suffix) and Regex.match?(~r/\A[A-Za-z0-9_-]+\z/, suffix),
+         {:ok, config} <- Config.open(Storage.checkpoint_adapter()) do
+      read_operation(config, id)
+    else
+      false -> {:error, :operation_not_found}
+      error -> error
+    end
+  end
+
+  def operation(_), do: {:error, :operation_not_found}
+
+  defp read_operation(config, id) do
+    case read_head(config, id, :run) do
+      {:ok, %{agent_id: agent, session: %{"metadata" => metadata}}, _token} ->
+        saved_operation(id, agent, metadata)
+
+      {:pending, %{agent_id: agent, turn_id: turn, request: request} = pending, token} ->
+        with {:ok, op} <- operation_identity(id, agent, turn, request),
+             {:pending, write} <- resume_request(config, pending, token, request["digest"]) do
+          {:ok, op, write}
+        end
+
+      {:error, :session_not_found} ->
+        {:error, :operation_not_found}
+
+      {:error, _} = error ->
+        error
+
+      _ ->
+        {:error, :operation_not_found}
+    end
+  end
+
+  defp saved_operation(id, agent, %{
+         "jidoka_headless" => %{"turn_id" => turn} = result,
+         "jidoka_request" => request
+       }) do
+    with {:ok, op} <- operation_identity(id, agent, turn, request) do
+      status = if result["status"] == "completed", do: :completed, else: :failed
+      {:ok, %{op | status: status, result: result}, :saved}
+    end
+  end
+
+  defp saved_operation(_, _, _), do: {:error, :operation_not_found}
+
+  defp operation_identity(id, agent, turn, %{
+         "operation" => %{"definition_id" => definition},
+         "definition_version" => version
+       }) do
+    if headless_id(agent, turn) == id do
+      {:ok,
+       %{
+         id: id,
+         agent_id: agent,
+         turn_id: turn,
+         definition_id: definition,
+         definition_version: version,
+         status: :unknown,
+         waits: [],
+         result: nil
+       }}
+    else
+      {:error, :operation_not_found}
+    end
+  end
+
+  defp operation_identity(_, _, _, _), do: {:error, :operation_not_found}
+
   defp recover_outcome(metadata, turn, digest) do
     with %{"turn_id" => ^turn} = result <- metadata["jidoka_headless"],
          :ok <- match_request(metadata["jidoka_request"], digest) do
@@ -71,6 +141,10 @@ defmodule Jidoka.Runtime.SessionStore do
   def reserve_run(%{condition: :not_found} = write, turn, digest, version, connection \\ nil) do
     request = %{"digest" => digest, "definition_version" => version, "phase" => "reserved"}
     request = if connection, do: Map.put(request, "connection", connection), else: request
+
+    request =
+      if write[:operation], do: Map.put(request, "operation", write.operation), else: request
+
     save_pending(write, turn, request)
   end
 
@@ -528,6 +602,7 @@ defmodule Jidoka.Runtime.SessionStore do
            }),
          {:ok, index} <- headless_index(write, session) do
       case commit(write, session.id, head, [{key, :not_found, block} | index]) do
+        :ok when is_map_key(write, :defer_notification) -> :ok
         :ok -> notify_headless(write.agent_id, session.metadata["jidoka_headless"])
         {:error, :session_conflict} -> resolve_retry(write.config, key, block)
         result -> result
@@ -565,7 +640,8 @@ defmodule Jidoka.Runtime.SessionStore do
 
   defp headless_topic(agent), do: "agent_runs:" <> agent
 
-  defp notify_headless(agent, %{"turn_id" => turn, "status" => _status}) do
+  @doc "Notifies subscribers after the Session and its work index have committed."
+  def notify_headless(agent, %{"turn_id" => turn, "status" => _status}) do
     Phoenix.PubSub.local_broadcast(
       Jidoka.PubSub,
       headless_topic(agent),
@@ -573,7 +649,7 @@ defmodule Jidoka.Runtime.SessionStore do
     )
   end
 
-  defp notify_headless(_agent, _metadata), do: :ok
+  def notify_headless(_agent, _metadata), do: :ok
 
   defp resolve_retry(config, key, block) do
     case Store.read(config.store, key) do

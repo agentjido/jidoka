@@ -67,10 +67,10 @@ defmodule JidokaAdmin.Traces do
     end
   end
 
-  @doc "Finds Admin pages for an Agent, Room, Turn, or Session ID."
+  @doc "Finds Admin pages for an Agent, instance, Room, Turn, or Session ID."
   def lookup(id) do
     [
-      {lookup_agent(id), "Agent", path(:agents, agent: id)},
+      lookup_agent(id),
       {lookup_room(id), "Room", path(:chat, room: id)},
       {session(id), "Session", path(:traces, session: id)},
       {lookup_turn(id), "Turn", path(:traces, turn: id)}
@@ -88,7 +88,14 @@ defmodule JidokaAdmin.Traces do
     if query == [], do: path, else: path <> "?" <> URI.encode_query(query)
   end
 
-  defp lookup_agent(id), do: Agents.get(id)
+  @doc "Routes an Agent or instance to its inspection page."
+  def agent_path("instance:" <> _ = id), do: path(:runtime, instance: id)
+  def agent_path(id), do: path(:agents, agent: id)
+
+  defp lookup_agent("instance:" <> _ = id),
+    do: {Runtime.get_agent_instance(id), "Instance", agent_path(id)}
+
+  defp lookup_agent(id), do: {Agents.get(id), "Agent", agent_path(id)}
 
   defp lookup_room(id) do
     with {:ok, %{id: owner}} <- Accounts.owner(), do: Chat.get_room({:human, owner}, id)

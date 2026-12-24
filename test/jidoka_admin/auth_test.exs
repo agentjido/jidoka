@@ -50,6 +50,8 @@ defmodule JidokaAdmin.AuthTest do
 
     for result <- [
           Lifecycle.handle_event("refresh", %{}, mounted),
+          Lifecycle.handle_event("filter-instances", %{"fleet" => %{}}, mounted),
+          Lifecycle.handle_params(%{"instance" => "instance:one"}, "/admin/runtime", mounted),
           Lifecycle.handle_params(%{}, "/admin", mounted),
           Lifecycle.handle_info(:jidoka_admin_check_access, mounted),
           Lifecycle.handle_info(:refresh, mounted)

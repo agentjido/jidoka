@@ -20,6 +20,22 @@ defmodule Jidoka.Runtime.Run do
 
   def run(_, _, _), do: {:error, :invalid_agent_id}
 
+  @doc "Tracks a host request using the same identity rules as run/3."
+  def start_operation(id, input, opts) when is_binary(id) and byte_size(id) in 1..255 do
+    with {:ok, signal} <- request(input, opts) do
+      mode = if is_binary(input), do: :text, else: :signal
+      operation = Runtime.SessionStore.headless_id(id, signal.id)
+
+      case Runtime.run_headless(id, signal, host_run: mode, operation: true) do
+        {:ok, _} -> Runtime.Operations.read(operation)
+        {:error, {:turn_outcome_unknown, _}} -> Runtime.get_operation(operation)
+        error -> error
+      end
+    end
+  end
+
+  def start_operation(_, _, _), do: {:error, :invalid_agent_id}
+
   defp request(%Signal{type: "jido.ai.request", data: data}, [])
        when is_map_key(data, :connection) or is_map_key(data, "connection") or
               is_map_key(data, :connection_id) or is_map_key(data, "connection_id") or

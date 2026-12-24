@@ -24,6 +24,7 @@ defmodule Jidoka do
       Repo.Postgres,
       Repo.Sqlite,
       Runtime,
+      Runtime.DecisionPolicy,
       Settings,
       Startup,
       Storage,
@@ -37,6 +38,49 @@ defmodule Jidoka do
   """
 
   alias Jidoka.Onboarding
+
+  @typedoc "The public fields of one Flow wait. Deadlines use Unix milliseconds."
+  @type operation_wait :: %{
+          id: String.t(),
+          turn_id: String.t(),
+          path: [String.t()],
+          events: [String.t()],
+          deadline: integer() | nil
+        }
+
+  @typedoc "A tracked request. Only a closed Session supplies a final result."
+  @type operation :: %{
+          id: String.t(),
+          agent_id: String.t(),
+          definition_id: String.t(),
+          definition_version: pos_integer(),
+          turn_id: String.t(),
+          status: :reserved | :running | :waiting | :unknown | :completed | :failed,
+          waits: [operation_wait()],
+          result: map() | nil
+        }
+
+  @typedoc "A stable instance binding to one saved revision."
+  @type agent_instance :: %{
+          agent_id: String.t(),
+          address: Jido.Agent.Address.t(),
+          definition_id: String.t(),
+          definition_version: pos_integer()
+        }
+
+  @typedoc "A read-only view of an instance and the latest known work at its Address."
+  @type instance_status :: %{
+          agent_id: String.t(),
+          definition_id: String.t(),
+          definition_version: pos_integer(),
+          turn_id: String.t() | nil,
+          session_id: String.t() | nil,
+          work_state: :idle | :running | :waiting | :completed | :failed | :unknown,
+          residency: :active | :passivated | :activating | :passivating | :unavailable,
+          waits: [operation_wait()],
+          next_wake: integer() | nil,
+          last_outcome: String.t() | nil
+        }
 
   @doc "Returns the stable IDs and Jido Agent modules owned by this host."
   @callback agents() :: [{String.t(), module()}]
@@ -130,6 +174,57 @@ defmodule Jidoka do
   @spec run(String.t(), String.t() | Jido.Signal.t(), keyword()) ::
           {:ok, map()} | {:error, term()}
   defdelegate run(agent_id, input, opts \\ []), to: Jidoka.Runtime
+
+  @doc """
+  Tracks a host request through Flow waits and final Session storage.
+
+  Use the Signal ID (or a text request's `turn_id`) for retries. The returned
+  `id` addresses this operation across restarts. Only a trusted host may start
+  or read operations. An unknown outcome is not permission to resubmit.
+  """
+  @spec start_operation(String.t(), String.t() | Jido.Signal.t(), keyword()) ::
+          {:ok, operation()} | {:error, term()}
+  defdelegate start_operation(agent, input, opts \\ []), to: Jidoka.Runtime
+
+  @doc "Recovers a tracked operation and its saved result without submitting new work."
+  @spec get_operation(String.t()) :: {:ok, operation()} | {:error, term()}
+  defdelegate get_operation(id), to: Jidoka.Runtime
+
+  @doc "Lists open human decisions permitted by the configured host decision policy."
+  @spec list_decisions(term()) ::
+          {:ok, [Jidoka.Runtime.DecisionPolicy.decision()]} | {:error, term()}
+  defdelegate list_decisions(caller), to: Jidoka.Runtime
+
+  @doc "Answers the exact decision returned by list_decisions/1 after a fresh policy check."
+  @spec answer_decision(term(), Jidoka.Runtime.DecisionPolicy.decision(), String.t()) ::
+          :ok | {:error, term()}
+  defdelegate answer_decision(caller, decision, choice), to: Jidoka.Runtime
+
+  @doc """
+  Creates an independent Agent at a stable key for a trusted host.
+  Supply the exact definition_version and optional initial state. Use the
+  returned agent_id in run/3, start_operation/3 and list_headless_sessions/2.
+  """
+  @spec create_agent_instance(String.t(), String.t(), keyword()) ::
+          {:ok, agent_instance()} | {:error, term()}
+  defdelegate create_agent_instance(definition, key, opts), to: Jidoka.Runtime
+
+  @doc """
+  Lists the owner's instances by Agent ID. Filter by `:definition_id`,
+  `:definition_version` and `:work_state`. Use `:limit` for a page of 1 to
+  100 rows. Supply the same filters and `after: page.next` for the next page.
+  """
+  @spec list_agent_instances(term(), keyword()) ::
+          {:ok, %{instances: [instance_status()], next: String.t() | nil}} | {:error, term()}
+  def list_agent_instances(caller, opts \\ []) do
+    with {:ok, _} <- current_owner(caller), do: Jidoka.Runtime.list_agent_instances(opts)
+  end
+
+  @doc "Reads one durable instance for the owner without activating it."
+  @spec get_agent_instance(term(), String.t()) :: {:ok, instance_status()} | {:error, term()}
+  def get_agent_instance(caller, id) do
+    with {:ok, _} <- current_owner(caller), do: Jidoka.Runtime.get_agent_instance(id)
+  end
 
   @doc "Starts a saved Agent revision and waits for Runtime readiness."
   defdelegate activate_agent(id, opts), to: Jidoka.Runtime

@@ -29,7 +29,8 @@ Product contexts have these allowed dependencies:
   committed history, and reply work. It projects these records into Jido Chat
   Room Runtime values.
 - `Inference` -> `Repo`, `Settings`, `Storage`, `Vault`
-- `Runtime` -> `Agents`, `Chat`, `Jido`, `Storage`. The Chat reply worker
+- `Runtime` -> `Accounts`, `Agents`, `Chat`, `Inference`, `Jido`, `Repo`, `Settings`, `Storage`.
+  The Chat reply worker
   claims durable work through Chat and keeps Session and Turn handling in Runtime.
 - `Settings` -> `Repo`, `Storage`
 
@@ -124,6 +125,17 @@ to Chat. Chat saves the prompt and queues the reply in one transaction.
 Runtime saves Sessions under a separate key prefix in the Jido persistence
 store. One transaction advances the Session head and inserts an immutable
 block of Thread entries for the Turn.
+
+Runtime owns the private `Work` resource and the `jidoka_runtime_work` index.
+An instance binds one Address to one exact revision from `Agents`. The
+checkpoint owns its state. The Session owns request identity and the final
+reply. Runtime updates the index in the transactions that mark dispatch and
+save the Session. It releases the transaction before calling Jido.
+Only Jido can resume a wait, acknowledge a retained result, or passivate
+a worker. Admin reads safe projections through Runtime. The public Jidoka
+fleet API checks the owner, and the host implements
+`Jidoka.Runtime.DecisionPolicy` for human decisions. These host functions
+do not add Link operations.
 
 ## External Link clients
 

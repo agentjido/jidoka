@@ -1,5 +1,7 @@
 defmodule Jidoka.Runtime do
-  use Boundary, deps: [Jidoka.{Accounts, Agents, Chat, Inference, Jido, Settings, Storage}]
+  use Boundary,
+    deps: [Jidoka.{Accounts, Agents, Chat, Inference, Jido, Repo, Settings, Storage}],
+    exports: [DecisionPolicy]
 
   @moduledoc """
   Activates saved Agents in the Jidoka Jido instance and persists their Sessions.
@@ -18,13 +20,17 @@ defmodule Jidoka.Runtime do
   alias Jidoka.Runtime.{
     ChatReplyStream,
     CheckpointUpgrade,
+    Decisions,
     HeadlessTasks,
+    Instances,
+    Operations,
     OperatorSkills,
     RepairHandoff,
     Schedules,
     SessionStore,
     SessionTurn,
-    TurnTrace
+    TurnTrace,
+    WorkStore
   }
 
   @doc "Lists the skills available in the owner's private Operator Chat."
@@ -33,6 +39,20 @@ defmodule Jidoka.Runtime do
   @instance Jidoka.Jido
   @definition_version "jidoka_runtime_definition_version"
   @turn_timeout 30_000
+
+  @doc false
+  def create_agent_instance(definition, key, opts) do
+    with {:ok, agent} <- Instances.id(key),
+         {:ok, address} <- Jido.agent_address(@instance, agent) do
+      locked({:agent, agent}, fn -> Instances.create(address, definition, opts) end)
+    end
+  end
+
+  @doc "Lists durable instances without starting or stopping any Agent."
+  defdelegate list_agent_instances(opts \\ []), to: Instances, as: :list
+
+  @doc "Reads the indexed work and current residency of an instance."
+  defdelegate get_agent_instance(id), to: Instances, as: :get
 
   @doc "Activates one exact saved definition revision at the Agent's stable Address."
   @spec activate_agent(String.t(), keyword()) ::
@@ -47,6 +67,17 @@ defmodule Jidoka.Runtime do
   end
 
   def activate_agent(_agent_id, _opts), do: {:error, :invalid_activation_options}
+
+  defp activate_current_revision(%Address{id: "instance:" <> _} = address, version) do
+    with {:ok, %{definition_version: ^version}, _} <- Instances.load(address),
+         {:ok, worker} <- Jido.activate_agent(@instance, address),
+         :ok <- AgentServer.await_ready(worker) do
+      {:ok, %{definition_version: version, residency: :active}}
+    else
+      {:ok, _, _} -> {:error, :instance_revision_conflict}
+      error -> error
+    end
+  end
 
   defp activate_current_revision(address, version) do
     with {:ok, policy} <- activation_policy(address.id, version) do
@@ -250,6 +281,95 @@ defmodule Jidoka.Runtime do
   end
 
   @doc false
+  defdelegate start_operation(agent, input, opts), to: Run
+
+  @doc false
+  def get_operation(id), do: with_operation(id, &recover_operation/2)
+
+  defp recover_operation(op, :saved) do
+    # A committed Session remains readable even if Jido is offline. Each read
+    # can retry the acknowledgement without changing the saved reply.
+    with {:ok, address} <- Jido.agent_address(@instance, op.agent_id) do
+      acknowledge_headless(address, op.turn_id, host_run: :signal)
+    end
+
+    {:ok, op}
+  end
+
+  defp recover_operation(op, %{request: %{"phase" => "reserved"}} = write),
+    do: Operations.pending(op, write)
+
+  defp recover_operation(op, write) do
+    with {:ok, address} <- Jido.agent_address(@instance, op.agent_id),
+         {:ok, turn} <- Jido.turn_result(@instance, address, {:chain, op.turn_id}),
+         false <- turn.status == :uncertain,
+         :ok <- settle_operation(address, op, write, turn) do
+      Operations.read(op.id)
+    else
+      true -> {:ok, op}
+      {:error, :not_found} -> Operations.recover_wait(op)
+      error -> error
+    end
+  end
+
+  @doc false
+  defdelegate list_decisions(caller), to: Decisions, as: :list
+
+  @doc false
+  def answer_decision(caller, %{operation_id: id} = decision, choice)
+      when not is_struct(decision) do
+    with_operation(id, fn
+      _op, :saved ->
+        {:error, :stale_decision}
+
+      op, write ->
+        with {:ok, current} <- Operations.pending(op, write),
+             {:ok, target, signal} <- Decisions.resolve(caller, current, decision, choice),
+             {:ok, address} <- Jido.agent_address(@instance, op.agent_id),
+             :ok <- Instances.verify(address),
+             {:ok, turn} <- resume_wait(address, target, signal) do
+          settle_operation(address, op, write, turn)
+        end
+    end)
+  end
+
+  def answer_decision(_, _, _), do: {:error, :stale_decision}
+
+  defp with_operation(id, fun) do
+    with {:ok, %{agent_id: agent}, _} <- SessionStore.operation(id) do
+      locked({:agent, agent}, fn -> current_operation(id, agent, fun) end)
+    end
+  end
+
+  defp current_operation(id, agent, fun) do
+    with {:ok, %{agent_id: ^agent} = op, write} <- SessionStore.operation(id), do: fun.(op, write)
+  end
+
+  # The worker checks the Turn and wait together at delivery, including when
+  # activation must restore a passivated Agent. Never send an unguarded retry.
+  defp resume_wait(address, {turn, _wait} = target, signal) do
+    case Jido.call(@instance, address, signal, resume_wait: target, timeout: @turn_timeout) do
+      {:error, reason} when reason in [:stale_turn, :stale_wait] -> {:error, :stale_decision}
+      {:error, :timeout} -> {:error, {:turn_outcome_unknown, turn}}
+      other -> other
+    end
+  catch
+    :exit, _ -> {:error, {:turn_outcome_unknown, turn}}
+  end
+
+  defp settle_operation(_address, op, _write, %TurnResult{status: :waiting} = turn),
+    do: Operations.record_wait(op.agent_id, op.turn_id, turn)
+
+  defp settle_operation(address, op, write, turn) do
+    %{"input" => input, "type" => type} = write.request["operation"]
+    signal = Signal.new!(type, %{input: input}, id: op.turn_id, source: "/jidoka/recovery")
+
+    with {:ok, _} <-
+           finish_run(address, signal, input, [host_run: :signal], write, write.base, turn),
+         do: :ok
+  end
+
+  @doc false
   defdelegate run(agent_id, input, opts), to: Jidoka.Runtime.Run
 
   @doc """
@@ -380,7 +500,15 @@ defmodule Jidoka.Runtime do
   @doc false
   def headless_task_child, do: HeadlessTasks
 
+  defp tracked_options("instance:" <> _, opts) do
+    opts |> Keyword.put_new(:host_run, :signal) |> Keyword.put(:operation, true)
+  end
+
+  defp tracked_options(_, opts), do: opts
+
   defp run_headless_turn(address, signal, input, opts, admit) do
+    opts = tracked_options(address.id, opts)
+
     case lookup_run(address.id, signal, opts) do
       {:ok, _result} = saved ->
         admit.({:ok, true})
@@ -440,6 +568,19 @@ defmodule Jidoka.Runtime do
     end
   end
 
+  defp finish_run(
+         address,
+         signal,
+         _,
+         _,
+         %{request: %{"operation" => _}},
+         _,
+         %TurnResult{status: :waiting} = turn
+       ) do
+    with :ok <- Operations.record_wait(address.id, signal.id, turn),
+         do: {:error, {:turn_outcome_unknown, signal.id}}
+  end
+
   defp finish_run(_, signal, _, _, _, _, %TurnResult{status: status})
        when status in [:waiting, :uncertain], do: {:error, {:turn_outcome_unknown, signal.id}}
 
@@ -450,13 +591,16 @@ defmodule Jidoka.Runtime do
 
     metadata =
       case write do
-        %{request: request} -> Map.put(metadata, "jidoka_request", request)
-        _ -> metadata
+        %{request: request} ->
+          Map.put(metadata, "jidoka_request", Operations.saved_request(request))
+
+        _ ->
+          metadata
       end
 
     closed = next |> Session.put_metadata(metadata) |> Session.close()
 
-    with :ok <- SessionStore.append(write, signal.id, closed),
+    with :ok <- WorkStore.append(write, signal.id, closed),
          :ok <- acknowledge_headless(address, signal.id, opts) do
       {:ok, result}
     else
@@ -466,12 +610,12 @@ defmodule Jidoka.Runtime do
   end
 
   defp submit_headless(address, signal, input, opts, write, digest) do
-    with {:ok, turn, claimed} <- headless_result(address, signal, write.base, opts, write, digest) do
+    with {:ok, turn, claimed} <- headless_result(address, signal, input, opts, write, digest) do
       finish_run(address, signal, input, opts, claimed, write.base, turn)
     end
   end
 
-  defp headless_result(address, signal, session, opts, write, digest) do
+  defp headless_result(address, signal, input, opts, write, digest) do
     key = if digest, do: {:chain, signal.id}, else: signal.id
 
     with {:error, :not_found} <- Jido.turn_result(@instance, address, key),
@@ -481,12 +625,11 @@ defmodule Jidoka.Runtime do
            AgentServer.status(worker),
          {:error, :not_found} <- Jido.turn_result(@instance, address, key),
          {:ok, context} <- headless_context(address.id, Keyword.get(opts, :context)),
-         {:ok, context} <- bind_revision(address.id, revision, context),
-         {:ok, claimed} <- reserve_run(write, signal.id, digest, version, context),
-         %Pending{} = pending <-
-           send_turn(address, signal, session, result_handoff: true, additional_context: context),
-         {:ok, turn} <- await_turn(pending, signal.id, 300_000) do
-      {:ok, turn, claimed}
+         definition_id = Map.get(revision, :id, address.id),
+         {:ok, context} <- bind_revision(definition_id, revision, context),
+         write = Operations.prepare(write, signal, input, definition_id, opts),
+         {:ok, claimed} <- reserve_run(write, signal.id, digest, version, context) do
+      dispatch_headless(address, signal, claimed, context)
     else
       %AgentServer.Status{} -> {:error, :busy}
       {:ok, %TurnResult{} = retained} when is_nil(digest) -> {:ok, retained, write}
@@ -495,18 +638,39 @@ defmodule Jidoka.Runtime do
     end
   end
 
+  # The marker is durable before dispatch. A lost reply cannot authorize a
+  # second submission. Preserve the existing error contract for ordinary runs.
+  defp dispatch_headless(address, signal, write, context) do
+    with %Pending{} = pending <-
+           send_turn(address, signal, write.base,
+             result_handoff: true,
+             additional_context: context
+           ),
+         {:ok, turn} <- await_turn(pending, signal.id, 300_000) do
+      {:ok, turn, write}
+    else
+      {:error, _} when is_map_key(write, :operation) ->
+        {:error, {:turn_outcome_unknown, signal.id}}
+
+      error ->
+        error
+    end
+  catch
+    :exit, _ when is_map_key(write, :operation) -> {:error, {:turn_outcome_unknown, signal.id}}
+  end
+
   defp reserve_run(write, _id, nil, _version, _context), do: {:ok, write}
 
   defp reserve_run(%{request: request} = write, id, _, _, context) do
     if request["connection"] == connection_ref(context),
-      do: SessionStore.begin_submission(write, id),
+      do: WorkStore.begin_submission(write, id),
       else: {:error, :inference_connection_changed}
   end
 
   defp reserve_run(write, id, digest, version, context) do
     with {:ok, reserved} <-
            SessionStore.reserve_run(write, id, digest, version, connection_ref(context)),
-         do: SessionStore.begin_submission(reserved, id)
+         do: WorkStore.begin_submission(reserved, id)
   end
 
   defp connection_ref(%{jido_ai_inference_binding: {name, version}}),
@@ -524,6 +688,10 @@ defmodule Jidoka.Runtime do
   end
 
   defp headless_context(_agent, _invalid), do: {:error, :invalid_headless_context}
+
+  defp activate_headless(%Address{id: "instance:" <> _} = address, signal, opts, _write) do
+    Instances.activate(address, signal, opts)
+  end
 
   defp activate_headless(address, signal, opts, write) do
     with {:ok, %{definition_version: version} = revision} <- Agents.runtime_revision(address.id),
