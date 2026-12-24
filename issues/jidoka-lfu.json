@@ -6,9 +6,15 @@
   "description": "",
   "id": "jidoka-lfu",
   "labels": [],
+  "comments": [
+    {
+      "text": "Clean main matches GitHub at 9f4b35fa. UI pin, lock and checkout match v0.7.0. Only .agents/setup changed since release.",
+      "timestamp": "2026-12-24T13:24:37Z"
+    }
+  ],
   "priority": 2,
   "status": "in_progress",
   "title": "Verify Jidoka main and latest UI release against GitHub",
   "type": "task",
-  "updated_at": "2026-12-24T13:24:36Z"
+  "updated_at": "2026-12-24T13:24:37Z"
 }
