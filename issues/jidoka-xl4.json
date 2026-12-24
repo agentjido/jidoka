@@ -2,6 +2,8 @@
   "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
+  "closed_at": "2026-12-24T00:25:18Z",
+  "close_reason": "Merged and verified on main.",
   "created": "2026-12-23T23:34:29Z",
   "description": "",
   "id": "jidoka-xl4",
@@ -21,8 +23,8 @@
     }
   ],
   "priority": 2,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Monitor and merge Jidoka PR #25 for #23 and #24",
   "type": "task",
-  "updated_at": "2026-12-24T00:25:17Z"
+  "updated_at": "2026-12-24T00:25:18Z"
 }
