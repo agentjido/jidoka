@@ -2,6 +2,7 @@
   "assignee": "Mike Hostetler",
   "blocked_by": [],
   "blocks": [],
+  "closed_at": "2026-12-24T02:40:43Z",
   "created": "2026-12-24T02:11:47Z",
   "description": "",
   "id": "jidoka-3nt",
@@ -13,8 +14,8 @@
     }
   ],
   "priority": 2,
-  "status": "in_progress",
+  "status": "closed",
   "title": "Pin Jidoka UI v0.7.0 for Wake",
   "type": "task",
-  "updated_at": "2026-12-24T02:14:06Z"
+  "updated_at": "2026-12-24T02:40:43Z"
 }
