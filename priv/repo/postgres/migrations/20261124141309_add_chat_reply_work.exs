@@ -1,7 +1,7 @@
 defmodule Jidoka.Repo.Postgres.Migrations.AddChatReplyWork do
   use Ecto.Migration
 
-  def change do
+  def up do
     create table(:jidoka_chat_reply_work, primary_key: false) do
       add :id, :string, primary_key: true, null: false
 
@@ -29,5 +29,9 @@ defmodule Jidoka.Repo.Postgres.Migrations.AddChatReplyWork do
     create index(:jidoka_chat_reply_work, [:room_id, :agent_id, :scope, :sequence],
              name: :jidoka_chat_reply_work_scope_index
            )
+  end
+
+  def down do
+    drop table(:jidoka_chat_reply_work)
   end
 end

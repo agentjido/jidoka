@@ -80,7 +80,6 @@ defmodule Jidoka.Repo.Postgres.Migrations.InitialSchema do
                column: :id,
                name: "jidoka_chat_agent_bindings_room_id_fkey",
                type: :varchar,
-               prefix: "public",
                on_delete: :delete_all
              )
     end
@@ -91,7 +90,6 @@ defmodule Jidoka.Repo.Postgres.Migrations.InitialSchema do
                column: :id,
                name: "jidoka_chat_messages_room_id_fkey",
                type: :varchar,
-               prefix: "public",
                on_delete: :delete_all
              )
     end

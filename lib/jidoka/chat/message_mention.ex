@@ -7,7 +7,6 @@ defmodule Jidoka.Chat.MessageMention do
 
   postgres do
     table "jidoka_chat_message_mentions"
-    repo Jidoka.Repo.Postgres
     migration_types room_id: {:varchar, 255}, sequence: :bigint, message_id: {:varchar, 255}
 
     custom_indexes do

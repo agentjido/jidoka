@@ -7,7 +7,6 @@ defmodule Jidoka.Chat.Membership do
 
   postgres do
     table "jidoka_chat_memberships"
-    repo Jidoka.Repo.Postgres
 
     references do
       reference :room, on_delete: :delete

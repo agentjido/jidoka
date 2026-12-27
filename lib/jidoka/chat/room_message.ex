@@ -7,7 +7,6 @@ defmodule Jidoka.Chat.RoomMessage do
 
   postgres do
     table "jidoka_chat_messages"
-    repo Jidoka.Repo.Postgres
 
     migration_types id: {:varchar, 255},
                     room_id: {:varchar, 255},

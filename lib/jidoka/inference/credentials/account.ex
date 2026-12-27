@@ -9,7 +9,6 @@ defmodule Jidoka.Inference.Credentials.Account do
 
   postgres do
     table "jidoka_inference_connections"
-    repo Jidoka.Repo.Postgres
   end
 
   sqlite do

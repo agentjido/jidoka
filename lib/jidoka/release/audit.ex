@@ -17,11 +17,12 @@ defmodule Jidoka.Release.Audit do
 
     with {:ok, definitions} <- Agents.list(),
          {:ok, revision_count} <- revision_count(repo),
-         {:ok, versions} <- migration_versions(repo),
          {:ok, catalog} <-
            Schema.catalog(repo, &SQL.query/3, Jidoka.Storage.target()),
          :ok <- Schema.validate(catalog, Jidoka.Storage.target(), :current),
          {:ok, checkpoints} <- Jidoka.Storage.checkpoint_records() do
+      versions = catalog.migration_versions
+
       {:ok,
        %{
          artifact_version: to_string(Application.spec(:jidoka, :vsn)),
@@ -48,17 +49,6 @@ defmodule Jidoka.Release.Audit do
          ) do
       {:ok, %{rows: [[count]]}} -> {:ok, count}
       {:error, _} -> {:error, :audit_failed}
-    end
-  end
-
-  defp migration_versions(repo) do
-    case SQL.query(
-           repo,
-           "SELECT version FROM schema_migrations ORDER BY version",
-           []
-         ) do
-      {:ok, %{rows: rows}} -> {:ok, Enum.map(rows, &hd/1)}
-      {:error, _reason} -> {:error, :migration_ledger_unavailable}
     end
   end
 

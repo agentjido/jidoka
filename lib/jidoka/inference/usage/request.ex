@@ -9,7 +9,6 @@ defmodule Jidoka.Inference.Usage.Request do
 
   postgres do
     table "jidoka_inference_usage"
-    repo Jidoka.Repo.Postgres
 
     migration_types duration_us: :bigint,
                     input_tokens: :bigint,

@@ -15,7 +15,6 @@ defmodule Jidoka.Accounts.IdentityBinding do
 
   postgres do
     table "jidoka_identity_bindings"
-    repo Jidoka.Repo.Postgres
     migration_types id: :uuid, user_id: {:varchar, 36}
     migration_defaults id: "nil", inserted_at: "nil"
   end

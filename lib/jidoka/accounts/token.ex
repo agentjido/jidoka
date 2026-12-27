@@ -10,7 +10,6 @@ defmodule Jidoka.Accounts.Token do
 
   postgres do
     table "jidoka_auth_tokens"
-    repo Jidoka.Repo.Postgres
     migration_types jti: :varchar, purpose: :varchar
   end
 

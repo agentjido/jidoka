@@ -7,7 +7,6 @@ defmodule Jidoka.Chat.AgentBinding do
 
   postgres do
     table "jidoka_chat_agent_bindings"
-    repo Jidoka.Repo.Postgres
 
     migration_types id: {:varchar, 255},
                     room_id: {:varchar, 255},

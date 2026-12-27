@@ -2,68 +2,42 @@ defmodule Jidoka.Release.Schema do
   @moduledoc false
 
   @desktop_migration 20_261_031_143_257
-  @server_migration 20_261_031_143_250
   @definition_migration 20_261_123_200_000
   @desktop_chat_history_migration 20_261_124_135_457
-  @server_chat_history_migration 20_261_124_135_458
   @desktop_chat_rooms_migration 20_261_124_140_814
-  @server_chat_rooms_migration 20_261_124_140_815
   @chat_search_migration 20_261_124_141_307
   @desktop_chat_work_migration 20_261_124_141_308
-  @server_chat_work_migration 20_261_124_141_309
   @realms_migration 20_261_124_211_630
-  @server_realm_profiles_migration 20_261_124_212_355
   @desktop_realm_profiles_migration 20_261_124_212_356
-  @server_auth_migration 20_261_125_154_625
   @desktop_auth_migration 20_261_125_154_626
   @agent_drafts_migration 20_261_128_180_000
   @revision_proposals_migration 20_261_129_022_500
   @chat_turn_events_migration 20_261_129_204_253
-  @server_turn_payload_migration 20_261_129_205_530
   @desktop_turn_payload_migration 20_261_129_205_531
 
   @desktop_turn_history_migration 20_261_207_132_703
-  @server_turn_history_migration 20_261_207_132_716
-  @server_recent_history_migration 20_261_207_144_451
 
-  @shared_migrations [
+  @desktop_migrations [
     @definition_migration,
     @chat_search_migration,
     @realms_migration,
     @agent_drafts_migration,
     @revision_proposals_migration,
-    @chat_turn_events_migration
+    @chat_turn_events_migration,
+    @desktop_migration,
+    @desktop_chat_history_migration,
+    @desktop_chat_rooms_migration,
+    @desktop_chat_work_migration,
+    @desktop_realm_profiles_migration,
+    @desktop_auth_migration,
+    @desktop_turn_payload_migration,
+    @desktop_turn_history_migration,
+    20_261_213_005_754,
+    20_261_213_022_752,
+    20_261_223_224_016
   ]
 
-  @target_migrations %{
-    desktop: [
-      @desktop_migration,
-      @desktop_chat_history_migration,
-      @desktop_chat_rooms_migration,
-      @desktop_chat_work_migration,
-      @desktop_realm_profiles_migration,
-      @desktop_auth_migration,
-      @desktop_turn_payload_migration,
-      @desktop_turn_history_migration,
-      20_261_213_005_754,
-      20_261_213_022_752,
-      20_261_223_224_016
-    ],
-    server: [
-      @server_migration,
-      @server_chat_history_migration,
-      @server_chat_rooms_migration,
-      @server_chat_work_migration,
-      @server_realm_profiles_migration,
-      @server_auth_migration,
-      @server_turn_payload_migration,
-      @server_turn_history_migration,
-      @server_recent_history_migration,
-      20_261_213_005_757,
-      20_261_213_022_809,
-      20_261_223_224_014
-    ]
-  }
+  @target_migrations %{desktop: @desktop_migrations, server: Jidoka.Migrator.versions()}
 
   @required_columns %{
     "jidoka_runtime_work" =>
@@ -684,8 +658,10 @@ defmodule Jidoka.Release.Schema do
     end)
   end
 
-  defp migration_rows(repo, query),
-    do: query_rows(repo, query, "SELECT version FROM schema_migrations ORDER BY version")
+  defp migration_rows(repo, query) do
+    source = Jidoka.Storage.postgres_migration_source(repo) |> String.replace(~s("), ~s(""))
+    query_rows(repo, query, ~s(SELECT version FROM "#{source}" ORDER BY version))
+  end
 
   defp query_rows(repo, query, sql) do
     case query.(repo, sql, []) do
@@ -854,7 +830,7 @@ defmodule Jidoka.Release.Schema do
   end
 
   defp current_migration?(catalog, target) do
-    required = @shared_migrations ++ Map.fetch!(@target_migrations, target)
+    required = Map.fetch!(@target_migrations, target)
     Enum.all?(required, &(&1 in catalog.migration_versions))
   end
 

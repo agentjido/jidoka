@@ -9,7 +9,6 @@ defmodule Jidoka.Storage.Checkpoints.Record do
 
   postgres do
     table "jido_persistence_records"
-    repo Jidoka.Repo.Postgres
   end
 
   sqlite do

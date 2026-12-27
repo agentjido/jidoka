@@ -9,7 +9,6 @@ defmodule Jidoka.Agents.Revision do
 
   postgres do
     table "jidoka_agent_revision"
-    repo Jidoka.Repo.Postgres
   end
 
   sqlite do

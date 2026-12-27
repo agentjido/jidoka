@@ -1,7 +1,7 @@
 defmodule Jidoka.Repo.Postgres.Migrations.CreateInferenceUsage do
   use Ecto.Migration
 
-  def change do
+  def up do
     create table(:jidoka_inference_usage, primary_key: false) do
       add :id, :uuid, primary_key: true, null: false
       add :operation, :text, null: false
@@ -20,5 +20,9 @@ defmodule Jidoka.Repo.Postgres.Migrations.CreateInferenceUsage do
     end
 
     create index(:jidoka_inference_usage, [:inserted_at, :id])
+  end
+
+  def down do
+    drop table(:jidoka_inference_usage)
   end
 end

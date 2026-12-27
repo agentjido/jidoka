@@ -9,7 +9,6 @@ defmodule Jidoka.Inference.Credentials.ProviderCredential do
 
   postgres do
     table "jidoka_provider_credentials"
-    repo Jidoka.Repo.Postgres
 
     migration_types provider: {:varchar, 255},
                     encrypted_api_key: :binary

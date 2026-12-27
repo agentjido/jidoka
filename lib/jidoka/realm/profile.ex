@@ -14,7 +14,6 @@ defmodule Jidoka.Realm.Profile do
 
   postgres do
     table "jidoka_realm_profiles"
-    repo Jidoka.Repo.Postgres
   end
 
   sqlite do

@@ -9,7 +9,6 @@ defmodule Jidoka.Realm.Record do
 
   postgres do
     table "jidoka_realms"
-    repo Jidoka.Repo.Postgres
   end
 
   sqlite do

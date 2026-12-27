@@ -9,7 +9,6 @@ defmodule Jidoka.Runtime.Work do
 
   postgres do
     table "jidoka_runtime_work"
-    repo Jidoka.Repo.Postgres
   end
 
   sqlite do

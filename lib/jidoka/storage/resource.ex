@@ -3,6 +3,7 @@ defmodule Jidoka.Storage.Resource do
   Defines a durable Ash resource for the compiled Jidoka storage target.
   """
 
+  alias Jidoka.Repo.Postgres
   alias Jidoka.Storage.Database
 
   defmacro __using__(opts) do
@@ -18,6 +19,10 @@ defmodule Jidoka.Storage.Resource do
 
     quote do
       use Ash.Resource, unquote(opts)
+
+      postgres do
+        repo &Postgres.ash_repo/2
+      end
     end
   end
 end
