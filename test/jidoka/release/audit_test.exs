@@ -38,7 +38,6 @@ defmodule Jidoka.Release.AuditTest do
 
     stub(SQL, :query, fn
       ^repo, "SELECT count(*) FROM jidoka_agent_revision", [] -> {:ok, %{rows: [[3]]}}
-      ^repo, "SELECT version FROM schema_migrations" <> _, [] -> {:ok, %{rows: [[version]]}}
     end)
 
     stub(Schema, :catalog, fn ^repo, _query, ^target -> {:ok, catalog} end)
@@ -83,18 +82,14 @@ defmodule Jidoka.Release.AuditTest do
       {:error, "private driver error"}
     end)
 
-    reject(Schema, :catalog, 3)
     assert {:error, :audit_failed} = Audit.run()
 
     expect(SQL, :query, fn ^repo, "SELECT count(*) FROM jidoka_agent_revision", [] ->
       {:ok, %{rows: [[0]]}}
     end)
 
-    expect(SQL, :query, fn ^repo, "SELECT version FROM schema_migrations" <> _, [] ->
-      {:error, "private driver error"}
-    end)
-
-    assert {:error, :migration_ledger_unavailable} = Audit.run()
+    expect(Schema, :catalog, fn ^repo, _, _ -> {:error, :catalog_unavailable} end)
+    assert {:error, :catalog_unavailable} = Audit.run()
   end
 
   test "audit returns counts and digests without durable content" do

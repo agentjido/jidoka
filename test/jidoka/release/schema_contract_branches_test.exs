@@ -43,7 +43,7 @@ defmodule Jidoka.Release.SchemaContractBranchesTest do
       end
     end
 
-    assert {:ok, catalog} = Schema.catalog(:repo, query, :server)
+    assert {:ok, catalog} = Schema.catalog(Jidoka.Repo.Postgres, query, :server)
     assert catalog.tables == ["jidoka_agents"]
     assert catalog.columns == %{"jidoka_agents" => ["id", "name"]}
     assert catalog.primary_keys == %{"jidoka_agents" => ["id", "name"]}
@@ -70,7 +70,7 @@ defmodule Jidoka.Release.SchemaContractBranchesTest do
     end
 
     assert {:ok, %{primary_keys: %{"jidoka_agents" => []}}} =
-             Schema.catalog(:repo, malformed_query, :server)
+             Schema.catalog(Jidoka.Repo.Postgres, malformed_query, :server)
 
     unavailable = fn _repo, _statement, [] -> {:error, :offline} end
     assert {:error, :catalog_unavailable} = Schema.catalog(:repo, unavailable, :server)

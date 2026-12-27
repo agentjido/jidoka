@@ -1,7 +1,7 @@
 defmodule Jidoka.Repo.Postgres.Migrations.AddTurnHistory do
   use Ecto.Migration
 
-  def change do
+  def up do
     alter table(:jidoka_chat_reply_work) do
       add :history_pending_at, :bigint, default: 0
     end
@@ -25,5 +25,13 @@ defmodule Jidoka.Repo.Postgres.Migrations.AddTurnHistory do
 
     create unique_index(:jidoka_history_entries, [:entry_id])
     create index(:jidoka_history_entries, [:room_id, :agent_id])
+  end
+
+  def down do
+    drop table(:jidoka_history_entries)
+
+    alter table(:jidoka_chat_reply_work) do
+      remove :history_pending_at
+    end
   end
 end

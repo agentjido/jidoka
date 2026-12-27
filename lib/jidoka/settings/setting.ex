@@ -11,7 +11,6 @@ defmodule Jidoka.Settings.Setting do
 
   postgres do
     table "jidoka_settings"
-    repo Jidoka.Repo.Postgres
 
     migration_types id: {:varchar, 36},
                     scope_type: {:varchar, 32},

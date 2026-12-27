@@ -33,6 +33,53 @@ jobs:
       # The release preflight checks the package while the Hex dependencies are pending.
       validate_hex_package: false
 
+  embedded:
+    name: Embedded PostgreSQL
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      MIX_ENV: test
+      REBUILD_ERLEXEC: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1
+        with:
+          otp-version: "29"
+          elixir-version: "1.20.5"
+      - run: mix deps.get --check-locked
+      - name: Check host setup, migrations and sandbox ownership
+        working-directory: fixtures/host
+        run: |
+          mix compile
+          mix ecto.setup
+          mix ecto.migrate
+          mix ash.codegen --check
+          mix ash.setup
+          mix ash.migrate
+          mix test
+          PICKLE_MODE=dedicated MIX_TEST_PARTITION=_dedicated mix test
+      - name: Check a dedicated schema in the same database
+        working-directory: fixtures/host
+        env:
+          MIX_TEST_PARTITION: _schema
+          PICKLE_MODE: schema
+          PGPASSWORD: postgres
+        run: |
+          mix ecto.create
+          psql -h localhost -U postgres -d jidoka_pickle_test_schema -v ON_ERROR_STOP=1 \
+            -c 'CREATE SCHEMA jidoka' -c 'CREATE EXTENSION citext WITH SCHEMA public'
+          mix test
+
   plumbline:
     name: Plumbline Build
     runs-on: ubuntu-24.04

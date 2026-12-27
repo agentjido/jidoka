@@ -1,7 +1,7 @@
 defmodule Jidoka.Repo.Postgres.Migrations.AddAuthenticationBindingsAndLinkCredentials do
   use Ecto.Migration
 
-  def change do
+  def up do
     create table(:jidoka_identity_bindings, primary_key: false) do
       add :id, :uuid, primary_key: true, null: false
       add :strategy, :text, null: false
@@ -36,5 +36,10 @@ defmodule Jidoka.Repo.Postgres.Migrations.AddAuthenticationBindingsAndLinkCreden
     end
 
     create index(:jidoka_link_credentials, [:owner_id])
+  end
+
+  def down do
+    drop table(:jidoka_link_credentials)
+    drop table(:jidoka_identity_bindings)
   end
 end

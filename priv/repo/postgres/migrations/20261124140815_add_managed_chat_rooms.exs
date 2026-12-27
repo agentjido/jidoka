@@ -1,7 +1,7 @@
 defmodule Jidoka.Repo.Postgres.Migrations.AddManagedChatRooms do
   use Ecto.Migration
 
-  def change do
+  def up do
     create table(:jidoka_chat_room_settings, primary_key: false) do
       add :room_id, references(:jidoka_chat_rooms, type: :string, on_delete: :delete_all),
         primary_key: true,
@@ -28,5 +28,10 @@ defmodule Jidoka.Repo.Postgres.Migrations.AddManagedChatRooms do
     create index(:jidoka_chat_memberships, [:principal_key, :active, :room_id],
              name: :jidoka_chat_memberships_principal_index
            )
+  end
+
+  def down do
+    drop table(:jidoka_chat_memberships)
+    drop table(:jidoka_chat_room_settings)
   end
 end

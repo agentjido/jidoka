@@ -2,18 +2,24 @@ defmodule Jidoka.Migrator do
   use Boundary, deps: [Jidoka.Storage]
 
   @moduledoc """
-  Applies versioned migrations to the PostgreSQL database owned by Jidoka.
+  Applies versioned PostgreSQL migrations for Jidoka.
 
   Pin a version in each host migration. For example:
 
       def up, do: Jidoka.Migrator.up(version: 19)
       def down, do: Jidoka.Migrator.down(version: 1)
 
-  The host and Jidoka use separate databases. Each database keeps its own
-  migration history. Retrying an operation skips versions it already applied.
+  Configure `config :jidoka, repo: MyApp.Repo` to use the host AshPostgres
+  Repo. Run these calls inside an Ecto migration on that Repo. The host
+  transaction covers both the DDL and Jidoka's version records.
+
+  With the dedicated Jidoka Repo, migration runs independently and retains
+  its existing Ecto history. A retry skips completed versions.
   """
 
   alias Ecto.Adapters.SQL
+  alias Jidoka.Migrator.Host
+  alias Jidoka.Storage
 
   # Keep these IDs in order. Each position is a public migration version.
   @versions [
@@ -38,6 +44,9 @@ defmodule Jidoka.Migrator do
     20_261_223_224_014
   ]
 
+  @doc false
+  def versions, do: @versions
+
   @doc "Returns the latest migration version in this package."
   @spec current_version() :: pos_integer()
   def current_version, do: length(@versions)
@@ -45,8 +54,15 @@ defmodule Jidoka.Migrator do
   @doc "Returns the highest applied version, or zero for a new database."
   @spec migrated_version() :: non_neg_integer()
   def migrated_version do
+    require_postgres!()
+
     with_repo(fn repo ->
-      applied = MapSet.new(Ecto.Migrator.migrated_versions(repo))
+      applied =
+        if Storage.shared_repo?(repo),
+          do: Host.applied(repo),
+          else: Ecto.Migrator.migrated_versions(repo)
+
+      applied = MapSet.new(applied)
 
       @versions
       |> Enum.with_index(1)
@@ -61,14 +77,7 @@ defmodule Jidoka.Migrator do
   def up(opts \\ []) do
     version = migration_version!(opts, current_version())
 
-    with_repo(fn repo ->
-      if legacy_postgres_schema?(repo) do
-        raise Ecto.MigrationError, "the legacy Jidoka schema requires a separate database"
-      end
-
-      migrate_postgres(repo, Jidoka.Storage.migration_path(), :up, version)
-      :ok
-    end)
+    migrate(:up, version)
   end
 
   @doc """
@@ -81,10 +90,27 @@ defmodule Jidoka.Migrator do
   def down(opts \\ []) do
     version = migration_version!(opts, 1)
 
-    with_repo(fn repo ->
-      migrate_postgres(repo, Jidoka.Storage.migration_path(), :down, version)
-      :ok
-    end)
+    migrate(:down, version)
+  end
+
+  defp migrate(direction, version) do
+    require_postgres!()
+    repo = Storage.repo()
+
+    if Storage.shared_repo?(repo) do
+      Host.run(repo, direction, version)
+    else
+      with_repo(&run_dedicated(&1, direction, version))
+    end
+  end
+
+  defp run_dedicated(repo, direction, version) do
+    if direction == :up and legacy_postgres_schema?(repo) do
+      raise Ecto.MigrationError, "the legacy Jidoka schema requires a separate database"
+    end
+
+    migrate_postgres(repo, Storage.migration_path(), direction, version)
+    :ok
   end
 
   @doc false
@@ -110,11 +136,13 @@ defmodule Jidoka.Migrator do
     end
   end
 
-  defp with_repo(operation) do
-    if Jidoka.Storage.target() != :server do
+  defp require_postgres! do
+    if Storage.target() != :server do
       raise Ecto.MigrationError, "versioned Jidoka migrations require the PostgreSQL target"
     end
+  end
 
+  defp with_repo(operation) do
     case Application.load(:jidoka) do
       :ok -> :ok
       {:error, {:already_loaded, :jidoka}} -> :ok

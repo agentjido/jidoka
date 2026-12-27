@@ -69,6 +69,7 @@ defmodule Jidoka.Release.MigratorUnitTest do
 
     query = fn
       ^repo, "SELECT id FROM jidoka_agents WHERE 1 = 0", [] -> {:error, :missing_legacy_table}
+      ^repo, "SELECT to_regclass(" <> _, [] -> {:ok, %{rows: [[false]]}}
       ^repo, "SELECT " <> _, [] -> {:ok, %{rows: []}}
       ^repo, "PRAGMA quick_check", [] -> {:ok, %{rows: [["ok"]]}}
     end
@@ -160,7 +161,10 @@ defmodule Jidoka.Release.MigratorUnitTest do
       repo = migration_repo(@current, false)
       path = Storage.migration_path()
       expect(Ecto.Migrator, :run, fn ^repo, ^path, :up, [all: true] -> [] end)
-      stub(Ecto.Migrator, :migrations, fn ^repo, ^path -> @current end)
+
+      stub(Ecto.Migrator, :migrations, fn ^repo, ^path, [skip_table_creation: true] ->
+        @current
+      end)
 
       stub(SQL, :query, fn
         ^repo, "SELECT id FROM jidoka_agents WHERE 1 = 0", [] -> {:error, :missing_legacy_table}

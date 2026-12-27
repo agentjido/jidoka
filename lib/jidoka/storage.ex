@@ -72,16 +72,25 @@ defmodule Jidoka.Storage do
   def repo, do: Database.repo()
 
   @doc false
+  defdelegate shared_repo?(repo), to: Database
+
+  @doc false
   @spec migration_path() :: String.t()
   def migration_path, do: Database.migration_path()
 
   @doc "Compares the selected database schema with migration files without creating a table."
   def migration_status do
-    {:ok, Ecto.Migrator.migrations(repo(), migration_path(), skip_table_creation: true)}
+    {:ok, migrations(repo(), migration_path())}
   rescue
     _error in [Ecto.QueryError, DBConnection.ConnectionError, Postgrex.Error, Sediment.Error] ->
       {:error, :migration_read_failed}
   end
+
+  @doc false
+  defdelegate migrations(repo, path), to: Database
+
+  @doc false
+  defdelegate postgres_migration_source(repo), to: Database
 
   @doc "Counts checkpoint rows and stored bytes without loading checkpoint data."
   defdelegate checkpoint_usage(), to: Checkpoints, as: :usage

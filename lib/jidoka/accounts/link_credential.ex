@@ -7,7 +7,6 @@ defmodule Jidoka.Accounts.LinkCredential do
 
   postgres do
     table "jidoka_link_credentials"
-    repo Jidoka.Repo.Postgres
     migration_types id: :uuid, binding_id: :uuid, owner_id: {:varchar, 36}
     migration_defaults id: "nil", inserted_at: "nil"
 

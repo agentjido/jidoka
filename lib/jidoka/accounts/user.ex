@@ -10,7 +10,6 @@ defmodule Jidoka.Accounts.User do
 
   postgres do
     table "jidoka_users"
-    repo Jidoka.Repo.Postgres
 
     migration_types id: {:varchar, 36},
                     node_owner: :boolean,

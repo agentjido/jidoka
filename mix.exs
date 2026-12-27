@@ -180,7 +180,7 @@ defmodule Jidoka.MixProject do
        ref: "d8e473ca68c6e230f9aac2e63b9da47cc5382c0d",
        override: true},
       {:jido_workspace,
-       github: "agentjido/jido_workspace", ref: "93ad3c84a3bec7bbfcc6807132c3aecc851eed5c"},
+       github: "agentjido/jido_workspace", ref: "b07e80692d61f2dbd74acf5b96755e92d7e10aca"},
       {:jido_shell,
        github: "agentjido/jido_shell",
        ref: "d2666d11cd082345b7c2b11328cfc5f6c89c88d5",
@@ -215,7 +215,7 @@ defmodule Jidoka.MixProject do
       # Phoenix and database
       {:phoenix, "~> 1.8.18"},
       {:phoenix_ecto, "~> 4.5"},
-      {:ash, "~> 3.42.1"},
+      {:ash, "~> 3.43.1"},
       {:ash_authentication, "~> 5.0.0-rc.21"},
       {:ash_authentication_phoenix, "~> 3.0.0-rc.12"},
       {:ash_cloak, "~> 0.5.0"},

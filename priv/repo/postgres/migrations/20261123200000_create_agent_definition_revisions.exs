@@ -1,7 +1,7 @@
 defmodule Jidoka.Repo.Postgres.Migrations.CreateAgentDefinitionRevisions do
   use Ecto.Migration
 
-  def change do
+  def up do
     create table(:jidoka_agent_revision, primary_key: false) do
       add :agent_id, :string, size: 64, primary_key: true, null: false
       add :version, :integer, primary_key: true, null: false
@@ -17,5 +17,9 @@ defmodule Jidoka.Repo.Postgres.Migrations.CreateAgentDefinitionRevisions do
     create constraint(:jidoka_agent_revision, :jidoka_agent_revision_restore_source,
              check: "restored_from > 0 AND restored_from < version"
            )
+  end
+
+  def down do
+    drop table(:jidoka_agent_revision)
   end
 end

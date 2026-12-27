@@ -13,20 +13,27 @@ defmodule Jidoka.Supervisor do
   end
 
   @impl true
-  def init(opts), do: Supervisor.init(children(opts), strategy: :rest_for_one)
+  def init(opts) do
+    repo = Jidoka.Storage.repo()
+
+    if Jidoka.Storage.shared_repo?(repo) and is_nil(Process.whereis(repo)) do
+      raise ArgumentError, "start #{inspect(repo)} before Jidoka.Supervisor"
+    end
+
+    Supervisor.init(children(opts), strategy: :rest_for_one)
+  end
 
   @doc false
   def children(opts \\ []) do
-    [
-      JidokaLink,
-      Jidoka.Vault,
-      Jidoka.Storage.repo(),
-      {AshAuthentication.Supervisor, otp_app: :jidoka},
-      {Phoenix.PubSub, name: Jidoka.PubSub},
-      Jidoka.Inference.Usage.StreamTracker,
-      JidokaLink.MCP,
-      {Jidoka.Startup, Keyword.get(opts, :startup, [])}
-    ] ++
+    [JidokaLink, Jidoka.Vault] ++
+      repo_children() ++
+      [
+        {AshAuthentication.Supervisor, otp_app: :jidoka},
+        {Phoenix.PubSub, name: Jidoka.PubSub},
+        Jidoka.Inference.Usage.StreamTracker,
+        JidokaLink.MCP,
+        {Jidoka.Startup, Keyword.get(opts, :startup, [])}
+      ] ++
       declaration_children(opts) ++
       Jidoka.Storage.history_children() ++
       admin_children() ++ runtime_children(opts)
@@ -35,6 +42,11 @@ defmodule Jidoka.Supervisor do
   @doc false
   def standalone_storage_credentials do
     Jidoka.Storage.sync_object_credentials(environment: :standalone)
+  end
+
+  defp repo_children do
+    repo = Jidoka.Storage.repo()
+    if Jidoka.Storage.shared_repo?(repo), do: [], else: [repo]
   end
 
   defp declaration_children(opts) do

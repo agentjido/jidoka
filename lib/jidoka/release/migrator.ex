@@ -23,7 +23,10 @@ defmodule Jidoka.Release.Migrator do
     "SELECT id, node_owner, email, name, hashed_password, inserted_at, updated_at FROM jidoka_users WHERE 1 = 0",
     "SELECT key, value, write_token FROM jido_persistence_records WHERE 1 = 0"
   ]
-  @legacy_agent_query "SELECT id FROM jidoka_agents WHERE 1 = 0"
+  @legacy_agent_query if(@desktop?,
+                        do: "SELECT id FROM jidoka_agents WHERE 1 = 0",
+                        else: "SELECT to_regclass('jidoka_agents') IS NOT NULL"
+                      )
 
   defmodule Error do
     @moduledoc false
@@ -33,7 +36,11 @@ defmodule Jidoka.Release.Migrator do
   @doc "Runs all pending migrations for the compiled storage target."
   @spec run(keyword()) :: {:ok, map()} | {:error, term()}
   def run(opts \\ []) when is_list(opts) do
-    run_migration(opts)
+    if Jidoka.Storage.shared_repo?(Keyword.get(opts, :repo, Jidoka.Storage.repo())) do
+      {:error, {:migration_failed, :use_host_migrations}}
+    else
+      run_migration(opts)
+    end
   end
 
   @doc "Runs migrations and raises a redacted release error on failure."
@@ -73,7 +80,7 @@ defmodule Jidoka.Release.Migrator do
     path = Keyword.get(opts, :migration_path, migration_path())
 
     migrations =
-      Keyword.get(opts, :migrations, fn -> Ecto.Migrator.migrations(repo, path) end)
+      Keyword.get(opts, :migrations, fn -> Jidoka.Storage.migrations(repo, path) end)
 
     query = Keyword.get(opts, :query, &SQL.query/3)
 
@@ -279,15 +286,16 @@ defmodule Jidoka.Release.Migrator do
 
   defp reject_legacy_agent_schema(repo, query) do
     case query.(repo, @legacy_agent_query, []) do
+      {:ok, %{rows: [[false]]}} -> :ok
       {:ok, _result} -> {:error, {:schema_check_failed, :reset_required}}
       {:error, _reason} -> :ok
     end
   end
 
   defp missing_agent_schema(repo, query) do
-    case query.(repo, @legacy_agent_query, []) do
-      {:ok, _result} -> {:error, {:schema_check_failed, :reset_required}}
-      {:error, _reason} -> {:error, {:schema_check_failed, :required_tables}}
+    case reject_legacy_agent_schema(repo, query) do
+      :ok -> {:error, {:schema_check_failed, :required_tables}}
+      error -> error
     end
   end
 

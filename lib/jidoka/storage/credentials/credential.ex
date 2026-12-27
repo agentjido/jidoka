@@ -9,7 +9,6 @@ defmodule Jidoka.Storage.Credentials.Credential do
 
   postgres do
     table "jidoka_storage_credentials"
-    repo Jidoka.Repo.Postgres
 
     migration_types name: {:varchar, 255},
                     encrypted_access_key_id: :binary,

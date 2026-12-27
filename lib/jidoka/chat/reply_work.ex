@@ -7,7 +7,6 @@ defmodule Jidoka.Chat.ReplyWork do
 
   postgres do
     table "jidoka_chat_reply_work"
-    repo Jidoka.Repo.Postgres
 
     custom_indexes do
       index [:status, :retry_after, :sequence], name: "jidoka_chat_reply_work_ready_index"
