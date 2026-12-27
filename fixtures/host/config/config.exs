@@ -29,6 +29,25 @@ case System.get_env("PICKLE_MODE", "shared") do
 end
 
 config :jidoka, jido_enabled: false
+
+atoms =
+  ~w(resource fsm definition_vsn initial terminal transitions from route to queued run done reset result)a
+
+targets = [
+  {"plugin", AshJido.State},
+  {"plugin", Jido.Plugin.FSM},
+  {"atom", Pickle.Job},
+  {"action", Pickle.JobResult}
+]
+
+entries =
+  for {kind, target} <- targets ++ Enum.map(atoms, &{"atom", &1}) do
+    id = "pickle/" <> Atom.to_string(target)
+    %{id: id, vsn: 1, kind: kind, target: target, label: id, description: nil}
+  end
+
+config :jidoka, Jidoka.Agents, entries: entries
+
 config :jidoka, Jidoka.Vault, key: :binary.copy(<<42>>, 32)
 config :swoosh, :api_client, false
 config :logger, level: :warning

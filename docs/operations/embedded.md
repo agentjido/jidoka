@@ -458,6 +458,30 @@ bindings. Keep the original catalog references available. If Jidoka cannot
 load the old implementation, it returns `{:incompatible_definition, id, version}`
 and preserves the checkpoint. Restore that implementation before resuming.
 
+### Bind an instance to an Ash row
+
+Use `Jidoka.agent_instance_id/1` to get the row key before the first turn.
+The function validates the host key and does not start an agent.
+
+```elixir
+key = "job:123"
+{:ok, id} = Jidoka.agent_instance_id(key)
+{:ok, job} = Ash.create(Pickle.Job, %{id: id})
+{:ok, instance} = Jidoka.create_agent_instance("job", key, definition_version: 1)
+true = instance.agent_id == job.id
+```
+
+On retry, load the existing row and repeat the same instance binding.
+Configure the host and Jidoka to use the same PostgreSQL Repo. The
+[example Agent](../../fixtures/host/lib/job_agent.ex) binds its FSM to
+the [state attribute](../../fixtures/host/lib/job.ex) with
+`ash Pickle.Job, fsm: :state`. Register the resource, both Plugins, the
+Action and the state machine atoms in the [trusted catalog](../../fixtures/host/config/config.exs).
+The initial states must match. The row and checkpoint commit together.
+A separate Repo cannot participate in this transaction.
+
+### Inspect instances
+
 Use the current Jidoka owner for inspection. The first page defaults to
 25 rows. Supply a limit of 1 to 100. For the next page, repeat the filters
 and pass `after: page.next` if the cursor is present.

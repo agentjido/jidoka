@@ -201,6 +201,15 @@ defmodule Jidoka do
   defdelegate answer_decision(caller, decision, choice), to: Jidoka.Runtime
 
   @doc """
+  Returns the Agent ID for a host key without creating or starting an instance.
+
+  Use this ID as the primary key of an AshJido.State row. Pass the original
+  key to `create_agent_instance/3`.
+  """
+  @spec agent_instance_id(String.t()) :: {:ok, String.t()} | {:error, :invalid_instance_key}
+  defdelegate agent_instance_id(key), to: Jidoka.Runtime
+
+  @doc """
   Creates an independent Agent at a stable key for a trusted host.
   Supply the exact definition_version and optional initial state. Use the
   returned agent_id in run/3, start_operation/3 and list_headless_sessions/2.
