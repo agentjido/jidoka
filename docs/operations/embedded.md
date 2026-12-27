@@ -3,7 +3,7 @@
 Jidoka runs under `Pickle.Application`. `PickleWeb.Endpoint` serves
 Jidoka's UI, assets, Link WebSocket, and HTTP APIs. Jidoka's LiveViews
 use Pickle's existing `/live` socket. PostgreSQL 13 or later stores
-Jidoka data in a separate database. Pickle owns browser sign-in. An explicit
+host and Jidoka data in one database by default. Pickle owns browser sign-in. An explicit
 binding connects the authorized Pickle account to the Jidoka owner.
 
 ## Install
@@ -15,17 +15,39 @@ Then run `mix deps.get`.
 {:jidoka, "~> 1.0"}
 ```
 
-Create a PostgreSQL database such as `pickle_jidoka`. Use a database that is
-separate from `Pickle.Repo`. Give the migration role permission to create
-Jidoka's tables and the `citext` extension, or install `citext` first.
+## Choose the Repo
 
-Set the Ash string length option in Pickle's `config/config.exs`. Ash requires
-a value at compile time. Use the equivalent existing setting if Pickle already
-uses Ash.
+For a new Phoenix and Ash project, use the existing `Pickle.Repo`. It must use
+`AshPostgres.Repo`. This Repo also supports ordinary Ecto queries. Keep the
+host's `:ecto_repos` and `:ash_domains` lists limited to its own Repos and
+domains. Jidoka supplies its own resources and migrations.
+
+| Installation | PostgreSQL database | PostgreSQL schema | Ecto Repo |
+| --- | --- | --- | --- |
+| New Phoenix and Ash app | Host | Host, usually `public` | `Pickle.Repo` |
+| Independent pool or plain Ecto host | Host | Host | `Jidoka.Repo.Postgres` |
+| Table name conflict or separate grants | Host | Separate | `Jidoka.Repo.Postgres` |
+| Existing separate database | Separate | Usually `public` | `Jidoka.Repo.Postgres` |
+
+For the first row, add this to Pickle's `config/config.exs`.
 
 ```elixir
 config :ash, default_string_length_count: :codepoints
+config :jidoka, repo: Pickle.Repo
 ```
+
+Keep the existing Ash string length setting if the host already has one.
+Use the actual module name so the same Repo is selected in Mix and releases.
+The host starts the Repo once, before Jidoka. Its normal development database,
+partitioned test database, production URL, TLS options, and pool settings apply
+to both applications. Use the same schema for migrations and runtime queries.
+Reserve `jidoka_*` and `jido_persistence_records` for Jidoka.
+
+Include `"citext"` in the Repo's `installed_extensions/0` list. Keep its
+existing entries. The migration role needs permission to create tables
+and install `citext`, or an administrator can install it first.
+If the host has no Swoosh HTTP client and does not use an HTTP mail adapter,
+set `config :swoosh, :api_client, false`.
 
 Add `"password"`, `"token"`, `"secret"`, and `"api_key"` to Pickle's Phoenix
 `filter_parameters` list so Phoenix filters these values in request logs.
@@ -37,9 +59,6 @@ with `openssl rand -base64 32`.
 
 ```elixir
 config :jidoka, :data_root, System.fetch_env!("JIDOKA_DATA_ROOT")
-
-config :jidoka, Jidoka.Repo.Postgres,
-  url: System.fetch_env!("JIDOKA_DATABASE_URL")
 
 config :jidoka, Jidoka.Vault,
   key: Base.decode64!(System.fetch_env!("JIDOKA_VAULT_KEY"))
@@ -92,11 +111,17 @@ defmodule Pickle.Repo.Migrations.InstallJidoka do
 end
 ```
 
-Run `mix ecto.migrate` before you start Pickle. The same migration works from
-Pickle's normal release migration command. The migration starts the Jidoka
-Repo if necessary. Each database records its own history. If a deployment
-fails between the two databases, retry the same host migration. The Jidoka
-migration skips versions that it already applied.
+Use the host's normal `mix ecto.setup` or `mix ash.setup` command on a new
+database. Apply upgrades with `mix ecto.migrate`, `mix ash.migrate`, or the
+host release migration command. Keep the host migration transactional. Run it
+once in the Repo's default schema. Omit tenant prefixes. Run `mix ash.codegen`
+only for the host's own resources.
+
+The host records the wrapper in its own Ecto history. The Jidoka calls apply
+the packaged changes in the same transaction. They record each version in
+`jidoka_schema_migrations`. Keep this name separate from the host's migration
+source. A failed migration rolls back both sets of changes. Retry the host
+migration. Use the host's release migrator for this Repo.
 
 `Jidoka.Migrator.up(version: 19)` applies versions 1 through 19. These create
 accounts, settings, credential and checkpoint storage, Agent revisions,
@@ -109,17 +134,89 @@ the index of open waits. Back up the database first. Check
 `Jidoka.Migrator.current_version/0` before choosing the pinned version. If Pickle
 already installed version 12, add a new Pickle migration with `up(version: 19)`
 and `down(version: 13)`. This rollback leaves version 12. `down(version: 1)`
-removes the Jidoka schema and its data. Back up the Jidoka database before a
+removes Jidoka tables and their data. Back up the database before a
 rollback. Stop the application before a rollback and use the Jidoka package
 that contains the version to revert. Use `Jidoka.Migrator.migrated_version()`
 to check the database version.
 
 Start Pickle with `mix phx.server`. OTP starts the dependency application
 with an empty supervision tree. The child in `Pickle.Application` starts
-the Jidoka Repo, vault, authentication, PubSub, runtime, Chat workers, and
+the vault, authentication, PubSub, runtime, Chat workers, and
 Link services. Startup checks the schema and storage before the host
 endpoint starts. For API-only use, add the runtime child and omit the router
 macro.
+
+## Test the host
+
+Keep the normal Phoenix test aliases. Migrate before the test suite starts.
+With a shared Repo, the existing `DataCase` sandbox owner covers both host
+and Jidoka queries. Use `async: false` with a shared sandbox owner for tests
+that involve background workers. For tests that only need storage, set
+`config :jidoka, jido_enabled: false` in `config/test.exs`. Run `mix test`.
+
+## Use a dedicated Repo
+
+Use this option for an independent pool or a host with a plain `Ecto.Repo`.
+Omit `config :jidoka, repo: Pickle.Repo`. Jidoka then starts
+`Jidoka.Repo.Postgres`. Keep it out of the host's `:ecto_repos` list.
+Use the same versioned wrapper. Each Repo commits independently.
+If the host fails after Jidoka commits, retry the host migration.
+Jidoka skips the versions it has already applied.
+
+For a **new installation in the same database and schema**, share connection
+options in each environment. For example, in production use the following
+settings along with the host's TLS options.
+
+```elixir
+database = [url: System.fetch_env!("DATABASE_URL")]
+config :pickle, Pickle.Repo, database
+
+config :jidoka, Jidoka.Repo.Postgres,
+  Keyword.put(database, :migration_source, "jidoka_schema_migrations")
+```
+
+Use the host's local connection options in development and test. Use the
+same `MIX_TEST_PARTITION` in both database names. The two Repos **must use
+different history tables** in one schema. Otherwise the inner migration
+can wait on the host's own lock.
+
+For a **separate schema**, create it before running the host migration.
+Give the Jidoka role access to it. Install `citext` in a visible schema.
+For example, when the extension is in `public`, use the following settings.
+
+```elixir
+config :jidoka, Jidoka.Repo.Postgres,
+  Keyword.put(database, :parameters, search_path: "jidoka,public")
+```
+
+Check that `SELECT current_schema()` returns `jidoka` on this connection.
+PostgreSQL can skip a missing schema and select `public`. Each schema can
+use its own `schema_migrations` table. A migration prefix alone does not
+control the raw SQL queries at runtime.
+
+For a **separate database**, provision it first. Keep the default migration
+table and set the connection in `config/runtime.exs`.
+
+```elixir
+config :jidoka, Jidoka.Repo.Postgres, url: System.fetch_env!("JIDOKA_DATABASE_URL")
+```
+
+For any dedicated Repo, set `pool: Ecto.Adapters.SQL.Sandbox` on both test
+Repos. In `test/test_helper.exs`, set both to manual mode after migration.
+In `DataCase`, replace the single owner setup with this loop.
+
+```elixir
+for repo <- [Pickle.Repo, Jidoka.Repo.Postgres] do
+  owner = Ecto.Adapters.SQL.Sandbox.start_owner!(repo, shared: not tags[:async])
+  on_exit(fn -> Ecto.Adapters.SQL.Sandbox.stop_owner(owner) end)
+end
+```
+
+**Existing installations** should keep the same Repo, database, schema,
+and migration source. Changing only the configuration can hide the applied
+versions. This release does not move tables or copy history. For an existing
+separate schema, verify that both Chat room foreign keys reference its own
+`jidoka_chat_rooms`. The corrected initial migration runs on fresh installs.
 
 ## Mount Admin
 

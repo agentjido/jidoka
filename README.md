@@ -8,7 +8,7 @@ application, or package it as a macOS desktop app.
 
 | Path | Use it when | Start here |
 | --- | --- | --- |
-| Library | Your Phoenix app hosts Jidoka. The host owns the endpoint and sign-in. Jidoka uses a separate PostgreSQL database. | [Embed in a Phoenix application](#embed-in-a-phoenix-application). The Hex 1.0 release is in preparation. |
+| Library | Your Phoenix app hosts Jidoka. The host owns the endpoint and sign-in. Jidoka can share the host AshPostgres Repo. | [Embed in a Phoenix application](#embed-in-a-phoenix-application). The Hex 1.0 release is in preparation. |
 | Server | You run Jidoka as a standalone web service. The Server release uses PostgreSQL and an S3-compatible object store. | [Build and run a Server release](#run-a-server-release). |
 | Desktop | You run Jidoka locally with a menu bar app, an encrypted database, and bundled file storage. | [Build and install on macOS](rel/app/README.md). Signed macOS and Windows downloads are planned. |
 
@@ -99,8 +99,9 @@ this version. See the [Hex package](https://hex.pm/packages/jidoka).
 When 1.0 is available, add `{:jidoka, "~> 1.0"}` to the host's Mix
 dependencies. Add `Jidoka.Supervisor` to the host supervision tree and use
 `jidoka_routes/2` to mount the routes. The host's Phoenix endpoint serves the
-routes and LiveViews. Jidoka uses a separate PostgreSQL database and a pinned
-migration version. See the [Phoenix installation guide](docs/operations/embedded.md).
+routes and LiveViews. For a new Ash project, set
+`config :jidoka, repo: MyApp.Repo`. Start the host Repo before Jidoka and
+pin the Jidoka version in a host migration. A dedicated Repo is optional. See the [Phoenix installation guide](docs/operations/embedded.md).
 
 Jidoka 1.0 changes the public API and database schema from the 0.x Hex
 package. Use a fresh Jidoka database for the 1.0 installation.
