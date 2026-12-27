@@ -41,8 +41,11 @@ defmodule Jidoka.Runtime do
   @turn_timeout 30_000
 
   @doc false
+  defdelegate agent_instance_id(key), to: Instances, as: :id
+
+  @doc false
   def create_agent_instance(definition, key, opts) do
-    with {:ok, agent} <- Instances.id(key),
+    with {:ok, agent} <- agent_instance_id(key),
          {:ok, address} <- Jido.agent_address(@instance, agent) do
       locked({:agent, agent}, fn -> Instances.create(address, definition, opts) end)
     end

@@ -3,5 +3,6 @@ defmodule Pickle.Domain do
 
   resources do
     resource Pickle.Note
+    resource Pickle.Job
   end
 end

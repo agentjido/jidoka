@@ -9,7 +9,11 @@ defmodule Jidoka.Runtime.InstancesTest do
   end
 
   test "two bindings have independent state, pending work and Session history", %{owner: owner} do
+    assert {:ok, id} = Jidoka.agent_instance_id("queue:12:34")
+    assert {:error, :invalid_instance_key} = Jidoka.agent_instance_id("bad key")
+    assert {:error, :instance_not_found} = Jidoka.get_agent_instance(owner, id)
     a = create("queue:12:34", 9)
+    assert a.agent_id == id
     b = create("queue:12:batch:34", 19)
     assert a.address.id == "instance:queue:12:34"
     assert b.address.id == "instance:queue:12:batch:34"
