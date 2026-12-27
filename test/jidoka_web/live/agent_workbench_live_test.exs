@@ -69,6 +69,7 @@ defmodule JidokaWeb.AgentWorkbenchLiveTest do
     view |> element("#reload-agent-revision") |> render_click()
     assert_patch(view, ~p"/agents/workbench")
     assert has_element?(view, ~s(#agent-revision-form input[value="Another edit"]))
+    refute has_element?(view, "#agent-revision-conflict")
 
     invalid_name = String.duplicate("A", 201)
 
