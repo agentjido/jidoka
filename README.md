@@ -167,17 +167,17 @@ approval decisions, and durable stores. Jidoka owns prompt assembly, the tool
 loop, argument and result validation, the journal, pause and resume, and
 supervision when you host agents as processes.
 
-Most code needs only the `Jidoka` module:
+Most code needs only the [`Jidoka`](https://hexdocs.pm/jidoka/0.9.0/Jidoka.html) module:
 
 | Need | Call | Success shape |
 | --- | --- | --- |
-| Final text | `Jidoka.chat/3` | `{:ok, text}` |
-| Full result, usage, events, and journal | `Jidoka.turn/3` | `{:ok, %Jidoka.Turn.Result{}}` |
-| Conversation state across turns | `Jidoka.session/2`, then `chat/3` | `{:ok, session, text}` |
-| Resume after approval | `Jidoka.approve/3` or `Jidoka.resume/2` | `{:ok, %Jidoka.Turn.Result{}}` |
-| The prompt, without calling a model | `Jidoka.preflight/3` | `{:ok, preflight}` |
-| The compiled spec and plan | `Jidoka.inspect/2` | a map |
-| A supervised agent process | `Jidoka.start_agent/2` | `{:ok, pid}` |
+| Final text | [`Jidoka.chat/3`](https://hexdocs.pm/jidoka/0.9.0/Jidoka.html#chat/3) | `{:ok, text}` |
+| Full result, usage, events, and journal | [`Jidoka.turn/3`](https://hexdocs.pm/jidoka/0.9.0/Jidoka.html#turn/3) | `{:ok, %Jidoka.Turn.Result{}}` |
+| Conversation state across turns | [`Jidoka.session/2`](https://hexdocs.pm/jidoka/0.9.0/Jidoka.html#session/2), then `chat/3` | `{:ok, session, text}` |
+| Resume after approval | [`Jidoka.approve/3`](https://hexdocs.pm/jidoka/0.9.0/Jidoka.html#approve/3) or [`Jidoka.resume/2`](https://hexdocs.pm/jidoka/0.9.0/Jidoka.html#resume/2) | `{:ok, %Jidoka.Turn.Result{}}` |
+| The prompt, without calling a model | [`Jidoka.preflight/3`](https://hexdocs.pm/jidoka/0.9.0/Jidoka.html#preflight/3) | `{:ok, preflight}` |
+| The compiled spec and plan | [`Jidoka.inspect/2`](https://hexdocs.pm/jidoka/0.9.0/Jidoka.html#inspect/2) | a map |
+| A supervised agent process | [`Jidoka.start_agent/2`](https://hexdocs.pm/jidoka/0.9.0/Jidoka.html#start_agent/2) | `{:ok, pid}` |
 
 A turn paused by a control returns `{:hibernate, snapshot}` instead, or
 `{:hibernate, session, snapshot}` for a session.
@@ -275,7 +275,7 @@ IO.inspect(result.content)
 #=> "Refunded order A1001."
 ```
 
-"Refund issued for A1001" prints only after `approve/3`. `Jidoka.deny/3`
+"Refund issued for A1001" prints only after `approve/3`. [`Jidoka.deny/3`](https://hexdocs.pm/jidoka/0.9.0/Jidoka.html#deny/3)
 returns an error and never runs the tool. `idempotency: :unsafe_once` forbids
 automatic retries, and Jidoka refuses to plan a turn for such a tool without
 approval or another control.
@@ -327,7 +327,7 @@ User: My team is called Platform.
 Assistant: Noted.
 ```
 
-A session (`Jidoka.session/2`) stores requests, snapshots, and pending reviews
+A session ([`Jidoka.session/2`](https://hexdocs.pm/jidoka/0.9.0/Jidoka.html#session/2)) stores requests, snapshots, and pending reviews
 between turns, but it doesn't add earlier messages to the prompt by itself; use
 memory for that. [Memory](https://hexdocs.pm/jidoka/0.9.0/memory.html) and
 [Sessions And Stores](https://hexdocs.pm/jidoka/0.9.0/sessions-and-stores.html)
@@ -433,7 +433,7 @@ IO.inspect(Enum.map(preflight.prompt.operations, & &1.name))
 #=> ["review_refund"]
 ```
 
-`Jidoka.Workflow.run/3` runs the workflow directly, which suits tests. In the
+[`Jidoka.Workflow.run/3`](https://hexdocs.pm/jidoka/0.9.0/Jidoka.Workflow.html#run/3) runs the workflow directly, which suits tests. In the
 agent, `forward_context:` passes only the named context keys to the workflow.
 [Workflows](https://hexdocs.pm/jidoka/0.9.0/workflows-2.html) covers actions as
 steps, retries, and background runs.
@@ -480,13 +480,13 @@ IO.inspect(error.details.reason)
 ```
 
 The imported `spec` works anywhere a DSL module does, including `chat/3` and
-`turn/3`. `Jidoka.export/2` turns a spec back into JSON or YAML.
+`turn/3`. [`Jidoka.export/2`](https://hexdocs.pm/jidoka/0.9.0/Jidoka.html#export/2) turns a spec back into JSON or YAML.
 [Import (JSON/YAML)](https://hexdocs.pm/jidoka/0.9.0/import-json-yaml.html)
 covers controls, schemas, and Ash resources in documents.
 
 ### Test an agent with an eval case
 
-`Jidoka.Eval.run_case/2` runs an agent, an input, and assertions through the
+[`Jidoka.Eval.run_case/2`](https://hexdocs.pm/jidoka/0.9.0/Jidoka.Eval.html#run_case/2) runs an agent, an input, and assertions through the
 normal turn runtime. Combined with a scripted model, it gives you fast,
 deterministic agent tests. Save this as `test/time_agent_eval_test.exs` and run
 `mix test test/time_agent_eval_test.exs`.
@@ -579,7 +579,7 @@ IO.inspect(Jidoka.whereis("desk-1"))
 ```
 
 A string target sends the turn to the registered process instead of running it
-in the caller. In an application, add `Jidoka.Jido` and
+in the caller. In an application, add [`Jidoka.Jido`](https://hexdocs.pm/jidoka/0.9.0/Jidoka.Jido.html) and
 `{Desk.Assistant, jido: Jidoka.Jido}` to your supervision tree instead of
 calling `start/1`.
 [Jido Process Integration](https://hexdocs.pm/jidoka/0.9.0/jido-process-integration.html)
