@@ -4,7 +4,7 @@ Jidoka is a single-owner Phoenix application for Jido v3 Agent authoring,
 execution, and chat. On first run, the owner selects a model and opens a
 private chat with the built-in Operator. The same backend serves standalone
 Phoenix, embedded Phoenix, and the packaged macOS Desktop app. See the
-[README](README.md) for the setup and user workflow.
+[Jidoka 1.0 guide](docs/jidoka-1.0-preview.md) for the setup and user workflow.
 
 ## Work tracking
 

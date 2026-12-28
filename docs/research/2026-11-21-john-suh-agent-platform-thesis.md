@@ -102,7 +102,7 @@ Its scale criterion is a bounded test with at least 100 durable Agents.
 Suh's million-agent figure describes his long-term vision. Jidoka currently
 has one authenticated owner, and the plan excludes shared tenant
 administration. [Organization plan, work graph](../plans/2026-11-14-2043-chat-first-agent-organization-refactor-plan.md#work-graph)
-· [Jidoka authentication](../../README.md#authentication)
+· [Jidoka authentication](../jidoka-1.0-preview.md#authentication)
 
 ## Research questions in priority order
 
