@@ -1,7 +1,7 @@
 # Contribute to Jidoka
 
 Use Elixir 1.19 or later. CI tests Elixir 1.19 on OTP 28 and Elixir 1.20 on
-OTP 29. Start PostgreSQL and follow the [local setup](README.md#local-development).
+OTP 29. Start PostgreSQL and follow the [local setup](https://github.com/agentjido/jidoka/blob/main/docs/jidoka-1.0-preview.md#local-development).
 The default test suite uses SQLite.
 
 Beadwork (`bw`) is required for tracking contributions. Follow the setup and
