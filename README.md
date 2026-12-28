@@ -15,11 +15,10 @@ records every model and tool call so you can inspect, test, and resume turns.
 Jidoka requires Jido 2.x and installs it, with ReqLLM, as a dependency; you write Jidoka agents, not Jido agents.
 [Documentation](https://hexdocs.pm/jidoka/0.9.0/) · [Jido ecosystem](https://jido.run/ecosystem)
 
-> **Status:** This README documents 0.9.0, the latest Hex release: beta software
-> whose API can change in a minor release. Its source is the archived
-> [jidoka-legacy repository](https://github.com/agentjido/jidoka-legacy/tree/v0.9.0); `main` holds unreleased
-> [Jidoka 1.0](https://github.com/agentjido/jidoka/blob/main/docs/jidoka-1.0-preview.md),
-> a Phoenix application with a different API.
+> **Status:** This README documents 0.9.0, the latest Hex release, for
+> evaluation. It is beta, and its archived [source](https://github.com/agentjido/jidoka-legacy/tree/v0.9.0)
+> gets no fixes. Unreleased [Jidoka 1.0](https://github.com/agentjido/jidoka/blob/main/docs/jidoka-1.0-preview.md)
+> on `main` replaces it with a Phoenix application and a different API.
 
 ## Why Jidoka?
 
