@@ -665,8 +665,8 @@ Build and operate agents:
 
 ## Versions and support
 
-- **Release line:** 0.9.0 is the latest release of the 0.x line. Install it with `{:jidoka, "~> 0.9.0"}` and the pins in
-  [Installation](#installation).
+- **Release line:** 0.9.0 is the latest release of the 0.x line. Install it
+  with `{:jidoka, "~> 0.9.0"}` and the pins in [Installation](#installation).
 - **Versioning:** Jidoka is pre-1.0. A minor release, such as 0.10 or 1.0, can
   change the API, so the requirement stops before the next minor. Jidoka 1.0
   replaces the 0.x API and is in development on `main`; the
@@ -675,10 +675,11 @@ Build and operate agents:
 - **Elixir and OTP:** `mix.exs` requires Elixir `~> 1.18`. CI for 0.9.0 tested
   Elixir 1.18 on OTP 27 and 28, Elixir 1.19 on OTP 28, and Elixir 1.20 on
   OTP 29.
-- **Fixes:** the 0.9.0 source repository is archived, so there is no branch
-  for 0.9.x fixes. New work goes into 1.0.
-- **Security:** Jidoka has no published security policy or private reporting
-  channel yet. Don't report a vulnerability in a public issue.
+- **Fixes:** 0.9.x gets no fixes, including security fixes; its source
+  repository is archived. Jidoka 1.0 will be the supported release line.
+- **Security:** report vulnerabilities privately through GitHub, as described
+  in the [security policy](https://github.com/agentjido/jidoka/blob/main/SECURITY.md),
+  never in a public issue.
 
 ## Community and contributing
 
