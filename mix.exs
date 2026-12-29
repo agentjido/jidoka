@@ -219,7 +219,7 @@ defmodule Jidoka.MixProject do
       {:ash_authentication, "~> 5.0.0-rc.21"},
       {:ash_authentication_phoenix, "~> 3.0.0-rc.12"},
       {:ash_cloak, "~> 0.5.0"},
-      {:ash_jido, github: "agentjido/ash_jido", ref: "8a44d404ffdb86ca00024a799037b724a626a0c7"},
+      {:ash_jido, github: "agentjido/ash_jido", ref: "7c154ad3fced4fb86bc5baba4f04c931bedd236d"},
       {:ash_postgres, "~> 2.15"},
       {:ash_sqlite, "~> 0.3.1"},
       {:ecto_sediment, "== 0.2.0-beta.2", runtime: desktop_target?()},
