@@ -34,88 +34,100 @@ config :phoenix_live_view,
 config :phoenix,
   sort_verified_routes_query_params: true
 
+binding_atoms =
+  ~w(resource fsm definition_vsn initial terminal transitions from route to queued start running finish)a
+
+binding_entries =
+  for {kind, target} <-
+        [{"plugin", AshJido.State}, {"plugin", Jido.Plugin.FSM}, {"atom", JidokaTest.Job}] ++
+          Enum.map(binding_atoms, &{"atom", &1}) do
+    id = "fixture/binding/" <> Atom.to_string(target)
+    %{id: id, vsn: 1, kind: kind, target: target, label: id, description: nil}
+  end
+
 config :jidoka, Jidoka.Agents,
   connect: [{"fixture", JidokaTest.DefinitionConnector}],
-  entries: [
-    %{
-      id: "fixture/review",
-      vsn: 1,
-      kind: "flow",
-      target: JidokaTest.Agents.ReviewFlow,
-      label: "Review a draft",
-      description: "Waits for two decisions."
-    },
-    %{
-      id: "fixture/service",
-      vsn: 1,
-      kind: "flow",
-      target: JidokaTest.Agents.ServiceFlow,
-      label: "Service reply",
-      description: "Waits for a service reply and a separate timer."
-    },
-    %{
-      id: "fixture/action-session",
-      vsn: 1,
-      kind: "agent",
-      target: JidokaTest.Agents.ActionSessionAgent,
-      label: "Action Session",
-      description: "Uses a deterministic Action for Session replies."
-    },
-    %{
-      id: "fixture/ai-session",
-      vsn: 1,
-      kind: "agent",
-      target: JidokaTest.Agents.AISessionAgent,
-      label: "AI Session",
-      description: "Uses ReAct for Session replies."
-    },
-    %{
-      id: "fixture/session-reply",
-      vsn: 1,
-      kind: "action",
-      target: JidokaTest.Actions.SessionReply,
-      label: "Session reply",
-      description: "Returns a deterministic reply based on a Session's user messages."
-    },
-    %{
-      id: "fixture/versioned-action",
-      vsn: 1,
-      kind: "action",
-      target: JidokaTest.Actions.VersionedOne,
-      label: "Test Action",
-      description: "Returns the value and the Action version.",
-      workbench_testable: true
-    },
-    %{
-      id: "fixture/realm-name",
-      vsn: 1,
-      kind: "atom",
-      target: :fixture_workspace,
-      label: "Fixture Realm",
-      description: nil
-    },
-    %{
-      id: "fixture/memory-lookup",
-      vsn: 1,
-      kind: "atom",
-      target: :lookup,
-      label: "Fixture Memory operation",
-      description: nil
-    },
-    %{
-      id: "fixture/chat-adapter",
-      vsn: 1,
-      kind: "atom",
-      target: JidokaTest.DefinitionChatAdapter,
-      label: "Fixture chat adapter",
-      description: nil
-    },
-    %{
-      id: "fixture/chat-connection",
-      vsn: 1,
-      kind: "atom",
-      target: :fixture_connection,
-      label: "Fixture chat connection",
-      description: nil
-    }
-  ]
+  entries:
+    [
+      %{
+        id: "fixture/review",
+        vsn: 1,
+        kind: "flow",
+        target: JidokaTest.Agents.ReviewFlow,
+        label: "Review a draft",
+        description: "Waits for two decisions."
+      },
+      %{
+        id: "fixture/service",
+        vsn: 1,
+        kind: "flow",
+        target: JidokaTest.Agents.ServiceFlow,
+        label: "Service reply",
+        description: "Waits for a service reply and a separate timer."
+      },
+      %{
+        id: "fixture/action-session",
+        vsn: 1,
+        kind: "agent",
+        target: JidokaTest.Agents.ActionSessionAgent,
+        label: "Action Session",
+        description: "Uses a deterministic Action for Session replies."
+      },
+      %{
+        id: "fixture/ai-session",
+        vsn: 1,
+        kind: "agent",
+        target: JidokaTest.Agents.AISessionAgent,
+        label: "AI Session",
+        description: "Uses ReAct for Session replies."
+      },
+      %{
+        id: "fixture/session-reply",
+        vsn: 1,
+        kind: "action",
+        target: JidokaTest.Actions.SessionReply,
+        label: "Session reply",
+        description: "Returns a deterministic reply based on a Session's user messages."
+      },
+      %{
+        id: "fixture/versioned-action",
+        vsn: 1,
+        kind: "action",
+        target: JidokaTest.Actions.VersionedOne,
+        label: "Test Action",
+        description: "Returns the value and the Action version.",
+        workbench_testable: true
+      },
+      %{
+        id: "fixture/realm-name",
+        vsn: 1,
+        kind: "atom",
+        target: :fixture_workspace,
+        label: "Fixture Realm",
+        description: nil
+      },
+      %{
+        id: "fixture/memory-lookup",
+        vsn: 1,
+        kind: "atom",
+        target: :lookup,
+        label: "Fixture Memory operation",
+        description: nil
+      },
+      %{
+        id: "fixture/chat-adapter",
+        vsn: 1,
+        kind: "atom",
+        target: JidokaTest.DefinitionChatAdapter,
+        label: "Fixture chat adapter",
+        description: nil
+      },
+      %{
+        id: "fixture/chat-connection",
+        vsn: 1,
+        kind: "atom",
+        target: :fixture_connection,
+        label: "Fixture chat connection",
+        description: nil
+      }
+    ] ++ binding_entries

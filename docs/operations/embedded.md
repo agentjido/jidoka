@@ -328,6 +328,12 @@ Signal with a text `input` and a reply route. The Signal ID is the Turn ID.
 For an old receipt without a request digest, the new API returns
 `:unverified_turn`. Read the original with `headless_outcome/2`.
 
+Process headless requests in order for each Agent ID. Independent instances
+can run concurrently. If another caller holds the lock for that Agent,
+`Jidoka.run/2` can return `{:error, :busy}` before it accepts the request.
+Keep the original Signal and retry it later within the host deadline.
+Do not create the instance again to handle contention.
+
 ### Track a Flow operation
 
 Use these calls in trusted host code. Keep the original Signal ID and
@@ -472,13 +478,22 @@ true = instance.agent_id == job.id
 ```
 
 On retry, load the existing row and repeat the same instance binding.
-Configure the host and Jidoka to use the same PostgreSQL Repo. The
-[example Agent](../../fixtures/host/lib/job_agent.ex) binds its FSM to
+Configure the host row and the checkpoint resource to use the same Repo
+for reads and writes. This can be the shared PostgreSQL Repo or the
+embedded SQLite Repo on the SQLite storage target. For SQLite, use
+`repo &Jidoka.Repo.Sqlite.ash_repo/2` in the resource's `sqlite` block.
+Keep write transactions enabled.
+The [example Agent](../../fixtures/host/lib/job_agent.ex) binds its FSM to
 the [state attribute](../../fixtures/host/lib/job.ex) with
 `ash Pickle.Job, fsm: :state`. Register the resource, both Plugins, the
 Action and the state machine atoms in the [trusted catalog](../../fixtures/host/config/config.exs).
 The initial states must match. The row and checkpoint commit together.
 A separate Repo cannot participate in this transaction.
+
+Instance creation checks the binding. It does not test a state change.
+In a test database, send a valid Signal, check the row, restart the runtime
+and replay the same Signal. The saved reply must return without a second
+change to the row version. Then send a new Signal to verify recovery.
 
 ### Inspect instances
 
