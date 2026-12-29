@@ -80,13 +80,7 @@ defmodule Jidoka.Release.BackupTest do
       on_exit(fn -> Application.delete_env(:jidoka, SQLiteRepo) end)
       start_supervised!(SQLiteRepo)
 
-      assert [_ | _] =
-               Ecto.Migrator.run(
-                 SQLiteRepo,
-                 Sqlite.migrations_path(),
-                 :up,
-                 all: true
-               )
+      assert [_ | _] = migrate!(SQLiteRepo)
 
       assert {:ok, manifest} =
                Backup.create(
@@ -120,13 +114,7 @@ defmodule Jidoka.Release.BackupTest do
       on_exit(fn -> Application.delete_env(:jidoka, EncryptedRepo) end)
       start_supervised!(EncryptedRepo)
 
-      migrated_versions =
-        Ecto.Migrator.run(
-          EncryptedRepo,
-          Sqlite.migrations_path(),
-          :up,
-          all: true
-        )
+      migrated_versions = migrate!(EncryptedRepo)
 
       assert [_ | _] = migrated_versions
 
@@ -304,6 +292,17 @@ defmodule Jidoka.Release.BackupTest do
                )
 
       assert Backup.manifest(current).sha256 == before_digest
+    end
+
+    # Ecto compiles each migration file again. Keep its redefinition warnings
+    # out of the test output.
+    defp migrate!(repo) do
+      {versions, _diagnostics} =
+        Code.with_diagnostics(fn ->
+          Ecto.Migrator.run(repo, Sqlite.migrations_path(), :up, all: true)
+        end)
+
+      versions
     end
 
     defp agent_count(path) do

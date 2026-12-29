@@ -110,7 +110,6 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
       insert_revision("after-backup", "After Backup")
 
       stop_repo()
-      Process.sleep(50)
 
       File.write!(context.database <> "-wal", "stale wal")
       File.write!(context.database <> "-shm", "stale shm")
@@ -370,22 +369,24 @@ defmodule Jidoka.Storage.SqliteLifecycleTest do
       if pid = Process.whereis(LifecycleRepo), do: GenServer.stop(pid)
     end
 
-    defp migrate!(opts \\ [all: true]) do
-      Ecto.Migrator.run(
-        LifecycleRepo,
-        Application.app_dir(:jidoka, "priv/repo/sqlite/migrations"),
-        :up,
-        opts
-      )
-    end
+    defp migrate!(opts \\ [all: true]), do: run_migrations(:up, opts)
 
-    defp rollback! do
-      Ecto.Migrator.run(
-        LifecycleRepo,
-        Application.app_dir(:jidoka, "priv/repo/sqlite/migrations"),
-        :down,
-        all: true
-      )
+    defp rollback!, do: run_migrations(:down, all: true)
+
+    # Ecto compiles each migration file again. Keep its redefinition warnings
+    # out of the test output.
+    defp run_migrations(direction, opts) do
+      {versions, _diagnostics} =
+        Code.with_diagnostics(fn ->
+          Ecto.Migrator.run(
+            LifecycleRepo,
+            Application.app_dir(:jidoka, "priv/repo/sqlite/migrations"),
+            direction,
+            opts
+          )
+        end)
+
+      versions
     end
 
     defp query!(statement, params \\ []) do

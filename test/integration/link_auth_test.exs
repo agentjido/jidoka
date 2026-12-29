@@ -54,8 +54,10 @@ defmodule JidokaTest.Integration.LinkAuthTest do
       |> Enum.reverse()
       |> Enum.flat_map(&["-pa", &1])
 
+    # The bridge VM writes logs to the inherited stderr, which tests cannot
+    # capture. Match the warning level from the test config.
     command =
-      [System.find_executable("elixir"), "--erl", "+S 2:2"] ++
+      [System.find_executable("elixir"), "--erl", "+S 2:2 -logger level warning"] ++
         code_paths ++ ["-e", "if JidokaLink.ACP.run() != :ok, do: System.halt(1)"]
 
     client =

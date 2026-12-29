@@ -2,6 +2,16 @@ for dependency <- [:mimic, :req_llm] do
   {:ok, _} = Application.ensure_all_started(dependency)
 end
 
+# Jido Catalog discovery loads every application module one at a time, and
+# tests wait on the code server while it does. Loading them in parallel first
+# takes a fraction of that time. Modules that cannot load are skipped here.
+:code.ensure_modules_loaded(
+  for {application, _description, _version} <- Application.loaded_applications(),
+      module <- Application.spec(application, :modules) || [],
+      not :erlang.module_loaded(module),
+      do: module
+)
+
 # Register mocks before tests load in parallel so coverage can restore the original modules.
 for dependency <- [
       Arbor.ACP.Agent,
@@ -62,7 +72,7 @@ if Jidoka.Storage.target() == :desktop do
   Mimic.copy(Jidoka.Storage.TurnHistory.SQLite)
 end
 
-ExUnit.start()
+ExUnit.start(capture_log: true)
 
 if Process.whereis(Jidoka.ApplicationSupervisor) do
   repo = Jidoka.Storage.repo()
