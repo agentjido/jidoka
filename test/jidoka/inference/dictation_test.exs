@@ -1,4 +1,6 @@
 defmodule Jidoka.Inference.DictationTest do
+  # Tests set provider keys in the OS environment, which other inference
+  # modules read, so this module cannot run concurrently with them.
   use ExUnit.Case, async: false
   use Mimic
 

@@ -1,5 +1,5 @@
 defmodule JidokaLinkTest.RequestTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   import JidokaLinkTest.Helpers
 

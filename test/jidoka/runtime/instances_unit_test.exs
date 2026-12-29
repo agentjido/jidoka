@@ -1,5 +1,5 @@
 defmodule Jidoka.Runtime.InstancesUnitTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
   use Mimic
 
   alias Jidoka.{Accounts, Runtime, Storage}

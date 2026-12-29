@@ -1,5 +1,5 @@
 defmodule JidokaLinkTest.LocalOperationsTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   import JidokaLinkTest.Helpers
   import Mimic, only: [verify_on_exit!: 1]

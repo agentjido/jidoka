@@ -1,5 +1,5 @@
 defmodule JidokaLinkTest.MCPTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   import Mimic, only: [verify_on_exit!: 1]
   import Plug.Conn

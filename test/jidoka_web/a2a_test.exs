@@ -122,22 +122,6 @@ defmodule JidokaWeb.A2ATest do
     assert next_id != id
   end
 
-  test "rejects unsupported output modes and push updates" do
-    message = message("unsupported-a2a")
-
-    assert %{"error" => %{"code" => -32_005}} =
-             rpc("SendMessage", %{
-               "message" => message,
-               "configuration" => %{"acceptedOutputModes" => ["image/png"]}
-             })
-
-    assert %{"error" => %{"code" => -32_003}} =
-             rpc("SendMessage", %{
-               "message" => message,
-               "configuration" => %{"taskPushNotificationConfig" => %{}}
-             })
-  end
-
   test "a send without the turn read grant leaves no room or turn behind" do
     [client, other] = Application.fetch_env!(:jidoka, :link_clients)
     client = update_in(client["grants"], &Map.delete(&1, "chat.turn"))

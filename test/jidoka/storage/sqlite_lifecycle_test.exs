@@ -1,5 +1,5 @@
 defmodule Jidoka.Storage.SqliteLifecycleTest do
-  use ExUnit.Case, async: false
+  use ExUnit.Case, async: true
 
   alias Ecto.Adapters.SQL
 
