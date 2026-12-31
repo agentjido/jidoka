@@ -210,7 +210,7 @@ defmodule Jidoka.MixProject do
       {:websock_adapter, "~> 0.6"},
       {:jsv, "~> 0.28.1"},
       {:req_llm, "~> 1.30"},
-      {:zoi, "~> 0.19.0"},
+      {:zoi, "0.20.1", override: true},
 
       # Phoenix and database
       {:phoenix, "~> 1.8.18"},
