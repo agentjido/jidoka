@@ -1,40 +1,85 @@
 name: CI
-
 on:
   pull_request:
   merge_group:
   push:
-    branches: [main]
+    branches: ['**']
 
+permissions: {}
+env:
+  HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
-permissions:
-  actions: read
-  contents: read
-
 jobs:
-  ci:
-    uses: agentjido/github-actions/.github/workflows/jido-ci.yml@v5
+  wake:
+    name: Wake
+    permissions:
+      statuses: read
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    outputs:
+      route: ${{ steps.route.outputs.route }}
+    steps:
+      - id: route
+        name: Select a runner before starting work
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          route=hosted
+          key="$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT ready $GITHUB_SHA"
+          target="https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
+          for _ in {1..16}; do
+            state=$(timeout 5s gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/statuses?per_page=100" |
+              jq -r --arg key "$key" --arg target "$target" '
+                [.[] | select(.creator.id == 84222 and .context == "kiln/jidoka/ready" and
+                  .description == $key and .target_url == $target)][0].state // "wait"') || state='wait'
+            if [[ "$state" == success ]]; then route=kiln; break; fi
+            sleep 2
+          done
+          echo "route=$route" >> "$GITHUB_OUTPUT"
+  kiln:
+    name: Kiln
+    needs: wake
+    if: needs.wake.outputs.route == 'kiln' && github.event_name == 'push' && github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+    uses: agentjido/github-actions/.github/workflows/kiln-matrix.yml@b8093fffbb9523fd6d6c9a31a5026edf8c58daea
     with:
-      test_matrix: '[{"elixir":"1.19","otp":"28"},{"elixir":"1.20","otp":"29"}]'
-      # A restored mix.lock cache can contain the prebuilt Linux port.
-      test_setup_command: mix deps.compile erlexec --force
-      test_command: |
-        mix coveralls
-        mix coveralls.json --no-start --only unit --output-dir cover/unit \
-          test/jidoka test/jidoka_admin test/jidoka_link test/jidoka_web
-        mix run --no-start scripts/unit_coverage.exs cover/unit/excoveralls.json 90
-      credo_command: mix credo --min-priority high
-      docs_command: mix docs -f html --warnings-as-errors && mix doctor --raise
-      # This repository is adding its first versioned changelog.
-      changelog_guard_mode: no_unreleased
-      # The release preflight checks the package while the Hex dependencies are pending.
-      validate_hex_package: false
+      checks: &checks |-
+        [
+        {"role": "test-28-119", "otp": "28.5.0.11", "elixir": "1.19.7-otp-28", "env": "test", "command": "mix deps.compile erlexec --force\nmix compile --warnings-as-errors\nmix coveralls\nmix coveralls.json --no-start --only unit --output-dir cover/unit \\\n  test/jidoka test/jidoka_admin test/jidoka_link test/jidoka_web\nmix run --no-start scripts/unit_coverage.exs cover/unit/excoveralls.json 90"},
+        {"role": "test-29-120", "otp": "29.2.1", "elixir": "1.20.5-otp-29", "env": "test", "command": "mix deps.compile erlexec --force\nmix compile --warnings-as-errors\nmix coveralls\nmix coveralls.json --no-start --only unit --output-dir cover/unit \\\n  test/jidoka test/jidoka_admin test/jidoka_link test/jidoka_web\nmix run --no-start scripts/unit_coverage.exs cover/unit/excoveralls.json 90"},
+        {"role": "dialyzer", "otp": "29.2.1", "elixir": "1.20.5-otp-29", "env": "dev", "command": "mix dialyzer"},
+        {"role": "quality", "otp": "29.2.1", "elixir": "1.20.5-otp-29", "env": "dev", "command": "if [[ \"$GITHUB_EVENT_NAME\" == pull_request ]]; then\n  git fetch --no-tags --depth=2 origin \"$GITHUB_SHA\"\n  git diff HEAD^1 HEAD -- CHANGELOG.md > \"$RUNNER_TEMP/changelog.diff\"\n  if grep -qE '^\\+## \\[Unreleased\\]' \"$RUNNER_TEMP/changelog.diff\"; then exit 1; fi\nfi\nmix format --check-formatted\nmix deps.unlock --check-unused\nmix hex.audit\nmix credo --min-priority high\nmix docs -f html --warnings-as-errors && mix doctor --raise"},
+        {"role": "quality-floor", "otp": "29.2.1", "elixir": "1.20.5-otp-29", "env": "dev", "command": "mix deps.compile erlexec --force\nif [[ \"$(git rev-parse --is-shallow-repository)\" == true ]]; then\n  git fetch --unshallow origin \"$GITHUB_SHA\"\nfi\nBASE_SHA=$(jq -r '.pull_request.base.sha // .merge_group.base_sha // .before // \"\"' \"$GITHUB_EVENT_PATH\")\n[[ -z \"$BASE_SHA\" || \"$BASE_SHA\" =~ ^[a-f0-9]{40}$ ]] || exit 1\nlock=test/plumbline/standard.lock\ntest -s \"$lock\"\n# The first adoption has no lock on the base branch.\nif [[ -n \"$BASE_SHA\" && ! \"$BASE_SHA\" =~ ^0+$ ]]; then\n  git cat-file -e \"$BASE_SHA^{commit}\"\n  if git cat-file -e \"$BASE_SHA:$lock\" 2>/dev/null; then\n    git show \"$BASE_SHA:$lock\" > \"$RUNNER_TEMP/base.lock\"\n    export PLUMBLINE_BASE_LOCK=\"$RUNNER_TEMP/base.lock\"\n  fi\nfi\nmix plumbline.ci"}
+        ]
+
+  sandbox:
+    name: Sandbox
+    needs: wake
+    if: needs.wake.outputs.route == 'kiln' && !(github.event_name == 'push' && github.ref == 'refs/heads/main')
+    permissions:
+      contents: read
+    uses: agentjido/github-actions/.github/workflows/kiln-matrix-sandbox.yml@b8093fffbb9523fd6d6c9a31a5026edf8c58daea
+    with:
+      checks: *checks
+
+  ci:
+    name: CI
+    needs: wake
+    if: "!cancelled() && needs.wake.outputs.route != 'kiln'"
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/hosted-required.yml
 
   embedded:
     name: Embedded PostgreSQL
+    permissions:
+      contents: read
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     services:
@@ -80,35 +125,42 @@ jobs:
             -c 'CREATE SCHEMA jidoka' -c 'CREATE EXTENSION citext WITH SCHEMA public'
           mix test
 
-  plumbline:
-    name: Plumbline Build
+  summary:
+    name: Summary
+    permissions:
+      statuses: read
+    if: always()
+    needs: [wake, kiln, sandbox, ci, embedded]
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    env:
-      MIX_ENV: dev
+    timeout-minutes: 6
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1
-        with:
-          otp-version: "29"
-          elixir-version: "1.20.5"
-      - run: mix deps.get --check-locked
-      - run: mix deps.compile erlexec --force
-      - name: Enforce the approved quality floor
+      - name: Require one successful route and verified cleanup
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+          GH_TOKEN: ${{ github.token }}
+          EXTRA: ${{ needs.embedded.result }}
+          ROUTE: ${{ needs.wake.outputs.route }}
+          MANAGED: ${{ needs.kiln.result }}
+          SANDBOX: ${{ needs.sandbox.result }}
+          HOSTED: ${{ needs.ci.result }}
         run: |
-          lock=test/plumbline/standard.lock
-          test -s "$lock"
-          # The first adoption has no lock on the base branch.
-          if [[ -n "$BASE_SHA" && ! "$BASE_SHA" =~ ^0+$ ]]; then
-            git cat-file -e "$BASE_SHA^{commit}"
-            if git cat-file -e "$BASE_SHA:$lock" 2>/dev/null; then
-              git show "$BASE_SHA:$lock" > "$RUNNER_TEMP/base.lock"
-              export PLUMBLINE_BASE_LOCK="$RUNNER_TEMP/base.lock"
-            fi
+          [[ "$EXTRA" == success ]] || exit 1
+          if [[ "$ROUTE" != kiln ]]; then
+            [[ "$HOSTED" == success && "$MANAGED" == skipped && "$SANDBOX" == skipped ]] || exit 1
+            echo 'Hosted CI passed' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
           fi
-          mix plumbline.ci
+          [[ "$HOSTED" == skipped ]] || exit 1
+          key="$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT cleanup $GITHUB_SHA"
+          target="https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT"
+          for _ in {1..40}; do
+            state=$(timeout 5s gh api "repos/$GITHUB_REPOSITORY/commits/$HEAD_SHA/statuses?per_page=100" |
+              jq -r --arg key "$key" --arg target "$target" '
+                [.[] | select(.creator.id == 84222 and .context == "kiln/jidoka/cleanup" and
+                  .description == $key and .target_url == $target)][0].state // "wait"') || state='wait'
+            case "$state" in
+              success) [[ "$MANAGED/$SANDBOX" == success/skipped || "$MANAGED/$SANDBOX" == skipped/success ]] || exit 1; echo 'All Kiln jobs passed and all runners and forks were removed.' >> "$GITHUB_STEP_SUMMARY"; exit 0 ;;
+              failure) exit 1 ;;
+            esac
+            sleep 3
+          done
+          exit 1

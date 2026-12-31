@@ -1,0 +1,57 @@
+name: Hosted required checks
+on:
+  workflow_call:
+permissions:
+  actions: read
+  contents: read
+jobs:
+  ci:
+    uses: agentjido/github-actions/.github/workflows/jido-ci.yml@fa16d77ff51210b52c1c283e96875eb9d5ca668c
+    with:
+      test_matrix: '[{"elixir":"1.19","otp":"28"},{"elixir":"1.20","otp":"29"}]'
+      # A restored mix.lock cache can contain the prebuilt Linux port.
+      test_setup_command: mix deps.compile erlexec --force
+      test_command: |
+        mix coveralls
+        mix coveralls.json --no-start --only unit --output-dir cover/unit \
+          test/jidoka test/jidoka_admin test/jidoka_link test/jidoka_web
+        mix run --no-start scripts/unit_coverage.exs cover/unit/excoveralls.json 90
+      credo_command: mix credo --min-priority high
+      docs_command: mix docs -f html --warnings-as-errors && mix doctor --raise
+      # This repository is adding its first versioned changelog.
+      changelog_guard_mode: no_unreleased
+      # The release preflight checks the package while the Hex dependencies are pending.
+      validate_hex_package: false
+
+  plumbline:
+    name: Plumbline Build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      MIX_ENV: dev
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1
+        with:
+          otp-version: "29"
+          elixir-version: "1.20.5"
+      - run: mix deps.get --check-locked
+      - run: mix deps.compile erlexec --force
+      - name: Enforce the approved quality floor
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before }}
+        run: |
+          lock=test/plumbline/standard.lock
+          test -s "$lock"
+          # The first adoption has no lock on the base branch.
+          if [[ -n "$BASE_SHA" && ! "$BASE_SHA" =~ ^0+$ ]]; then
+            git cat-file -e "$BASE_SHA^{commit}"
+            if git cat-file -e "$BASE_SHA:$lock" 2>/dev/null; then
+              git show "$BASE_SHA:$lock" > "$RUNNER_TEMP/base.lock"
+              export PLUMBLINE_BASE_LOCK="$RUNNER_TEMP/base.lock"
+            fi
+          fi
+          mix plumbline.ci

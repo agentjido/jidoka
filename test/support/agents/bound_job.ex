@@ -1,6 +1,7 @@
 defmodule JidokaTest.Job do
   @moduledoc false
   use Jidoka.Storage.Resource, domain: JidokaTest.Jobs
+  alias Jidoka.Repo.Sqlite
 
   postgres do
     table "fixture_jobs"
@@ -9,7 +10,7 @@ defmodule JidokaTest.Job do
 
   sqlite do
     table "fixture_jobs"
-    repo &Jidoka.Repo.Sqlite.ash_repo/2
+    repo &Sqlite.ash_repo/2
   end
 
   attributes do
