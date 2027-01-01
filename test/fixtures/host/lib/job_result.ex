@@ -1,4 +1,6 @@
 defmodule Pickle.JobResult do
+  @moduledoc false
+
   use Jido.Action,
     name: "job_result",
     schema: Jido.Joi.object(%{input: Jido.Joi.string(), result: Jido.Joi.string()}),

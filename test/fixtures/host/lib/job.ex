@@ -1,4 +1,6 @@
 defmodule Pickle.Job do
+  @moduledoc false
+
   use Ash.Resource, domain: Pickle.Domain, data_layer: AshPostgres.DataLayer
 
   postgres do

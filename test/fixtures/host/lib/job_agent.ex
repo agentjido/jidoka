@@ -1,4 +1,6 @@
 defmodule Pickle.JobAgent do
+  @moduledoc false
+
   use Jido.Agent, name: "job", plugins: [Jido.Plugin.FSM]
   import AshJido.State, only: [ash: 2]
 
