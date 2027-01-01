@@ -244,6 +244,35 @@ source-based host production build. A packaged dependency must contain
 `priv/static/cache_manifest.json` and the matching assets. The host mount
 uses its own Phoenix endpoint and can use a different `:socket_path`.
 
+## Supervise a resident Agent
+
+Use `resident_agents/0` for a service that must run whenever the embedded
+runtime runs. The default is an empty list.
+
+```elixir
+defmodule Pickle.Runtime do
+  use Jidoka, otp_app: :pickle
+
+  @impl Jidoka
+  def resident_agents do
+    [{Pickle.Coordinator, id: "coordinator", persistence: false}]
+  end
+end
+```
+
+Start `Pickle.Runtime` once in the host supervision tree. Give a module an
+`:id` and optional `:state`, or supply an initialized Agent with its own ID
+and state. Jidoka supplies the Jido instance. Other server options go to
+`Jido.AgentServer`. Use `Jido.AgentServer.await_ready/1` before the first
+call if the caller needs the Agent's plugins.
+
+Residents start after `Jidoka.Jido` in the same `:rest_for_one` tree. A
+restart of the instance replaces its residents. The default `:restart`
+policy is `:permanent`, so a clean stop also restarts the Agent. Set
+`persistence: false` when the host owns recovery. With this setting, each
+new activation starts from the supplied state. Disabling the Jido runtime
+also disables residents. Use `agents/0` separately for saved definitions.
+
 ## Run Agents without Chat
 
 Declare the Agents that the host application owns in one runtime module.

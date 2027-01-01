@@ -85,6 +85,16 @@ defmodule Jidoka do
   @doc "Returns the stable IDs and Jido Agent modules owned by this host."
   @callback agents() :: [{String.t(), module()}]
 
+  @doc """
+  Returns the host Agents to supervise after `Jidoka.Jido` starts.
+
+  Give each Agent module an `:id` and optional initial `:state`, or supply an
+  instantiated Agent. The remaining options configure `Jido.AgentServer`.
+  The default restart policy is `:permanent`. These entries do not create
+  saved definitions in Studio. The default list is empty.
+  """
+  @callback resident_agents() :: [{module() | Jido.Agent.instance(), keyword()}]
+
   @doc "Defines a host runtime child for the single embedded Jidoka instance."
   defmacro __using__(opts) do
     otp_app = Keyword.fetch!(opts, :otp_app)
@@ -99,7 +109,10 @@ defmodule Jidoka do
       @impl Jidoka
       def agents, do: []
 
-      defoverridable agents: 0
+      @impl Jidoka
+      def resident_agents, do: []
+
+      defoverridable agents: 0, resident_agents: 0
 
       @doc false
       def child_spec(opts) do

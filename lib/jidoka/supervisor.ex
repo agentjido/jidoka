@@ -92,7 +92,34 @@ defmodule Jidoka.Supervisor do
           Jidoka.Runtime.turn_history_child(),
           Jidoka.Runtime.test_run_child(),
           Jidoka.Runtime.schedules_child()
-        ]
+        ] ++ resident_children(opts)
     end
+  end
+
+  # Keep the host Agents after their instance in this :rest_for_one tree.
+  # A resident restart must not restart the other runtime services.
+  defp resident_children(opts) do
+    case Keyword.fetch(opts, :host_declarations) do
+      {:ok, {host, _app}} -> Enum.map(host.resident_agents(), &resident_child/1)
+      :error -> []
+    end
+  end
+
+  defp resident_child({module, opts}) when is_atom(module) do
+    {initial, server} = Keyword.split(opts, [:id, :state])
+    resident_child({Jido.Agent.instantiate!(module, initial), server})
+  end
+
+  defp resident_child({%Jido.Agent{} = agent, opts}) do
+    {restart, server} = Keyword.pop(opts, :restart, :permanent)
+
+    if Enum.any?([:id, :state, :agent, :jido], &Keyword.has_key?(server, &1)) do
+      raise ArgumentError, "resident Agent identity and initial state must come from the Agent"
+    end
+
+    Supervisor.child_spec(
+      {Jido.AgentServer, [agent: agent, jido: Jidoka.Jido] ++ server},
+      restart: restart
+    )
   end
 end
