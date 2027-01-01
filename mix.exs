@@ -1,7 +1,7 @@
 defmodule Jidoka.MixProject do
   use Mix.Project
 
-  # Link the port against the host libc. The Linux binary in erlexec 2.6.8 needs glibc 2.42.
+  # Link the erlexec port against the host libc on Linux.
   if :os.type() == {:unix, :linux}, do: System.put_env("REBUILD_ERLEXEC", "1")
 
   @version "1.0.0"
@@ -175,35 +175,25 @@ defmodule Jidoka.MixProject do
     [
       # Jido packages
       jido_dependency(),
-      {:jido_vfs,
-       github: "agentjido/jido_vfs",
-       ref: "d8e473ca68c6e230f9aac2e63b9da47cc5382c0d",
-       override: true},
-      {:jido_workspace,
-       github: "agentjido/jido_workspace", ref: "b07e80692d61f2dbd74acf5b96755e92d7e10aca"},
-      {:jido_shell,
-       github: "agentjido/jido_shell",
-       ref: "d2666d11cd082345b7c2b11328cfc5f6c89c88d5",
-       override: true},
       {:jido_chat,
-       github: "agentjido/jido_chat", ref: "26dd6b80e748b79b44ba979ba138bc18fb65a3fa"},
+       github: "agentjido/jido_chat", ref: "c3cf9b3a41d98506da451a0c28d63f1737ad50c5"},
       {:jido_browser,
        github: "agentjido/jido_browser", ref: "44737d26440b9ab1a2e12690aa15e60ca7bd1103"},
       {:jido_connect,
        github: "agentjido/jido_connect",
-       ref: "d69c98f0383655d4b6172efc9c231238d2f9e143",
+       ref: "2aced1c357c58852fe93c94c3838c50450248a7c",
        sparse: "apps/jido_connect"},
       {:jido_harness,
-       github: "agentjido/jido_harness", ref: "20fe00f7e954b8634b5ca73fc8cb7ee55230de24"},
+       github: "agentjido/jido_harness", ref: "b05a23cdb39d097b8eaa65b3eaacc81c6e925488"},
       {:jido_realm,
-       github: "agentjido/jido_realm", ref: "6240931034ee4f68b72bd27f2007d14989e6aeb7"},
+       github: "agentjido/jido_realm", ref: "835561993cb3bbbdcd1375de7ae7426afedef690"},
       jidoka_ui_dependency(),
       {:jido_studio,
        github: "agentjido/jido_studio",
-       ref: "31d3f5a57e80a204d5561987ac8643aaec033a3a",
+       ref: "b6700bc99d1be241ff8602780e4ed3a8f4515cc1",
        only: [:dev, :test]},
       {:jido_memory,
-       github: "agentjido/jido_memory", ref: "83927cdd0f34b3569843e99848fa40b20dab498b"},
+       github: "agentjido/jido_memory", ref: "496c6fe7a959328c40423a5dbe6fcbabb1978d16"},
       {:arbor_mcp, "== 2.0.0-rc.10"},
       {:arbor_acp, "== 1.0.0-rc.7"},
       {:websockex, "~> 0.5"},
@@ -219,7 +209,7 @@ defmodule Jidoka.MixProject do
       {:ash_authentication, "~> 5.0.0-rc.21"},
       {:ash_authentication_phoenix, "~> 3.0.0-rc.12"},
       {:ash_cloak, "~> 0.5.0"},
-      {:ash_jido, github: "agentjido/ash_jido", ref: "df46c07b8e33b7395e6d7a829d8cc5358e0588e3"},
+      {:ash_jido, github: "agentjido/ash_jido", ref: "25e03cdf28001e30ebbfbe21a69f539d0032f3e3"},
       {:ash_postgres, "~> 2.15"},
       {:ash_sqlite, "~> 0.3.1"},
       {:ecto_sediment, "== 0.2.0-beta.2", runtime: desktop_target?()},
@@ -259,6 +249,7 @@ defmodule Jidoka.MixProject do
       {:req, "~> 0.5"},
       {:ex_aws, "~> 2.8"},
       {:ex_aws_s3, "~> 2.6"},
+      {:sweet_xml, "~> 0.6"},
       {:gettext, "~> 1.0"},
       {:jason, "~> 1.2"},
 
@@ -287,7 +278,7 @@ defmodule Jidoka.MixProject do
 
       _ ->
         {:jido,
-         github: "agentjido/jido", ref: "9cd3afd019349c3d979d239ad00a93e124e324af", override: true}
+         github: "agentjido/jido", ref: "7b08c571f0b93e0f48dd896d3a9dbaa31b1741f3", override: true}
     end
   end
 
@@ -298,7 +289,7 @@ defmodule Jidoka.MixProject do
 
       _ ->
         {:jidoka_ui,
-         github: "agentjido/jidoka_ui", ref: "61904db3663b3d45710031986994f35c20d9ce75"}
+         github: "agentjido/jidoka_ui", ref: "03089b982b4809902d12b5c684d37f2021392186"}
     end
   end
 

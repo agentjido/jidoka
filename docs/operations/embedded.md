@@ -802,10 +802,11 @@ config :llm_db,
 
 ## Prepare the Hex release
 
-- Publish Hex versions that contain the pinned source for `jido`, `jido_vfs`,
-  `jido_workspace`, `jido_shell`, `jido_chat`, `jido_browser`, `jido_connect`,
+- Publish Hex versions that contain the pinned source for `jido`,
+  `jido_chat`, `jido_browser`, `jido_connect`,
   `jido_harness`, `jido_realm`, `jidoka_ui`, `jido_memory`, and `ash_jido`.
   Use their Hex requirements in `mix.exs` after those releases are ready.
+  Realm includes Shell and VFS and replaces the old Workspace package.
 - Check that the new releases accept the same versions of `mdex`, `jsv`,
   `arbor_mcp`, and `zoi` without Hex dependency overrides.
 - Keep Ecto SQL on 3.14 until Sediment supports the Ecto 3.15 join format

@@ -18,9 +18,19 @@ application, or package it as a macOS desktop app.
 
 ## Local development
 
-Use Elixir 1.19 or later. Start PostgreSQL on `localhost:5432`. Use the
-`postgres` development user with the `postgres` password. In a new checkout,
-run these commands.
+Use Elixir 1.19 with OTP 28 or Elixir 1.20 with OTP 29. Install Git,
+Hex, Rebar3, `make`, and a C++17 compiler. Run these commands from the
+Jidoka directory in a fresh clone. You do not need PostgreSQL or local
+copies of the SDK repositories for this check.
+
+```sh
+mix deps.get
+mix compile --warnings-as-errors
+```
+
+To run the application, start PostgreSQL on `localhost:5432`. Use the
+`postgres` development user with the `postgres` password. Then run these
+commands.
 
 ```sh
 mix setup
@@ -132,7 +142,9 @@ See the [storage operations guide](operations/storage.md) and the
 
 ## Jido packages
 
-`mix setup` installs the pinned Jido packages.
+Mix fetches the SDK packages from the Git revisions in `mix.exs`. Leave
+`JIDO_LOCAL_PATH` and `JIDOKA_UI_LOCAL_PATH` unset to use those revisions.
+Run `mix deps.get --check-locked` to verify the lockfile.
 
 | Package | Use in Jidoka |
 | --- | --- |
@@ -141,12 +153,13 @@ See the [storage operations guide](operations/storage.md) and the
 | `jido_chat` | Rooms and message history |
 | `jido_connect` | Actions from trusted connector packages |
 | `jido_harness` | Local model connection detection |
-| `jido_realm` | Realm host services. Trusted host code selects the provider and policy for each Realm. |
+| `jido_realm` | Realm host services, Shell and VFS. Trusted host code selects the provider and policy for each Realm. |
 | `jidoka_ui` | Jidoka.UI components, programmable definitions, and LiveView rendering |
 | `jido_memory` | Memory collections for Agents that declare `Jido.Memory.Plugin` |
+| `jido_studio` | Studio routes in development and test only |
 
-`jido_studio` needs a Jido v3 port before Jidoka can load it. Studio 1.0
-requires Jido 2.4 and the separate `jido_ai` package.
+Jidoka also pins `jido_browser` for the Browser plugin and its interactive
+sessions.
 
 ## Provider credentials
 
