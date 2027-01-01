@@ -499,4 +499,4 @@ asset routes, and the host LiveView socket. [Module boundaries](../architecture/
 ## Adapter Results
 
 - Markdown is the canonical implementation plan in this file.
-- Optional HTML and Beadwork outputs were outside the request.
+- Optional HTML output was outside the request.

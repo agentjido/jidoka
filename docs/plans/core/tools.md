@@ -1,6 +1,6 @@
 # Actions and tools
 
-[Step 6](README.md#implementation-order) · `jidoka-e5x.6` · Research `jidoka-lgq.5`
+[Step 6](README.md#implementation-order)
 
 **Simplify the Operator Flow only after permission and recovery checks.**
 

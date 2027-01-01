@@ -304,4 +304,4 @@ MIX_TARGET=server mix test
 ## Adapter Results
 
 - Markdown is canonical in this file.
-- HTML and Beadwork were outside the request.
+- HTML was outside the request.

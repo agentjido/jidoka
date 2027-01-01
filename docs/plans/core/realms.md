@@ -1,6 +1,6 @@
 # Realms
 
-[Step 6](README.md#implementation-order) · `jidoka-e5x.6` · Research `jidoka-lgq.7`
+[Step 6](README.md#implementation-order)
 
 **Prove when file access changes.**
 

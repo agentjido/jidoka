@@ -1,6 +1,6 @@
 # Inference
 
-[Step 5](README.md#implementation-order) · `jidoka-e5x.5` · Research `jidoka-lgq.1`
+[Step 5](README.md#implementation-order)
 
 **Select the account when you save the revision. Keep credentials out of the run call.**
 

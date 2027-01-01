@@ -1,6 +1,6 @@
 # Traces
 
-[Step 5](README.md#implementation-order) · `jidoka-e5x.5` · Research `jidoka-lgq.10`
+[Step 5](README.md#implementation-order)
 
 **Tell a missing measurement from a measured zero.**
 

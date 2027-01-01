@@ -1,6 +1,6 @@
 # Agent definitions
 
-[Step 2](README.md#implementation-order) · `jidoka-e5x.2` · Research `jidoka-lgq.2`
+[Step 2](README.md#implementation-order)
 
 **Read the selected definition without changing who can edit or test it.**
 

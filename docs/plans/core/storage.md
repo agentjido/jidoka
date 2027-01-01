@@ -1,6 +1,6 @@
 # Storage
 
-[Step 3](README.md#implementation-order) · `jidoka-e5x.3` · Research `jidoka-lgq.12`
+[Step 3](README.md#implementation-order)
 
 **Prove the storage boundary before adding request identity.**
 

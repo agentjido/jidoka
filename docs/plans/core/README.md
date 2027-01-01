@@ -1,9 +1,9 @@
 # Run a saved Agent
 
-**Delivered in [Jidoka #16](https://github.com/agentjido/jidoka/pull/16) · Beadwork `jidoka-e5x` and `jidoka-5s4`**
+**Delivered in [Jidoka #16](https://github.com/agentjido/jidoka/pull/16)**
 
 See the [29-area index](../../architecture/layers/README.md) for current ownership,
-remaining proposals and the follow-up work in `jidoka-s51`.
+remaining proposals and follow-up work.
 
 A host supplies the ID of a saved Agent and the work to do. Jidoka selects the revision, runs the Agent and saves the outcome. The host needs no worker, Session, model name or storage configuration for each call.
 
@@ -86,5 +86,4 @@ an uncertain job to run again. Hosts with custom schedule IDs can use
 
 Host migration 17 adds two nullable fields to usage records. The new
 run call is local. See [Jido #599](https://github.com/agentjido/jido/pull/599)
-for the inference callbacks and validation changes. Research is recorded
-in `jidoka-lgq` and follow-up testing in `jidoka-5s4`.
+for the inference callbacks and validation changes.

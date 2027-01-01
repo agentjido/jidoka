@@ -21,8 +21,7 @@ first integrated review that passes the acceptance scenario.
 Use the existing basic chat Agent profile, with a model and instructions.
 Keep the first test run to one text input and one Jido Turn. The owner can
 change the model or instructions to correct a failure. Workbench JSON remains
-available for advanced authoring. This assignment authorizes planning and
-Beadwork tracking. Each implementation task needs its own assignment.
+available for advanced authoring. This assignment authorizes planning only. Each implementation task needs its own assignment.
 
 ## What exists today
 
@@ -89,22 +88,22 @@ from the original run on the server. Start a new run, Turn, and Session, and
 link the two results. Keep the original evidence available. Show a conflict
 if the selected revision becomes stale before the new run is accepted.
 
-## Beadwork tasks
+## Tasks
 
-Epic `jidoka-o6i` tracks this milestone. Each dependency requires a checked
+Each dependency requires a checked
 result. The requester accepts the integrated scenario. The test-run isolation
 proof is the first runtime
 checkpoint. Review the approval boundary once the Chat card is connected.
 
 | Task | Depends on | Acceptance check |
 | --- | --- | --- |
-| T1. Store a draft and approve one revision (`jidoka-o6i.1`) | None | A valid proposal saves no Agent before approval. Approval creates one exact revision. Wrong owner or room, stale version, ID collision, and repeat clicks leave a consistent record. Test both storage targets. |
-| T2. Show the draft in Operator chat (`jidoka-o6i.2`) | T1 | An owner can request, review, edit, and approve a draft in the private Operator Chat. Reload restores the draft. A forged card, group message, or Agent tool call cannot approve it. |
-| T3. Run an exact revision in isolation (`jidoka-o6i.3`) | None | A real Jido Turn uses the selected revision and fresh state even while the live Agent exists. The worker returns an outcome and stops. A model error leaves live state intact. |
-| T4. Save test-run input and outcome (`jidoka-o6i.4`) | T3 | The owner can read exact input, safe diagnostics, and revision by run ID after reload. A duplicate request starts one worker. An interrupted run remains visible with an unknown outcome. Test both storage targets. |
-| T5. Show the test run and failure reason (`jidoka-o6i.5`) | T2, T4 | From the approved Agent, the owner can submit text, see progress, and open a result that names the revision, failed stage, and cause. A bad request or unavailable run has a clear message. |
-| T6. Revise the Agent and run the same input (`jidoka-o6i.6`) | T5 | A revision conflict is visible. On success, a new run uses the original input and the chosen newer revision. The original run keeps its input and failure result. |
-| T7. Verify the complete owner flow (`jidoka-o6i.7`) | T6 | A single browser session proves the full scenario. Automated tests prove denial, duplicate handling, and exact input and revision. The normal quality checks pass. |
+| T1. Store a draft and approve one revision | None | A valid proposal saves no Agent before approval. Approval creates one exact revision. Wrong owner or room, stale version, ID collision, and repeat clicks leave a consistent record. Test both storage targets. |
+| T2. Show the draft in Operator chat | T1 | An owner can request, review, edit, and approve a draft in the private Operator Chat. Reload restores the draft. A forged card, group message, or Agent tool call cannot approve it. |
+| T3. Run an exact revision in isolation | None | A real Jido Turn uses the selected revision and fresh state even while the live Agent exists. The worker returns an outcome and stops. A model error leaves live state intact. |
+| T4. Save test-run input and outcome | T3 | The owner can read exact input, safe diagnostics, and revision by run ID after reload. A duplicate request starts one worker. An interrupted run remains visible with an unknown outcome. Test both storage targets. |
+| T5. Show the test run and failure reason | T2, T4 | From the approved Agent, the owner can submit text, see progress, and open a result that names the revision, failed stage, and cause. A bad request or unavailable run has a clear message. |
+| T6. Revise the Agent and run the same input | T5 | A revision conflict is visible. On success, a new run uses the original input and the chosen newer revision. The original run keeps its input and failure result. |
+| T7. Verify the complete owner flow | T6 | A single browser session proves the full scenario. Automated tests prove denial, duplicate handling, and exact input and revision. The normal quality checks pass. |
 
 ```mermaid
 graph LR

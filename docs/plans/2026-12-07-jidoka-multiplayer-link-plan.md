@@ -89,4 +89,4 @@ graph LR
 
 ## Check record
 
-On `d834ac4`, `mix precommit` passed with 1,002 tests on the default SQLite test target. Standalone checks using Phoenix 1.8.17 and PubSub 2.4.1 confirmed room separation, multi-tab grouping, explicit untrack, and cleanup on process exit. A tracker failure killed the isolated registration while its monitoring process continued. The implementation checks above cover the proposed changes. The product decisions for review are full history on invitation, hosted email sign-in, and native Link credentials that cover one room. Beadwork `jidoka-069` tracks the proposal.
+On `d834ac4`, `mix precommit` passed with 1,002 tests on the default SQLite test target. Standalone checks using Phoenix 1.8.17 and PubSub 2.4.1 confirmed room separation, multi-tab grouping, explicit untrack, and cleanup on process exit. A tracker failure killed the isolated registration while its monitoring process continued. The implementation checks above cover the proposed changes. The product decisions for review are full history on invitation, hosted email sign-in, and native Link credentials that cover one room.

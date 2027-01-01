@@ -1,6 +1,6 @@
 # Agent execution
 
-[Step 2](README.md#implementation-order) · `jidoka-e5x.2` · Research `jidoka-lgq.3`
+[Step 2](README.md#implementation-order)
 
 **Run the revision selected for this request.**
 

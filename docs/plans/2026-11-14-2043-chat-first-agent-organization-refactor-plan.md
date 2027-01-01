@@ -839,4 +839,3 @@ Before each schema contract step, back up Desktop data and use the normal Server
 
 - Markdown: canonical at `docs/plans/2026-11-14-2043-chat-first-agent-organization-refactor-plan.md`
 - HTML: not requested
-- Beadwork: not requested

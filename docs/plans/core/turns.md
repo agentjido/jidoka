@@ -1,6 +1,6 @@
 # Turns
 
-[Step 3](README.md#implementation-order) · `jidoka-e5x.3` · Research `jidoka-lgq.9`
+[Step 3](README.md#implementation-order)
 
 **Protect the original request before any effect.**
 

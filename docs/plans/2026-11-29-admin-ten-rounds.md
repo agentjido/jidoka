@@ -2,7 +2,7 @@
 
 > **Archived.** See the [plan index](README.md#archive) for current work and original scope.
 
-Mike Hostetler owns the goal and accepts the result. Codex implements and checks the changes in the current workspace. Deliver through the local Phoenix application. Use Jidoka UI and keep all new controls read-only. Local Beadwork epic `jidoka-4gm` tracks the work.
+Mike Hostetler owns the goal and accepts the result. Codex implements and checks the changes in the current workspace. Deliver through the local Phoenix application. Use Jidoka UI and keep all new controls read-only.
 
 | Round | Result | Check |
 | --- | --- | --- |
@@ -19,9 +19,9 @@ Mike Hostetler owns the goal and accepts the result. Codex implements and checks
 
 ```mermaid
 flowchart LR
-  A["jidoka-6v9 Rounds 1–4"] --> B["jidoka-4gm.1 Rounds 5–6"]
-  B --> C["jidoka-4gm.2 Rounds 7–8"]
-  C --> D["jidoka-4gm.3 Rounds 9–10 and final checks"]
+  A["Rounds 1–4"] --> B["Rounds 5–6"]
+  B --> C["Rounds 7–8"]
+  C --> D["Rounds 9–10 and final checks"]
 ```
 
 Check the completed routes, filters, details, refresh behavior, and desktop and phone layouts in the Codex in-app browser. Run `mix precommit` before delivery.

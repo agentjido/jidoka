@@ -1,7 +1,7 @@
 # Jidoka plans
 
 Start with the [layer map](../architecture/layers/README.md) and the
-[verified core workflow](core/README.md). Use `bw ready` for assignments.
+[verified core workflow](core/README.md).
 The dated plans record decisions at the time of each change.
 
 ## Current checks
@@ -11,7 +11,7 @@ The dated plans record decisions at the time of each change.
 | Running a saved Agent | The [core record](core/README.md#local-verification) covers the twelve layers. |
 | Cost of another Turn | Compare [Sessions](core/sessions.md) with the [offline measurements](../../test/load/README.md#separate-active-history-from-inactive-sessions). |
 | Link reliability | The [test ladder](2026-11-24-link-integration-test-ladder.md) separates tested behavior from future scenarios. |
-| Delivery | The [integration record](2026-12-12-integration.md) describes the original inventory. Use `bw show jidoka-y5c` for remaining dependencies. |
+| Delivery | The [integration record](2026-12-12-integration.md) describes the original inventory. |
 
 ## On hold
 

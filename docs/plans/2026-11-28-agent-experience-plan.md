@@ -21,12 +21,12 @@ keep the current test input when you run a saved correction.
 
 ## Implementation order
 
-- `jidoka-5jn.1` Add a Create Agent entry, editable starters, a keyboard
+- Add a Create Agent entry, editable starters, a keyboard
   shortcut to send, and a sidebar filter for saved Agents.
-- `jidoka-5jn.2` Put drafts and tests in Agent work. Show the pending approval
+- Put drafts and tests in Agent work. Show the pending approval
   count and let the owner start a test for a saved Agent and open its source
   result from a revision or rerun.
-- `jidoka-5jn.3` Check both tasks together. In a signed-in browser, create an
+- Check both tasks together. In a signed-in browser, create an
   Agent, approve it, find it, test it, fix it, and rerun the same input. Check
   that both results stay after reload. Verify the narrow layout and keyboard
   controls. Run `mix precommit`.

@@ -1,6 +1,6 @@
 # History
 
-[Step 4](README.md#implementation-order) · `jidoka-e5x.4` · Research `jidoka-lgq.11`
+[Step 4](README.md#implementation-order)
 
 **Return a complete page or an actionable error.**
 

@@ -261,4 +261,4 @@ The context API matches the listed operations, Jido calls one dedicated executio
 ## Adapter Results
 
 - Markdown is canonical at `docs/plans/2026-11-23-1954-inference-refactor-plan.md`.
-- HTML and Beadwork were outside the requested output.
+- HTML was outside the requested output.

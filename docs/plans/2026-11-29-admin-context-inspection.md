@@ -2,7 +2,7 @@
 
 > **Archived.** See the [plan index](README.md#archive) for current work and original scope.
 
-Beadwork epic `jidoka-vr7`. Mike Hostetler owns the goal and accepts the result. Codex implements and checks it in the current workspace. The delivery target is nine working pages on the local Phoenix server. Authority covers local code, tests, and work records.
+Mike Hostetler owns the goal and accepts the result. Codex implements and checks it in the current workspace. The delivery target is nine working pages on the local Phoenix server. Authority covers local code, tests, and work records.
 
 ## Page scope
 
@@ -24,13 +24,13 @@ The existing Admin scope in `lib/jidoka_admin/routes.ex` provides the same-port 
 
 ```mermaid
 flowchart LR
-  A["jidoka-vr7.1 Routes and shared layout"] --> B["jidoka-vr7.2 Product context reads"]
-  A --> C["jidoka-vr7.3 Operational context reads"]
-  B --> D["jidoka-vr7.4 Integrated verification"]
+  A["Routes and shared layout"] --> B["Product context reads"]
+  A --> C["Operational context reads"]
+  B --> D["Integrated verification"]
   C --> D
 ```
 
-- `jidoka-vr7.1` delivers the nine routes, sidebar entries, refresh, and shared empty and unavailable states.
-- `jidoka-vr7.2` delivers Accounts, Agents, Chat, and Realm data. Verify Agent revision selection and room pagination.
-- `jidoka-vr7.3` delivers Inference, Runtime, Settings, Storage, and System data. Verify the runtime unavailable state and limited display of settings values.
-- `jidoka-vr7.4` checks all routes in LiveView and in the Codex in-app browser. Verify the source scan and saved model are independently visible, the selected Agent and room details, narrow layouts, and empty and unavailable data. Run `mix precommit`.
+- T1 delivers the nine routes, sidebar entries, refresh, and shared empty and unavailable states.
+- T2 delivers Accounts, Agents, Chat, and Realm data. Verify Agent revision selection and room pagination.
+- T3 delivers Inference, Runtime, Settings, Storage, and System data. Verify the runtime unavailable state and limited display of settings values.
+- T4 checks all routes in LiveView and in the Codex in-app browser. Verify the source scan and saved model are independently visible, the selected Agent and room details, narrow layouts, and empty and unavailable data. Run `mix precommit`.

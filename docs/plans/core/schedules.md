@@ -1,6 +1,6 @@
 # Schedules
 
-[Step 4](README.md#implementation-order) · `jidoka-e5x.4` · Research `jidoka-lgq.8`
+[Step 4](README.md#implementation-order)
 
 **Use one Turn ID per scheduled slot.**
 

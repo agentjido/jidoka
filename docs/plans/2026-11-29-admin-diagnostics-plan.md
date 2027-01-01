@@ -2,7 +2,7 @@
 
 > **Archived.** See the [plan index](README.md#archive) for current work and original scope.
 
-Beadwork epic `jidoka-5bx`. Mike owns and accepts the result. Codex implements and checks it in the local Jidoka workspace.
+Mike owns and accepts the result. Codex implements and checks it in the local Jidoka workspace.
 
 Extend the same-port development Admin with read-only inspection. Use the public context APIs, Jidoka UI components, and the actual Link grant check. Show the source and age of evidence where they affect its meaning. Do not include credentials, prompt text, or tool payloads in trace summaries or diagnostic exports.
 
@@ -20,14 +20,14 @@ Record events for new work where the current records have no historical timestam
 
 ## Results and checks
 
-| Beadwork task | Admin location | Evidence |
+| Task | Admin location | Evidence |
 | --- | --- | --- |
-| `jidoka-5bx.1` | `/admin/traces`, with links from Operator, Agents, Chat, and Runtime | The in-app browser showed a saved non-Operator model attempt and a saved Operator Action with its details expanded. Tests exercised queue, activation, submission, Runtime result, Session save, and publication through the normal Chat reply worker. |
-| `jidoka-5bx.2` | `/admin/failures` and `/admin/find` | Tests covered failed and delayed Turns, retry time and reason, and lookup for all four record types. The browser showed an existing failure and opened the Operator record through lookup. |
-| `jidoka-5bx.3` | Agents and Settings | Tests changed the comparison sides, checked model differences and Realm declarations, and checked the source of a saved setting. The browser displayed the revision comparison and configuration sources. |
-| `jidoka-5bx.4` | Inference, Storage, and System | Tests covered request aggregation, migration status, readable checkpoints, and missing-reference status. The browser displayed inference windows, checkpoint evidence, and observed service events. |
-| `jidoka-5bx.5` | `/admin/access` | Tests checked an allowed target whose operation would fail if dispatched, a denied target, a principal grant, and a revoked credential. |
-| `jidoka-5bx.6` | `/admin/diagnostics` | The download button returned HTTP 200 in the in-app browser. Tests checked attachment headers, confirmed that the response matches the preview apart from display whitespace, and rejected a changed preview token. The JSON omitted conversation IDs and fixture text. A browser file write was not confirmed. |
+| T1 | `/admin/traces`, with links from Operator, Agents, Chat, and Runtime | The in-app browser showed a saved non-Operator model attempt and a saved Operator Action with its details expanded. Tests exercised queue, activation, submission, Runtime result, Session save, and publication through the normal Chat reply worker. |
+| T2 | `/admin/failures` and `/admin/find` | Tests covered failed and delayed Turns, retry time and reason, and lookup for all four record types. The browser showed an existing failure and opened the Operator record through lookup. |
+| T3 | Agents and Settings | Tests changed the comparison sides, checked model differences and Realm declarations, and checked the source of a saved setting. The browser displayed the revision comparison and configuration sources. |
+| T4 | Inference, Storage, and System | Tests covered request aggregation, migration status, readable checkpoints, and missing-reference status. The browser displayed inference windows, checkpoint evidence, and observed service events. |
+| T5 | `/admin/access` | Tests checked an allowed target whose operation would fail if dispatched, a denied target, a principal grant, and a revoked credential. |
+| T6 | `/admin/diagnostics` | The download button returned HTTP 200 in the in-app browser. Tests checked attachment headers, confirmed that the response matches the preview apart from display whitespace, and rejected a changed preview token. The JSON omitted conversation IDs and fixture text. A browser file write was not confirmed. |
 
 `mix precommit` passed with 443 tests and 12 skips. The narrow browser check showed the trace and the navigation menu without horizontal overflow.
 

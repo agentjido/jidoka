@@ -17,7 +17,7 @@ a form, save a revision, and test the saved revision. The requester owns and
 accepts the milestone.
 
 This plan follows the [Operator authoring milestone](2026-11-28-operator-agent-test-run-plan.md).
-Use the checkout that contains the sidebar work from `jidoka-o6i.8` as the
+Use the checkout that contains the sidebar changes as the
 implementation baseline. Review the integrated result with the requester.
 
 ## Current behavior
@@ -113,19 +113,19 @@ Changing the live revision is a separate runtime decision for the requester.
 
 ## Tasks and checks
 
-Beadwork epic `jidoka-pz1` tracks the milestone. The first work can start on
+The first work can start on
 Chat identity and on field edits. Each dependency requires the preceding
 checks to pass. Assign one implementer per task when work starts. The
 requester reviews the integrated result.
 
 | Task | Depends on | Acceptance check |
 | --- | --- | --- |
-| T1. Unify the Agent Chat API (`jidoka-pz1.1`) | None | Repeat and concurrent main opens return one room ID. A retry of a separate Chat returns one room and a new request gets its own room. A paginated Agent list shows both types, filters before pagination, and excludes unauthorized rooms. |
-| T2. Show one Chat entry per Agent (`jidoka-pz1.2`) | T1 | Approval adds one row without reload. The pinned Operator and main Chat stay one click away. Separate Chats appear in the Agent's menu, with links that preserve existing history and current selection. |
-| T3. Keep private replies in the transcript (`jidoka-pz1.3`) | T2 | In the main and a separate Chat, send two prompts and see replies in that transcript. Verify continuation, pending and failed reply status, and cancellation. Open an old thread link and a shared-room thread. |
-| T4. Save typed Agent edits as revisions (`jidoka-pz1.4`) | None | Save an edit to a basic and a custom definition. Validate field errors and the version, reject reserved identity and unauthorized updates, preserve other fields, and verify no-change and retry behavior through public APIs. Cover both stores. |
-| T5. Use one Agent revision editor (`jidoka-pz1.5`) | T4 | Edit and cancel in the workbench. On an invalid or stale save, keep the entered fields and the stored definition. From a failed test, save a correction through the same editor and rerun the original input. Verify Advanced JSON and restore. |
-| T6. Connect and verify the full owner flow (`jidoka-pz1.6`) | T3, T5 | Link private Chat to the editor and the approved draft to Tests. Complete the scenario below in one signed-in in-app browser session. Run the focused automated checks and `mix precommit`. Record browser and test evidence. |
+| T1. Unify the Agent Chat API | None | Repeat and concurrent main opens return one room ID. A retry of a separate Chat returns one room and a new request gets its own room. A paginated Agent list shows both types, filters before pagination, and excludes unauthorized rooms. |
+| T2. Show one Chat entry per Agent | T1 | Approval adds one row without reload. The pinned Operator and main Chat stay one click away. Separate Chats appear in the Agent's menu, with links that preserve existing history and current selection. |
+| T3. Keep private replies in the transcript | T2 | In the main and a separate Chat, send two prompts and see replies in that transcript. Verify continuation, pending and failed reply status, and cancellation. Open an old thread link and a shared-room thread. |
+| T4. Save typed Agent edits as revisions | None | Save an edit to a basic and a custom definition. Validate field errors and the version, reject reserved identity and unauthorized updates, preserve other fields, and verify no-change and retry behavior through public APIs. Cover both stores. |
+| T5. Use one Agent revision editor | T4 | Edit and cancel in the workbench. On an invalid or stale save, keep the entered fields and the stored definition. From a failed test, save a correction through the same editor and rerun the original input. Verify Advanced JSON and restore. |
+| T6. Connect and verify the full owner flow | T3, T5 | Link private Chat to the editor and the approved draft to Tests. Complete the scenario below in one signed-in in-app browser session. Run the focused automated checks and `mix precommit`. Record browser and test evidence. |
 
 ```mermaid
 graph LR

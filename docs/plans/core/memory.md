@@ -1,6 +1,6 @@
 # Operator memory
 
-[Step 6](README.md#implementation-order) · `jidoka-e5x.6` · Research `jidoka-lgq.6`
+[Step 6](README.md#implementation-order)
 
 **Agree on new write limits before comparing tool implementations.**
 

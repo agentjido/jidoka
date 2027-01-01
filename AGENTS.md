@@ -6,23 +6,6 @@ private chat with the built-in Operator. The same backend serves standalone
 Phoenix, embedded Phoenix, and the packaged macOS Desktop app. See the
 [Jidoka 1.0 guide](docs/jidoka-1.0-preview.md) for the setup and user workflow.
 
-## Work tracking
-
-Beadwork (`bw`) is required for work in this repository. Install the CLI
-from the [Beadwork releases](https://github.com/jallum/beadwork/releases).
-Run `bw init` once in a new clone to load the shared `beadwork` branch from
-`origin`. Issue IDs start with `jidoka-`.
-
-- Run `bw prime` before you start. Use `bw ready` to find available work
-  and `bw show <id>` to read an issue.
-- Use `bw create "Task title" --type task` if the work has no issue. Run
-  `bw start <id>` to claim it.
-- Use `bw comment <id> "Progress or verification result"` to record progress.
-  Run `bw close <id>` after delivery and `bw sync` to share updates with
-  `origin` when you have write access.
-- The `beadwork` branch is public and holds the shared work history. Keep it
-  when you remove merged branches.
-
 ## Local development
 
 - Use Phoenix in a browser for normal development. Run `mix setup` for a

@@ -9,7 +9,7 @@ does not authorize another submission.
 This index replaces the December 12 review order. It keeps the 29 original
 areas and separates decisions from proposals. The implementation used 12
 reviews because it split Turns, traces and history. See the [boundary rules](../module-boundaries.md)
-before changing a dependency. Beadwork tracks work. An earlier proposal is
+before changing a dependency. An earlier proposal is
 not a second assignment.
 
 ## Saved Agent path
@@ -48,7 +48,7 @@ ideas outside the saved Agent goal, unless a ticket says otherwise.
 | 22. Repositories | [Repo](../../../lib/jidoka/repo) | Compare constraints and rollback effects on both databases. |
 | 23. Jido instance | [Jido](../../../lib/jidoka/jido.ex) | Select the same instance for execution and recovery. |
 | 24. Host migrations | [Migrator](../../../lib/jidoka/migrator.ex) | Preserve public version order and test upgrade from the previous host schema. |
-| 25. Release | [Release](../../../lib/jidoka/release.ex) | Report recovery state after a failed migration. Hex distribution remains with `jidoka-y5c.10`. |
+| 25. Release | [Release](../../../lib/jidoka/release.ex) | Report recovery state after a failed migration. Check Hex distribution separately. |
 | 26. Startup | [Startup](../../../lib/jidoka/startup.ex) | Return actionable failures without secrets. |
 | 27. Supervision | [Supervisor](../../../lib/jidoka/supervisor.ex) | Check restart order around durable workers. |
 | 28. Standalone application | [Application](../../../lib/jidoka/application.ex) | Keep embedded startup independent of the standalone endpoint. |

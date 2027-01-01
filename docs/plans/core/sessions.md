@@ -1,6 +1,6 @@
 # Sessions and context
 
-[Step 7](README.md#implementation-order) · `jidoka-e5x.7` · Research `jidoka-lgq.4`
+[Step 7](README.md#implementation-order)
 
 **Measure the next Turn separately from a cold restore.**
 

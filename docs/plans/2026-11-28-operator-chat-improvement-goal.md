@@ -13,12 +13,12 @@ Applying a saved revision to the live Agent remains a separate owner decision.
 
 ## Implementation order
 
-| Beadwork task | Depends on | Check |
+| Task | Depends on | Check |
 | --- | --- | --- |
-| `jidoka-s7h.1` Resolve Agents and approve exact revisions | Existing `jidoka-pz1` checkout | Names that match several Agents return choices. A proposal preserves the exact changes. An approval against an old revision requires a new review. |
-| `jidoka-s7h.2` Store room-bound test results | Existing isolated test runner | A test appears in its own Chat only. Retry keeps the request ID. Rerun preserves the stored input and expected text in a new Session. |
-| `jidoka-s7h.3` Connect the Operator and Chat cards | `.1`, `.2` | The owner can start a test, read a failure, ask the Operator for a proposal, and approve and rerun from Chat. |
-| `jidoka-s7h.4` Verify the owner flow | `.3` | Verify the signed-in browser scenario and run the focused tests and `mix precommit`. |
+| T1 Resolve Agents and approve exact revisions | Agent Chat and revision editor changes | Names that match several Agents return choices. A proposal preserves the exact changes. An approval against an old revision requires a new review. |
+| T2 Store room-bound test results | Existing isolated test runner | A test appears in its own Chat only. Retry keeps the request ID. Rerun preserves the stored input and expected text in a new Session. |
+| T3 Connect the Operator and Chat cards | T1, T2 | The owner can start a test, read a failure, ask the Operator for a proposal, and approve and rerun from Chat. |
+| T4 Verify the owner flow | T3 | Verify the signed-in browser scenario and run the focused tests and `mix precommit`. |
 
 ```mermaid
 graph LR

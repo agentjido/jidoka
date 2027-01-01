@@ -104,7 +104,7 @@ when decoding the caller's Session and once when appending the result.
 ## Reuse the saved transcript check
 
 On 12 December 2026 the same command above compared main `1b0825bf` with
-`jidoka-0sp.3`. Both used Jido `a21ecae7`, four schedulers and the offline
+`5301d5e6`. Both used Jido `a21ecae7`, four schedulers and the offline
 ETS fixture. Each case uses five trials per revision. The primary measure is
 the caller's median reductions for one more Turn, in millions. This counts
 work in the calling process. Other processes also contribute to elapsed time.
