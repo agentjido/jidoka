@@ -4,7 +4,7 @@ defmodule JidokaLink.Subscriptions do
   use GenServer
 
   alias JidokaLink.Middleware
-  alias JidokaLink.Signals.{ChatChanged, ChatTurnChanged}
+  alias JidokaLink.Signals.{ChatChanged, ChatTurnChanged, WorkChanged}
 
   @max_subscriptions 64
 
@@ -85,6 +85,17 @@ defmodule JidokaLink.Subscriptions do
   def handle_info({:chat_turn_changed, room, agent, turn}, state),
     do: deliver(state, {:turn, room, agent, turn})
 
+  def handle_info({:jidoka, :agent_work_changed, agent, id}, state) do
+    with {:ok, subscription} <- Map.fetch(state.topics, {:work, agent}) do
+      event =
+        WorkChanged.new!(%{"agent_id" => agent, "id" => id, "subscription_id" => subscription})
+
+      send(state.owner, {:jidoka_link_event, self(), Middleware.run(:outbound, event)})
+    end
+
+    {:noreply, state}
+  end
+
   def handle_info({:DOWN, ref, :process, _owner, _reason}, %{monitor: ref} = state) do
     {:stop, :normal, state}
   end
@@ -117,7 +128,11 @@ defmodule JidokaLink.Subscriptions do
   defp access(principal, {:turn, room, agent, turn}),
     do: Jidoka.get_chat_turn(principal, room, agent, turn)
 
+  # The catalog checked the grant on this Agent when the caller subscribed.
+  defp access(_principal, {:work, agent}), do: {:ok, agent}
+
   defp listen(principal, {:room, room}), do: Jidoka.subscribe_chat(principal, room)
+  defp listen(_principal, {:work, agent}), do: Jidoka.subscribe_agent_work(agent)
 
   defp listen(principal, {:turn, room, agent, turn}),
     do: Jidoka.subscribe_chat_turn(principal, room, agent, turn)
@@ -128,6 +143,7 @@ defmodule JidokaLink.Subscriptions do
   end
 
   defp unlisten(principal, {:room, room}), do: Jidoka.unsubscribe_chat(principal, room)
+  defp unlisten(_principal, {:work, agent}), do: Jidoka.unsubscribe_agent_work(agent)
   defp unlisten(_principal, {:turn, _room, _agent, turn}), do: Jidoka.unsubscribe_chat_turn(turn)
 
   defp event({:room, room}, id),

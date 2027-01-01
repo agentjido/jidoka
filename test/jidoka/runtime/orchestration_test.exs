@@ -472,11 +472,15 @@ defmodule Jidoka.Runtime.OrchestrationTest do
       :ok
     end)
 
-    expect(Phoenix.PubSub, :local_broadcast, fn Jidoka.PubSub,
-                                                "agent_runs:reviewer",
-                                                {:jidoka, :agent_run_saved, @agent, @turn} ->
-      assert :ets.info(table, :size) == 3
-      :ok
+    # Subscribers to the Agent's runs and to its tracked work hear of the save.
+    expect(Phoenix.PubSub, :local_broadcast, 2, fn
+      Jidoka.PubSub, "agent_runs:reviewer", {:jidoka, :agent_run_saved, @agent, @turn} ->
+        assert :ets.info(table, :size) == 3
+        :ok
+
+      Jidoka.PubSub, "agent_work:reviewer", {:jidoka, :agent_work_changed, @agent, _id} ->
+        assert :ets.info(table, :size) == 3
+        :ok
     end)
 
     expect(Jido, :turn_result, 2, fn @instance, ^address, @turn -> {:error, :not_found} end)

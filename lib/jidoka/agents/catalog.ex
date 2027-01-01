@@ -3,6 +3,7 @@ defmodule Jidoka.Agents.Catalog do
 
   alias Jido.Catalog, as: Registry
   alias Jido.Connect.Provider
+  alias Jidoka.Agents.Builder
   alias Jidoka.Agents.Declarations
   alias Jidoka.Agents.Operator
 
@@ -77,12 +78,17 @@ defmodule Jidoka.Agents.Catalog do
         Keyword.get(@settings, :entries, [])
 
     manifest =
-      [
-        Operator.catalog_entry(),
-        %{id: Operator.Memory.id(), vsn: 1, target: Operator.Memory},
-        %{id: Operator.Workspace.id(), vsn: 1, target: Operator.Workspace}
-        | Enum.map(entries, &Map.take(&1, [:id, :vsn, :target]))
-      ]
+      ([
+         Operator.catalog_entry(),
+         %{id: Operator.Memory.id(), vsn: 1, target: Operator.Memory},
+         %{id: Operator.Workspace.id(), vsn: 1, target: Operator.Workspace},
+         %{id: Builder.Workspace.id(), vsn: 1, target: Builder.Workspace}
+       ] ++
+         Enum.map(
+           Builder.Tools.all(),
+           &%{id: "jidoka/agents/builder/" <> &1.name(), vsn: 1, target: &1}
+         ) ++
+         Enum.map(entries, &Map.take(&1, [:id, :vsn, :target])))
       |> then(&Registry.Manifest.new!(__MODULE__, :jidoka, &1))
 
     builtin = Map.new(manifest.entries, &{{&1.id, &1.vsn}, &1.target})

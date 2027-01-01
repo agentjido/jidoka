@@ -3,7 +3,7 @@ defmodule Jidoka.Runtime.Decisions do
 
   alias Jido.Codec.Term
   alias Jido.Signal
-  alias Jidoka.Runtime.{Operations, SessionStore, WorkStore}
+  alias Jidoka.Runtime.{Operations, Reviews, SessionStore, WorkStore}
 
   @batch 50
 
@@ -57,6 +57,21 @@ defmodule Jidoka.Runtime.Decisions do
   end
 
   def resolve(_, _, _, _), do: {:error, :stale_decision}
+
+  @doc "Returns the tool call that a listed review decision would approve."
+  def proposal(caller, %{agent_id: agent, operation_id: operation, evidence: [id]} = decision)
+      when not is_struct(decision) do
+    with {:ok, policy} <- policy(caller),
+         :ok <- authorize(policy, caller, decision),
+         {:ok, %{id: ^id} = review} <- Reviews.fetch(agent, operation) do
+      {:ok, Map.take(review, [:tool, :arguments, :expires_at_ms])}
+    else
+      {:error, :forbidden} = error -> error
+      _other -> {:error, :stale_decision}
+    end
+  end
+
+  def proposal(_caller, _decision), do: {:error, :stale_decision}
 
   defp describe(_policy, _op, %{events: []}), do: :ignore
 

@@ -176,6 +176,11 @@ defmodule JidokaLink.ManagedAccess do
   defp valid_target?(target, "id", "agents.create", _principal) when is_binary(target),
     do: byte_size(target) in 1..64 and target != "*" and target == String.trim(target)
 
+  # Work can be granted on an Agent instance as well as on an Agent.
+  defp valid_target?("instance:" <> _key = target, target_kind, "work." <> _name, _principal)
+       when target_kind in ["agent_id", "target"],
+       do: match?({:ok, _status}, Jidoka.agent_runtime_status(target))
+
   defp valid_target?(target, target_kind, _operation, _principal)
        when target_kind in ["id", "agent_id", "target"] and is_binary(target),
        do: match?({:ok, _agent}, Jidoka.get_agent_definition(target))

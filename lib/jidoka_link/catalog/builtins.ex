@@ -13,7 +13,8 @@ defmodule JidokaLink.Catalog.Builtins do
     Onboarding,
     SubscriptionCommands,
     System,
-    TurnHistory
+    TurnHistory,
+    Work
   }
 
   # Check the compiled declarations even when the application does not start.
@@ -94,7 +95,8 @@ defmodule JidokaLink.Catalog.Builtins do
       inference: Inference,
       onboarding: Onboarding,
       subscriptions: SubscriptionCommands,
-      system: System
+      system: System,
+      work: Work
     ]
   end
 end

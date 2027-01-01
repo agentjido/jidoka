@@ -178,6 +178,9 @@ defmodule Jidoka do
   @doc """
   Tracks a host request through Flow waits and final Session storage.
 
+  Pass `wait: milliseconds` to get the current state after that time while the
+  work continues. Read it later with `get_operation/2`.
+
   Use the Signal ID (or a text request's `turn_id`) for retries. The returned
   `id` addresses this operation across restarts. Only a trusted host may start
   or read operations. An unknown outcome is not permission to resubmit.
@@ -190,6 +193,38 @@ defmodule Jidoka do
   @spec get_operation(String.t()) :: {:ok, operation()} | {:error, term()}
   defdelegate get_operation(id), to: Jidoka.Runtime
 
+  @doc """
+  Reads a tracked operation. Pass `wait: false` to get the indexed state at
+  once while a Turn of the same Agent runs.
+  """
+  @spec get_operation(String.t(), keyword()) :: {:ok, operation()} | {:error, term()}
+  defdelegate get_operation(id, opts), to: Jidoka.Runtime
+
+  @doc """
+  Cancels a tracked operation that has not finished and saves the outcome.
+
+  A finished operation returns `{:error, :operation_finished}`.
+  """
+  @spec cancel_operation(String.t()) :: {:ok, operation()} | {:error, term()}
+  defdelegate cancel_operation(id), to: Jidoka.Runtime
+
+  @doc """
+  Lists what one tracked operation recorded in its Session, in order: model
+  calls, tool calls, reviews and results. Payloads are left out.
+  """
+  @spec get_operation_trace(String.t()) :: {:ok, map()} | {:error, term()}
+  defdelegate get_operation_trace(id), to: Jidoka.Runtime, as: :operation_trace
+
+  @doc """
+  Subscribes the caller to one Agent's tracked operations. The caller gets
+  `{:jidoka, :agent_work_changed, agent_id, operation_id}` when an operation
+  starts to wait and when its outcome is saved.
+  """
+  defdelegate subscribe_agent_work(agent), to: Jidoka.Runtime, as: :subscribe_work
+
+  @doc "Removes the caller's subscription to one Agent's tracked operations."
+  defdelegate unsubscribe_agent_work(agent), to: Jidoka.Runtime, as: :unsubscribe_work
+
   @doc "Lists open human decisions permitted by the configured host decision policy."
   @spec list_decisions(term()) ::
           {:ok, [Jidoka.Runtime.DecisionPolicy.decision()]} | {:error, term()}
@@ -199,6 +234,23 @@ defmodule Jidoka do
   @spec answer_decision(term(), Jidoka.Runtime.DecisionPolicy.decision(), String.t()) ::
           :ok | {:error, term()}
   defdelegate answer_decision(caller, decision, choice), to: Jidoka.Runtime
+
+  @doc """
+  Answers a decision and waits at most `wait: milliseconds` for the work to
+  wait again or finish. Returns `{:ok, :pending}` when the work still runs.
+  """
+  @spec answer_decision(term(), Jidoka.Runtime.DecisionPolicy.decision(), String.t(), keyword()) ::
+          :ok | {:ok, :pending} | {:error, term()}
+  defdelegate answer_decision(caller, decision, choice, opts), to: Jidoka.Runtime
+
+  @doc """
+  Returns the tool call that a review decision from `list_decisions/1` would
+  approve: the tool, its arguments and when the review expires.
+  """
+  @spec get_decision_proposal(term(), Jidoka.Runtime.DecisionPolicy.decision()) ::
+          {:ok, %{tool: String.t(), arguments: map(), expires_at_ms: integer()}}
+          | {:error, term()}
+  defdelegate get_decision_proposal(caller, decision), to: Jidoka.Runtime, as: :decision_proposal
 
   @doc """
   Returns the Agent ID for a host key without creating or starting an instance.
@@ -346,6 +398,9 @@ defmodule Jidoka do
 
   @doc "Saves the built-in Operator's model and reasoning effort."
   defdelegate configure_operator_model(model, effort), to: Jidoka.Agents
+
+  @doc "Saves a built-in template's model and reasoning effort."
+  defdelegate configure_template_model(id, model, effort), to: Jidoka.Agents
 
   @doc "Reads the saved and base Operator revisions."
   defdelegate operator_version(), to: Jidoka.Agents

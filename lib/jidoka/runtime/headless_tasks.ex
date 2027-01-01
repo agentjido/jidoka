@@ -34,6 +34,47 @@ defmodule Jidoka.Runtime.HeadlessTasks do
       :erlang.raise(kind, reason, __STACKTRACE__)
   end
 
+  @doc """
+  Runs the work under this supervisor, so that it continues when the caller
+  leaves, and waits for the result for at most `wait` milliseconds.
+  """
+  def bounded(work, :infinity), do: {:done, work.()}
+
+  def bounded(work, wait) when is_integer(wait) and wait >= 0 do
+    reply = :erlang.alias([:reply])
+
+    case start(fn -> send(reply, {reply, work.()}) end) do
+      :started ->
+        receive do
+          {^reply, result} -> {:done, result}
+        after
+          wait ->
+            # A reply sent after this point is dropped.
+            :erlang.unalias(reply)
+
+            receive do
+              {^reply, result} -> {:done, result}
+            after
+              0 -> :pending
+            end
+        end
+
+      :unavailable ->
+        :erlang.unalias(reply)
+        {:done, work.()}
+    end
+  end
+
+  # Without the supervisor, the caller runs the work itself, once.
+  defp start(task) do
+    case Task.Supervisor.start_child(__MODULE__, task) do
+      {:ok, _pid} -> :started
+      _not_started -> :unavailable
+    end
+  catch
+    :exit, _reason -> :unavailable
+  end
+
   defp put_status(agent, status) do
     :ets.insert(__MODULE__, {agent, status})
   rescue

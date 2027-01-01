@@ -22,19 +22,50 @@ defmodule Jidoka.Runtime.Run do
 
   @doc "Tracks a host request using the same identity rules as run/3."
   def start_operation(id, input, opts) when is_binary(id) and byte_size(id) in 1..255 do
+    {wait, opts} = Keyword.pop(opts, :wait, :infinity)
+
     with {:ok, signal} <- request(input, opts) do
       mode = if is_binary(input), do: :text, else: :signal
       operation = Runtime.SessionStore.headless_id(id, signal.id)
 
-      case Runtime.run_headless(id, signal, host_run: mode, operation: true) do
-        {:ok, _} -> Runtime.Operations.read(operation)
-        {:error, {:turn_outcome_unknown, _}} -> Runtime.get_operation(operation)
-        error -> error
+      run = fn ->
+        case Runtime.run_headless(id, signal, host_run: mode, operation: true) do
+          {:ok, _} -> Runtime.Operations.read(operation)
+          {:error, {:turn_outcome_unknown, _}} -> Runtime.get_operation(operation)
+          error -> error
+        end
+      end
+
+      case Runtime.HeadlessTasks.bounded(run, wait) do
+        {:done, {:error, :busy}} when wait != :infinity -> started(operation, {:error, :busy})
+        {:done, result} -> result
+        :pending -> started(operation, {:ok, unsaved(operation, id, signal.id)})
       end
     end
   end
 
   def start_operation(_, _, _), do: {:error, :invalid_agent_id}
+
+  # The request runs now. Report its saved state, which a repeat also returns.
+  defp started(operation, otherwise) do
+    case Runtime.Operations.read(operation) do
+      {:ok, _operation} = found -> found
+      {:error, _reason} -> otherwise
+    end
+  end
+
+  defp unsaved(operation, agent, turn) do
+    %{
+      id: operation,
+      agent_id: agent,
+      definition_id: nil,
+      definition_version: nil,
+      turn_id: turn,
+      status: :reserved,
+      waits: [],
+      result: nil
+    }
+  end
 
   defp request(%Signal{type: "jido.ai.request", data: data}, [])
        when is_map_key(data, :connection) or is_map_key(data, "connection") or

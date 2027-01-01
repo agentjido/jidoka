@@ -208,6 +208,27 @@ defmodule Jidoka.Runtime.SessionStore do
 
   def subscribe_headless(_agent), do: {:error, :invalid_agent_id}
 
+  @doc "Subscribes the caller to each change of this Agent's tracked operations."
+  def subscribe_work(agent) when is_binary(agent) and byte_size(agent) in 1..255,
+    do: Phoenix.PubSub.subscribe(Jidoka.PubSub, work_topic(agent))
+
+  def subscribe_work(_agent), do: {:error, :invalid_agent_id}
+
+  @doc "Removes the caller's subscription to this Agent's tracked operations."
+  def unsubscribe_work(agent) when is_binary(agent),
+    do: Phoenix.PubSub.unsubscribe(Jidoka.PubSub, work_topic(agent))
+
+  @doc "Tells subscribers that an operation now waits, or has an outcome."
+  def notify_work(agent, turn) do
+    Phoenix.PubSub.local_broadcast(
+      Jidoka.PubSub,
+      work_topic(agent),
+      {:jidoka, :agent_work_changed, agent, headless_id(agent, turn)}
+    )
+  end
+
+  defp work_topic(agent), do: "agent_work:" <> agent
+
   @doc "Gets a saved Runtime Session."
   def get(id) when is_binary(id) and byte_size(id) > 0 do
     with {:ok, config} <- Config.open(Storage.checkpoint_adapter()),
@@ -642,6 +663,8 @@ defmodule Jidoka.Runtime.SessionStore do
 
   @doc "Notifies subscribers after the Session and its work index have committed."
   def notify_headless(agent, %{"turn_id" => turn, "status" => _status}) do
+    notify_work(agent, turn)
+
     Phoenix.PubSub.local_broadcast(
       Jidoka.PubSub,
       headless_topic(agent),

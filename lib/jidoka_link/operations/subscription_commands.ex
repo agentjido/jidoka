@@ -11,11 +11,16 @@ defmodule JidokaLink.Operations.SubscriptionCommands do
       id: "subscriptions.subscribe",
       kind: "command",
       version: 1,
-      description: "Subscribe to changes in a Chat room or to the outcome of a Chat turn.",
+      description:
+        "Subscribe to changes in a Chat room, to the outcome of a Chat turn, or to an Agent's submitted work.",
       target: "target",
       grant:
         {"event",
-         %{"chat.changed" => "subscriptions.subscribe", "chat.turn.changed" => "chat.turn"}},
+         %{
+           "chat.changed" => "subscriptions.subscribe",
+           "chat.turn.changed" => "chat.turn",
+           "work.changed" => "work.get"
+         }},
       events?: true,
       facade: {:subscribe_room, ["event", "target"]},
       schema:
@@ -33,6 +38,13 @@ defmodule JidokaLink.Operations.SubscriptionCommands do
               "target" => @required_text,
               "room_id" => @required_text,
               "turn_id" => @required_text
+            },
+            unrecognized_keys: :error
+          ),
+          Joi.object(
+            %{
+              "event" => Joi.literal("work.changed") |> Joi.required(),
+              "target" => Joi.string() |> Joi.min(1) |> Joi.max(255) |> Joi.required()
             },
             unrecognized_keys: :error
           )
@@ -69,6 +81,10 @@ defmodule JidokaLink.Operations.SubscriptionCommands do
         context
       ) do
     subscribe(context, {:turn, room, agent, turn})
+  end
+
+  def run(:subscribe, %{"event" => "work.changed", "target" => agent}, context) do
+    subscribe(context, {:work, agent})
   end
 
   def run(:unsubscribe, %{"subscription_id" => id}, context) do
