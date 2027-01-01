@@ -134,8 +134,20 @@ save the Session. It releases the transaction before calling Jido.
 Only Jido can resume a wait, acknowledge a retained result, or passivate
 a worker. Admin reads safe projections through Runtime. The public Jidoka
 fleet API checks the owner, and the host implements
-`Jidoka.Runtime.DecisionPolicy` for human decisions. These host functions
-do not add Link operations.
+`Jidoka.Runtime.DecisionPolicy` for human decisions. Without one, nobody
+can list or answer a decision. Set `:jidoka, :decision_policy` to
+`Jidoka.Runtime.ReviewPolicy` to let the owner approve or deny each tool
+call that an Agent submits for review. Runtime keeps the open review
+of each Agent in memory so that the policy can describe it. A review that
+is open when Jidoka stops cannot be answered after the restart.
+
+Link publishes this work for any Agent or Agent instance: `work.submit`,
+`work.get`, `work.cancel` and `work.events` take a grant on the Agent, and
+`decisions.list`, `decisions.get` and `decisions.answer` take a grant on the
+caller. None of them is specific to one Agent. `work.submit` and
+`decisions.answer` reply within a few seconds with the current state while
+the work continues. Follow the work with `work.get` or a `work.changed`
+subscription.
 
 ## External Link clients
 
@@ -227,6 +239,12 @@ that the Agent can use with that operation.
   and turn IDs. Subscribe before the first `chat.turn` read so a change
   during that read can wake the client. Read `chat.turn` again after the
   event or after reconnect. The event carries IDs and is not replayed.
+- To watch an Agent's submitted work, use the same subscribe command with
+  `{"event":"work.changed","target":"agent-id"}`. Link checks the `work.get`
+  grant for that Agent or Agent instance. Link sends
+  `jidoka.link.event.work.changed` with the subscription, the Agent ID and
+  the work `id` when the work starts to wait for a decision and when its
+  outcome is saved. Read `work.get` after the event.
 - Send `jidoka.link.command.subscriptions.unsubscribe` with schema
   `urn:jidoka:link:subscriptions.unsubscribe:1` and data containing
   `subscription_id`. Each connection supports up to 64 subscriptions. They
@@ -248,6 +266,14 @@ that the Agent can use with that operation.
   IDs are private Chat rooms. A new bridge process starts with new ACP
   sessions. ACP session reload and history replay are outside this adapter's
   current scope. [ACP v1](https://agentclientprotocol.com/protocol/v1/session-setup)
+
+  Set `JIDOKA_ACP_MODE=work` to run each prompt as tracked work of the Agent
+  or Agent instance in `JIDOKA_ACP_AGENT_ID`. The credential needs
+  `work.submit`, `work.get` and `work.cancel` on that Agent, and
+  `decisions.list`, `decisions.get` and `decisions.answer` on its owner.
+  When the work waits for a review, the bridge sends the ACP client a
+  `session/request_permission` request with the tool call, and the client's
+  choice answers the decision. A dismissed request cancels the work.
 - For A2A v1 JSON-RPC, use `/api/a2a/<agent-id>` and send the same bearer
   token in the `Authorization` header. Get the Agent Card from
   `/api/a2a/<agent-id>/.well-known/agent-card.json`. The adapter supports

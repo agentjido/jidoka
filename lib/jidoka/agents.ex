@@ -6,9 +6,10 @@ defmodule Jidoka.Agents do
   @moduledoc "Defines and stores versioned Agent documents and their trusted capability references."
 
   alias Jido.Codec.Value
-  alias Jidoka.Agents.{Catalog, Declarations, Definition, DraftStore, Operator, Store}
+  alias Jidoka.Agents.{Builder, Catalog, Declarations, Definition, DraftStore, Operator, Store}
 
   @operator_id "operator"
+  @builtin_templates %{"builder" => Builder}
   @operator_base_version 1
   @operator_schedules [
     %{
@@ -20,6 +21,24 @@ defmodule Jidoka.Agents do
 
   @doc "Returns the reserved ID of the built-in Operator."
   def operator_id, do: @operator_id
+
+  @doc false
+  # Processes that built-in Agents need while the Runtime is up.
+  def runtime_children, do: [Builder.Guests]
+
+  @doc """
+  Returns the built-in Agent templates that this Jidoka declares.
+
+  List the IDs to enable in `config :jidoka, :builtin_templates`. The
+  default is none. Every built-in ID stays reserved when it is disabled.
+  """
+  @spec builtin_templates() :: %{String.t() => module()}
+  def builtin_templates do
+    Map.take(@builtin_templates, Application.get_env(:jidoka, :builtin_templates, []))
+  end
+
+  @doc "Checks whether an ID belongs to the Operator or a built-in template."
+  def reserved_id?(id), do: id == @operator_id or is_map_key(@builtin_templates, id)
 
   @doc "Returns the saved Operator revision."
   def operator do
@@ -34,8 +53,16 @@ defmodule Jidoka.Agents do
   def install_operator(name, model) do
     with {:ok, document, _} <- operator_document(name, %{"model" => model}) do
       case Store.create(document) do
-        {:error, :agent_already_exists} -> {:error, :operator_conflict}
-        result -> result
+        {:error, :agent_already_exists} ->
+          {:error, :operator_conflict}
+
+        {:ok, _revision} = result ->
+          # A built-in template waits for the Operator's model.
+          _ = Declarations.sync_builtins()
+          result
+
+        result ->
+          result
       end
     end
   end
@@ -88,6 +115,31 @@ defmodule Jidoka.Agents do
   end
 
   def configure_operator_model(_model, _effort), do: {:error, :invalid_model_configuration}
+
+  @doc """
+  Saves a built-in template's model and reasoning effort in a new definition
+  revision. Existing instances keep the revision they were created with.
+  """
+  def configure_template_model(id, model, effort)
+      when is_binary(model) and effort in [:none, :minimal, :low, :medium, :high, :xhigh, :max] do
+    with {:ok, reference} <- LLMDB.parse(model),
+         options = Map.put(template_options(id), "reasoning_effort", Atom.to_string(effort)),
+         config = %{"model" => LLMDB.format(reference), "options" => options},
+         :ok <- Declarations.configure_model(id, config) do
+      get(id)
+    end
+  end
+
+  def configure_template_model(_id, _model, _effort), do: {:error, :invalid_model_configuration}
+
+  defp template_options(id) do
+    with {:ok, %{code_owner: "jidoka", document: document}} <- get(id),
+         %{"options" => %{} = options} <- Definition.model_config(document) do
+      options
+    else
+      _unavailable -> %{}
+    end
+  end
 
   @doc "Reads the saved Operator revision and the settings from its setup revision."
   def operator_version do
@@ -642,7 +694,9 @@ defmodule Jidoka.Agents do
   defp same_identity(id, id), do: :ok
   defp same_identity(_id, _document_id), do: {:error, :agent_identity_mismatch}
 
-  defp authorable_id(@operator_id), do: {:error, :reserved_agent}
+  defp authorable_id(id) when id == @operator_id or is_map_key(@builtin_templates, id),
+    do: {:error, :reserved_agent}
+
   defp authorable_id(_id), do: :ok
 
   defp authorable_document(document) do

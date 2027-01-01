@@ -12,18 +12,62 @@ defmodule Jidoka.Agents.Declarations do
   def entries, do: read(:entries, [])
   def module_for(id), do: read({:module, id}, nil)
 
-  @impl true
-  def init({host, otp_app}) do
-    owner = Atom.to_string(otp_app)
+  @doc "Saves each built-in template that has a model and no current revision."
+  def sync_builtins, do: read(:sync_builtins, :ok)
 
-    with {:ok, modules} <- validate(host.agents()),
-         {:ok, entries} <- manifests(modules, otp_app),
+  @doc "Saves a built-in template with the given model configuration."
+  def configure_model(id, config),
+    do: read({:configure_model, id, config}, {:error, :code_agent_not_declared})
+
+  # Standalone Jidoka has no host. It declares only the built-in templates.
+  @impl true
+  def init(:builtin), do: declare(%{}, :jidoka)
+
+  def init({host, otp_app}) do
+    case validate(host.agents()) do
+      {:ok, modules} -> declare(modules, otp_app)
+      {:error, reason} -> {:stop, reason}
+    end
+  end
+
+  defp declare(hosted, otp_app) do
+    builtin = Agents.builtin_templates()
+
+    with {:ok, hosted_entries} <- manifests(hosted, otp_app),
+         {:ok, builtin_entries} <- manifests(builtin, :jidoka),
+         entries = builtin_entries ++ hosted_entries,
          {:ok, catalog} <- open_catalog(entries),
-         {:ok, changes} <- plan(modules, owner, catalog),
-         :ok <- Store.write_declarations(owner, changes) do
-      {:ok, %{entries: entries, modules: modules}}
+         :ok <- save(hosted, Atom.to_string(otp_app), catalog, fn _id -> %{} end),
+         :ok <- save_builtins(builtin, catalog) do
+      {:ok, %{entries: entries, modules: Map.merge(hosted, builtin), builtin: builtin}}
     else
       {:error, reason} -> {:stop, reason}
+    end
+  end
+
+  defp save(modules, owner, catalog, fields) do
+    with {:ok, changes} <- plan(modules, owner, catalog, fields),
+         do: Store.write_declarations(owner, changes)
+  end
+
+  # A built-in template keeps its saved model. A new one takes the
+  # Operator's model. It is not saved until one of them exists, because
+  # the reasoning Flow would use the SDK's default model.
+  defp save_builtins(builtin, catalog, model \\ nil) do
+    save(builtin, "jidoka", catalog, fn id -> model || saved_model(id) || operator_model() end)
+  end
+
+  defp saved_model(id) do
+    case Store.head(id) do
+      {:ok, %{code_owner: "jidoka", document: document}} -> Definition.model_config(document)
+      _other -> nil
+    end
+  end
+
+  defp operator_model do
+    case Agents.operator() do
+      {:ok, revision} -> Definition.model_config(revision.document)
+      {:error, _reason} -> nil
     end
   end
 
@@ -32,6 +76,22 @@ defmodule Jidoka.Agents.Declarations do
 
   def handle_call({:module, id}, _from, state),
     do: {:reply, Map.get(state.modules, id), state}
+
+  def handle_call(:sync_builtins, _from, state),
+    do: {:reply, save_builtins(state.builtin, open(state)), state}
+
+  def handle_call({:configure_model, id, config}, _from, state) do
+    reply =
+      case Map.take(state.builtin, [id]) do
+        builtin when builtin == %{} -> {:error, :code_agent_not_declared}
+        builtin -> save_builtins(builtin, open(state), config)
+      end
+
+    {:reply, reply, state}
+  end
+
+  # Pass the entries. The default reads them from this process.
+  defp open(state), do: Catalog.open(state.entries)
 
   defp read(request, fallback) do
     case Process.whereis(__MODULE__) do
@@ -63,7 +123,7 @@ defmodule Jidoka.Agents.Declarations do
       not match?({:ok, _}, Definition.identity(id)) ->
         {:error, :invalid_agent_id}
 
-      id == Agents.operator_id() ->
+      Agents.reserved_id?(id) ->
         {:error, :reserved_agent}
 
       Map.has_key?(modules, id) ->
@@ -98,12 +158,14 @@ defmodule Jidoka.Agents.Declarations do
     error in ArgumentError -> {:error, {:invalid_agent_catalog, Exception.message(error)}}
   end
 
-  defp plan(modules, owner, catalog) do
+  defp plan(modules, owner, catalog, fields) do
     Enum.reduce_while(modules, {:ok, []}, fn {id, module}, result ->
-      with {:ok, document} <- code_document(id, module, catalog),
+      with %{} = fields <- fields.(id),
+           {:ok, document} <- code_document(id, module, fields, catalog),
            {:ok, change} <- next_revision(id, document, owner, module, catalog) do
         collect_revision(change, module, result)
       else
+        nil -> {:cont, result}
         {:error, reason} -> {:halt, {:error, {:agent_declaration_failed, id, reason}}}
       end
     end)
@@ -115,10 +177,10 @@ defmodule Jidoka.Agents.Declarations do
     {:cont, {:ok, [{id, version, document, module} | changes]}}
   end
 
-  defp code_document(id, module, catalog) do
+  defp code_document(id, module, fields, catalog) do
     with definition <- Agent.definition(module),
          {:ok, document, _capabilities} <-
-           Definition.from_definition(id, definition, %{}, catalog) do
+           Definition.from_definition(id, definition, fields, catalog) do
       {:ok, document}
     end
   rescue

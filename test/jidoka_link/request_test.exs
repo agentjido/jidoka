@@ -64,6 +64,7 @@ defmodule JidokaLinkTest.RequestTest do
           "chat.post.approved" -> []
           "subscriptions.subscribe" when is_nil(stream) -> []
           "chat.turn" when is_pid(stream) -> [grant, "subscriptions.subscribe"]
+          "work.get" when is_pid(stream) -> [grant, "subscriptions.subscribe"]
           _ -> [grant]
         end
 

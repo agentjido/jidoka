@@ -2,6 +2,8 @@ defmodule Jidoka.Runtime.DecisionPolicy do
   @moduledoc """
   Host policy for a human decision. Configure the module as
   `:jidoka, :decision_policy`. Jidoka calls it again before each answer.
+  Without this setting, nobody can list or answer a decision. Set
+  `Jidoka.Runtime.ReviewPolicy` to let the owner review tool calls.
 
   Return `:ignore` for service events. For a human wait, map each choice to
   an event and its complete payload. Supply only public wording and opaque

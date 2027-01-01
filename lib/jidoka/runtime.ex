@@ -26,6 +26,7 @@ defmodule Jidoka.Runtime do
     Operations,
     OperatorSkills,
     RepairHandoff,
+    Reviews,
     Schedules,
     SessionStore,
     SessionTurn,
@@ -287,7 +288,17 @@ defmodule Jidoka.Runtime do
   defdelegate start_operation(agent, input, opts), to: Run
 
   @doc false
-  def get_operation(id), do: with_operation(id, &recover_operation/2)
+  def get_operation(id, opts \\ [])
+
+  def get_operation(id, []), do: with_operation(id, &recover_operation/2)
+
+  # While a Turn holds the Agent, report the indexed state and do not wait.
+  def get_operation(id, wait: false) do
+    case with_operation(id, &recover_operation/2, 0) do
+      {:error, :runtime_busy} -> Operations.read(id)
+      result -> result
+    end
+  end
 
   defp recover_operation(op, :saved) do
     # A committed Session remains readable even if Jido is offline. Each read
@@ -316,11 +327,76 @@ defmodule Jidoka.Runtime do
   end
 
   @doc false
+  # A running Turn holds the Agent, so stop it first. Whoever holds the
+  # Agent then saves the outcome: the run itself, or this call.
+  def cancel_operation(id) do
+    with {:ok, op, write} when write != :saved <- SessionStore.operation(id),
+         {:ok, address} <- Jido.agent_address(@instance, op.agent_id),
+         :ok <- cancel_runtime_turn(address, current_turn(address, op)) do
+      settle = fn
+        _op, :saved -> Operations.read(id)
+        op, write -> settle_cancelled(address, op, write)
+      end
+
+      case with_operation(id, settle, 0) do
+        {:error, :runtime_busy} -> Operations.read(id)
+        result -> result
+      end
+    else
+      {:ok, _op, :saved} -> {:error, :operation_finished}
+      error -> error
+    end
+  end
+
+  defp settle_cancelled(address, op, write) do
+    with {:ok, turn} <- Jido.turn_result(@instance, address, {:chain, op.turn_id}),
+         :ok <- settle_operation(address, op, write, turn) do
+      Operations.read(op.id)
+    end
+  end
+
+  # An answered wait continues the work in a new Turn. While this operation
+  # is the Agent's open work, the Agent's active Turn is that Turn.
+  defp current_turn(address, op) do
+    with {:ok, %{status: status}} when status in [:waiting, :running] <- Operations.read(op.id),
+         %{active_turn_id: id} when is_binary(id) <- Jido.status(@instance, address) do
+      id
+    else
+      _other -> op.turn_id
+    end
+  end
+
+  @doc false
+  def operation_trace(id) do
+    with {:ok, %{agent_id: agent}, _write} <- SessionStore.operation(id),
+         do: SessionStore.trace(agent, id)
+  end
+
+  @doc false
+  defdelegate subscribe_work(agent), to: SessionStore
+
+  @doc false
+  defdelegate unsubscribe_work(agent), to: SessionStore
+
+  @doc false
   defdelegate list_decisions(caller), to: Decisions, as: :list
 
   @doc false
-  def answer_decision(caller, %{operation_id: id} = decision, choice)
+  def answer_decision(caller, decision, choice, opts \\ [])
+
+  def answer_decision(caller, %{operation_id: _id} = decision, choice, opts)
       when not is_struct(decision) do
+    answer = fn -> deliver_answer(caller, decision, choice) end
+
+    case HeadlessTasks.bounded(answer, Keyword.get(opts, :wait, :infinity)) do
+      {:done, result} -> result
+      :pending -> {:ok, :pending}
+    end
+  end
+
+  def answer_decision(_, _, _, _), do: {:error, :stale_decision}
+
+  defp deliver_answer(caller, %{operation_id: id} = decision, choice) do
     with_operation(id, fn
       _op, :saved ->
         {:error, :stale_decision}
@@ -336,11 +412,15 @@ defmodule Jidoka.Runtime do
     end)
   end
 
-  def answer_decision(_, _, _), do: {:error, :stale_decision}
+  @doc false
+  defdelegate decision_proposal(caller, decision), to: Decisions, as: :proposal
 
-  defp with_operation(id, fun) do
+  @doc false
+  def reviews_child, do: Reviews
+
+  defp with_operation(id, fun, retries \\ :infinity) do
     with {:ok, %{agent_id: agent}, _} <- SessionStore.operation(id) do
-      locked({:agent, agent}, fn -> current_operation(id, agent, fun) end)
+      locked({:agent, agent}, fn -> current_operation(id, agent, fun) end, retries)
     end
   end
 
@@ -628,6 +708,7 @@ defmodule Jidoka.Runtime do
            AgentServer.status(worker),
          {:error, :not_found} <- Jido.turn_result(@instance, address, key),
          {:ok, context} <- headless_context(address.id, Keyword.get(opts, :context)),
+         context = Map.put_new(context, :jido_ai_dispatch, Reviews.dispatch(address.id)),
          definition_id = Map.get(revision, :id, address.id),
          {:ok, context} <- bind_revision(definition_id, revision, context),
          write = Operations.prepare(write, signal, input, definition_id, opts),
@@ -1354,8 +1435,8 @@ defmodule Jidoka.Runtime do
 
   # The instance is local. Use separate locks for each Agent and Session so
   # independent work can proceed and a competing call cannot reuse stale history.
-  defp locked(resource, fun) do
-    case :global.trans({{__MODULE__, resource}, self()}, fun, [node()]) do
+  defp locked(resource, fun, retries \\ :infinity) do
+    case :global.trans({{__MODULE__, resource}, self()}, fun, [node()], retries) do
       :aborted -> {:error, :runtime_busy}
       result -> result
     end

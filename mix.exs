@@ -281,7 +281,7 @@ defmodule Jidoka.MixProject do
 
       _ ->
         {:jido,
-         github: "agentjido/jido", ref: "7b08c571f0b93e0f48dd896d3a9dbaa31b1741f3", override: true}
+         github: "agentjido/jido", ref: "b53694fc25b927829fc783248abd9fd2a05e244c", override: true}
     end
   end
 

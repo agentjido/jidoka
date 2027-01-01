@@ -10,13 +10,13 @@ defmodule JidokaLink.Operations.System do
                id: "system.inventory",
                kind: "query",
                version: 1,
-               description: "List saved Agent definitions or registered Actions.",
+               description: "List saved Agent definitions, registered Actions or Realms.",
                target: :principal,
                facade: {:inventory, ["section", "offset"]},
                schema:
                  Joi.object(
                    %{
-                     "section" => Joi.enum(["agents", "actions"]) |> Joi.required(),
+                     "section" => Joi.enum(["agents", "actions", "realms"]) |> Joi.required(),
                      "offset" => Joi.integer() |> Joi.min(0) |> Joi.required()
                    },
                    unrecognized_keys: :error
@@ -66,6 +66,18 @@ defmodule JidokaLink.Operations.System do
             "definition_version" => agent.definition_version
           }
         end)
+        |> page(offset)
+
+      {:error, _reason} ->
+        {:error, %{"code" => "inventory_unavailable"}}
+    end
+  end
+
+  def run(:inventory, %{"section" => "realms", "offset" => offset}, _context) do
+    case Jidoka.list_realms() do
+      {:ok, realms} ->
+        realms
+        |> Enum.map(&%{"id" => &1.id, "profile_id" => &1.profile_id, "archived" => &1.archived})
         |> page(offset)
 
       {:error, _reason} ->

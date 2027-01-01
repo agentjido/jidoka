@@ -2,9 +2,16 @@ defmodule JidokaLink.ACP do
   @moduledoc "Runs a text ACP agent over stdio against a running Jidoka instance."
 
   alias Arbor.ACP.Agent
-  alias JidokaLink.ACP.{Handler, Socket}
+  alias JidokaLink.ACP.{Handler, Socket, WorkHandler}
 
-  @doc "Connects to native Link using JIDOKA_LINK_URL, JIDOKA_LINK_TOKEN and JIDOKA_ACP_AGENT_ID."
+  @doc """
+  Connects to native Link using JIDOKA_LINK_URL, JIDOKA_LINK_TOKEN and
+  JIDOKA_ACP_AGENT_ID.
+
+  Set JIDOKA_ACP_MODE to `work` to run each prompt as tracked work of the
+  Agent or Agent instance. The ACP client is then asked to approve each tool
+  call that the Agent submits for review. The default mode is a Chat.
+  """
   def run do
     with :ok <- route_logs_to_stderr(),
          {:ok, _apps} <- Application.ensure_all_started(:arbor_acp),
@@ -46,7 +53,13 @@ defmodule JidokaLink.ACP do
 
     try do
       Agent.run(
-        options(agent_id, &Socket.request(socket, &1), &Socket.with_events(socket, &1, &2), tasks)
+        options(
+          agent_id,
+          &Socket.request(socket, &1),
+          &Socket.with_events(socket, &1, &2),
+          tasks,
+          System.get_env("JIDOKA_ACP_MODE")
+        )
       )
     after
       Supervisor.stop(tasks)
@@ -64,13 +77,26 @@ defmodule JidokaLink.ACP do
     |> options(
       Keyword.fetch!(opts, :request),
       Keyword.fetch!(opts, :events),
-      Keyword.fetch!(opts, :tasks)
+      Keyword.fetch!(opts, :tasks),
+      Keyword.get(opts, :mode)
     )
     |> Keyword.merge(Keyword.take(opts, [:transport]))
     |> Agent.start_link()
   end
 
-  defp options(agent_id, request, events, tasks) do
+  # Work can wait for a person, so a prompt may stay open for 30 minutes.
+  defp options(agent_id, request, _events, tasks, "work") do
+    [
+      handler: WorkHandler,
+      handler_opts: [agent_id: agent_id, request: request, tasks: tasks],
+      agent_info: %{"name" => "Jidoka", "version" => "0.1.0"},
+      agent_capabilities: %{},
+      pending_request_timeout: 1_800_000,
+      handler_request_timeout: 12_000
+    ]
+  end
+
+  defp options(agent_id, request, events, tasks, _chat) do
     [
       handler: Handler,
       handler_opts: [agent_id: agent_id, request: request, events: events, tasks: tasks],

@@ -51,6 +51,15 @@ config :jidoka,
   auth_mail_delivery: true,
   owner_email: "owner@jidoka.test"
 
+# The Builder is a built-in Agent template for work on code in one Realm.
+# The review policy lets the owner approve or deny each new file, edit and
+# command. The template takes the Operator's model, so it is saved after the
+# owner selects one. To run commands, also set `:builder_guest`. See
+# `Jidoka.Agents.Builder.Guests`.
+config :jidoka,
+  builtin_templates: ["builder"],
+  decision_policy: Jidoka.Runtime.ReviewPolicy
+
 config :jidoka, Jidoka.Vault, key: :binary.copy(<<17>>, 32)
 
 # Do not include metadata nor timestamps in development logs

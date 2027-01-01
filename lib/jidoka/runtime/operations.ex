@@ -29,7 +29,9 @@ defmodule Jidoka.Runtime.Operations do
 
   @doc "Indexes the open waits without their private match data."
   def record_wait(agent, turn, result) do
-    WorkStore.waiting(agent, turn, projection(result.turn_id, result))
+    with :ok <- WorkStore.waiting(agent, turn, projection(result.turn_id, result)) do
+      SessionStore.notify_work(agent, turn)
+    end
   end
 
   defp projection(id, result) do

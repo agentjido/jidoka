@@ -49,12 +49,16 @@ defmodule Jidoka.Supervisor do
     if Jidoka.Storage.shared_repo?(repo), do: [], else: [repo]
   end
 
+  # A host declares its Agents with or without the runtime. Standalone
+  # Jidoka declares the built-in templates, which only the runtime uses.
   defp declaration_children(opts) do
     case Keyword.fetch(opts, :host_declarations) do
       {:ok, declaration} -> [{Jidoka.Agents.Declarations, declaration}]
-      :error -> []
+      :error -> if runtime?(), do: [{Jidoka.Agents.Declarations, :builtin}], else: []
     end
   end
+
+  defp runtime?, do: Application.get_env(:jidoka, :jido_enabled) != false
 
   defp admin_children do
     if Application.get_env(:jidoka, :dev_routes, false) do
@@ -87,6 +91,10 @@ defmodule Jidoka.Supervisor do
         [
           Jidoka.Jido,
           Jidoka.Runtime.headless_task_child(),
+          Jidoka.Runtime.reviews_child()
+        ] ++
+        Jidoka.Agents.runtime_children() ++
+        [
           Jidoka.Chat.runtime_child(),
           Jidoka.Runtime.chat_reply_child(),
           Jidoka.Runtime.turn_history_child(),

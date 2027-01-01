@@ -1,4 +1,6 @@
 defmodule Pickle.FailedUpgrade do
+  @moduledoc false
+
   use Ecto.Migration
 
   def up do
