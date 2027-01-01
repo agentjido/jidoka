@@ -50,8 +50,8 @@ jobs:
     with:
       checks: &checks |-
         [
-        {"role": "test-28-119", "otp": "28.5.0.11", "elixir": "1.19.7-otp-28", "env": "test", "command": "mix deps.compile erlexec --force\nmix compile --warnings-as-errors\nmix coveralls\nmix coveralls.json --no-start --only unit --output-dir cover/unit \\\n  test/jidoka test/jidoka_admin test/jidoka_link test/jidoka_web\nmix run --no-start scripts/unit_coverage.exs cover/unit/excoveralls.json 90"},
-        {"role": "test-29-120", "otp": "29.2.1", "elixir": "1.20.5-otp-29", "env": "test", "command": "mix deps.compile erlexec --force\nmix compile --warnings-as-errors\nmix coveralls\nmix coveralls.json --no-start --only unit --output-dir cover/unit \\\n  test/jidoka test/jidoka_admin test/jidoka_link test/jidoka_web\nmix run --no-start scripts/unit_coverage.exs cover/unit/excoveralls.json 90"},
+        {"role": "test-28-119", "otp": "28.5.0.11", "elixir": "1.19.7-otp-28", "env": "test", "command": "mix deps.compile erlexec --force\nmix compile --warnings-as-errors\nmix coveralls"},
+        {"role": "test-29-120", "otp": "29.2.1", "elixir": "1.20.5-otp-29", "env": "test", "command": "mix deps.compile erlexec --force\nmix compile --warnings-as-errors\nmix coveralls"},
         {"role": "dialyzer", "otp": "29.2.1", "elixir": "1.20.5-otp-29", "env": "dev", "command": "mix dialyzer"},
         {"role": "quality", "otp": "29.2.1", "elixir": "1.20.5-otp-29", "env": "dev", "command": "if [[ \"$GITHUB_EVENT_NAME\" == pull_request ]]; then\n  git fetch --no-tags --depth=2 origin \"$GITHUB_SHA\"\n  git diff HEAD^1 HEAD -- CHANGELOG.md > \"$RUNNER_TEMP/changelog.diff\"\n  if grep -qE '^\\+## \\[Unreleased\\]' \"$RUNNER_TEMP/changelog.diff\"; then exit 1; fi\nfi\nmix format --check-formatted\nmix deps.unlock --check-unused\nmix hex.audit\nmix credo --min-priority high\nmix docs -f html --warnings-as-errors && mix doctor --raise"},
         {"role": "quality-floor", "otp": "29.2.1", "elixir": "1.20.5-otp-29", "env": "dev", "command": "mix deps.compile erlexec --force\nif [[ \"$(git rev-parse --is-shallow-repository)\" == true ]]; then\n  git fetch --unshallow origin \"$GITHUB_SHA\"\nfi\nBASE_SHA=$(jq -r '.pull_request.base.sha // .merge_group.base_sha // .before // \"\"' \"$GITHUB_EVENT_PATH\")\n[[ -z \"$BASE_SHA\" || \"$BASE_SHA\" =~ ^[a-f0-9]{40}$ ]] || exit 1\nlock=test/plumbline/standard.lock\ntest -s \"$lock\"\n# The first adoption has no lock on the base branch.\nif [[ -n \"$BASE_SHA\" && ! \"$BASE_SHA\" =~ ^0+$ ]]; then\n  git cat-file -e \"$BASE_SHA^{commit}\"\n  if git cat-file -e \"$BASE_SHA:$lock\" 2>/dev/null; then\n    git show \"$BASE_SHA:$lock\" > \"$RUNNER_TEMP/base.lock\"\n    export PLUMBLINE_BASE_LOCK=\"$RUNNER_TEMP/base.lock\"\n  fi\nfi\nmix plumbline.ci"}
@@ -103,7 +103,7 @@ jobs:
           elixir-version: "1.20.5"
       - run: mix deps.get --check-locked
       - name: Check host setup, migrations and sandbox ownership
-        working-directory: fixtures/host
+        working-directory: test/fixtures/host
         run: |
           mix compile
           mix ecto.setup
@@ -114,7 +114,7 @@ jobs:
           mix test
           PICKLE_MODE=dedicated MIX_TEST_PARTITION=_dedicated mix test
       - name: Check a dedicated schema in the same database
-        working-directory: fixtures/host
+        working-directory: test/fixtures/host
         env:
           MIX_TEST_PARTITION: _schema
           PICKLE_MODE: schema

@@ -483,10 +483,10 @@ for reads and writes. This can be the shared PostgreSQL Repo or the
 embedded SQLite Repo on the SQLite storage target. For SQLite, use
 `repo &Jidoka.Repo.Sqlite.ash_repo/2` in the resource's `sqlite` block.
 Keep write transactions enabled.
-The [example Agent](../../fixtures/host/lib/job_agent.ex) binds its FSM to
-the [state attribute](../../fixtures/host/lib/job.ex) with
+The [example Agent](../../test/fixtures/host/lib/job_agent.ex) binds its FSM to
+the [state attribute](../../test/fixtures/host/lib/job.ex) with
 `ash Pickle.Job, fsm: :state`. Register the resource, both Plugins, the
-Action and the state machine atoms in the [trusted catalog](../../fixtures/host/config/config.exs).
+Action and the state machine atoms in the [trusted catalog](../../test/fixtures/host/config/config.exs).
 The initial states must match. The row and checkpoint commit together.
 A separate Repo cannot participate in this transaction.
 

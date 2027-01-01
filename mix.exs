@@ -20,7 +20,7 @@ defmodule Jidoka.MixProject do
       docs: docs(),
       test_coverage: [tool: ExCoveralls],
       test_load_filters: [&test_file?/1],
-      test_ignore_filters: [~r{^test/load/}],
+      test_ignore_filters: [~r{^test/(?:fixtures/host|load)/}],
       dialyzer: [plt_add_apps: [:mix]],
       elixir: "~> 1.19",
       elixirc_paths: elixirc_paths(Mix.env()),
@@ -145,9 +145,12 @@ defmodule Jidoka.MixProject do
   defp elixirc_paths(_), do: ["lib"]
 
   defp test_file?(file) do
-    String.ends_with?(file, "_test.exs") and
+    path = Path.relative_to_cwd(file)
+
+    String.ends_with?(path, "_test.exs") and
+      not String.starts_with?(path, "test/fixtures/host/") and
       (System.get_env("JIDOKA_LOAD") == "1" or
-         not String.starts_with?(Path.relative_to_cwd(file), "test/load/"))
+         not String.starts_with?(path, "test/load/"))
   end
 
   defp test(args) do

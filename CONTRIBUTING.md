@@ -20,7 +20,7 @@ Use Conventional Commits for commits and pull request titles, for example
 `CHANGELOG.md`. Install the optional commit message hook with
 `mix install_hooks` from the primary checkout.
 
-## Unit coverage
+## Test suites
 
 Tag a test with `:unit` if it exercises behavior without starting Jidoka,
 opening a database, starting the runtime, making a network request, or
@@ -28,14 +28,11 @@ mounting an authenticated LiveView. Stub external dependencies as needed.
 Use `@moduletag :unit` only when this rule applies to the full module.
 
 ```sh
-MIX_ENV=test mix coveralls.json --no-start --only unit --output-dir cover/unit \
-  test/jidoka test/jidoka_admin test/jidoka_link test/jidoka_web
-MIX_ENV=test mix run --no-start scripts/unit_coverage.exs cover/unit/excoveralls.json
+mix test --no-start --only unit
 ```
 
-The report counts executable lines in each production namespace. The
-default suite also runs the integration tests. Run [load tests](test/load/README.md)
-with their separate command.
+The default suite includes integration tests. Run the [embedded host tests](test/fixtures/host/README.md)
+and [load tests](test/load/README.md) separately.
 
 ## Prepare a Hex release
 
