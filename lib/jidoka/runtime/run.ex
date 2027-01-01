@@ -28,13 +28,7 @@ defmodule Jidoka.Runtime.Run do
       mode = if is_binary(input), do: :text, else: :signal
       operation = Runtime.SessionStore.headless_id(id, signal.id)
 
-      run = fn ->
-        case Runtime.run_headless(id, signal, host_run: mode, operation: true) do
-          {:ok, _} -> Runtime.Operations.read(operation)
-          {:error, {:turn_outcome_unknown, _}} -> Runtime.get_operation(operation)
-          error -> error
-        end
-      end
+      run = fn -> run_operation(id, signal, mode, operation) end
 
       case Runtime.HeadlessTasks.bounded(run, wait) do
         {:done, {:error, :busy}} when wait != :infinity -> started(operation, {:error, :busy})
@@ -45,6 +39,14 @@ defmodule Jidoka.Runtime.Run do
   end
 
   def start_operation(_, _, _), do: {:error, :invalid_agent_id}
+
+  defp run_operation(id, signal, mode, operation) do
+    case Runtime.run_headless(id, signal, host_run: mode, operation: true) do
+      {:ok, _} -> Runtime.Operations.read(operation)
+      {:error, {:turn_outcome_unknown, _}} -> Runtime.get_operation(operation)
+      error -> error
+    end
+  end
 
   # The request runs now. Report its saved state, which a repeat also returns.
   defp started(operation, otherwise) do

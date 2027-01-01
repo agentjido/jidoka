@@ -78,26 +78,28 @@ defmodule Jidoka.Agents.Builder.Context do
         messages
         |> Enum.with_index()
         |> Enum.map_reduce(over, fn {message, index}, over ->
-          size = bytes([message])
-
-          if over > 0 and message.role == :tool and index not in kept and
-               size > budget.stub_over_bytes do
-            note =
-              note(
-                message,
-                nil,
-                "Set aside to save space. Call #{message.name} again if you need it."
-              )
-
-            {note, over - size + bytes([note])}
-          else
-            {message, over}
-          end
+          set_aside(message, over, index in kept, budget)
         end)
 
       shaped
     end
   end
+
+  # Replaces an old, large tool result with a note while the total is over.
+  defp set_aside(%{role: :tool} = message, over, false, budget) when over > 0 do
+    size = bytes([message])
+
+    if size > budget.stub_over_bytes do
+      note =
+        note(message, nil, "Set aside to save space. Call #{message.name} again if you need it.")
+
+      {note, over - size + bytes([note])}
+    else
+      {message, over}
+    end
+  end
+
+  defp set_aside(message, over, _kept?, _budget), do: {message, over}
 
   @doc "Returns the size of the messages in bytes."
   @spec bytes([map()]) :: non_neg_integer()
